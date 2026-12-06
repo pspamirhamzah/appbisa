@@ -14,7 +14,6 @@ import {
     Factory,
     Globe2,
     Package,
-    RotateCcw,
     Search,
     Sparkles,
     TrendingUp,
@@ -219,20 +218,7 @@ export default function ModulOperasional({
         return rowsByYear.filter((r) => txt(r.PRODUK_ID) === activeProduct)
     }, [rowsByYear, activeProduct, modul])
 
-    const hasActiveFilters = Boolean(
-        (modul !== 'Penjualan' && activeSector) ||
-            (activeProduct && activeProduct !== defaultProductId) ||
-            search.trim() ||
-            (year && years[0] && year !== years[0]),
-    )
 
-    function handleResetFilters() {
-        setYear(years[0] ?? '')
-        setFilterSector('')
-        setFilterProduct('')
-        setSearch('')
-        setPage(1)
-    }
 
     function toggleCard(key: string) {
         setExpandedCards((prev) => ({ ...prev, [key]: !prev[key] }))
@@ -960,38 +946,7 @@ export default function ModulOperasional({
                     </div>
                 )}
 
-                {(hasActiveFilters || Boolean(activeProduct)) && (
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="font-medium text-slate-400">Filter aktif:</span>
-                            {activeProduct && (
-                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
-                                    Produk: {modul === 'Harga Global' ? activeProduct : productName(activeProduct)}
-                                </span>
-                            )}
-                            {modul !== 'Penjualan' && activeSector && (
-                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
-                                    Sektor: {sectorName(activeSector)}
-                                </span>
-                            )}
-                            {search.trim() && (
-                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
-                                    Cari: "{search.trim()}"
-                                </span>
-                            )}
-                        </div>
-                        {hasActiveFilters && (
-                            <button
-                                type="button"
-                                onClick={handleResetFilters}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-                            >
-                                <RotateCcw size={13} />
-                                Reset Filter
-                            </button>
-                        )}
-                    </div>
-                )}
+
             </section>
 
             {/* Grafik Visualisasi */}
@@ -1366,26 +1321,13 @@ export default function ModulOperasional({
                                                         </td>
                                                     )
                                                 })}
-                                                <td className="border-l border-slate-200/70 bg-emerald-50/25 px-4 py-2.5 text-right tabular-nums">
+                                                <td className="border-l border-slate-200/70 bg-emerald-50/25 px-4 py-3 text-right font-bold tabular-nums text-slate-900">
                                                     {salesTab === 'CAPAIAN' && row.totalAlokasi > 0 ? (
                                                         <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${getCapaianTone(row.pct)}`}>
                                                             {fmt(row.pct, 1)}%
                                                         </span>
                                                     ) : (
-                                                        <div className="flex flex-col items-end">
-                                                            <span className="font-bold text-slate-900">
-                                                                {renderMatrixTotal(row.totalRealisasi, row.totalAlokasi, row.pct)}
-                                                            </span>
-                                                            {row.totalAlokasi > 0 && (
-                                                                <span
-                                                                    className={`mt-0.5 rounded-full px-1.5 py-0.2 text-[9px] font-bold ${getCapaianTone(
-                                                                        row.pct,
-                                                                    )}`}
-                                                                >
-                                                                    {fmt(row.pct, 0)}%
-                                                                </span>
-                                                            )}
-                                                        </div>
+                                                        renderMatrixTotal(row.totalRealisasi, row.totalAlokasi, row.pct)
                                                     )}
                                                 </td>
                                             </tr>
