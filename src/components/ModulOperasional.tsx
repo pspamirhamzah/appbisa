@@ -112,7 +112,6 @@ export default function ModulOperasional({
     const [page, setPage] = useState(1)
 
     // Opsi Grafik, Accordion HP, & Sorting Tabel
-    const [showAllRegions, setShowAllRegions] = useState(false)
     const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({})
     const [matrixSortKey, setMatrixSortKey] = useState<'LABEL' | 'TOTAL'>('TOTAL')
     const [matrixSortDir, setMatrixSortDir] = useState<SortDir>('desc')
@@ -499,8 +498,7 @@ export default function ModulOperasional({
                 return primaryB - primaryA
             })
 
-            const sliced = !showAllRegions ? allEntries.slice(0, 10) : allEntries
-            const ordered = [...sliced].reverse()
+            const ordered = [...allEntries].reverse()
 
             const option = {
                 tooltip: {
@@ -524,12 +522,14 @@ export default function ModulOperasional({
                     bottom: 0,
                     textStyle: { color: '#64748b', fontSize: 11 },
                 },
-                grid: { left: 10, right: 115, top: 15, bottom: 38, containLabel: true },
+                grid: { left: 6, right: 78, top: 12, bottom: 38, containLabel: true },
                 xAxis: {
                     type: 'value',
+                    splitNumber: 3,
                     axisLabel: {
                         color: '#64748b',
                         fontSize: 10,
+                        hideOverlap: true,
                         formatter: (v: number) => fmtCompact(v),
                     },
                     splitLine: { lineStyle: { color: '#f1f5f9' } },
@@ -537,7 +537,12 @@ export default function ModulOperasional({
                 yAxis: {
                     type: 'category',
                     data: ordered.map(([name]) => name),
-                    axisLabel: { color: '#334155', fontSize: 11 },
+                    axisLabel: {
+                        color: '#334155',
+                        fontSize: 11,
+                        width: 96,
+                        overflow: 'truncate',
+                    },
                 },
                 series: [
                     {
@@ -696,7 +701,7 @@ export default function ModulOperasional({
         }
 
         return null
-    }, [modul, filtered, regions, showAllRegions])
+    }, [modul, filtered, regions])
 
     // Ringkasan KPI (selalu dari semua data: Realisasi + Alokasi) + Growth YTD per kartu
     const salesTotals = useMemo(() => {
@@ -937,65 +942,63 @@ export default function ModulOperasional({
 
     return (
         <div className={`space-y-6 ${modul === 'Penjualan' ? 'pb-20' : ''}`}>
-            {/* Header Modul + Chip Sektor & Filter Tahun di Atas KPI */}
-            <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+            {/* Header Modul + Filter Tahun sejajar judul di mobile + Chip Sektor */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-700 text-white shadow-sm">
-                        <Icon size={24} />
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-700 text-white shadow-sm sm:h-12 sm:w-12">
+                        <Icon size={22} />
                     </div>
                     <div>
-                        <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Modul Operasional</div>
-                        <h1 className="text-2xl font-bold text-slate-900">{modul}</h1>
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 sm:text-xs">Modul Operasional</div>
+                        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{modul}</h1>
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
-                    {modul === 'Penjualan' && (
-                        <div className="inline-flex flex-wrap rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-sm">
-                            {sectorChips.map((s) => (
-                                <button
-                                    key={s.id}
-                                    type="button"
-                                    onClick={() => { setFilterSector(s.id); setPage(1) }}
-                                    className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                                        activeSector === s.id
-                                            ? 'bg-emerald-700 text-white shadow-sm'
-                                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                                    }`}
-                                >
-                                    {s.label}
-                                </button>
-                            ))}
-                        </div>
-                    )}
+                <div className="group relative order-2 inline-flex items-center gap-2 rounded-2xl border border-slate-200/90 bg-white py-1.5 pl-2 pr-3 shadow-sm transition hover:border-emerald-300 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/15 lg:order-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition group-hover:bg-emerald-100/80">
+                        <CalendarDays size={16} />
+                    </div>
+                    <div className="flex flex-col pr-4">
+                        <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-400 sm:text-[10px]">
+                            Tahun Data
+                        </span>
+                        <select
+                            aria-label="Filter Tahun"
+                            value={activeYear}
+                            onChange={(e) => { setYear(e.target.value); setPage(1) }}
+                            className="cursor-pointer appearance-none bg-transparent text-sm font-bold tabular-nums text-slate-800 outline-none"
+                        >
+                            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                        </select>
+                    </div>
+                    <ChevronDown
+                        size={15}
+                        className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 transition group-hover:text-emerald-700"
+                    />
+                </div>
 
-                    <div className="group relative inline-flex items-center gap-2.5 rounded-2xl border border-slate-200/90 bg-white py-1.5 pl-2 pr-3 shadow-sm transition hover:border-emerald-300 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/15">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition group-hover:bg-emerald-100/80">
-                            <CalendarDays size={16} />
-                        </div>
-                        <div className="flex flex-col pr-5">
-                            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                                Tahun Data
-                            </span>
-                            <select
-                                aria-label="Filter Tahun"
-                                value={activeYear}
-                                onChange={(e) => { setYear(e.target.value); setPage(1) }}
-                                className="cursor-pointer appearance-none bg-transparent text-sm font-bold tabular-nums text-slate-800 outline-none"
+                {modul === 'Penjualan' && (
+                    <div className="order-3 grid w-full grid-cols-3 rounded-2xl border border-slate-200/90 bg-white p-1 shadow-sm lg:order-2 lg:ml-auto lg:inline-flex lg:w-auto">
+                        {sectorChips.map((s) => (
+                            <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => { setFilterSector(s.id); setPage(1) }}
+                                className={`rounded-xl px-3 py-2 text-center text-xs font-semibold transition sm:px-3.5 ${
+                                    activeSector === s.id
+                                        ? 'bg-emerald-700 text-white shadow-sm'
+                                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                                }`}
                             >
-                                {years.map((y) => <option key={y} value={y}>{y}</option>)}
-                            </select>
-                        </div>
-                        <ChevronDown
-                            size={15}
-                            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition group-hover:text-emerald-700"
-                        />
+                                {s.label}
+                            </button>
+                        ))}
                     </div>
-                </div>
+                )}
             </div>
 
-            {/* KPI Ringkas */}
-            <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${summaryCards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+            {/* KPI Ringkas (2 kolom di mobile, 4 kolom di desktop) */}
+            <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${summaryCards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                 {summaryCards.map((c) => {
                     const CardIcon = c.icon
                     const toneBadge = {
@@ -1011,7 +1014,7 @@ export default function ModulOperasional({
                     return (
                         <div
                             key={c.label}
-                            className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition hover:border-emerald-200 hover:shadow-md"
+                            className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm transition hover:border-emerald-200 hover:shadow-md sm:p-5"
                         >
                             <div className="flex items-start justify-between gap-3">
                                 <span className="text-xs font-semibold text-slate-500">{c.label}</span>
@@ -1020,7 +1023,7 @@ export default function ModulOperasional({
                                 </div>
                             </div>
 
-                            <div className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-slate-900">
+                            <div className="mt-2.5 text-lg font-extrabold tracking-tight tabular-nums text-slate-900 sm:mt-3 sm:text-2xl">
                                 {c.value}
                                 {c.unit && (
                                     <span className="ml-1.5 text-xs font-semibold text-slate-400">{c.unit}</span>
@@ -1114,17 +1117,8 @@ export default function ModulOperasional({
                             <p className="mt-0.5 text-xs text-slate-400">Periode {periodSubLabel}</p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                            {modul === 'Penjualan' && chartMeta.totalGroups > 10 && (
-                                <button
-                                    type="button"
-                                    onClick={() => setShowAllRegions((v) => !v)}
-                                    className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
-                                >
-                                    {showAllRegions ? 'Top 10' : `Semua (${chartMeta.totalGroups})`}
-                                </button>
-                            )}
-                            <BarChart3 size={20} className="hidden text-emerald-700 sm:block" />
+                        <div className="flex items-center gap-2">
+                            <BarChart3 size={20} className="text-emerald-700" />
                         </div>
                     </div>
 
