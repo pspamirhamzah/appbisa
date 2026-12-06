@@ -891,15 +891,7 @@ export default function ModulOperasional({
         ]
     }, [modul, filtered, salesTotals, periodSubLabel])
 
-    const headerIcon = {
-        Penjualan: TrendingUp,
-        Stok: Warehouse,
-        Distribusi: Package,
-        'Lini 1': Factory,
-        'Harga Global': Globe2,
-        'Informasi AI': Sparkles,
-    }[modul]
-    const Icon = headerIcon
+
 
     const searchPlaceholder =
         modul === 'Penjualan'
@@ -942,19 +934,28 @@ export default function ModulOperasional({
 
     return (
         <div className={`space-y-6 ${modul === 'Penjualan' ? 'pb-20' : ''}`}>
-            {/* Header Modul + Filter Tahun sejajar judul di mobile + Chip Sektor */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-700 text-white shadow-sm sm:h-12 sm:w-12">
-                        <Icon size={22} />
+            {/* Bar Kontrol Atas: Chip Sektor & Filter Tahun */}
+            <div className={`flex flex-wrap items-center gap-3 ${modul === 'Penjualan' ? 'justify-between' : 'justify-end'}`}>
+                {modul === 'Penjualan' && (
+                    <div className="grid w-full grid-cols-3 rounded-2xl border border-slate-200/90 bg-white p-1 shadow-sm sm:inline-flex sm:w-auto">
+                        {sectorChips.map((s) => (
+                            <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => { setFilterSector(s.id); setPage(1) }}
+                                className={`rounded-xl px-3 py-2 text-center text-xs font-semibold transition sm:px-4 ${
+                                    activeSector === s.id
+                                        ? 'bg-emerald-700 text-white shadow-sm'
+                                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                                }`}
+                            >
+                                {s.label}
+                            </button>
+                        ))}
                     </div>
-                    <div>
-                        <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 sm:text-xs">Modul Operasional</div>
-                        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{modul}</h1>
-                    </div>
-                </div>
+                )}
 
-                <div className="group relative order-2 inline-flex items-center gap-2 rounded-2xl border border-slate-200/90 bg-white py-1.5 pl-2 pr-3 shadow-sm transition hover:border-emerald-300 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/15 lg:order-3">
+                <div className="group relative ml-auto inline-flex items-center gap-2 rounded-2xl border border-slate-200/90 bg-white py-1.5 pl-2 pr-3 shadow-sm transition hover:border-emerald-300 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/15">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition group-hover:bg-emerald-100/80">
                         <CalendarDays size={16} />
                     </div>
@@ -976,25 +977,6 @@ export default function ModulOperasional({
                         className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 transition group-hover:text-emerald-700"
                     />
                 </div>
-
-                {modul === 'Penjualan' && (
-                    <div className="order-3 grid w-full grid-cols-3 rounded-2xl border border-slate-200/90 bg-white p-1 shadow-sm lg:order-2 lg:ml-auto lg:inline-flex lg:w-auto">
-                        {sectorChips.map((s) => (
-                            <button
-                                key={s.id}
-                                type="button"
-                                onClick={() => { setFilterSector(s.id); setPage(1) }}
-                                className={`rounded-xl px-3 py-2 text-center text-xs font-semibold transition sm:px-3.5 ${
-                                    activeSector === s.id
-                                        ? 'bg-emerald-700 text-white shadow-sm'
-                                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                                }`}
-                            >
-                                {s.label}
-                            </button>
-                        ))}
-                    </div>
-                )}
             </div>
 
             {/* KPI Ringkas (2 kolom di mobile, 4 kolom di desktop) */}
@@ -1111,8 +1093,7 @@ export default function ModulOperasional({
                     <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                         <div>
                             <h2 className="text-sm font-bold text-slate-800">
-                                Visualisasi {modul}
-                                {modul === 'Penjualan' && ' per Provinsi'}
+                                {modul === 'Penjualan' ? 'Penjualan per Provinsi' : modul}
                             </h2>
                             <p className="mt-0.5 text-xs text-slate-400">Periode {periodSubLabel}</p>
                         </div>
