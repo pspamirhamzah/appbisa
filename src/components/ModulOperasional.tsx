@@ -6,6 +6,7 @@ import {
     ArrowUp,
     ArrowUpDown,
     BarChart3,
+    CalendarDays,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
@@ -840,16 +841,28 @@ export default function ModulOperasional({
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-start sm:self-auto">
-                    <span className="text-xs font-semibold text-slate-500">Tahun:</span>
-                    <select
-                        value={activeYear}
-                        onChange={(e) => { setYear(e.target.value); setPage(1) }}
-                        className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-bold tabular-nums text-slate-800 shadow-sm outline-none focus:border-emerald-500"
-                    >
-                        <option value="">Semua Tahun</option>
-                        {years.map((y) => <option key={y} value={y}>{y}</option>)}
-                    </select>
+                <div className="group relative inline-flex items-center gap-2.5 self-start rounded-2xl border border-slate-200/90 bg-white py-1.5 pl-2 pr-3 shadow-sm transition hover:border-emerald-300 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/15 sm:self-auto">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition group-hover:bg-emerald-100/80">
+                        <CalendarDays size={16} />
+                    </div>
+                    <div className="flex flex-col pr-5">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            Tahun Data
+                        </span>
+                        <select
+                            aria-label="Filter Tahun"
+                            value={activeYear}
+                            onChange={(e) => { setYear(e.target.value); setPage(1) }}
+                            className="cursor-pointer appearance-none bg-transparent text-sm font-bold tabular-nums text-slate-800 outline-none"
+                        >
+                            <option value="">Semua Tahun</option>
+                            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                        </select>
+                    </div>
+                    <ChevronDown
+                        size={15}
+                        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition group-hover:text-emerald-700"
+                    />
                 </div>
             </div>
 
