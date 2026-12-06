@@ -35,6 +35,7 @@ export type ModulType =
 
 interface ModulOperasionalProps {
     modul: ModulType
+    selectedYear?: string
     salesData: DataRecord[]
     stockData: DataRecord[]
     korporasiData: DataRecord[]
@@ -93,6 +94,7 @@ function getCapaianTone(pct: number): string {
 
 export default function ModulOperasional({
     modul,
+    selectedYear,
     salesData,
     stockData,
     korporasiData,
@@ -104,7 +106,6 @@ export default function ModulOperasional({
     products,
     regions,
 }: ModulOperasionalProps) {
-    const [year, setYear] = useState('')
     const [filterSector, setFilterSector] = useState('')
     const [filterProduct, setFilterProduct] = useState('')
     const [salesTab, setSalesTab] = useState<SalesTableTab>('REALISASI')
@@ -185,7 +186,7 @@ export default function ModulOperasional({
         return [...set].sort((a, b) => Number(b) - Number(a))
     }, [rowsBySector])
 
-    const activeYear = year && years.includes(year) ? year : years[0] ?? ''
+    const activeYear = selectedYear !== undefined ? selectedYear : years[0] ?? ''
 
     const rowsByYear = useMemo(() => {
         if (!activeYear) return rowsBySector
@@ -934,9 +935,9 @@ export default function ModulOperasional({
 
     return (
         <div className={`space-y-6 ${modul === 'Penjualan' ? 'pb-20' : ''}`}>
-            {/* Bar Kontrol Atas: Chip Sektor & Filter Tahun */}
-            <div className={`flex flex-wrap items-center gap-3 ${modul === 'Penjualan' ? 'justify-between' : 'justify-end'}`}>
-                {modul === 'Penjualan' && (
+            {/* Bar Kontrol Atas: Chip Sektor */}
+            {modul === 'Penjualan' && (
+                <div className="flex items-center justify-between gap-3">
                     <div className="grid w-full grid-cols-3 rounded-2xl border border-slate-200/90 bg-white p-1 shadow-sm sm:inline-flex sm:w-auto">
                         {sectorChips.map((s) => (
                             <button
@@ -953,31 +954,8 @@ export default function ModulOperasional({
                             </button>
                         ))}
                     </div>
-                )}
-
-                <div className="group relative ml-auto inline-flex items-center gap-2 rounded-2xl border border-slate-200/90 bg-white py-1.5 pl-2 pr-3 shadow-sm transition hover:border-emerald-300 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/15">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition group-hover:bg-emerald-100/80">
-                        <CalendarDays size={16} />
-                    </div>
-                    <div className="flex flex-col pr-4">
-                        <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-400 sm:text-[10px]">
-                            Tahun Data
-                        </span>
-                        <select
-                            aria-label="Filter Tahun"
-                            value={activeYear}
-                            onChange={(e) => { setYear(e.target.value); setPage(1) }}
-                            className="cursor-pointer appearance-none bg-transparent text-sm font-bold tabular-nums text-slate-800 outline-none"
-                        >
-                            {years.map((y) => <option key={y} value={y}>{y}</option>)}
-                        </select>
-                    </div>
-                    <ChevronDown
-                        size={15}
-                        className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 transition group-hover:text-emerald-700"
-                    />
                 </div>
-            </div>
+            )}
 
             {/* KPI Ringkas (2 kolom di mobile, 4 kolom di desktop) */}
             <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${summaryCards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
