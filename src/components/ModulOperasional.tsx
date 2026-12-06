@@ -3,8 +3,10 @@ import ReactECharts from 'echarts-for-react'
 import {
     Activity,
     ArrowDown,
+    ArrowDownRight,
     ArrowUp,
     ArrowUpDown,
+    ArrowUpRight,
     BarChart3,
     CalendarDays,
     ChevronDown,
@@ -14,8 +16,10 @@ import {
     Factory,
     Globe2,
     Package,
+    Scale,
     Search,
     Sparkles,
+    Target,
     TrendingUp,
     Warehouse,
 } from 'lucide-react'
@@ -694,7 +698,7 @@ export default function ModulOperasional({
         return null
     }, [modul, filtered, regions, showAllRegions])
 
-    // Ringkasan KPI (selalu dari semua data: Realisasi + Alokasi)
+    // Ringkasan KPI (selalu dari semua data: Realisasi + Alokasi) + Growth YTD
     const salesTotals = useMemo(() => {
         const alokasi = filtered
             .filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'ALOKASI')
@@ -704,27 +708,142 @@ export default function ModulOperasional({
             .reduce((s, r) => s + num(r.TONASE), 0)
         const gap = alokasi - realisasi
         const pct = alokasi > 0 ? (realisasi / alokasi) * 100 : 0
-        return { alokasi, realisasi, gap, pct }
-    }, [filtered])
+
+        let growthYtd: number | null = null
+        let ytdSub = 'Pilih tahun tertentu'
+
+        if (modul === 'Penjualan' && activeYear && /^\d{4}$/.test(activeYear)) {
+            const prevYear = String(Number(activeYear) - 1)
+            const q = search.trim().toLowerCase()
+            const matchesBase = (r: DataRecord) => {
+                if (activeSector && txt(r.SEKTOR_ID) !== activeSector) return false
+                if (activeProduct && txt(r.PRODUK_ID) !== activeProduct) return false
+                if (!q) return true
+                return [
+                    ...Object.values(r).map(txt),
+                    sectorName(r.SEKTOR_ID),
+                    productName(r.PRODUK_ID),
+                    regionName(r.WILAYAH_ID),
+                ]
+                    .join(' ')
+                    .toLowerCase()
+                    .includes(q)
+            }
+
+            const currRealRows = rawRows.filter(
+                (r) =>
+                    txt(r.PERIODE).startsWith(activeYear) &&
+                    txt(r.JENIS_DATA).toUpperCase() === 'REALISASI' &&
+                    matchesBase(r),
+            )
+            const maxMonth = currRealRows.reduce((mx, r) => {
+                const m = Number(txt(r.PERIODE).slice(5, 7))
+                return m >= 1 && m <= 12 && num(r.TONASE) > 0 ? Math.max(mx, m) : mx
+            }, 0)
+
+            if (maxMonth > 0) {
+                const currYtd = currRealRows
+                    .filter((r) => {
+                        const m = Number(txt(r.PERIODE).slice(5, 7))
+                        return m >= 1 && m <= maxMonth
+                    })
+                    .reduce((s, r) => s + num(r.TONASE), 0)
+
+                const prevYtd = rawRows
+                    .filter((r) => {
+                        const m = Number(txt(r.PERIODE).slice(5, 7))
+                        return (
+                            txt(r.PERIODE).startsWith(prevYear) &&
+                            txt(r.JENIS_DATA).toUpperCase() === 'REALISASI' &&
+                            m >= 1 &&
+                            m <= maxMonth &&
+                            matchesBase(r)
+                        )
+                    })
+                    .reduce((s, r) => s + num(r.TONASE), 0)
+
+                const monthLabel = maxMonth === 1 ? 'Jan' : `Jan–${MONTHS[maxMonth - 1]}`
+                if (prevYtd > 0) {
+                    growthYtd = ((currYtd - prevYtd) / prevYtd) * 100
+                    ytdSub = `${monthLabel} ${activeYear} vs ${prevYear}`
+                } else {
+                    ytdSub = `Data ${prevYear} belum tersedia`
+                }
+            } else {
+                ytdSub = 'Belum ada realisasi'
+            }
+        }
+
+        return { alokasi, realisasi, gap, pct, growthYtd, ytdSub }
+    }, [modul, filtered, rawRows, activeYear, activeSector, activeProduct, search, sectors, products, regions])
 
     const periodSubLabel = activeYear || 'Semua Tahun'
 
-    const summaryCards = useMemo(() => {
+    type SummaryCard = {
+        label: string
+        value: string
+        unit?: string
+        sub: string
+        icon: typeof TrendingUp
+        tone: 'emerald' | 'slate' | 'amber' | 'teal' | 'rose'
+        progress?: number
+    }
+
+    const summaryCards: SummaryCard[] = useMemo(() => {
         if (modul === 'Penjualan') {
+            const growthVal = salesTotals.growthYtd
             return [
-                { label: 'Total Realisasi', value: `${fmt(salesTotals.realisasi)} ton`, sub: periodSubLabel },
-                { label: 'Total Alokasi', value: `${fmt(salesTotals.alokasi)} ton`, sub: `${filtered.length.toLocaleString('id-ID')} baris data` },
-                { label: 'Sisa Alokasi (Gap)', value: `${fmt(salesTotals.gap)} ton`, sub: 'Alokasi - Realisasi' },
-                { label: 'Pencapaian', value: `${fmt(salesTotals.pct, 1)}%`, sub: 'Realisasi vs Alokasi' },
+                {
+                    label: 'Total Realisasi',
+                    value: fmt(salesTotals.realisasi, 0),
+                    unit: 'ton',
+                    sub: `Periode ${periodSubLabel}`,
+                    icon: TrendingUp,
+                    tone: 'emerald',
+                },
+                {
+                    label: 'Total Alokasi',
+                    value: fmt(salesTotals.alokasi, 0),
+                    unit: 'ton',
+                    sub: `${filtered.length.toLocaleString('id-ID')} baris data`,
+                    icon: Package,
+                    tone: 'slate',
+                },
+                {
+                    label: 'Sisa Alokasi',
+                    value: fmt(salesTotals.gap, 0),
+                    unit: 'ton',
+                    sub: 'Alokasi - Realisasi',
+                    icon: Scale,
+                    tone: 'amber',
+                },
+                {
+                    label: 'Pencapaian',
+                    value: `${fmt(salesTotals.pct, 1)}%`,
+                    sub: 'Realisasi vs Alokasi',
+                    icon: Target,
+                    tone: salesTotals.pct >= 85 ? 'emerald' : salesTotals.pct >= 60 ? 'amber' : 'rose',
+                    progress: Math.min(100, Math.max(0, salesTotals.pct)),
+                },
+                {
+                    label: 'Growth YTD',
+                    value:
+                        growthVal === null
+                            ? '—'
+                            : `${growthVal >= 0 ? '+' : ''}${fmt(growthVal, 1)}%`,
+                    sub: salesTotals.ytdSub,
+                    icon: growthVal !== null && growthVal < 0 ? ArrowDownRight : ArrowUpRight,
+                    tone: growthVal === null ? 'slate' : growthVal >= 0 ? 'emerald' : 'rose',
+                },
             ]
         }
         if (modul === 'Stok') {
             const total = filtered.reduce((s, r) => s + num(r.TONASE), 0)
             const wilayahCount = new Set(filtered.map((r) => txt(r.WILAYAH_ID)).filter(Boolean)).size
             return [
-                { label: 'Akumulasi Stok Aktual', value: `${fmt(total)} ton`, sub: periodSubLabel },
-                { label: 'Cakupan Wilayah', value: `${wilayahCount} Provinsi`, sub: 'Wilayah tercatat' },
-                { label: 'Jumlah Record', value: filtered.length.toLocaleString('id-ID'), sub: 'Data stok aktual' },
+                { label: 'Akumulasi Stok Aktual', value: fmt(total, 0), unit: 'ton', sub: periodSubLabel, icon: Warehouse, tone: 'emerald' },
+                { label: 'Cakupan Wilayah', value: fmt(wilayahCount, 0), unit: 'Provinsi', sub: 'Wilayah tercatat', icon: Globe2, tone: 'slate' },
+                { label: 'Jumlah Record', value: filtered.length.toLocaleString('id-ID'), sub: 'Data stok aktual', icon: BarChart3, tone: 'teal' },
             ]
         }
         if (modul === 'Distribusi') {
@@ -732,9 +851,9 @@ export default function ModulOperasional({
             const truk = filtered.filter((r) => txt(r.TRANSPORTASI).toUpperCase() === 'TRUK').reduce((s, r) => s + num(r.TONASE), 0)
             const kapal = filtered.filter((r) => txt(r.TRANSPORTASI).toUpperCase() === 'KAPAL').reduce((s, r) => s + num(r.TONASE), 0)
             return [
-                { label: 'Total Distribusi', value: `${fmt(total)} ton`, sub: `${filtered.length.toLocaleString('id-ID')} pengiriman` },
-                { label: 'Via Truk', value: `${fmt(truk)} ton`, sub: `${total > 0 ? fmt((truk / total) * 100, 1) : 0}% porsi` },
-                { label: 'Via Kapal', value: `${fmt(kapal)} ton`, sub: `${total > 0 ? fmt((kapal / total) * 100, 1) : 0}% porsi` },
+                { label: 'Total Distribusi', value: fmt(total, 0), unit: 'ton', sub: `${filtered.length.toLocaleString('id-ID')} pengiriman`, icon: Package, tone: 'emerald' },
+                { label: 'Via Truk', value: fmt(truk, 0), unit: 'ton', sub: `${total > 0 ? fmt((truk / total) * 100, 1) : 0}% porsi`, icon: TrendingUp, tone: 'slate' },
+                { label: 'Via Kapal', value: fmt(kapal, 0), unit: 'ton', sub: `${total > 0 ? fmt((kapal / total) * 100, 1) : 0}% porsi`, icon: Globe2, tone: 'teal' },
             ]
         }
         if (modul === 'Lini 1') {
@@ -742,9 +861,9 @@ export default function ModulOperasional({
             const curah = filtered.reduce((s, r) => s + num(r.CURAH), 0)
             const kantong = filtered.reduce((s, r) => s + num(r.SUBSIDI) + num(r.NON_SUBSIDI), 0)
             return [
-                { label: 'Total Produksi Lini 1', value: `${fmt(prod)} ton`, sub: periodSubLabel },
-                { label: 'Pengeluaran Curah', value: `${fmt(curah)} ton`, sub: 'Stok/muat curah' },
-                { label: 'Subsidi + Non-Subsidi', value: `${fmt(kantong)} ton`, sub: 'Inbag Lini 1' },
+                { label: 'Total Produksi Lini 1', value: fmt(prod, 0), unit: 'ton', sub: periodSubLabel, icon: Factory, tone: 'emerald' },
+                { label: 'Pengeluaran Curah', value: fmt(curah, 0), unit: 'ton', sub: 'Stok/muat curah', icon: Warehouse, tone: 'slate' },
+                { label: 'Subsidi + Non-Subsidi', value: fmt(kantong, 0), unit: 'ton', sub: 'Inbag Lini 1', icon: Package, tone: 'teal' },
             ]
         }
         if (modul === 'Harga Global') {
@@ -752,15 +871,15 @@ export default function ModulOperasional({
             const max = filtered.reduce((m, r) => Math.max(m, num(r.HARGA)), 0)
             const markets = new Set(filtered.map((r) => txt(r.WILAYAH_PASAR)).filter(Boolean)).size
             return [
-                { label: 'Rata-rata Harga', value: `$${fmt(avg)}`, sub: 'USD / ton' },
-                { label: 'Harga Tertinggi', value: `$${fmt(max)}`, sub: periodSubLabel },
-                { label: 'Wilayah Pasar', value: `${markets} Pasar`, sub: `${filtered.length} titik harga` },
+                { label: 'Rata-rata Harga', value: `$${fmt(avg, 0)}`, unit: '/ ton', sub: 'USD rata-rata', icon: Globe2, tone: 'emerald' },
+                { label: 'Harga Tertinggi', value: `$${fmt(max, 0)}`, unit: '/ ton', sub: periodSubLabel, icon: TrendingUp, tone: 'amber' },
+                { label: 'Wilayah Pasar', value: fmt(markets, 0), unit: 'Pasar', sub: `${filtered.length} titik harga`, icon: BarChart3, tone: 'slate' },
             ]
         }
         return [
-            { label: 'Total Catatan AI', value: filtered.length.toLocaleString('id-ID'), sub: 'Kebijakan & wawasan' },
-            { label: 'Periode Tercatat', value: `${new Set(filtered.map((r) => txt(r.PERIODE))).size} Bulan`, sub: periodSubLabel },
-            { label: 'Kategori', value: `${new Set(filtered.map((r) => txt(r.KATEGORI)).filter(Boolean)).size} Topik`, sub: 'INFO_AI' },
+            { label: 'Total Catatan AI', value: filtered.length.toLocaleString('id-ID'), sub: 'Kebijakan & wawasan', icon: Sparkles, tone: 'emerald' },
+            { label: 'Periode Tercatat', value: `${new Set(filtered.map((r) => txt(r.PERIODE))).size}`, unit: 'Bulan', sub: periodSubLabel, icon: CalendarDays, tone: 'slate' },
+            { label: 'Kategori', value: `${new Set(filtered.map((r) => txt(r.KATEGORI)).filter(Boolean)).size}`, unit: 'Topik', sub: 'INFO_AI', icon: BarChart3, tone: 'teal' },
         ]
     }, [modul, filtered, salesTotals, periodSubLabel])
 
@@ -853,14 +972,69 @@ export default function ModulOperasional({
             </div>
 
             {/* KPI Ringkas */}
-            <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${summaryCards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
-                {summaryCards.map((c) => (
-                    <div key={c.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <div className="text-xs font-semibold text-slate-500">{c.label}</div>
-                        <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-slate-900">{c.value}</div>
-                        <div className="mt-1 text-xs text-slate-400">{c.sub}</div>
-                    </div>
-                ))}
+            <div
+                className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${
+                    summaryCards.length === 5
+                        ? 'lg:grid-cols-3 xl:grid-cols-5'
+                        : summaryCards.length === 4
+                          ? 'lg:grid-cols-4'
+                          : 'lg:grid-cols-3'
+                }`}
+            >
+                {summaryCards.map((c) => {
+                    const CardIcon = c.icon
+                    const toneBadge = {
+                        emerald: 'bg-emerald-50 text-emerald-700',
+                        slate: 'bg-slate-100 text-slate-600',
+                        amber: 'bg-amber-50 text-amber-700',
+                        teal: 'bg-teal-50 text-teal-700',
+                        rose: 'bg-rose-50 text-rose-700',
+                    }[c.tone]
+                    const valueColor =
+                        c.label === 'Growth YTD' && c.value !== '—'
+                            ? c.tone === 'rose'
+                                ? 'text-rose-600'
+                                : 'text-emerald-700'
+                            : 'text-slate-900'
+                    return (
+                        <div
+                            key={c.label}
+                            className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition hover:border-emerald-200 hover:shadow-md"
+                        >
+                            <div className="flex items-start justify-between gap-3">
+                                <span className="text-xs font-semibold text-slate-500">{c.label}</span>
+                                <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${toneBadge}`}>
+                                    <CardIcon size={17} />
+                                </div>
+                            </div>
+
+                            <div className="mt-3">
+                                <div className={`text-2xl font-extrabold tracking-tight tabular-nums ${valueColor}`}>
+                                    {c.value}
+                                    {c.unit && (
+                                        <span className="ml-1.5 text-xs font-semibold text-slate-400">{c.unit}</span>
+                                    )}
+                                </div>
+                                {typeof c.progress === 'number' && (
+                                    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                                        <div
+                                            className={`h-full rounded-full transition-all ${
+                                                c.progress >= 85
+                                                    ? 'bg-emerald-600'
+                                                    : c.progress >= 60
+                                                      ? 'bg-amber-500'
+                                                      : 'bg-rose-500'
+                                            }`}
+                                            style={{ width: `${c.progress}%` }}
+                                        />
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="mt-2.5 text-[11px] font-medium text-slate-400">{c.sub}</div>
+                        </div>
+                    )
+                })}
             </div>
 
             {/* Filter Bar di Bawah KPI */}
