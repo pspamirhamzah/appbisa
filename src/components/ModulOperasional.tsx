@@ -2,12 +2,17 @@ import { useMemo, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import {
     Activity,
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
     BarChart3,
     ChevronLeft,
     ChevronRight,
+    Download,
     Factory,
     Globe2,
     Package,
+    RotateCcw,
     Search,
     Sparkles,
     TrendingUp,
@@ -37,7 +42,25 @@ interface ModulOperasionalProps {
     regions: DataRecord[]
 }
 
+type SortDir = 'asc' | 'desc'
+type SalesGroupBy = 'provinsi' | 'produk' | 'sektor'
+type SalesJenisFilter = '' | 'REALISASI' | 'ALOKASI'
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+const MONTH_OPTIONS = [
+    { value: '01', label: 'Januari' },
+    { value: '02', label: 'Februari' },
+    { value: '03', label: 'Maret' },
+    { value: '04', label: 'April' },
+    { value: '05', label: 'Mei' },
+    { value: '06', label: 'Juni' },
+    { value: '07', label: 'Juli' },
+    { value: '08', label: 'Agustus' },
+    { value: '09', label: 'September' },
+    { value: '10', label: 'Oktober' },
+    { value: '11', label: 'November' },
+    { value: '12', label: 'Desember' },
+]
 const PAGE_SIZE = 20
 
 const txt = (v: unknown) => String(v ?? '').trim()
@@ -54,6 +77,13 @@ function num(v: unknown): number {
 
 const fmt = (n: number, max = 2) =>
     new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: max }).format(n)
+
+function fmtCompact(n: number): string {
+    const abs = Math.abs(n)
+    if (abs >= 1_000_000) return `${fmt(n / 1_000_000, 1)} jt`
+    if (abs >= 1_000) return `${fmt(n / 1_000, 0)} rb`
+    return fmt(n, 0)
+}
 
 function fmtPeriod(p: unknown): string {
     const s = txt(p)
@@ -78,11 +108,19 @@ export default function ModulOperasional({
     regions,
 }: ModulOperasionalProps) {
     const [year, setYear] = useState('')
+    const [filterMonth, setFilterMonth] = useState('')
     const [filterSector, setFilterSector] = useState('')
     const [filterProduct, setFilterProduct] = useState('')
     const [filterRegion, setFilterRegion] = useState('')
+    const [filterJenis, setFilterJenis] = useState<SalesJenisFilter>('')
     const [search, setSearch] = useState('')
     const [page, setPage] = useState(1)
+
+    // Opsi Grafik & Sorting Tabel
+    const [salesGroupBy, setSalesGroupBy] = useState<SalesGroupBy>('provinsi')
+    const [showAllRegions, setShowAllRegions] = useState(false)
+    const [sortKey, setSortKey] = useState<string>('PERIODE')
+    const [sortDir, setSortDir] = useState<SortDir>('desc')
 
     const sectorName = (id: unknown) =>
         txt(sectors.find((i) => txt(i.SEKTOR_ID) === txt(id))?.NAMA_SEKTOR) || txt(id) || '—'
@@ -115,11 +153,35 @@ export default function ModulOperasional({
 
     const activeYear = year && years.includes(year) ? year : years[0] ?? ''
 
+    const hasActiveFilters = Boolean(
+        filterMonth ||
+            filterSector ||
+            filterProduct ||
+            filterRegion ||
+            filterJenis ||
+            search.trim() ||
+            (year && years[0] && year !== years[0]),
+    )
+
+    function handleResetFilters() {
+        setYear(years[0] ?? '')
+        setFilterMonth('')
+        setFilterSector('')
+        setFilterProduct('')
+        setFilterRegion('')
+        setFilterJenis('')
+        setSearch('')
+        setPage(1)
+    }
+
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase()
         return rawRows.filter((r) => {
-            if (activeYear && !txt(r.PERIODE).startsWith(activeYear)) return false
+            const period = txt(r.PERIODE)
+            if (activeYear && !period.startsWith(activeYear)) return false
+            if (filterMonth && period.slice(5, 7) !== filterMonth) return false
             if (filterSector && txt(r.SEKTOR_ID) !== filterSector) return false
+            if (modul === 'Penjualan' && filterJenis && txt(r.JENIS_DATA).toUpperCase() !== filterJenis) return false
             if (filterProduct) {
                 if (modul === 'Harga Global') {
                     if (txt(r.PRODUK).toUpperCase() !== filterProduct.toUpperCase()) return false
@@ -139,45 +201,247 @@ export default function ModulOperasional({
                 .toLowerCase()
             return combined.includes(q)
         })
-    }, [rawRows, activeYear, filterSector, filterProduct, filterRegion, search, modul, sectors, products, regions])
+    }, [rawRows, activeYear, filterMonth, filterSector, filterProduct, filterRegion, filterJenis, search, modul, sectors, products, regions])
 
-    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+    // Sorting baris tabel
+    const sorted = useMemo(() => {
+        const list = [...filtered]
+        const numericKeys = new Set(['TONASE', 'PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI', 'HARGA'])
+        list.sort((a, b) => {
+            let va: string | number
+            let vb: string | number
+            if (numericKeys.has(sortKey)) {
+                va = num(a[sortKey])
+                vb = num(b[sortKey])
+            } else if (sortKey === 'SEKTOR') {
+                va = sectorName(a.SEKTOR_ID)
+                vb = sectorName(b.SEKTOR_ID)
+            } else if (sortKey === 'PRODUK') {
+                va = modul === 'Harga Global' ? txt(a.PRODUK) : productName(a.PRODUK_ID)
+                vb = modul === 'Harga Global' ? txt(b.PRODUK) : productName(b.PRODUK_ID)
+            } else if (sortKey === 'WILAYAH') {
+                va = a.WILAYAH_ID ? regionName(a.WILAYAH_ID) : txt(a.PASAR || a.WILAYAH_PASAR)
+                vb = b.WILAYAH_ID ? regionName(b.WILAYAH_ID) : txt(b.PASAR || b.WILAYAH_PASAR)
+            } else {
+                va = txt(a[sortKey])
+                vb = txt(b[sortKey])
+            }
+            if (typeof va === 'number' && typeof vb === 'number') {
+                return sortDir === 'asc' ? va - vb : vb - va
+            }
+            return sortDir === 'asc'
+                ? String(va).localeCompare(String(vb), 'id')
+                : String(vb).localeCompare(String(va), 'id')
+        })
+        return list
+    }, [filtered, sortKey, sortDir, modul, sectors, products, regions])
+
+    function toggleSort(key: string) {
+        if (sortKey === key) {
+            setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+        } else {
+            setSortKey(key)
+            setSortDir(key === 'TONASE' || key === 'PRODUKSI' || key === 'HARGA' || key === 'PERIODE' ? 'desc' : 'asc')
+        }
+        setPage(1)
+    }
+
+    const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE))
     const safePage = Math.min(page, totalPages)
-    const visible = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+    const visible = sorted.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+
+    // =====================================================
+    // EXPORT CSV (MENGIKUTI FILTER AKTIF)
+    // =====================================================
+    function handleExportCsv() {
+        if (sorted.length === 0) return
+        let headers: string[] = []
+        let rows: (string | number)[][] = []
+
+        if (modul === 'Penjualan') {
+            headers = ['Periode', 'Sektor', 'Produk', 'Wilayah / Pasar', 'Jenis', 'Tonase']
+            rows = sorted.map((r) => [
+                fmtPeriod(r.PERIODE),
+                sectorName(r.SEKTOR_ID),
+                productName(r.PRODUK_ID),
+                r.WILAYAH_ID ? regionName(r.WILAYAH_ID) : txt(r.PASAR) || '—',
+                txt(r.JENIS_DATA),
+                num(r.TONASE),
+            ])
+        } else if (modul === 'Stok') {
+            headers = ['Periode', 'Produk', 'Provinsi', 'Jenis Stok', 'Tonase']
+            rows = sorted.map((r) => [
+                fmtPeriod(r.PERIODE),
+                productName(r.PRODUK_ID),
+                regionName(r.WILAYAH_ID),
+                txt(r.JENIS_STOK),
+                num(r.TONASE),
+            ])
+        } else if (modul === 'Distribusi') {
+            headers = ['Periode', 'Provinsi', 'Sektor', 'Produk', 'Kemasan', 'Transportasi', 'Tonase']
+            rows = sorted.map((r) => [
+                fmtPeriod(r.PERIODE),
+                regionName(r.WILAYAH_ID),
+                sectorName(r.SEKTOR_ID),
+                productName(r.PRODUK_ID),
+                txt(r.KEMASAN),
+                txt(r.TRANSPORTASI),
+                num(r.TONASE),
+            ])
+        } else if (modul === 'Lini 1') {
+            headers = ['Periode', 'Produk', 'Produksi', 'Curah', 'Subsidi', 'Non-Subsidi']
+            rows = sorted.map((r) => [
+                fmtPeriod(r.PERIODE),
+                productName(r.PRODUK_ID),
+                num(r.PRODUKSI),
+                num(r.CURAH),
+                num(r.SUBSIDI),
+                num(r.NON_SUBSIDI),
+            ])
+        } else if (modul === 'Harga Global') {
+            headers = ['Periode', 'Produk', 'Wilayah Pasar', 'Harga (USD)']
+            rows = sorted.map((r) => [
+                fmtPeriod(r.PERIODE),
+                txt(r.PRODUK),
+                txt(r.WILAYAH_PASAR),
+                num(r.HARGA),
+            ])
+        }
+
+        const escapeCell = (v: string | number) => {
+            const s = String(v ?? '')
+            return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+        }
+        const csv = [headers, ...rows].map((row) => row.map(escapeCell).join(',')).join('\n')
+        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        const slug = modul.toLowerCase().replace(/\s+/g, '-')
+        a.href = url
+        a.download = `${slug}-${activeYear || 'semua'}${filterMonth ? `-${filterMonth}` : ''}.csv`
+        a.click()
+        URL.revokeObjectURL(url)
+    }
 
     // =====================================================
     // GRAFIK & KPI PER MODUL
     // =====================================================
 
-    const chartOption = useMemo(() => {
+    const chartMeta = useMemo(() => {
         if (modul === 'Penjualan') {
-            const byRegion: Record<string, number> = {}
+            const map: Record<string, { realisasi: number; alokasi: number }> = {}
             filtered.forEach((r) => {
-                if (txt(r.JENIS_DATA).toUpperCase() !== 'REALISASI') return
-                const label = r.WILAYAH_ID ? regionName(r.WILAYAH_ID) : txt(r.PASAR) || 'KORPORASI'
-                byRegion[label] = (byRegion[label] ?? 0) + num(r.TONASE)
+                let label = 'Lainnya'
+                if (salesGroupBy === 'provinsi') {
+                    label = r.WILAYAH_ID ? regionName(r.WILAYAH_ID) : txt(r.PASAR) || 'KORPORASI'
+                } else if (salesGroupBy === 'produk') {
+                    label = productName(r.PRODUK_ID)
+                } else {
+                    label = sectorName(r.SEKTOR_ID)
+                }
+                if (!map[label]) map[label] = { realisasi: 0, alokasi: 0 }
+                const jenis = txt(r.JENIS_DATA).toUpperCase()
+                if (jenis === 'REALISASI') map[label].realisasi += num(r.TONASE)
+                else if (jenis === 'ALOKASI') map[label].alokasi += num(r.TONASE)
             })
-            const top = Object.entries(byRegion)
-                .sort((a, b) => b[1] - a[1])
-                .slice(0, 10)
-            return {
-                tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${fmt(v)} ton` },
-                grid: { left: 10, right: 20, top: 15, bottom: 20, containLabel: true },
-                xAxis: { type: 'value', axisLabel: { color: '#64748b', fontSize: 10 } },
+
+            const allEntries = Object.entries(map).sort((a, b) => {
+                const primaryA = filterJenis === 'ALOKASI' ? a[1].alokasi : a[1].realisasi || a[1].alokasi
+                const primaryB = filterJenis === 'ALOKASI' ? b[1].alokasi : b[1].realisasi || b[1].alokasi
+                return primaryB - primaryA
+            })
+
+            const sliced = salesGroupBy === 'provinsi' && !showAllRegions ? allEntries.slice(0, 10) : allEntries
+            const ordered = [...sliced].reverse()
+
+            const option = {
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'shadow' },
+                    formatter: (params: Array<{ name: string }>) => {
+                        const label = params[0]?.name ?? ''
+                        const item = map[label] ?? { realisasi: 0, alokasi: 0 }
+                        const gap = item.alokasi - item.realisasi
+                        const pct = item.alokasi > 0 ? (item.realisasi / item.alokasi) * 100 : 0
+                        return [
+                            `<div style="font-weight:700;margin-bottom:4px">${label}</div>`,
+                            `Realisasi: <b>${fmt(item.realisasi)} ton</b>`,
+                            `Alokasi: <b>${fmt(item.alokasi)} ton</b>`,
+                            `Sisa Alokasi: <b>${fmt(gap)} ton</b>`,
+                            `Pencapaian: <b>${fmt(pct, 1)}%</b>`,
+                        ].join('<br/>')
+                    },
+                },
+                legend: {
+                    bottom: 0,
+                    textStyle: { color: '#64748b', fontSize: 11 },
+                },
+                grid: { left: 10, right: 115, top: 15, bottom: 38, containLabel: true },
+                xAxis: {
+                    type: 'value',
+                    axisLabel: {
+                        color: '#64748b',
+                        fontSize: 10,
+                        formatter: (v: number) => fmtCompact(v),
+                    },
+                    splitLine: { lineStyle: { color: '#f1f5f9' } },
+                },
                 yAxis: {
                     type: 'category',
-                    data: top.map((i) => i[0]).reverse(),
+                    data: ordered.map(([name]) => name),
                     axisLabel: { color: '#334155', fontSize: 11 },
                 },
                 series: [
-                    {
-                        name: 'Realisasi',
-                        type: 'bar',
-                        data: top.map((i) => i[1]).reverse(),
-                        itemStyle: { color: '#059669', borderRadius: [0, 6, 6, 0] },
-                    },
+                    ...(filterJenis !== 'ALOKASI'
+                        ? [
+                              {
+                                  name: 'Realisasi',
+                                  type: 'bar',
+                                  barMaxWidth: 16,
+                                  data: ordered.map(([, val]) => val.realisasi),
+                                  itemStyle: { color: '#059669', borderRadius: [0, 6, 6, 0] },
+                                  label: {
+                                      show: true,
+                                      position: 'right',
+                                      color: '#1e293b',
+                                      fontSize: 10,
+                                      fontWeight: 600,
+                                      formatter: (p: { dataIndex: number; value: number }) => {
+                                          const alok = ordered[p.dataIndex]?.[1].alokasi ?? 0
+                                          const pct = alok > 0 ? ` · ${fmt((p.value / alok) * 100, 0)}%` : ''
+                                          return `${fmtCompact(p.value)}${pct}`
+                                      },
+                                  },
+                              },
+                          ]
+                        : []),
+                    ...(filterJenis !== 'REALISASI'
+                        ? [
+                              {
+                                  name: 'Alokasi',
+                                  type: 'bar',
+                                  barMaxWidth: 14,
+                                  data: ordered.map(([, val]) => val.alokasi),
+                                  itemStyle: { color: '#cbd5e1', borderRadius: [0, 6, 6, 0] },
+                                  label:
+                                      filterJenis === 'ALOKASI'
+                                          ? {
+                                                show: true,
+                                                position: 'right',
+                                                color: '#334155',
+                                                fontSize: 10,
+                                                fontWeight: 600,
+                                                formatter: (p: { value: number }) => `${fmtCompact(p.value)} ton`,
+                                            }
+                                          : { show: false },
+                              },
+                          ]
+                        : []),
                 ],
             }
+
+            const chartHeight = Math.max(300, ordered.length * 36 + 70)
+            return { option, totalGroups: allEntries.length, chartHeight }
         }
 
         if (modul === 'Stok') {
@@ -187,18 +451,25 @@ export default function ModulOperasional({
                 if (m >= 1 && m <= 12) byMonth[m - 1] += num(r.TONASE)
             })
             return {
-                tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${fmt(v)} ton` },
-                grid: { left: 15, right: 20, top: 20, bottom: 25, containLabel: true },
-                xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#64748b', fontSize: 10 } },
-                yAxis: { type: 'value', axisLabel: { color: '#64748b', fontSize: 10 } },
-                series: [
-                    {
-                        name: 'Stok Aktual',
-                        type: 'bar',
-                        data: byMonth,
-                        itemStyle: { color: '#0284c7', borderRadius: [6, 6, 0, 0] },
+                option: {
+                    tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${fmt(v)} ton` },
+                    grid: { left: 15, right: 20, top: 20, bottom: 25, containLabel: true },
+                    xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#64748b', fontSize: 10 } },
+                    yAxis: {
+                        type: 'value',
+                        axisLabel: { color: '#64748b', fontSize: 10, formatter: (v: number) => fmtCompact(v) },
                     },
-                ],
+                    series: [
+                        {
+                            name: 'Stok Aktual',
+                            type: 'bar',
+                            data: byMonth,
+                            itemStyle: { color: '#0284c7', borderRadius: [6, 6, 0, 0] },
+                        },
+                    ],
+                },
+                totalGroups: 12,
+                chartHeight: 300,
             }
         }
 
@@ -210,18 +481,26 @@ export default function ModulOperasional({
             })
             const data = Object.entries(byTransport).map(([name, value]) => ({ name, value }))
             return {
-                tooltip: { trigger: 'item', formatter: (p: { name: string; value: number; percent: number }) => `${p.name}<br/>${fmt(p.value)} ton (${p.percent}%)` },
-                legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
-                series: [
-                    {
-                        type: 'pie',
-                        radius: ['42%', '70%'],
-                        center: ['50%', '43%'],
-                        itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
-                        label: { show: false },
-                        data,
+                option: {
+                    tooltip: {
+                        trigger: 'item',
+                        formatter: (p: { name: string; value: number; percent: number }) =>
+                            `${p.name}: <b>${fmt(p.value)} ton</b> (${p.percent}%)`,
                     },
-                ],
+                    legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
+                    series: [
+                        {
+                            type: 'pie',
+                            radius: ['42%', '70%'],
+                            center: ['50%', '43%'],
+                            itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+                            label: { show: false },
+                            data,
+                        },
+                    ],
+                },
+                totalGroups: data.length,
+                chartHeight: 300,
             }
         }
 
@@ -239,17 +518,24 @@ export default function ModulOperasional({
                 nonsub[m - 1] += num(r.NON_SUBSIDI)
             })
             return {
-                tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${fmt(v)} ton` },
-                legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
-                grid: { left: 15, right: 20, top: 20, bottom: 45, containLabel: true },
-                xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#64748b', fontSize: 10 } },
-                yAxis: { type: 'value', axisLabel: { color: '#64748b', fontSize: 10 } },
-                series: [
-                    { name: 'Produksi', type: 'bar', data: prod, itemStyle: { color: '#059669' } },
-                    { name: 'Curah', type: 'line', smooth: true, data: curah },
-                    { name: 'Subsidi', type: 'line', smooth: true, data: sub },
-                    { name: 'Non-Subsidi', type: 'line', smooth: true, data: nonsub },
-                ],
+                option: {
+                    tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${fmt(v)} ton` },
+                    legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
+                    grid: { left: 15, right: 20, top: 20, bottom: 45, containLabel: true },
+                    xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#64748b', fontSize: 10 } },
+                    yAxis: {
+                        type: 'value',
+                        axisLabel: { color: '#64748b', fontSize: 10, formatter: (v: number) => fmtCompact(v) },
+                    },
+                    series: [
+                        { name: 'Produksi', type: 'bar', data: prod, itemStyle: { color: '#059669' } },
+                        { name: 'Curah', type: 'line', smooth: true, data: curah },
+                        { name: 'Subsidi', type: 'line', smooth: true, data: sub },
+                        { name: 'Non-Subsidi', type: 'line', smooth: true, data: nonsub },
+                    ],
+                },
+                totalGroups: 12,
+                chartHeight: 300,
             }
         }
 
@@ -266,35 +552,51 @@ export default function ModulOperasional({
                 return { name: market, type: 'line', smooth: true, connectNulls: true, data: vals }
             })
             return {
-                tooltip: { trigger: 'axis', valueFormatter: (v: number) => (v !== null ? `$${fmt(v)}` : '—') },
-                legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
-                grid: { left: 15, right: 20, top: 20, bottom: 45, containLabel: true },
-                xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#64748b', fontSize: 10 } },
-                yAxis: { type: 'value', axisLabel: { color: '#64748b', fontSize: 10 } },
-                series,
+                option: {
+                    tooltip: { trigger: 'axis', valueFormatter: (v: number) => (v !== null ? `$${fmt(v)}` : '—') },
+                    legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
+                    grid: { left: 15, right: 20, top: 20, bottom: 45, containLabel: true },
+                    xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#64748b', fontSize: 10 } },
+                    yAxis: { type: 'value', axisLabel: { color: '#64748b', fontSize: 10 } },
+                    series,
+                },
+                totalGroups: markets.length,
+                chartHeight: 300,
             }
         }
 
         return null
-    }, [modul, filtered, regions])
+    }, [modul, filtered, regions, products, sectors, salesGroupBy, showAllRegions, filterJenis])
 
-    // KPI ringkasan atas per modul
+    // Ringkasan KPI & Total Terfilter
+    const salesTotals = useMemo(() => {
+        const alokasi = filtered
+            .filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'ALOKASI')
+            .reduce((s, r) => s + num(r.TONASE), 0)
+        const realisasi = filtered
+            .filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'REALISASI')
+            .reduce((s, r) => s + num(r.TONASE), 0)
+        const gap = alokasi - realisasi
+        const pct = alokasi > 0 ? (realisasi / alokasi) * 100 : 0
+        return { alokasi, realisasi, gap, pct }
+    }, [filtered])
+
+    const periodSubLabel = `${filterMonth ? `${MONTH_OPTIONS.find((m) => m.value === filterMonth)?.label ?? ''} ` : ''}${activeYear || 'Semua Tahun'}`
+
     const summaryCards = useMemo(() => {
         if (modul === 'Penjualan') {
-            const alokasi = filtered.filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'ALOKASI').reduce((s, r) => s + num(r.TONASE), 0)
-            const realisasi = filtered.filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'REALISASI').reduce((s, r) => s + num(r.TONASE), 0)
-            const pct = alokasi > 0 ? (realisasi / alokasi) * 100 : 0
             return [
-                { label: 'Total Realisasi', value: `${fmt(realisasi)} ton`, sub: `Tahun ${activeYear || 'Semua'}` },
-                { label: 'Total Alokasi', value: `${fmt(alokasi)} ton`, sub: `${filtered.length.toLocaleString('id-ID')} baris` },
-                { label: 'Pencapaian', value: `${fmt(pct, 1)}%`, sub: 'Realisasi vs Alokasi' },
+                { label: 'Total Realisasi', value: `${fmt(salesTotals.realisasi)} ton`, sub: periodSubLabel },
+                { label: 'Total Alokasi', value: `${fmt(salesTotals.alokasi)} ton`, sub: `${filtered.length.toLocaleString('id-ID')} baris terfilter` },
+                { label: 'Sisa Alokasi (Gap)', value: `${fmt(salesTotals.gap)} ton`, sub: 'Alokasi - Realisasi' },
+                { label: 'Pencapaian', value: `${fmt(salesTotals.pct, 1)}%`, sub: 'Realisasi vs Alokasi' },
             ]
         }
         if (modul === 'Stok') {
             const total = filtered.reduce((s, r) => s + num(r.TONASE), 0)
             const wilayahCount = new Set(filtered.map((r) => txt(r.WILAYAH_ID)).filter(Boolean)).size
             return [
-                { label: 'Akumulasi Stok Aktual', value: `${fmt(total)} ton`, sub: `Tahun ${activeYear || 'Semua'}` },
+                { label: 'Akumulasi Stok Aktual', value: `${fmt(total)} ton`, sub: periodSubLabel },
                 { label: 'Cakupan Wilayah', value: `${wilayahCount} Provinsi`, sub: 'Wilayah tercatat' },
                 { label: 'Jumlah Record', value: filtered.length.toLocaleString('id-ID'), sub: 'Data stok aktual' },
             ]
@@ -314,7 +616,7 @@ export default function ModulOperasional({
             const curah = filtered.reduce((s, r) => s + num(r.CURAH), 0)
             const kantong = filtered.reduce((s, r) => s + num(r.SUBSIDI) + num(r.NON_SUBSIDI), 0)
             return [
-                { label: 'Total Produksi Lini 1', value: `${fmt(prod)} ton`, sub: `Tahun ${activeYear || 'Semua'}` },
+                { label: 'Total Produksi Lini 1', value: `${fmt(prod)} ton`, sub: periodSubLabel },
                 { label: 'Pengeluaran Curah', value: `${fmt(curah)} ton`, sub: 'Stok/muat curah' },
                 { label: 'Subsidi + Non-Subsidi', value: `${fmt(kantong)} ton`, sub: 'Inbag Lini 1' },
             ]
@@ -325,16 +627,16 @@ export default function ModulOperasional({
             const markets = new Set(filtered.map((r) => txt(r.WILAYAH_PASAR)).filter(Boolean)).size
             return [
                 { label: 'Rata-rata Harga', value: `$${fmt(avg)}`, sub: 'USD / ton' },
-                { label: 'Harga Tertinggi', value: `$${fmt(max)}`, sub: `Tahun ${activeYear || 'Semua'}` },
+                { label: 'Harga Tertinggi', value: `$${fmt(max)}`, sub: periodSubLabel },
                 { label: 'Wilayah Pasar', value: `${markets} Pasar`, sub: `${filtered.length} titik harga` },
             ]
         }
         return [
             { label: 'Total Catatan AI', value: filtered.length.toLocaleString('id-ID'), sub: 'Kebijakan & wawasan' },
-            { label: 'Periode Tercatat', value: `${new Set(filtered.map((r) => txt(r.PERIODE))).size} Bulan`, sub: `Tahun ${activeYear || 'Semua'}` },
+            { label: 'Periode Tercatat', value: `${new Set(filtered.map((r) => txt(r.PERIODE))).size} Bulan`, sub: periodSubLabel },
             { label: 'Kategori', value: `${new Set(filtered.map((r) => txt(r.KATEGORI)).filter(Boolean)).size} Topik`, sub: 'INFO_AI' },
         ]
-    }, [modul, filtered, activeYear])
+    }, [modul, filtered, salesTotals, periodSubLabel])
 
     const headerIcon = {
         Penjualan: TrendingUp,
@@ -345,6 +647,33 @@ export default function ModulOperasional({
         'Informasi AI': Sparkles,
     }[modul]
     const Icon = headerIcon
+
+    const searchPlaceholder =
+        modul === 'Penjualan'
+            ? 'Cari wilayah, produk, atau sektor...'
+            : modul === 'Harga Global'
+              ? 'Cari produk atau wilayah pasar...'
+              : 'Cari wilayah, produk, atau keterangan...'
+
+    const SortButton = ({ colKey, label, align = 'left' }: { colKey: string; label: string; align?: 'left' | 'right' }) => {
+        const active = sortKey === colKey
+        return (
+            <button
+                type="button"
+                onClick={() => toggleSort(colKey)}
+                className={`inline-flex items-center gap-1 font-semibold uppercase tracking-wider transition hover:text-slate-800 ${
+                    align === 'right' ? 'ml-auto justify-end' : ''
+                } ${active ? 'text-emerald-700' : 'text-slate-500'}`}
+            >
+                <span>{label}</span>
+                {active ? (
+                    sortDir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />
+                ) : (
+                    <ArrowUpDown size={12} className="opacity-40" />
+                )}
+            </button>
+        )
+    }
 
     return (
         <div className="space-y-6">
@@ -359,14 +688,33 @@ export default function ModulOperasional({
                         <h1 className="text-2xl font-bold text-slate-900">{modul}</h1>
                     </div>
                 </div>
+
+                {modul === 'Penjualan' && (
+                    <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+                        {(['', 'REALISASI', 'ALOKASI'] as SalesJenisFilter[]).map((j) => (
+                            <button
+                                key={j || 'ALL'}
+                                type="button"
+                                onClick={() => { setFilterJenis(j); setPage(1) }}
+                                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                                    filterJenis === j
+                                        ? 'bg-emerald-700 text-white shadow-sm'
+                                        : 'text-slate-600 hover:bg-slate-50'
+                                }`}
+                            >
+                                {j === '' ? 'Semua Data' : j === 'REALISASI' ? 'Realisasi' : 'Alokasi'}
+                            </button>
+                        ))}
+                    </div>
+                )}
             </div>
 
             {/* KPI Ringkas */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${summaryCards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                 {summaryCards.map((c) => (
                     <div key={c.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                         <div className="text-xs font-semibold text-slate-500">{c.label}</div>
-                        <div className="mt-2 text-2xl font-bold tracking-tight text-slate-900">{c.value}</div>
+                        <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-slate-900">{c.value}</div>
                         <div className="mt-1 text-xs text-slate-400">{c.sub}</div>
                     </div>
                 ))}
@@ -374,31 +722,48 @@ export default function ModulOperasional({
 
             {/* Filter Bar */}
             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                    <div className="relative">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+                    <div className="relative lg:col-span-2">
                         <Search size={15} className="absolute left-3 top-3 text-slate-400" />
                         <input
                             value={search}
                             onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-                            placeholder="Cari data..."
-                            className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-emerald-500"
+                            placeholder={searchPlaceholder}
+                            className={`w-full rounded-xl border py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-emerald-500 ${
+                                search.trim() ? 'border-emerald-400 bg-emerald-50/40 text-emerald-950' : 'border-slate-200'
+                            }`}
                         />
                     </div>
 
                     <select
                         value={activeYear}
                         onChange={(e) => { setYear(e.target.value); setPage(1) }}
-                        className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-700"
+                        className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold tabular-nums text-slate-700 outline-none focus:border-emerald-500"
                     >
                         <option value="">Semua Tahun</option>
-                        {years.map((y) => <option key={y} value={y}>Tahun {y}</option>)}
+                        {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                    </select>
+
+                    <select
+                        value={filterMonth}
+                        onChange={(e) => { setFilterMonth(e.target.value); setPage(1) }}
+                        className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
+                            filterMonth ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
+                        }`}
+                    >
+                        <option value="">Semua Bulan (YTD)</option>
+                        {MONTH_OPTIONS.map((m) => (
+                            <option key={m.value} value={m.value}>{m.label}</option>
+                        ))}
                     </select>
 
                     {['Penjualan', 'Distribusi', 'Informasi AI'].includes(modul) && (
                         <select
                             value={filterSector}
                             onChange={(e) => { setFilterSector(e.target.value); setPage(1) }}
-                            className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-700"
+                            className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
+                                filterSector ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
+                            }`}
                         >
                             <option value="">Semua Sektor</option>
                             {sectors.map((s) => (
@@ -411,7 +776,9 @@ export default function ModulOperasional({
                         <select
                             value={filterProduct}
                             onChange={(e) => { setFilterProduct(e.target.value); setPage(1) }}
-                            className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-700"
+                            className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
+                                filterProduct ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
+                            }`}
                         >
                             <option value="">Semua Produk</option>
                             <option value="UREA">UREA</option>
@@ -421,7 +788,9 @@ export default function ModulOperasional({
                         <select
                             value={filterProduct}
                             onChange={(e) => { setFilterProduct(e.target.value); setPage(1) }}
-                            className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-700"
+                            className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
+                                filterProduct ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
+                            }`}
                         >
                             <option value="">Semua Produk</option>
                             {products.map((p) => (
@@ -434,7 +803,9 @@ export default function ModulOperasional({
                         <select
                             value={filterRegion}
                             onChange={(e) => { setFilterRegion(e.target.value); setPage(1) }}
-                            className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-700"
+                            className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
+                                filterRegion ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
+                            }`}
                         >
                             <option value="">Semua Provinsi</option>
                             {regions.map((w) => (
@@ -443,22 +814,119 @@ export default function ModulOperasional({
                         </select>
                     )}
                 </div>
+
+                {hasActiveFilters && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="font-medium text-slate-400">Filter aktif:</span>
+                            {filterMonth && (
+                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
+                                    Bulan: {MONTH_OPTIONS.find((m) => m.value === filterMonth)?.label}
+                                </span>
+                            )}
+                            {filterSector && (
+                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
+                                    Sektor: {sectorName(filterSector)}
+                                </span>
+                            )}
+                            {filterProduct && (
+                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
+                                    Produk: {modul === 'Harga Global' ? filterProduct : productName(filterProduct)}
+                                </span>
+                            )}
+                            {filterRegion && (
+                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
+                                    Wilayah: {regionName(filterRegion)}
+                                </span>
+                            )}
+                            {filterJenis && (
+                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
+                                    Jenis: {filterJenis}
+                                </span>
+                            )}
+                            {search.trim() && (
+                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
+                                    Cari: "{search.trim()}"
+                                </span>
+                            )}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={handleResetFilters}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                        >
+                            <RotateCcw size={13} />
+                            Reset Filter
+                        </button>
+                    </div>
+                )}
             </section>
 
             {/* Grafik Visualisasi */}
-            {chartOption && (
+            {chartMeta && (
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <div className="mb-4 flex items-center justify-between">
+                    <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                         <div>
-                            <h2 className="text-sm font-bold text-slate-800">Visualisasi {modul}</h2>
-                            <p className="mt-0.5 text-xs text-slate-400">Periode {activeYear || 'Semua Tahun'}</p>
+                            <h2 className="text-sm font-bold text-slate-800">
+                                Visualisasi {modul}
+                                {modul === 'Penjualan' &&
+                                    ` (${salesGroupBy === 'provinsi' ? 'Per Provinsi' : salesGroupBy === 'produk' ? 'Per Produk' : 'Per Sektor'})`}
+                            </h2>
+                            <p className="mt-0.5 text-xs text-slate-400">Periode {periodSubLabel}</p>
                         </div>
-                        <BarChart3 size={20} className="text-emerald-700" />
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            {modul === 'Penjualan' && (
+                                <>
+                                    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                                        {(
+                                            [
+                                                ['provinsi', 'Provinsi'],
+                                                ['produk', 'Produk'],
+                                                ['sektor', 'Sektor'],
+                                            ] as [SalesGroupBy, string][]
+                                        ).map(([key, label]) => (
+                                            <button
+                                                key={key}
+                                                type="button"
+                                                onClick={() => setSalesGroupBy(key)}
+                                                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                                                    salesGroupBy === key
+                                                        ? 'bg-white text-emerald-700 shadow-sm'
+                                                        : 'text-slate-500 hover:text-slate-700'
+                                                }`}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    {salesGroupBy === 'provinsi' && chartMeta.totalGroups > 10 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowAllRegions((v) => !v)}
+                                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                                        >
+                                            {showAllRegions ? 'Top 10' : `Semua (${chartMeta.totalGroups})`}
+                                        </button>
+                                    )}
+                                </>
+                            )}
+                            <BarChart3 size={20} className="hidden text-emerald-700 sm:block" />
+                        </div>
                     </div>
+
                     {filtered.length > 0 ? (
-                        <ReactECharts option={chartOption} style={{ height: 300, width: '100%' }} notMerge lazyUpdate />
+                        <ReactECharts
+                            option={chartMeta.option}
+                            style={{ height: chartMeta.chartHeight, width: '100%' }}
+                            notMerge
+                            lazyUpdate
+                        />
                     ) : (
-                        <div className="flex h-48 items-center justify-center text-sm text-slate-400">Tidak ada data untuk filter ini.</div>
+                        <div className="flex h-48 items-center justify-center text-sm text-slate-400">
+                            Tidak ada data untuk filter ini.
+                        </div>
                     )}
                 </section>
             )}
@@ -492,47 +960,76 @@ export default function ModulOperasional({
                 </div>
             ) : (
                 <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                    <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-                        <h2 className="text-sm font-bold text-slate-800">Rincian Data {modul}</h2>
-                        <span className="text-xs text-slate-500">{filtered.length.toLocaleString('id-ID')} baris</span>
+                    <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center">
+                        <div>
+                            <h2 className="text-sm font-bold text-slate-800">Rincian Data {modul}</h2>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                                <span>{sorted.length.toLocaleString('id-ID')} baris</span>
+                                {modul === 'Penjualan' && (
+                                    <>
+                                        <span>·</span>
+                                        <span>Realisasi: <strong className="text-emerald-700">{fmt(salesTotals.realisasi)} ton</strong></span>
+                                        <span>·</span>
+                                        <span>Alokasi: <strong className="text-slate-700">{fmt(salesTotals.alokasi)} ton</strong></span>
+                                    </>
+                                )}
+                                {(modul === 'Stok' || modul === 'Distribusi') && (
+                                    <>
+                                        <span>·</span>
+                                        <span>Total: <strong className="text-slate-700">{fmt(sorted.reduce((s, r) => s + num(r.TONASE), 0))} ton</strong></span>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={handleExportCsv}
+                            disabled={sorted.length === 0}
+                            className="inline-flex items-center gap-1.5 self-start rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 sm:self-auto"
+                        >
+                            <Download size={14} />
+                            Export CSV
+                        </button>
                     </div>
+
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[720px] text-left text-xs">
                             <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
                                 <tr>
-                                    <th className="px-4 py-3">Periode</th>
+                                    <th className="px-4 py-3"><SortButton colKey="PERIODE" label="Periode" /></th>
                                     {modul === 'Penjualan' && <>
-                                        <th className="px-4 py-3">Sektor</th>
-                                        <th className="px-4 py-3">Produk</th>
-                                        <th className="px-4 py-3">Wilayah / Pasar</th>
-                                        <th className="px-4 py-3">Jenis</th>
-                                        <th className="px-4 py-3 text-right">Tonase</th>
+                                        <th className="px-4 py-3"><SortButton colKey="SEKTOR" label="Sektor" /></th>
+                                        <th className="px-4 py-3"><SortButton colKey="PRODUK" label="Produk" /></th>
+                                        <th className="px-4 py-3"><SortButton colKey="WILAYAH" label="Wilayah / Pasar" /></th>
+                                        <th className="px-4 py-3"><SortButton colKey="JENIS_DATA" label="Jenis" /></th>
+                                        <th className="px-4 py-3 text-right"><SortButton colKey="TONASE" label="Tonase" align="right" /></th>
                                     </>}
                                     {modul === 'Stok' && <>
-                                        <th className="px-4 py-3">Produk</th>
-                                        <th className="px-4 py-3">Provinsi</th>
-                                        <th className="px-4 py-3">Jenis Stok</th>
-                                        <th className="px-4 py-3 text-right">Tonase</th>
+                                        <th className="px-4 py-3"><SortButton colKey="PRODUK" label="Produk" /></th>
+                                        <th className="px-4 py-3"><SortButton colKey="WILAYAH" label="Provinsi" /></th>
+                                        <th className="px-4 py-3"><SortButton colKey="JENIS_STOK" label="Jenis Stok" /></th>
+                                        <th className="px-4 py-3 text-right"><SortButton colKey="TONASE" label="Tonase" align="right" /></th>
                                     </>}
                                     {modul === 'Distribusi' && <>
-                                        <th className="px-4 py-3">Provinsi</th>
-                                        <th className="px-4 py-3">Sektor</th>
-                                        <th className="px-4 py-3">Produk</th>
-                                        <th className="px-4 py-3">Kemasan</th>
-                                        <th className="px-4 py-3">Transportasi</th>
-                                        <th className="px-4 py-3 text-right">Tonase</th>
+                                        <th className="px-4 py-3"><SortButton colKey="WILAYAH" label="Provinsi" /></th>
+                                        <th className="px-4 py-3"><SortButton colKey="SEKTOR" label="Sektor" /></th>
+                                        <th className="px-4 py-3"><SortButton colKey="PRODUK" label="Produk" /></th>
+                                        <th className="px-4 py-3"><SortButton colKey="KEMASAN" label="Kemasan" /></th>
+                                        <th className="px-4 py-3"><SortButton colKey="TRANSPORTASI" label="Transportasi" /></th>
+                                        <th className="px-4 py-3 text-right"><SortButton colKey="TONASE" label="Tonase" align="right" /></th>
                                     </>}
                                     {modul === 'Lini 1' && <>
-                                        <th className="px-4 py-3">Produk</th>
-                                        <th className="px-4 py-3 text-right">Produksi</th>
-                                        <th className="px-4 py-3 text-right">Curah</th>
-                                        <th className="px-4 py-3 text-right">Subsidi</th>
-                                        <th className="px-4 py-3 text-right">Non-Subsidi</th>
+                                        <th className="px-4 py-3"><SortButton colKey="PRODUK" label="Produk" /></th>
+                                        <th className="px-4 py-3 text-right"><SortButton colKey="PRODUKSI" label="Produksi" align="right" /></th>
+                                        <th className="px-4 py-3 text-right"><SortButton colKey="CURAH" label="Curah" align="right" /></th>
+                                        <th className="px-4 py-3 text-right"><SortButton colKey="SUBSIDI" label="Subsidi" align="right" /></th>
+                                        <th className="px-4 py-3 text-right"><SortButton colKey="NON_SUBSIDI" label="Non-Subsidi" align="right" /></th>
                                     </>}
                                     {modul === 'Harga Global' && <>
-                                        <th className="px-4 py-3">Produk</th>
-                                        <th className="px-4 py-3">Wilayah Pasar</th>
-                                        <th className="px-4 py-3 text-right">Harga (USD)</th>
+                                        <th className="px-4 py-3"><SortButton colKey="PRODUK" label="Produk" /></th>
+                                        <th className="px-4 py-3"><SortButton colKey="WILAYAH" label="Wilayah Pasar" /></th>
+                                        <th className="px-4 py-3 text-right"><SortButton colKey="HARGA" label="Harga (USD)" align="right" /></th>
                                     </>}
                                 </tr>
                             </thead>
@@ -545,7 +1042,13 @@ export default function ModulOperasional({
                                             <td className="px-4 py-3 font-medium">{productName(r.PRODUK_ID)}</td>
                                             <td className="px-4 py-3">{r.WILAYAH_ID ? regionName(r.WILAYAH_ID) : txt(r.PASAR) || '—'}</td>
                                             <td className="px-4 py-3">
-                                                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${txt(r.JENIS_DATA).toUpperCase() === 'ALOKASI' ? 'bg-blue-50 text-blue-700' : 'bg-emerald-50 text-emerald-700'}`}>
+                                                <span
+                                                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                                        txt(r.JENIS_DATA).toUpperCase() === 'REALISASI'
+                                                            ? 'bg-emerald-50 text-emerald-700'
+                                                            : 'bg-slate-100 text-slate-600'
+                                                    }`}
+                                                >
                                                     {txt(r.JENIS_DATA)}
                                                 </span>
                                             </td>
