@@ -986,8 +986,8 @@ function App() {
           ) : null}
 
           <footer className="mt-8 flex flex-col justify-between gap-2 border-t border-slate-200 py-5 text-[11px] text-slate-400 sm:flex-row">
-            <span>© {new Date().getFullYear()} APP Bisa V2 · PT Pupuk Sriwidjaja Palembang</span>
-            <span>Executive Dashboard · Versi 2.0</span>
+            <span>© {new Date().getFullYear()} Adm Pemasaran & Penjualan</span>
+            <span>Developed by 00.0034</span>
           </footer>
         </main>
       </div>
