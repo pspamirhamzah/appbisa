@@ -166,10 +166,32 @@ export default function ModulOperasional({
 
     const activeYear = year && years.includes(year) ? year : years[0] ?? ''
 
+    const activeSector =
+        modul === 'Penjualan'
+            ? filterSector && sectorChips.some((s) => s.id === filterSector)
+                ? filterSector
+                : sectorChips[0]?.id ?? 'SEC001'
+            : filterSector
+
+    const defaultProductId = useMemo(() => {
+        if (modul === 'Harga Global') return 'UREA'
+        const urea = products.find((p) => txt(p.NAMA_PRODUK).toUpperCase().includes('UREA'))
+        return txt(urea?.PRODUK_ID) || txt(products[0]?.PRODUK_ID) || ''
+    }, [modul, products])
+
+    const activeProduct =
+        modul === 'Harga Global'
+            ? filterProduct === 'UREA' || filterProduct === 'AMMONIA'
+                ? filterProduct
+                : 'UREA'
+            : filterProduct && products.some((p) => txt(p.PRODUK_ID) === filterProduct)
+              ? filterProduct
+              : defaultProductId
+
     const hasActiveFilters = Boolean(
         filterMonth ||
-            filterSector ||
-            filterProduct ||
+            (modul !== 'Penjualan' && filterSector) ||
+            (filterProduct && filterProduct !== defaultProductId) ||
             filterRegion ||
             search.trim() ||
             (year && years[0] && year !== years[0]),
@@ -193,11 +215,11 @@ export default function ModulOperasional({
             const period = txt(r.PERIODE)
             if (activeYear && !period.startsWith(activeYear)) return false
             if (filterMonth && period.slice(5, 7) !== filterMonth) return false
-            if (filterSector && txt(r.SEKTOR_ID) !== filterSector) return false
-            if (filterProduct) {
+            if (activeSector && txt(r.SEKTOR_ID) !== activeSector) return false
+            if (activeProduct) {
                 if (modul === 'Harga Global') {
-                    if (txt(r.PRODUK).toUpperCase() !== filterProduct.toUpperCase()) return false
-                } else if (txt(r.PRODUK_ID) !== filterProduct) {
+                    if (txt(r.PRODUK).toUpperCase() !== activeProduct.toUpperCase()) return false
+                } else if (txt(r.PRODUK_ID) !== activeProduct) {
                     return false
                 }
             }
@@ -213,7 +235,7 @@ export default function ModulOperasional({
                 .toLowerCase()
             return combined.includes(q)
         })
-    }, [rawRows, activeYear, filterMonth, filterSector, filterProduct, filterRegion, search, modul, sectors, products, regions])
+    }, [rawRows, activeYear, filterMonth, activeSector, activeProduct, filterRegion, search, modul, sectors, products, regions])
 
     // Data terfilter khusus Tabel Rincian (ditambah filter Jenis: Semua Data / Realisasi / Alokasi)
     const tableFiltered = useMemo(() => {
@@ -684,24 +706,13 @@ export default function ModulOperasional({
 
                 {modul === 'Penjualan' && (
                     <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-                        <button
-                            type="button"
-                            onClick={() => { setFilterSector(''); setPage(1) }}
-                            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                                filterSector === ''
-                                    ? 'bg-emerald-700 text-white shadow-sm'
-                                    : 'text-slate-600 hover:bg-slate-50'
-                            }`}
-                        >
-                            Semua Sektor
-                        </button>
                         {sectorChips.map((s) => (
                             <button
                                 key={s.id}
                                 type="button"
                                 onClick={() => { setFilterSector(s.id); setPage(1) }}
                                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                                    filterSector === s.id
+                                    activeSector === s.id
                                         ? 'bg-emerald-700 text-white shadow-sm'
                                         : 'text-slate-600 hover:bg-slate-50'
                                 }`}
@@ -778,25 +789,27 @@ export default function ModulOperasional({
 
                     {modul === 'Harga Global' ? (
                         <select
-                            value={filterProduct}
+                            value={activeProduct}
                             onChange={(e) => { setFilterProduct(e.target.value); setPage(1) }}
                             className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
-                                filterProduct ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
+                                filterProduct && filterProduct !== defaultProductId
+                                    ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
+                                    : 'border-slate-200 text-slate-700'
                             }`}
                         >
-                            <option value="">Semua Produk</option>
                             <option value="UREA">UREA</option>
                             <option value="AMMONIA">AMMONIA</option>
                         </select>
                     ) : (
                         <select
-                            value={filterProduct}
+                            value={activeProduct}
                             onChange={(e) => { setFilterProduct(e.target.value); setPage(1) }}
                             className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
-                                filterProduct ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
+                                filterProduct && filterProduct !== defaultProductId
+                                    ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
+                                    : 'border-slate-200 text-slate-700'
                             }`}
                         >
-                            <option value="">Semua Produk</option>
                             {products.map((p) => (
                                 <option key={txt(p.PRODUK_ID)} value={txt(p.PRODUK_ID)}>{txt(p.NAMA_PRODUK)}</option>
                             ))}
@@ -828,12 +841,12 @@ export default function ModulOperasional({
                                     Bulan: {MONTH_OPTIONS.find((m) => m.value === filterMonth)?.label}
                                 </span>
                             )}
-                            {filterSector && (
+                            {modul !== 'Penjualan' && filterSector && (
                                 <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
                                     Sektor: {sectorName(filterSector)}
                                 </span>
                             )}
-                            {filterProduct && (
+                            {filterProduct && filterProduct !== defaultProductId && (
                                 <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
                                     Produk: {modul === 'Harga Global' ? filterProduct : productName(filterProduct)}
                                 </span>
