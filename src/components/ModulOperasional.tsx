@@ -875,7 +875,7 @@ export default function ModulOperasional({
     }
 
     return (
-        <div className="space-y-6">
+        <div className={`space-y-6 ${modul === 'Penjualan' ? 'pb-20' : ''}`}>
             {/* Header Modul */}
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div className="flex items-center gap-3">
@@ -1008,10 +1008,15 @@ export default function ModulOperasional({
                     )}
                 </div>
 
-                {hasActiveFilters && (
+                {(hasActiveFilters || Boolean(activeProduct)) && (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
                             <span className="font-medium text-slate-400">Filter aktif:</span>
+                            {activeProduct && (
+                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
+                                    Produk: {modul === 'Harga Global' ? activeProduct : productName(activeProduct)}
+                                </span>
+                            )}
                             {activeMonth && (
                                 <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
                                     Bulan: {MONTH_OPTIONS.find((m) => m.value === activeMonth)?.label}
@@ -1020,11 +1025,6 @@ export default function ModulOperasional({
                             {modul !== 'Penjualan' && activeSector && (
                                 <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
                                     Sektor: {sectorName(activeSector)}
-                                </span>
-                            )}
-                            {activeProduct && activeProduct !== defaultProductId && (
-                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
-                                    Produk: {modul === 'Harga Global' ? activeProduct : productName(activeProduct)}
                                 </span>
                             )}
                             {activeRegion && (
@@ -1038,14 +1038,16 @@ export default function ModulOperasional({
                                 </span>
                             )}
                         </div>
-                        <button
-                            type="button"
-                            onClick={handleResetFilters}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-                        >
-                            <RotateCcw size={13} />
-                            Reset Filter
-                        </button>
+                        {hasActiveFilters && (
+                            <button
+                                type="button"
+                                onClick={handleResetFilters}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                            >
+                                <RotateCcw size={13} />
+                                Reset Filter
+                            </button>
+                        )}
                     </div>
                 )}
             </section>
@@ -1063,24 +1065,6 @@ export default function ModulOperasional({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                            {modul === 'Penjualan' && availableProducts.length > 0 && (
-                                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
-                                    {availableProducts.map((p) => (
-                                        <button
-                                            key={p.id}
-                                            type="button"
-                                            onClick={() => { setFilterProduct(p.id); setPage(1) }}
-                                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                                                activeProduct === p.id
-                                                    ? 'bg-white text-emerald-700 shadow-sm'
-                                                    : 'text-slate-600 hover:text-slate-900'
-                                            }`}
-                                        >
-                                            {p.label}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
                             {modul === 'Penjualan' && chartMeta.totalGroups > 10 && (
                                 <button
                                     type="button"
@@ -1536,6 +1520,31 @@ export default function ModulOperasional({
                         </>
                     )}
                 </section>
+            )}
+
+            {/* Floating Pill Filter Produk (Penjualan) */}
+            {modul === 'Penjualan' && availableProducts.length > 0 && (
+                <div className="fixed bottom-5 left-1/2 z-30 -translate-x-1/2 lg:left-[calc(50%+8rem)]">
+                    <div className="flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/10 backdrop-blur-md">
+                        <span className="hidden pl-2.5 pr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:inline">
+                            Produk
+                        </span>
+                        {availableProducts.map((p) => (
+                            <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => { setFilterProduct(p.id); setPage(1) }}
+                                className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                                    activeProduct === p.id
+                                        ? 'bg-emerald-700 text-white shadow-sm'
+                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                                }`}
+                            >
+                                {p.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
             )}
         </div>
     )
