@@ -1,0 +1,676 @@
+// =====================================================
+// APP BISA V2
+// API CLIENT
+// Frontend React <-> Cloudflare Worker
+// =====================================================
+
+const API_BASE_URL = 'https://appbisa-v2-api.pspamirhamzah.workers.dev';
+
+// =====================================================
+// 1. TYPE DEFINITIONS
+// =====================================================
+
+export interface AuthUser {
+    id: string;
+    username: string;
+    display_name: string;
+    role: 'ADMIN' | 'USER';
+}
+
+export interface AuthResponse {
+    success: boolean;
+    message?: string;
+    user?: AuthUser;
+    session?: {
+        expires_at: string;
+        expires_in_hours?: number;
+    };
+}
+
+export interface CurrentUserResponse {
+    success: boolean;
+    authenticated: boolean;
+    user: AuthUser;
+    session?: {
+        expires_at: string;
+    };
+}
+
+export interface ApiResponse<T = unknown> {
+    success: boolean;
+    message?: string;
+    data?: T;
+    [key: string]: unknown;
+}
+
+export interface DataRecord {
+    [key: string]: string | number | null | undefined;
+}
+
+export interface DataResponse {
+    success: boolean;
+    api_version?: string;
+    access_mode?: string;
+    sheet?: string;
+    total_data?: number;
+    filters?: Record<string, string>;
+    data?: DataRecord[];
+    [key: string]: unknown;
+}
+
+export interface MasterDataResponse {
+    success: boolean;
+    api_version?: string;
+    total_master?: number;
+    data?: Record<string, DataRecord[]>;
+    [key: string]: unknown;
+}
+
+export interface DataFilters {
+    periode?: string;
+    sektor_id?: string;
+    produk_id?: string;
+    wilayah_id?: string;
+    pasar?: string;
+    produk?: string;
+    wilayah_pasar?: string;
+}
+
+// =====================================================
+// 2. API ERROR HANDLER
+// =====================================================
+
+export class ApiError extends Error {
+    status: number;
+    details: unknown;
+
+    constructor(message: string, status = 0, details?: unknown) {
+        super(message);
+        this.name = 'ApiError';
+        this.status = status;
+        this.details = details;
+    }
+}
+
+// =====================================================
+// 3. CSRF TOKEN
+// =====================================================
+
+async function getCsrfToken(): Promise<string> {
+    let response: Response;
+
+    try {
+        response = await fetch(`${API_BASE_URL}/api/auth/csrf`, {
+            method: 'GET',
+            credentials: 'include',
+            cache: 'no-store',
+        });
+    } catch (error) {
+        throw new ApiError(
+            'Tidak dapat terhubung ke server untuk mendapatkan CSRF Token.',
+            0,
+            error
+        );
+    }
+
+    let result: any;
+
+    try {
+        result = await response.json();
+    } catch {
+        throw new ApiError('Respons CSRF dari server tidak valid.', response.status);
+    }
+
+    if (!response.ok || !result.success || !result.csrf_token) {
+        throw new ApiError(
+            result.message || 'Gagal mendapatkan CSRF Token.',
+            response.status,
+            result
+        );
+    }
+
+    return result.csrf_token;
+}
+
+// =====================================================
+// 4. REQUEST HANDLER
+// =====================================================
+
+async function request<T>(
+    endpoint: string,
+    options: RequestInit = {}
+): Promise<T> {
+    let response: Response;
+
+    try {
+        response = await fetch(`${API_BASE_URL}${endpoint}`, {
+            ...options,
+            credentials: 'include',
+            cache: 'no-store',
+        });
+    } catch (error) {
+        throw new ApiError(
+            'Koneksi ke server APP Bisa V2 gagal. Periksa jaringan atau konfigurasi server.',
+            0,
+            error
+        );
+    }
+
+    let result: any;
+
+    try {
+        result = await response.json();
+    } catch {
+        throw new ApiError(
+            'Server memberikan respons yang tidak dapat dibaca.',
+            response.status
+        );
+    }
+
+    if (!response.ok || result.success === false) {
+        throw new ApiError(
+            result.message || `Permintaan gagal dengan HTTP ${response.status}.`,
+            response.status,
+            result
+        );
+    }
+
+    return result as T;
+}
+
+// =====================================================
+// 5. AUTHENTICATION
+// =====================================================
+
+export async function login(
+    username: string,
+    password: string
+): Promise<AuthResponse> {
+    const csrfToken = await getCsrfToken();
+
+    return request<AuthResponse>('/api/auth/login', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ username, password }),
+    });
+}
+
+export async function getCurrentUser(): Promise<CurrentUserResponse> {
+    return request<CurrentUserResponse>('/api/auth/me', {
+        method: 'GET',
+    });
+}
+
+export async function logout(): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+
+    return request<ApiResponse>('/api/auth/logout', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({}),
+    });
+}
+
+// =====================================================
+// 6. MASTER DATA
+// =====================================================
+
+export async function getMasters(): Promise<MasterDataResponse> {
+    return request<MasterDataResponse>('/api/data/masters');
+}
+
+// =====================================================
+// 7. FUNGSI UMUM MEMBACA DATA
+// =====================================================
+
+async function getData(
+    endpoint: string,
+    filters: DataFilters = {}
+): Promise<DataResponse> {
+    const params = new URLSearchParams();
+
+    if (filters.periode) params.set('periode', filters.periode);
+    if (filters.sektor_id) params.set('sektor_id', filters.sektor_id);
+    if (filters.produk_id) params.set('produk_id', filters.produk_id);
+    if (filters.wilayah_id) params.set('wilayah_id', filters.wilayah_id);
+    if (filters.pasar) params.set('pasar', filters.pasar);
+    if (filters.produk) params.set('produk', filters.produk);
+    if (filters.wilayah_pasar) params.set('wilayah_pasar', filters.wilayah_pasar);
+
+    const query = params.toString();
+    const url = query ? `${endpoint}?${query}` : endpoint;
+
+    return request<DataResponse>(url);
+}
+
+// =====================================================
+// 8. READ ENDPOINTS
+// =====================================================
+
+export async function getPenjualan(filters: DataFilters = {}): Promise<DataResponse> {
+    return getData('/api/data/penjualan', filters);
+}
+
+export async function getStok(filters: DataFilters = {}): Promise<DataResponse> {
+    return getData('/api/data/stok', filters);
+}
+
+export async function getKorporasi(filters: DataFilters = {}): Promise<DataResponse> {
+    return getData('/api/data/korporasi', filters);
+}
+
+export async function getDistribusi(filters: DataFilters = {}): Promise<DataResponse> {
+    return getData('/api/data/distribusi', filters);
+}
+
+export async function getLini1(filters: DataFilters = {}): Promise<DataResponse> {
+    return getData('/api/data/lini-1', filters);
+}
+
+export async function getHargaGlobal(filters: DataFilters = {}): Promise<DataResponse> {
+    return getData('/api/data/harga-global', filters);
+}
+
+export async function getInfoAI(filters: DataFilters = {}): Promise<DataResponse> {
+    return getData('/api/data/info-ai', filters);
+}
+
+export async function getDataHealth(): Promise<ApiResponse> {
+    return request<ApiResponse>('/api/data/health');
+}
+
+// =====================================================
+// 9. ADMIN CRUD PENJUALAN
+// =====================================================
+
+export interface PenjualanInput {
+    PERIODE: string;
+    SEKTOR_ID: string;
+    PRODUK_ID: string;
+    WILAYAH_ID: string;
+    JENIS_DATA: 'ALOKASI' | 'REALISASI';
+    TONASE: number;
+}
+
+export async function createPenjualan(data: PenjualanInput): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/penjualan/create', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify(data),
+    });
+}
+
+export async function updatePenjualan(
+    recordId: string,
+    data: PenjualanInput
+): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/penjualan/update', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ RECORD_ID: recordId, ...data }),
+    });
+}
+
+export async function deletePenjualan(recordId: string): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/penjualan/delete', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ RECORD_ID: recordId }),
+    });
+}
+
+// =====================================================
+// 10. ADMIN CRUD STOK
+// =====================================================
+
+export interface StokInput {
+    PERIODE: string;
+    SEKTOR_ID: string;
+    PRODUK_ID: string;
+    WILAYAH_ID: string;
+    JENIS_STOK: 'AKTUAL';
+    TONASE: number;
+}
+
+export async function createStok(data: StokInput): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/stok/create', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify(data),
+    });
+}
+
+export async function updateStok(
+    recordId: string,
+    data: StokInput
+): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/stok/update', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ RECORD_ID: recordId, ...data }),
+    });
+}
+
+export async function deleteStok(recordId: string): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/stok/delete', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ RECORD_ID: recordId }),
+    });
+}
+
+// =====================================================
+// 11. ADMIN CRUD KORPORASI
+// =====================================================
+
+export interface KorporasiInput {
+    PERIODE: string;
+    SEKTOR_ID: string;
+    PASAR: 'DALAM NEGERI' | 'EKSPOR' | string;
+    PRODUK_ID: string;
+    JENIS_DATA: 'ALOKASI' | 'REALISASI' | string;
+    TONASE: number;
+}
+
+export async function createKorporasi(data: KorporasiInput): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/korporasi/create', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify(data),
+    });
+}
+
+export async function updateKorporasi(
+    recordId: string,
+    data: KorporasiInput
+): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/korporasi/update', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ RECORD_ID: recordId, ...data }),
+    });
+}
+
+export async function deleteKorporasi(recordId: string): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/korporasi/delete', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ RECORD_ID: recordId }),
+    });
+}
+
+// =====================================================
+// 12. ADMIN CRUD DISTRIBUSI
+// =====================================================
+
+export interface DistribusiInput {
+    PERIODE: string;
+    WILAYAH_ID: string;
+    SEKTOR_ID: string;
+    PRODUK_ID: string;
+    KEMASAN: string;
+    TRANSPORTASI: string;
+    TONASE: number;
+}
+
+export async function createDistribusi(data: DistribusiInput): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/distribusi/create', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify(data),
+    });
+}
+
+export async function updateDistribusi(
+    recordId: string,
+    data: DistribusiInput
+): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/distribusi/update', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ RECORD_ID: recordId, ...data }),
+    });
+}
+
+export async function deleteDistribusi(recordId: string): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/distribusi/delete', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ RECORD_ID: recordId }),
+    });
+}
+
+// =====================================================
+// 13. ADMIN CRUD LINI 1
+// =====================================================
+
+export interface Lini1Input {
+    PERIODE: string;
+    PRODUK_ID: string;
+    PRODUKSI: number;
+    CURAH: number;
+    SUBSIDI: number;
+    NON_SUBSIDI: number;
+}
+
+export async function createLini1(data: Lini1Input): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/lini-1/create', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify(data),
+    });
+}
+
+export async function updateLini1(
+    recordId: string,
+    data: Lini1Input
+): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/lini-1/update', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ RECORD_ID: recordId, ...data }),
+    });
+}
+
+export async function deleteLini1(recordId: string): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/lini-1/delete', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ RECORD_ID: recordId }),
+    });
+}
+
+// =====================================================
+// 14. ADMIN CRUD HARGA GLOBAL
+// =====================================================
+
+export interface HargaGlobalInput {
+    PERIODE: string;
+    PRODUK: string;
+    WILAYAH_PASAR: string;
+    HARGA: number;
+}
+
+export async function createHargaGlobal(data: HargaGlobalInput): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/harga-global/create', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify(data),
+    });
+}
+
+export async function updateHargaGlobal(
+    recordId: string,
+    data: HargaGlobalInput
+): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/harga-global/update', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ RECORD_ID: recordId, ...data }),
+    });
+}
+
+export async function deleteHargaGlobal(recordId: string): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/harga-global/delete', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ RECORD_ID: recordId }),
+    });
+}
+
+// =====================================================
+// 15. ADMIN: MANAJEMEN USER & LOG AKTIVITAS
+// =====================================================
+
+export interface ManagedUser {
+    id: string;
+    username: string;
+    display_name: string;
+    role: 'ADMIN' | 'USER';
+    is_active: number;
+    last_login_at?: string | null;
+    updated_at?: string | null;
+}
+
+export interface CreateUserInput {
+    username: string;
+    display_name: string;
+    password: string;
+    role: 'ADMIN' | 'USER';
+}
+
+export interface AuditLogItem {
+    id: string;
+    user_id: string;
+    username?: string;
+    display_name?: string;
+    role?: string;
+    action: string;
+    entity: string;
+    entity_id?: string | null;
+    ip_address?: string;
+    user_agent?: string | null;
+    created_at?: string;
+}
+
+export async function getUsers(): Promise<ApiResponse<ManagedUser[]>> {
+    return request<ApiResponse<ManagedUser[]>>('/api/admin/users');
+}
+
+export async function createUserAccount(data: CreateUserInput): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/users/create', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify(data),
+    });
+}
+
+export async function toggleUserStatus(id: string, is_active: 0 | 1): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/users/toggle', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ id, is_active }),
+    });
+}
+
+export async function resetUserPassword(id: string, password: string): Promise<ApiResponse> {
+    const csrfToken = await getCsrfToken();
+    return request<ApiResponse>('/api/admin/users/reset-password', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({ id, password }),
+    });
+}
+
+export async function getAuditLogs(): Promise<ApiResponse<AuditLogItem[]>> {
+    return request<ApiResponse<AuditLogItem[]>>('/api/admin/audit-logs');
+}
