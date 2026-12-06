@@ -984,7 +984,7 @@ function App() {
             <Pengaturan currentUserId={user.id} />
           ) : null}
 
-          <footer className="mt-8 flex flex-col items-center justify-center gap-1 border-t border-slate-200 py-5 text-center text-[11px] text-slate-400">
+          <footer className="mt-8 flex flex-col justify-between gap-2 border-t border-slate-200 pt-5 pb-20 text-[11px] text-slate-400 sm:flex-row">
             <span>© {new Date().getFullYear()} Adm Pemasaran & Penjualan PSP</span>
             <span>Developed by 00.0034</span>
           </footer>
