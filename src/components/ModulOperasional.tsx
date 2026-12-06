@@ -43,7 +43,6 @@ interface ModulOperasionalProps {
 }
 
 type SortDir = 'asc' | 'desc'
-type SalesGroupBy = 'provinsi' | 'produk' | 'sektor'
 type SalesJenisFilter = '' | 'REALISASI' | 'ALOKASI'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
@@ -117,7 +116,6 @@ export default function ModulOperasional({
     const [page, setPage] = useState(1)
 
     // Opsi Grafik & Sorting Tabel
-    const [salesGroupBy, setSalesGroupBy] = useState<SalesGroupBy>('provinsi')
     const [showAllRegions, setShowAllRegions] = useState(false)
     const [sortKey, setSortKey] = useState<string>('PERIODE')
     const [sortDir, setSortDir] = useState<SortDir>('desc')
@@ -128,6 +126,21 @@ export default function ModulOperasional({
         txt(products.find((i) => txt(i.PRODUK_ID) === txt(id))?.NAMA_PRODUK) || txt(id) || '—'
     const regionName = (id: unknown) =>
         txt(regions.find((i) => txt(i.WILAYAH_ID) === txt(id))?.NAMA_WILAYAH) || txt(id) || '—'
+
+    const sectorChips = useMemo(() => {
+        if (sectors.length > 0) {
+            return sectors.map((s) => {
+                const rawName = txt(s.NAMA_SEKTOR)
+                const label = rawName ? rawName.charAt(0).toUpperCase() + rawName.slice(1).toLowerCase() : txt(s.SEKTOR_ID)
+                return { id: txt(s.SEKTOR_ID), label }
+            })
+        }
+        return [
+            { id: 'SEC001', label: 'Subsidi' },
+            { id: 'SEC002', label: 'Ritel' },
+            { id: 'SEC003', label: 'Korporasi' },
+        ]
+    }, [sectors])
 
     const rawRows = useMemo(() => {
         switch (modul) {
@@ -158,7 +171,6 @@ export default function ModulOperasional({
             filterSector ||
             filterProduct ||
             filterRegion ||
-            filterJenis ||
             search.trim() ||
             (year && years[0] && year !== years[0]),
     )
@@ -174,6 +186,7 @@ export default function ModulOperasional({
         setPage(1)
     }
 
+    // Data terfilter untuk KPI & Visualisasi (selalu mencakup semua jenis: Realisasi + Alokasi)
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase()
         return rawRows.filter((r) => {
@@ -181,7 +194,6 @@ export default function ModulOperasional({
             if (activeYear && !period.startsWith(activeYear)) return false
             if (filterMonth && period.slice(5, 7) !== filterMonth) return false
             if (filterSector && txt(r.SEKTOR_ID) !== filterSector) return false
-            if (modul === 'Penjualan' && filterJenis && txt(r.JENIS_DATA).toUpperCase() !== filterJenis) return false
             if (filterProduct) {
                 if (modul === 'Harga Global') {
                     if (txt(r.PRODUK).toUpperCase() !== filterProduct.toUpperCase()) return false
@@ -201,11 +213,17 @@ export default function ModulOperasional({
                 .toLowerCase()
             return combined.includes(q)
         })
-    }, [rawRows, activeYear, filterMonth, filterSector, filterProduct, filterRegion, filterJenis, search, modul, sectors, products, regions])
+    }, [rawRows, activeYear, filterMonth, filterSector, filterProduct, filterRegion, search, modul, sectors, products, regions])
+
+    // Data terfilter khusus Tabel Rincian (ditambah filter Jenis: Semua Data / Realisasi / Alokasi)
+    const tableFiltered = useMemo(() => {
+        if (modul !== 'Penjualan' || !filterJenis) return filtered
+        return filtered.filter((r) => txt(r.JENIS_DATA).toUpperCase() === filterJenis)
+    }, [filtered, modul, filterJenis])
 
     // Sorting baris tabel
     const sorted = useMemo(() => {
-        const list = [...filtered]
+        const list = [...tableFiltered]
         const numericKeys = new Set(['TONASE', 'PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI', 'HARGA'])
         list.sort((a, b) => {
             let va: string | number
@@ -234,7 +252,7 @@ export default function ModulOperasional({
                 : String(vb).localeCompare(String(va), 'id')
         })
         return list
-    }, [filtered, sortKey, sortDir, modul, sectors, products, regions])
+    }, [tableFiltered, sortKey, sortDir, modul, sectors, products, regions])
 
     function toggleSort(key: string) {
         if (sortKey === key) {
@@ -331,14 +349,7 @@ export default function ModulOperasional({
         if (modul === 'Penjualan') {
             const map: Record<string, { realisasi: number; alokasi: number }> = {}
             filtered.forEach((r) => {
-                let label = 'Lainnya'
-                if (salesGroupBy === 'provinsi') {
-                    label = r.WILAYAH_ID ? regionName(r.WILAYAH_ID) : txt(r.PASAR) || 'KORPORASI'
-                } else if (salesGroupBy === 'produk') {
-                    label = productName(r.PRODUK_ID)
-                } else {
-                    label = sectorName(r.SEKTOR_ID)
-                }
+                const label = r.WILAYAH_ID ? regionName(r.WILAYAH_ID) : txt(r.PASAR) || 'KORPORASI'
                 if (!map[label]) map[label] = { realisasi: 0, alokasi: 0 }
                 const jenis = txt(r.JENIS_DATA).toUpperCase()
                 if (jenis === 'REALISASI') map[label].realisasi += num(r.TONASE)
@@ -346,12 +357,12 @@ export default function ModulOperasional({
             })
 
             const allEntries = Object.entries(map).sort((a, b) => {
-                const primaryA = filterJenis === 'ALOKASI' ? a[1].alokasi : a[1].realisasi || a[1].alokasi
-                const primaryB = filterJenis === 'ALOKASI' ? b[1].alokasi : b[1].realisasi || b[1].alokasi
+                const primaryA = a[1].realisasi || a[1].alokasi
+                const primaryB = b[1].realisasi || b[1].alokasi
                 return primaryB - primaryA
             })
 
-            const sliced = salesGroupBy === 'provinsi' && !showAllRegions ? allEntries.slice(0, 10) : allEntries
+            const sliced = !showAllRegions ? allEntries.slice(0, 10) : allEntries
             const ordered = [...sliced].reverse()
 
             const option = {
@@ -392,51 +403,33 @@ export default function ModulOperasional({
                     axisLabel: { color: '#334155', fontSize: 11 },
                 },
                 series: [
-                    ...(filterJenis !== 'ALOKASI'
-                        ? [
-                              {
-                                  name: 'Realisasi',
-                                  type: 'bar',
-                                  barMaxWidth: 16,
-                                  data: ordered.map(([, val]) => val.realisasi),
-                                  itemStyle: { color: '#059669', borderRadius: [0, 6, 6, 0] },
-                                  label: {
-                                      show: true,
-                                      position: 'right',
-                                      color: '#1e293b',
-                                      fontSize: 10,
-                                      fontWeight: 600,
-                                      formatter: (p: { dataIndex: number; value: number }) => {
-                                          const alok = ordered[p.dataIndex]?.[1].alokasi ?? 0
-                                          const pct = alok > 0 ? ` · ${fmt((p.value / alok) * 100, 0)}%` : ''
-                                          return `${fmtCompact(p.value)}${pct}`
-                                      },
-                                  },
-                              },
-                          ]
-                        : []),
-                    ...(filterJenis !== 'REALISASI'
-                        ? [
-                              {
-                                  name: 'Alokasi',
-                                  type: 'bar',
-                                  barMaxWidth: 14,
-                                  data: ordered.map(([, val]) => val.alokasi),
-                                  itemStyle: { color: '#cbd5e1', borderRadius: [0, 6, 6, 0] },
-                                  label:
-                                      filterJenis === 'ALOKASI'
-                                          ? {
-                                                show: true,
-                                                position: 'right',
-                                                color: '#334155',
-                                                fontSize: 10,
-                                                fontWeight: 600,
-                                                formatter: (p: { value: number }) => `${fmtCompact(p.value)} ton`,
-                                            }
-                                          : { show: false },
-                              },
-                          ]
-                        : []),
+                    {
+                        name: 'Realisasi',
+                        type: 'bar',
+                        barMaxWidth: 16,
+                        data: ordered.map(([, val]) => val.realisasi),
+                        itemStyle: { color: '#059669', borderRadius: [0, 6, 6, 0] },
+                        label: {
+                            show: true,
+                            position: 'right',
+                            color: '#1e293b',
+                            fontSize: 10,
+                            fontWeight: 600,
+                            formatter: (p: { dataIndex: number; value: number }) => {
+                                const alok = ordered[p.dataIndex]?.[1].alokasi ?? 0
+                                const pct = alok > 0 ? ` · ${fmt((p.value / alok) * 100, 0)}%` : ''
+                                return `${fmtCompact(p.value)}${pct}`
+                            },
+                        },
+                    },
+                    {
+                        name: 'Alokasi',
+                        type: 'bar',
+                        barMaxWidth: 14,
+                        data: ordered.map(([, val]) => val.alokasi),
+                        itemStyle: { color: '#cbd5e1', borderRadius: [0, 6, 6, 0] },
+                        label: { show: false },
+                    },
                 ],
             }
 
@@ -566,9 +559,9 @@ export default function ModulOperasional({
         }
 
         return null
-    }, [modul, filtered, regions, products, sectors, salesGroupBy, showAllRegions, filterJenis])
+    }, [modul, filtered, regions, showAllRegions])
 
-    // Ringkasan KPI & Total Terfilter
+    // Ringkasan KPI (selalu dari semua data: Realisasi + Alokasi)
     const salesTotals = useMemo(() => {
         const alokasi = filtered
             .filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'ALOKASI')
@@ -587,7 +580,7 @@ export default function ModulOperasional({
         if (modul === 'Penjualan') {
             return [
                 { label: 'Total Realisasi', value: `${fmt(salesTotals.realisasi)} ton`, sub: periodSubLabel },
-                { label: 'Total Alokasi', value: `${fmt(salesTotals.alokasi)} ton`, sub: `${filtered.length.toLocaleString('id-ID')} baris terfilter` },
+                { label: 'Total Alokasi', value: `${fmt(salesTotals.alokasi)} ton`, sub: `${filtered.length.toLocaleString('id-ID')} baris data` },
                 { label: 'Sisa Alokasi (Gap)', value: `${fmt(salesTotals.gap)} ton`, sub: 'Alokasi - Realisasi' },
                 { label: 'Pencapaian', value: `${fmt(salesTotals.pct, 1)}%`, sub: 'Realisasi vs Alokasi' },
             ]
@@ -690,19 +683,30 @@ export default function ModulOperasional({
                 </div>
 
                 {modul === 'Penjualan' && (
-                    <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-                        {(['', 'REALISASI', 'ALOKASI'] as SalesJenisFilter[]).map((j) => (
+                    <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+                        <button
+                            type="button"
+                            onClick={() => { setFilterSector(''); setPage(1) }}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                                filterSector === ''
+                                    ? 'bg-emerald-700 text-white shadow-sm'
+                                    : 'text-slate-600 hover:bg-slate-50'
+                            }`}
+                        >
+                            Semua Sektor
+                        </button>
+                        {sectorChips.map((s) => (
                             <button
-                                key={j || 'ALL'}
+                                key={s.id}
                                 type="button"
-                                onClick={() => { setFilterJenis(j); setPage(1) }}
+                                onClick={() => { setFilterSector(s.id); setPage(1) }}
                                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                                    filterJenis === j
+                                    filterSector === s.id
                                         ? 'bg-emerald-700 text-white shadow-sm'
                                         : 'text-slate-600 hover:bg-slate-50'
                                 }`}
                             >
-                                {j === '' ? 'Semua Data' : j === 'REALISASI' ? 'Realisasi' : 'Alokasi'}
+                                {s.label}
                             </button>
                         ))}
                     </div>
@@ -751,13 +755,13 @@ export default function ModulOperasional({
                             filterMonth ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
                         }`}
                     >
-                        <option value="">Semua Bulan (YTD)</option>
+                        <option value="">Semua Bulan</option>
                         {MONTH_OPTIONS.map((m) => (
                             <option key={m.value} value={m.value}>{m.label}</option>
                         ))}
                     </select>
 
-                    {['Penjualan', 'Distribusi', 'Informasi AI'].includes(modul) && (
+                    {['Distribusi', 'Informasi AI'].includes(modul) && (
                         <select
                             value={filterSector}
                             onChange={(e) => { setFilterSector(e.target.value); setPage(1) }}
@@ -839,11 +843,6 @@ export default function ModulOperasional({
                                     Wilayah: {regionName(filterRegion)}
                                 </span>
                             )}
-                            {filterJenis && (
-                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
-                                    Jenis: {filterJenis}
-                                </span>
-                            )}
                             {search.trim() && (
                                 <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
                                     Cari: "{search.trim()}"
@@ -869,48 +868,20 @@ export default function ModulOperasional({
                         <div>
                             <h2 className="text-sm font-bold text-slate-800">
                                 Visualisasi {modul}
-                                {modul === 'Penjualan' &&
-                                    ` (${salesGroupBy === 'provinsi' ? 'Per Provinsi' : salesGroupBy === 'produk' ? 'Per Produk' : 'Per Sektor'})`}
+                                {modul === 'Penjualan' && ' per Provinsi'}
                             </h2>
                             <p className="mt-0.5 text-xs text-slate-400">Periode {periodSubLabel}</p>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                            {modul === 'Penjualan' && (
-                                <>
-                                    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
-                                        {(
-                                            [
-                                                ['provinsi', 'Provinsi'],
-                                                ['produk', 'Produk'],
-                                                ['sektor', 'Sektor'],
-                                            ] as [SalesGroupBy, string][]
-                                        ).map(([key, label]) => (
-                                            <button
-                                                key={key}
-                                                type="button"
-                                                onClick={() => setSalesGroupBy(key)}
-                                                className={`rounded-md px-2.5 py-1 font-semibold transition ${
-                                                    salesGroupBy === key
-                                                        ? 'bg-white text-emerald-700 shadow-sm'
-                                                        : 'text-slate-500 hover:text-slate-700'
-                                                }`}
-                                            >
-                                                {label}
-                                            </button>
-                                        ))}
-                                    </div>
-
-                                    {salesGroupBy === 'provinsi' && chartMeta.totalGroups > 10 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowAllRegions((v) => !v)}
-                                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
-                                        >
-                                            {showAllRegions ? 'Top 10' : `Semua (${chartMeta.totalGroups})`}
-                                        </button>
-                                    )}
-                                </>
+                            {modul === 'Penjualan' && chartMeta.totalGroups > 10 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAllRegions((v) => !v)}
+                                    className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                                >
+                                    {showAllRegions ? 'Top 10' : `Semua (${chartMeta.totalGroups})`}
+                                </button>
                             )}
                             <BarChart3 size={20} className="hidden text-emerald-700 sm:block" />
                         </div>
@@ -967,10 +938,18 @@ export default function ModulOperasional({
                                 <span>{sorted.length.toLocaleString('id-ID')} baris</span>
                                 {modul === 'Penjualan' && (
                                     <>
-                                        <span>·</span>
-                                        <span>Realisasi: <strong className="text-emerald-700">{fmt(salesTotals.realisasi)} ton</strong></span>
-                                        <span>·</span>
-                                        <span>Alokasi: <strong className="text-slate-700">{fmt(salesTotals.alokasi)} ton</strong></span>
+                                        {filterJenis !== 'ALOKASI' && (
+                                            <>
+                                                <span>·</span>
+                                                <span>Realisasi: <strong className="text-emerald-700">{fmt(salesTotals.realisasi)} ton</strong></span>
+                                            </>
+                                        )}
+                                        {filterJenis !== 'REALISASI' && (
+                                            <>
+                                                <span>·</span>
+                                                <span>Alokasi: <strong className="text-slate-700">{fmt(salesTotals.alokasi)} ton</strong></span>
+                                            </>
+                                        )}
                                     </>
                                 )}
                                 {(modul === 'Stok' || modul === 'Distribusi') && (
@@ -982,15 +961,36 @@ export default function ModulOperasional({
                             </div>
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={handleExportCsv}
-                            disabled={sorted.length === 0}
-                            className="inline-flex items-center gap-1.5 self-start rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 sm:self-auto"
-                        >
-                            <Download size={14} />
-                            Export CSV
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {modul === 'Penjualan' && (
+                                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                                    {(['', 'REALISASI', 'ALOKASI'] as SalesJenisFilter[]).map((j) => (
+                                        <button
+                                            key={j || 'ALL'}
+                                            type="button"
+                                            onClick={() => { setFilterJenis(j); setPage(1) }}
+                                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                                                filterJenis === j
+                                                    ? 'bg-white text-emerald-700 shadow-sm'
+                                                    : 'text-slate-600 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            {j === '' ? 'Semua Data' : j === 'REALISASI' ? 'Realisasi' : 'Alokasi'}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+
+                            <button
+                                type="button"
+                                onClick={handleExportCsv}
+                                disabled={sorted.length === 0}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+                            >
+                                <Download size={14} />
+                                Export CSV
+                            </button>
+                        </div>
                     </div>
 
                     <div className="overflow-x-auto">
