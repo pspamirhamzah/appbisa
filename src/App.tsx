@@ -3,6 +3,7 @@ import ReactECharts from 'echarts-for-react'
 import {
   Activity,
   BarChart3,
+  Bell,
   CalendarDays,
   ChevronDown,
   ClipboardList,
@@ -648,9 +649,8 @@ function App() {
                       <button
                         key={item.label}
                         onClick={() => { setActivePage(item.label); setMobileMenu(false) }}
-                        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${
-                          active ? 'bg-emerald-600 font-semibold text-white shadow-lg' : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                        }`}
+                        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${active ? 'bg-emerald-600 font-semibold text-white shadow-lg' : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                          }`}
                       >
                         <Icon size={18} />
                         {item.label}
@@ -707,7 +707,9 @@ function App() {
               <RefreshCw size={15} className={dataLoading ? 'animate-spin' : ''} />
               <span className="hidden sm:inline">Sinkronkan</span>
             </button>
-
+            <button type="button" aria-label="Notifikasi" className="relative rounded-xl border border-slate-200 p-2.5 text-slate-600 hover:bg-slate-50">
+              <Bell size={18} />
+            </button>
           </div>
         </header>
 
@@ -860,9 +862,8 @@ function App() {
                           key={productId}
                           type="button"
                           onClick={() => setSelectedProduct(productId)}
-                          className={`rounded-lg px-4 py-2.5 text-xs font-semibold transition-all ${
-                            isActive ? 'bg-[#102b22] text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50'
-                          }`}
+                          className={`rounded-lg px-4 py-2.5 text-xs font-semibold transition-all ${isActive ? 'bg-[#102b22] text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50'
+                            }`}
                         >
                           {getText(product.NAMA_PRODUK)}
                         </button>
@@ -984,9 +985,9 @@ function App() {
             <Pengaturan currentUserId={user.id} />
           ) : null}
 
-          <footer className="mt-8 flex flex-col justify-between gap-2 border-t border-slate-200 pt-5 pb-20 text-[11px] text-slate-400 sm:flex-row">
-            <span>© {new Date().getFullYear()} Adm Pemasaran & Penjualan PSP</span>
-            <span>Developed by 00.0034</span>
+          <footer className="mt-8 flex flex-col justify-between gap-2 border-t border-slate-200 py-5 text-[11px] text-slate-400 sm:flex-row">
+            <span>© {new Date().getFullYear()} APP Bisa V2 · PT Pupuk Sriwidjaja Palembang</span>
+            <span>Executive Dashboard · Versi 2.0</span>
           </footer>
         </main>
       </div>
