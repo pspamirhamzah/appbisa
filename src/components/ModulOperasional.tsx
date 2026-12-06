@@ -1141,7 +1141,7 @@ export default function ModulOperasional({
                     {modul === 'Penjualan' ? (
                         <>
                             {/* TAMPILAN MOBILE: KARTU TAP-TO-EXPAND (TANPA GESER SAMPING) */}
-                            <div className="divide-y divide-slate-100 md:hidden">
+                            <div className="space-y-2.5 p-3 md:hidden">
                                 {salesMatrix.rows.length === 0 ? (
                                     <div className="px-4 py-10 text-center text-sm text-slate-400">
                                         <Activity className="mx-auto mb-2 text-slate-300" size={28} />
@@ -1150,39 +1150,39 @@ export default function ModulOperasional({
                                 ) : (
                                     <>
                                         {/* Kartu Ringkasan TOTAL di paling atas */}
-                                        <div className="bg-emerald-50/60 p-4">
+                                        <div className="rounded-2xl bg-gradient-to-r from-emerald-700 to-emerald-800 p-4 text-white shadow-sm">
                                             <button
                                                 type="button"
                                                 onClick={() => toggleCard('__TOTAL__')}
                                                 className="flex w-full items-center justify-between gap-3 text-left"
                                             >
                                                 <div>
-                                                    <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                                                    <div className="text-[10px] font-bold uppercase tracking-widest text-emerald-200">
                                                         TOTAL KESELURUHAN
                                                     </div>
-                                                    <div className="mt-0.5 text-xs text-slate-500">
+                                                    <div className="mt-0.5 text-xs text-emerald-100/80">
                                                         Tap untuk rincian Jan–Des
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex items-center gap-2.5">
                                                     <div className="text-right">
-                                                        <div className="text-base font-bold tabular-nums text-emerald-900">
+                                                        <div className="text-lg font-bold tabular-nums">
                                                             {renderMatrixTotal(
                                                                 salesMatrix.grandRealisasi,
                                                                 salesMatrix.grandAlokasi,
                                                                 salesMatrix.grandPct,
                                                             )}
-                                                            {salesTab !== 'CAPAIAN' && ' ton'}
+                                                            {salesTab !== 'CAPAIAN' && <span className="ml-1 text-xs font-medium text-emerald-200">ton</span>}
                                                         </div>
                                                         {salesTab !== 'CAPAIAN' && salesMatrix.grandAlokasi > 0 && (
-                                                            <div className="text-[11px] font-medium text-emerald-700">
+                                                            <div className="text-[11px] font-medium text-emerald-200">
                                                                 Capaian {fmt(salesMatrix.grandPct, 1)}%
                                                             </div>
                                                         )}
                                                     </div>
                                                     <ChevronDown
                                                         size={16}
-                                                        className={`text-emerald-700 transition-transform ${
+                                                        className={`text-emerald-200 transition-transform ${
                                                             expandedCards['__TOTAL__'] ? 'rotate-180' : ''
                                                         }`}
                                                     />
@@ -1190,11 +1190,11 @@ export default function ModulOperasional({
                                             </button>
 
                                             {expandedCards['__TOTAL__'] && (
-                                                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-emerald-200/70 pt-3">
+                                                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
                                                     {MONTHS_UPPER.map((m, idx) => (
-                                                        <div key={m} className="rounded-lg bg-white/90 px-2.5 py-2 text-center shadow-xs">
-                                                            <div className="text-[10px] font-semibold text-slate-400">{m}</div>
-                                                            <div className="mt-0.5 text-xs font-bold tabular-nums text-slate-800">
+                                                        <div key={m} className="rounded-xl bg-white/10 px-2.5 py-2 text-center backdrop-blur-xs">
+                                                            <div className="text-[10px] font-semibold text-emerald-200">{m}</div>
+                                                            <div className="mt-0.5 text-xs font-bold tabular-nums text-white">
                                                                 {renderMatrixCell(
                                                                     salesMatrix.totalsRealisasi[idx],
                                                                     salesMatrix.totalsAlokasi[idx],
@@ -1207,27 +1207,52 @@ export default function ModulOperasional({
                                         </div>
 
                                         {/* Daftar Kartu per Provinsi */}
-                                        {salesMatrix.rows.map((row) => {
+                                        {salesMatrix.rows.map((row, rIdx) => {
                                             const isOpen = Boolean(expandedCards[row.label])
+                                            const barWidth = Math.min(100, Math.max(0, row.pct))
                                             return (
-                                                <div key={row.label} className="p-4">
+                                                <div
+                                                    key={row.label}
+                                                    className={`rounded-2xl border p-4 transition ${
+                                                        isOpen ? 'border-emerald-200 bg-emerald-50/20 shadow-xs' : 'border-slate-200/80 bg-white'
+                                                    }`}
+                                                >
                                                     <button
                                                         type="button"
                                                         onClick={() => toggleCard(row.label)}
                                                         className="flex w-full items-center justify-between gap-3 text-left"
                                                     >
                                                         <div className="min-w-0 flex-1">
-                                                            <div className="truncate text-sm font-bold text-slate-800">
-                                                                {row.label}
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-slate-100 px-1 text-[10px] font-bold tabular-nums text-slate-500">
+                                                                    {rIdx + 1}
+                                                                </span>
+                                                                <span className="truncate text-sm font-bold text-slate-800">
+                                                                    {row.label}
+                                                                </span>
                                                             </div>
                                                             {row.totalAlokasi > 0 && (
-                                                                <span
-                                                                    className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${getCapaianTone(
-                                                                        row.pct,
-                                                                    )}`}
-                                                                >
-                                                                    Capaian {fmt(row.pct, 0)}%
-                                                                </span>
+                                                                <div className="mt-2 flex items-center gap-2">
+                                                                    <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
+                                                                        <div
+                                                                            className={`h-full rounded-full ${
+                                                                                row.pct >= 85
+                                                                                    ? 'bg-emerald-600'
+                                                                                    : row.pct >= 60
+                                                                                      ? 'bg-amber-500'
+                                                                                      : 'bg-rose-500'
+                                                                            }`}
+                                                                            style={{ width: `${barWidth}%` }}
+                                                                        />
+                                                                    </div>
+                                                                    <span
+                                                                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${getCapaianTone(
+                                                                            row.pct,
+                                                                        )}`}
+                                                                    >
+                                                                        {fmt(row.pct, 0)}%
+                                                                    </span>
+                                                                </div>
                                                             )}
                                                         </div>
                                                         <div className="flex items-center gap-2">
@@ -1242,7 +1267,7 @@ export default function ModulOperasional({
                                                             <ChevronDown
                                                                 size={16}
                                                                 className={`text-slate-400 transition-transform ${
-                                                                    isOpen ? 'rotate-180' : ''
+                                                                    isOpen ? 'rotate-180 text-emerald-700' : ''
                                                                 }`}
                                                             />
                                                         </div>
@@ -1251,7 +1276,7 @@ export default function ModulOperasional({
                                                     {isOpen && (
                                                         <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
                                                             {MONTHS_UPPER.map((m, idx) => (
-                                                                <div key={m} className="rounded-lg bg-slate-50 px-2.5 py-2 text-center">
+                                                                <div key={m} className="rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center">
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
                                                                     <div className="mt-0.5 text-xs font-bold tabular-nums text-slate-800">
                                                                         {renderMatrixCell(row.realisasi[idx], row.alokasi[idx])}
@@ -1269,14 +1294,14 @@ export default function ModulOperasional({
 
                             {/* TAMPILAN DESKTOP: TABEL MATRIKS 14 KOLOM (PROVINSI x JAN..DES + TOTAL) */}
                             <div className="hidden overflow-x-auto md:block">
-                                <table className="w-full min-w-[980px] text-left text-xs">
-                                    <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                                <table className="w-full min-w-[980px] border-collapse text-left text-xs">
+                                    <thead className="border-b border-slate-200 bg-slate-50/90 text-[10px] uppercase tracking-wider text-slate-500">
                                         <tr>
-                                            <th className="px-4 py-3">
+                                            <th className="px-4 py-3.5">
                                                 <button
                                                     type="button"
                                                     onClick={() => toggleMatrixSort('LABEL')}
-                                                    className={`inline-flex items-center gap-1 font-semibold uppercase tracking-wider ${
+                                                    className={`inline-flex items-center gap-1 font-bold uppercase tracking-wider ${
                                                         matrixSortKey === 'LABEL' ? 'text-emerald-700' : 'text-slate-600'
                                                     }`}
                                                 >
@@ -1289,16 +1314,16 @@ export default function ModulOperasional({
                                                 </button>
                                             </th>
                                             {MONTHS_UPPER.map((m) => (
-                                                <th key={m} className="px-2.5 py-3 text-right font-semibold">
+                                                <th key={m} className="px-2.5 py-3.5 text-right font-bold text-slate-500">
                                                     {m}
                                                 </th>
                                             ))}
-                                            <th className="px-4 py-3 text-right">
+                                            <th className="border-l border-slate-200/80 bg-emerald-50/50 px-4 py-3.5 text-right">
                                                 <button
                                                     type="button"
                                                     onClick={() => toggleMatrixSort('TOTAL')}
-                                                    className={`ml-auto inline-flex items-center justify-end gap-1 font-semibold uppercase tracking-wider ${
-                                                        matrixSortKey === 'TOTAL' ? 'text-emerald-700' : 'text-slate-600'
+                                                    className={`ml-auto inline-flex items-center justify-end gap-1 font-bold uppercase tracking-wider ${
+                                                        matrixSortKey === 'TOTAL' ? 'text-emerald-800' : 'text-slate-700'
                                                     }`}
                                                 >
                                                     <span>Total</span>
@@ -1311,31 +1336,56 @@ export default function ModulOperasional({
                                             </th>
                                         </tr>
                                     </thead>
-                                    <tbody>
-                                        {salesMatrix.rows.map((row) => (
-                                            <tr key={row.label} className="border-t border-slate-100 hover:bg-slate-50/70">
-                                                <td className="px-4 py-2.5 font-semibold text-slate-800">{row.label}</td>
-                                                {MONTHS_UPPER.map((m, idx) => (
-                                                    <td
-                                                        key={m}
-                                                        className={`px-2.5 py-2.5 text-right tabular-nums ${
-                                                            (salesTab === 'REALISASI' && row.realisasi[idx] === 0) ||
-                                                            (salesTab === 'ALOKASI' && row.alokasi[idx] === 0) ||
-                                                            (salesTab === 'CAPAIAN' && row.alokasi[idx] === 0)
-                                                                ? 'text-slate-300'
-                                                                : 'text-slate-700'
-                                                        }`}
-                                                    >
-                                                        {renderMatrixCell(row.realisasi[idx], row.alokasi[idx])}
-                                                    </td>
-                                                ))}
-                                                <td className="px-4 py-2.5 text-right font-bold tabular-nums text-slate-900">
+                                    <tbody className="divide-y divide-slate-100">
+                                        {salesMatrix.rows.map((row, rIdx) => (
+                                            <tr
+                                                key={row.label}
+                                                className="transition-colors even:bg-slate-50/40 hover:bg-emerald-50/35"
+                                            >
+                                                <td className="px-4 py-3">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[10px] font-bold tabular-nums text-slate-500">
+                                                            {rIdx + 1}
+                                                        </span>
+                                                        <span className="font-semibold text-slate-800">{row.label}</span>
+                                                    </div>
+                                                </td>
+                                                {MONTHS_UPPER.map((m, idx) => {
+                                                    const isEmpty =
+                                                        (salesTab === 'REALISASI' && row.realisasi[idx] === 0) ||
+                                                        (salesTab === 'ALOKASI' && row.alokasi[idx] === 0) ||
+                                                        (salesTab === 'CAPAIAN' && row.alokasi[idx] === 0)
+                                                    return (
+                                                        <td
+                                                            key={m}
+                                                            className={`px-2.5 py-3 text-right tabular-nums ${
+                                                                isEmpty ? 'text-slate-300' : 'font-medium text-slate-700'
+                                                            }`}
+                                                        >
+                                                            {renderMatrixCell(row.realisasi[idx], row.alokasi[idx])}
+                                                        </td>
+                                                    )
+                                                })}
+                                                <td className="border-l border-slate-200/70 bg-emerald-50/25 px-4 py-2.5 text-right tabular-nums">
                                                     {salesTab === 'CAPAIAN' && row.totalAlokasi > 0 ? (
-                                                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${getCapaianTone(row.pct)}`}>
+                                                        <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${getCapaianTone(row.pct)}`}>
                                                             {fmt(row.pct, 1)}%
                                                         </span>
                                                     ) : (
-                                                        renderMatrixTotal(row.totalRealisasi, row.totalAlokasi, row.pct)
+                                                        <div className="flex flex-col items-end">
+                                                            <span className="font-bold text-slate-900">
+                                                                {renderMatrixTotal(row.totalRealisasi, row.totalAlokasi, row.pct)}
+                                                            </span>
+                                                            {row.totalAlokasi > 0 && (
+                                                                <span
+                                                                    className={`mt-0.5 rounded-full px-1.5 py-0.2 text-[9px] font-bold ${getCapaianTone(
+                                                                        row.pct,
+                                                                    )}`}
+                                                                >
+                                                                    {fmt(row.pct, 0)}%
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     )}
                                                 </td>
                                             </tr>
@@ -1351,17 +1401,19 @@ export default function ModulOperasional({
                                     </tbody>
                                     {salesMatrix.rows.length > 0 && (
                                         <tfoot>
-                                            <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900">
-                                                <td className="px-4 py-3">TOTAL</td>
+                                            <tr className="border-t-2 border-slate-200 bg-slate-100/90 font-bold text-slate-900">
+                                                <td className="px-4 py-3.5 text-[11px] uppercase tracking-wider text-slate-700">
+                                                    Total Keseluruhan
+                                                </td>
                                                 {MONTHS_UPPER.map((m, idx) => (
-                                                    <td key={m} className="px-2.5 py-3 text-right tabular-nums">
+                                                    <td key={m} className="px-2.5 py-3.5 text-right tabular-nums text-slate-800">
                                                         {renderMatrixCell(
                                                             salesMatrix.totalsRealisasi[idx],
                                                             salesMatrix.totalsAlokasi[idx],
                                                         )}
                                                     </td>
                                                 ))}
-                                                <td className="px-4 py-3 text-right tabular-nums text-emerald-800">
+                                                <td className="border-l border-emerald-200 bg-emerald-700 px-4 py-3.5 text-right tabular-nums text-white">
                                                     {renderMatrixTotal(
                                                         salesMatrix.grandRealisasi,
                                                         salesMatrix.grandAlokasi,
