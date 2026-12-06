@@ -48,20 +48,6 @@ type SalesTableTab = 'REALISASI' | 'ALOKASI' | 'CAPAIAN'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 const MONTHS_UPPER = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES']
-const MONTH_OPTIONS = [
-    { value: '01', label: 'Januari' },
-    { value: '02', label: 'Februari' },
-    { value: '03', label: 'Maret' },
-    { value: '04', label: 'April' },
-    { value: '05', label: 'Mei' },
-    { value: '06', label: 'Juni' },
-    { value: '07', label: 'Juli' },
-    { value: '08', label: 'Agustus' },
-    { value: '09', label: 'September' },
-    { value: '10', label: 'Oktober' },
-    { value: '11', label: 'November' },
-    { value: '12', label: 'Desember' },
-]
 const PAGE_SIZE = 20
 
 const txt = (v: unknown) => String(v ?? '').trim()
@@ -115,10 +101,8 @@ export default function ModulOperasional({
     regions,
 }: ModulOperasionalProps) {
     const [year, setYear] = useState('')
-    const [filterMonth, setFilterMonth] = useState('')
     const [filterSector, setFilterSector] = useState('')
     const [filterProduct, setFilterProduct] = useState('')
-    const [filterRegion, setFilterRegion] = useState('')
     const [salesTab, setSalesTab] = useState<SalesTableTab>('REALISASI')
     const [search, setSearch] = useState('')
     const [page, setPage] = useState(1)
@@ -205,33 +189,16 @@ export default function ModulOperasional({
         return rowsBySector.filter((r) => txt(r.PERIODE).startsWith(activeYear))
     }, [rowsBySector, activeYear])
 
-    const availableMonths = useMemo(() => {
-        const present = new Set(
-            rowsByYear
-                .map((r) => txt(r.PERIODE).slice(5, 7))
-                .filter((m) => /^\d{2}$/.test(m)),
-        )
-        return MONTH_OPTIONS.filter((m) => present.has(m.value))
-    }, [rowsByYear])
-
-    const activeMonth =
-        filterMonth && availableMonths.some((m) => m.value === filterMonth) ? filterMonth : ''
-
-    const rowsByMonth = useMemo(() => {
-        if (!activeMonth) return rowsByYear
-        return rowsByYear.filter((r) => txt(r.PERIODE).slice(5, 7) === activeMonth)
-    }, [rowsByYear, activeMonth])
-
     const availableProducts = useMemo(() => {
         if (modul === 'Harga Global') {
-            const present = new Set(rowsByMonth.map((r) => txt(r.PRODUK).toUpperCase()).filter(Boolean))
+            const present = new Set(rowsByYear.map((r) => txt(r.PRODUK).toUpperCase()).filter(Boolean))
             return [...present].map((p) => ({ id: p, label: p }))
         }
-        const present = new Set(rowsByMonth.map((r) => txt(r.PRODUK_ID)).filter(Boolean))
+        const present = new Set(rowsByYear.map((r) => txt(r.PRODUK_ID)).filter(Boolean))
         return products
             .filter((p) => present.has(txt(p.PRODUK_ID)))
             .map((p) => ({ id: txt(p.PRODUK_ID), label: txt(p.NAMA_PRODUK) || txt(p.PRODUK_ID) }))
-    }, [modul, rowsByMonth, products])
+    }, [modul, rowsByYear, products])
 
     const defaultProductId = useMemo(() => {
         const urea = availableProducts.find((p) => p.label.toUpperCase().includes('UREA'))
@@ -244,38 +211,24 @@ export default function ModulOperasional({
             : defaultProductId
 
     const rowsByProduct = useMemo(() => {
-        if (!activeProduct) return rowsByMonth
+        if (!activeProduct) return rowsByYear
         if (modul === 'Harga Global') {
-            return rowsByMonth.filter((r) => txt(r.PRODUK).toUpperCase() === activeProduct.toUpperCase())
+            return rowsByYear.filter((r) => txt(r.PRODUK).toUpperCase() === activeProduct.toUpperCase())
         }
-        return rowsByMonth.filter((r) => txt(r.PRODUK_ID) === activeProduct)
-    }, [rowsByMonth, activeProduct, modul])
-
-    const availableRegions = useMemo(() => {
-        const present = new Set(rowsByProduct.map((r) => txt(r.WILAYAH_ID)).filter(Boolean))
-        return regions.filter((w) => present.has(txt(w.WILAYAH_ID)))
-    }, [rowsByProduct, regions])
-
-    const activeRegion =
-        filterRegion && availableRegions.some((w) => txt(w.WILAYAH_ID) === filterRegion)
-            ? filterRegion
-            : ''
+        return rowsByYear.filter((r) => txt(r.PRODUK_ID) === activeProduct)
+    }, [rowsByYear, activeProduct, modul])
 
     const hasActiveFilters = Boolean(
-        activeMonth ||
-            (modul !== 'Penjualan' && activeSector) ||
+        (modul !== 'Penjualan' && activeSector) ||
             (activeProduct && activeProduct !== defaultProductId) ||
-            activeRegion ||
             search.trim() ||
             (year && years[0] && year !== years[0]),
     )
 
     function handleResetFilters() {
         setYear(years[0] ?? '')
-        setFilterMonth('')
         setFilterSector('')
         setFilterProduct('')
-        setFilterRegion('')
         setSearch('')
         setPage(1)
     }
@@ -288,7 +241,6 @@ export default function ModulOperasional({
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase()
         return rowsByProduct.filter((r) => {
-            if (activeRegion && txt(r.WILAYAH_ID) !== activeRegion) return false
             if (!q) return true
             const combined = [
                 ...Object.values(r).map(txt),
@@ -300,7 +252,7 @@ export default function ModulOperasional({
                 .toLowerCase()
             return combined.includes(q)
         })
-    }, [rowsByProduct, activeRegion, search, sectors, products, regions])
+    }, [rowsByProduct, search, sectors, products, regions])
 
     // =====================================================
     // MATRIKS BULANAN PENJUALAN (PROVINSI x JAN..DES + TOTAL)
@@ -530,7 +482,7 @@ export default function ModulOperasional({
         const slug = modul.toLowerCase().replace(/\s+/g, '-')
         const tabSuffix = modul === 'Penjualan' ? `-${salesTab.toLowerCase()}` : ''
         a.href = url
-        a.download = `${slug}${tabSuffix}-${activeYear || 'semua'}${activeMonth ? `-${activeMonth}` : ''}.csv`
+        a.download = `${slug}${tabSuffix}-${activeYear || 'semua'}.csv`
         a.click()
         URL.revokeObjectURL(url)
     }
@@ -768,7 +720,7 @@ export default function ModulOperasional({
         return { alokasi, realisasi, gap, pct }
     }, [filtered])
 
-    const periodSubLabel = `${activeMonth ? `${MONTH_OPTIONS.find((m) => m.value === activeMonth)?.label ?? ''} ` : ''}${activeYear || 'Semua Tahun'}`
+    const periodSubLabel = activeYear || 'Semua Tahun'
 
     const summaryCards = useMemo(() => {
         if (modul === 'Penjualan') {
@@ -876,7 +828,7 @@ export default function ModulOperasional({
 
     return (
         <div className={`space-y-6 ${modul === 'Penjualan' ? 'pb-20' : ''}`}>
-            {/* Header Modul */}
+            {/* Header Modul + Filter Tahun di Atas KPI */}
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div className="flex items-center gap-3">
                     <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-700 text-white shadow-sm">
@@ -888,24 +840,17 @@ export default function ModulOperasional({
                     </div>
                 </div>
 
-                {modul === 'Penjualan' && (
-                    <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-                        {sectorChips.map((s) => (
-                            <button
-                                key={s.id}
-                                type="button"
-                                onClick={() => { setFilterSector(s.id); setPage(1) }}
-                                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                                    activeSector === s.id
-                                        ? 'bg-emerald-700 text-white shadow-sm'
-                                        : 'text-slate-600 hover:bg-slate-50'
-                                }`}
-                            >
-                                {s.label}
-                            </button>
-                        ))}
-                    </div>
-                )}
+                <div className="flex items-center gap-2 self-start sm:self-auto">
+                    <span className="text-xs font-semibold text-slate-500">Tahun:</span>
+                    <select
+                        value={activeYear}
+                        onChange={(e) => { setYear(e.target.value); setPage(1) }}
+                        className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-bold tabular-nums text-slate-800 shadow-sm outline-none focus:border-emerald-500"
+                    >
+                        <option value="">Semua Tahun</option>
+                        {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                    </select>
+                </div>
             </div>
 
             {/* KPI Ringkas */}
@@ -919,59 +864,68 @@ export default function ModulOperasional({
                 ))}
             </div>
 
-            {/* Filter Bar */}
+            {/* Filter Bar di Bawah KPI */}
             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${modul === 'Penjualan' ? (availableRegions.length > 0 ? 'lg:grid-cols-5' : 'lg:grid-cols-4') : 'lg:grid-cols-6'}`}>
-                    <div className="relative lg:col-span-2">
-                        <Search size={15} className="absolute left-3 top-3 text-slate-400" />
-                        <input
-                            value={search}
-                            onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-                            placeholder={searchPlaceholder}
-                            className={`w-full rounded-xl border py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-emerald-500 ${
-                                search.trim() ? 'border-emerald-400 bg-emerald-50/40 text-emerald-950' : 'border-slate-200'
-                            }`}
-                        />
-                    </div>
-
-                    <select
-                        value={activeYear}
-                        onChange={(e) => { setYear(e.target.value); setPage(1) }}
-                        className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold tabular-nums text-slate-700 outline-none focus:border-emerald-500"
-                    >
-                        <option value="">Semua Tahun</option>
-                        {years.map((y) => <option key={y} value={y}>{y}</option>)}
-                    </select>
-
-                    <select
-                        value={activeMonth}
-                        onChange={(e) => { setFilterMonth(e.target.value); setPage(1) }}
-                        className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
-                            activeMonth ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
-                        }`}
-                    >
-                        <option value="">Semua Bulan</option>
-                        {availableMonths.map((m) => (
-                            <option key={m.value} value={m.value}>{m.label}</option>
-                        ))}
-                    </select>
-
-                    {['Distribusi', 'Informasi AI'].includes(modul) && (availableSectors as DataRecord[]).length > 0 && (
-                        <select
-                            value={activeSector}
-                            onChange={(e) => { setFilterSector(e.target.value); setPage(1) }}
-                            className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
-                                activeSector ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
-                            }`}
-                        >
-                            <option value="">Semua Sektor</option>
-                            {(availableSectors as DataRecord[]).map((s) => (
-                                <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>{txt(s.NAMA_SEKTOR)}</option>
+                {modul === 'Penjualan' ? (
+                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                        <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
+                            {sectorChips.map((s) => (
+                                <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() => { setFilterSector(s.id); setPage(1) }}
+                                    className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                                        activeSector === s.id
+                                            ? 'bg-emerald-700 text-white shadow-sm'
+                                            : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    {s.label}
+                                </button>
                             ))}
-                        </select>
-                    )}
+                        </div>
 
-                    {modul !== 'Penjualan' && (
+                        <div className="relative w-full sm:max-w-xs">
+                            <Search size={15} className="absolute left-3 top-3 text-slate-400" />
+                            <input
+                                value={search}
+                                onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+                                placeholder={searchPlaceholder}
+                                className={`w-full rounded-xl border py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-emerald-500 ${
+                                    search.trim() ? 'border-emerald-400 bg-emerald-50/40 text-emerald-950' : 'border-slate-200'
+                                }`}
+                            />
+                        </div>
+                    </div>
+                ) : (
+                    <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${['Distribusi', 'Informasi AI'].includes(modul) && (availableSectors as DataRecord[]).length > 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+                        <div className="relative lg:col-span-2">
+                            <Search size={15} className="absolute left-3 top-3 text-slate-400" />
+                            <input
+                                value={search}
+                                onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+                                placeholder={searchPlaceholder}
+                                className={`w-full rounded-xl border py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-emerald-500 ${
+                                    search.trim() ? 'border-emerald-400 bg-emerald-50/40 text-emerald-950' : 'border-slate-200'
+                                }`}
+                            />
+                        </div>
+
+                        {['Distribusi', 'Informasi AI'].includes(modul) && (availableSectors as DataRecord[]).length > 0 && (
+                            <select
+                                value={activeSector}
+                                onChange={(e) => { setFilterSector(e.target.value); setPage(1) }}
+                                className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
+                                    activeSector ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
+                                }`}
+                            >
+                                <option value="">Semua Sektor</option>
+                                {(availableSectors as DataRecord[]).map((s) => (
+                                    <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>{txt(s.NAMA_SEKTOR)}</option>
+                                ))}
+                            </select>
+                        )}
+
                         <select
                             value={activeProduct}
                             onChange={(e) => { setFilterProduct(e.target.value); setPage(1) }}
@@ -990,23 +944,8 @@ export default function ModulOperasional({
                                 ))
                             )}
                         </select>
-                    )}
-
-                    {['Penjualan', 'Stok', 'Distribusi', 'Informasi AI'].includes(modul) && availableRegions.length > 0 && (
-                        <select
-                            value={activeRegion}
-                            onChange={(e) => { setFilterRegion(e.target.value); setPage(1) }}
-                            className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
-                                activeRegion ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
-                            }`}
-                        >
-                            <option value="">Semua Provinsi</option>
-                            {availableRegions.map((w) => (
-                                <option key={txt(w.WILAYAH_ID)} value={txt(w.WILAYAH_ID)}>{txt(w.NAMA_WILAYAH)}</option>
-                            ))}
-                        </select>
-                    )}
-                </div>
+                    </div>
+                )}
 
                 {(hasActiveFilters || Boolean(activeProduct)) && (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
@@ -1017,19 +956,9 @@ export default function ModulOperasional({
                                     Produk: {modul === 'Harga Global' ? activeProduct : productName(activeProduct)}
                                 </span>
                             )}
-                            {activeMonth && (
-                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
-                                    Bulan: {MONTH_OPTIONS.find((m) => m.value === activeMonth)?.label}
-                                </span>
-                            )}
                             {modul !== 'Penjualan' && activeSector && (
                                 <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
                                     Sektor: {sectorName(activeSector)}
-                                </span>
-                            )}
-                            {activeRegion && (
-                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
-                                    Wilayah: {regionName(activeRegion)}
                                 </span>
                             )}
                             {search.trim() && (
