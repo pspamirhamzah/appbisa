@@ -937,8 +937,8 @@ export default function ModulOperasional({
 
     return (
         <div className={`space-y-6 ${modul === 'Penjualan' ? 'pb-20' : ''}`}>
-            {/* Header Modul + Filter Tahun di Atas KPI */}
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            {/* Header Modul + Chip Sektor & Filter Tahun di Atas KPI */}
+            <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
                 <div className="flex items-center gap-3">
                     <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-700 text-white shadow-sm">
                         <Icon size={24} />
@@ -949,27 +949,48 @@ export default function ModulOperasional({
                     </div>
                 </div>
 
-                <div className="group relative inline-flex items-center gap-2.5 self-start rounded-2xl border border-slate-200/90 bg-white py-1.5 pl-2 pr-3 shadow-sm transition hover:border-emerald-300 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/15 sm:self-auto">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition group-hover:bg-emerald-100/80">
-                        <CalendarDays size={16} />
+                <div className="flex flex-wrap items-center gap-3">
+                    {modul === 'Penjualan' && (
+                        <div className="inline-flex flex-wrap rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-sm">
+                            {sectorChips.map((s) => (
+                                <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() => { setFilterSector(s.id); setPage(1) }}
+                                    className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                                        activeSector === s.id
+                                            ? 'bg-emerald-700 text-white shadow-sm'
+                                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                                    }`}
+                                >
+                                    {s.label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    <div className="group relative inline-flex items-center gap-2.5 rounded-2xl border border-slate-200/90 bg-white py-1.5 pl-2 pr-3 shadow-sm transition hover:border-emerald-300 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/15">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition group-hover:bg-emerald-100/80">
+                            <CalendarDays size={16} />
+                        </div>
+                        <div className="flex flex-col pr-5">
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                Tahun Data
+                            </span>
+                            <select
+                                aria-label="Filter Tahun"
+                                value={activeYear}
+                                onChange={(e) => { setYear(e.target.value); setPage(1) }}
+                                className="cursor-pointer appearance-none bg-transparent text-sm font-bold tabular-nums text-slate-800 outline-none"
+                            >
+                                {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                            </select>
+                        </div>
+                        <ChevronDown
+                            size={15}
+                            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition group-hover:text-emerald-700"
+                        />
                     </div>
-                    <div className="flex flex-col pr-5">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                            Tahun Data
-                        </span>
-                        <select
-                            aria-label="Filter Tahun"
-                            value={activeYear}
-                            onChange={(e) => { setYear(e.target.value); setPage(1) }}
-                            className="cursor-pointer appearance-none bg-transparent text-sm font-bold tabular-nums text-slate-800 outline-none"
-                        >
-                            {years.map((y) => <option key={y} value={y}>{y}</option>)}
-                        </select>
-                    </div>
-                    <ChevronDown
-                        size={15}
-                        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition group-hover:text-emerald-700"
-                    />
                 </div>
             </div>
 
@@ -1028,40 +1049,9 @@ export default function ModulOperasional({
                 })}
             </div>
 
-            {/* Filter Bar di Bawah KPI */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                {modul === 'Penjualan' ? (
-                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                        <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
-                            {sectorChips.map((s) => (
-                                <button
-                                    key={s.id}
-                                    type="button"
-                                    onClick={() => { setFilterSector(s.id); setPage(1) }}
-                                    className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                                        activeSector === s.id
-                                            ? 'bg-emerald-700 text-white shadow-sm'
-                                            : 'text-slate-600 hover:text-slate-900'
-                                    }`}
-                                >
-                                    {s.label}
-                                </button>
-                            ))}
-                        </div>
-
-                        <div className="relative w-full sm:max-w-xs">
-                            <Search size={15} className="absolute left-3 top-3 text-slate-400" />
-                            <input
-                                value={search}
-                                onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-                                placeholder={searchPlaceholder}
-                                className={`w-full rounded-xl border py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-emerald-500 ${
-                                    search.trim() ? 'border-emerald-400 bg-emerald-50/40 text-emerald-950' : 'border-slate-200'
-                                }`}
-                            />
-                        </div>
-                    </div>
-                ) : (
+            {/* Filter Bar (untuk modul selain Penjualan) */}
+            {modul !== 'Penjualan' && (
+                <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                     <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${['Distribusi', 'Informasi AI'].includes(modul) && (availableSectors as DataRecord[]).length > 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                         <div className="relative lg:col-span-2">
                             <Search size={15} className="absolute left-3 top-3 text-slate-400" />
@@ -1109,10 +1099,8 @@ export default function ModulOperasional({
                             )}
                         </select>
                     </div>
-                )}
-
-
-            </section>
+                </section>
+            )}
 
             {/* Grafik Visualisasi */}
             {chartMeta && (
@@ -1184,40 +1172,53 @@ export default function ModulOperasional({
                 </div>
             ) : (
                 <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                    <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center">
-                        <div>
-                            <h2 className="text-sm font-bold text-slate-800">Rincian Data {modul}</h2>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                                {modul === 'Penjualan' ? (
-                                    <>
-                                        <span>{salesMatrix.rows.length} wilayah</span>
-                                        <span>·</span>
-                                        <span>
-                                            {salesTab === 'REALISASI'
-                                                ? 'Realisasi'
-                                                : salesTab === 'ALOKASI'
-                                                  ? 'Alokasi'
-                                                  : 'Capaian'}
-                                            :{' '}
-                                            <strong className="text-emerald-700">
-                                                {salesTab === 'CAPAIAN'
-                                                    ? `${fmt(salesMatrix.grandPct, 1)}%`
-                                                    : `${fmt(salesTab === 'REALISASI' ? salesMatrix.grandRealisasi : salesMatrix.grandAlokasi, 0)} ton`}
-                                            </strong>
-                                        </span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <span>{sorted.length.toLocaleString('id-ID')} baris</span>
-                                        {(modul === 'Stok' || modul === 'Distribusi') && (
-                                            <>
-                                                <span>·</span>
-                                                <span>Total: <strong className="text-slate-700">{fmt(sorted.reduce((s, r) => s + num(r.TONASE), 0))} ton</strong></span>
-                                            </>
-                                        )}
-                                    </>
-                                )}
+                    <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-start justify-between gap-3">
+                            <div>
+                                <h2 className="text-sm font-bold text-slate-800">Rincian Data {modul}</h2>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                    {modul === 'Penjualan' ? (
+                                        <>
+                                            <span>{salesMatrix.rows.length} wilayah</span>
+                                            <span>·</span>
+                                            <span>
+                                                {salesTab === 'REALISASI'
+                                                    ? 'Realisasi'
+                                                    : salesTab === 'ALOKASI'
+                                                      ? 'Alokasi'
+                                                      : 'Capaian'}
+                                                :{' '}
+                                                <strong className="text-emerald-700">
+                                                    {salesTab === 'CAPAIAN'
+                                                        ? `${fmt(salesMatrix.grandPct, 1)}%`
+                                                        : `${fmt(salesTab === 'REALISASI' ? salesMatrix.grandRealisasi : salesMatrix.grandAlokasi, 0)} ton`}
+                                                </strong>
+                                            </span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <span>{sorted.length.toLocaleString('id-ID')} baris</span>
+                                            {(modul === 'Stok' || modul === 'Distribusi') && (
+                                                <>
+                                                    <span>·</span>
+                                                    <span>Total: <strong className="text-slate-700">{fmt(sorted.reduce((s, r) => s + num(r.TONASE), 0))} ton</strong></span>
+                                                </>
+                                            )}
+                                        </>
+                                    )}
+                                </div>
                             </div>
+
+                            <button
+                                type="button"
+                                aria-label="Export CSV"
+                                title="Export CSV"
+                                onClick={handleExportCsv}
+                                disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : sorted.length === 0}
+                                className="inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-200 p-2 text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 sm:hidden"
+                            >
+                                <Download size={15} />
+                            </button>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
@@ -1252,10 +1253,10 @@ export default function ModulOperasional({
                                 title="Export CSV"
                                 onClick={handleExportCsv}
                                 disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : sorted.length === 0}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 p-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 sm:px-3 sm:py-2"
+                                className="hidden items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 sm:inline-flex"
                             >
                                 <Download size={15} />
-                                <span className="hidden sm:inline">Export CSV</span>
+                                <span>Export CSV</span>
                             </button>
                         </div>
                     </div>
