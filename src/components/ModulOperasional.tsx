@@ -44,7 +44,7 @@ interface ModulOperasionalProps {
 }
 
 type SortDir = 'asc' | 'desc'
-type SalesTableTab = 'REALISASI' | 'ALOKASI' | 'CAPAIAN' | 'BARIS'
+type SalesTableTab = 'REALISASI' | 'ALOKASI' | 'CAPAIAN'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 const MONTHS_UPPER = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES']
@@ -445,7 +445,7 @@ export default function ModulOperasional({
         let headers: string[] = []
         let rows: (string | number)[][] = []
 
-        if (modul === 'Penjualan' && salesTab !== 'BARIS') {
+        if (modul === 'Penjualan') {
             if (salesMatrix.rows.length === 0) return
             headers = ['PROVINSI', ...MONTHS_UPPER, 'TOTAL']
             rows = salesMatrix.rows.map((r) => {
@@ -931,7 +931,7 @@ export default function ModulOperasional({
 
             {/* Filter Bar */}
             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+                <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${modul === 'Penjualan' ? (availableRegions.length > 0 ? 'lg:grid-cols-5' : 'lg:grid-cols-4') : 'lg:grid-cols-6'}`}>
                     <div className="relative lg:col-span-2">
                         <Search size={15} className="absolute left-3 top-3 text-slate-400" />
                         <input
@@ -981,24 +981,26 @@ export default function ModulOperasional({
                         </select>
                     )}
 
-                    <select
-                        value={activeProduct}
-                        onChange={(e) => { setFilterProduct(e.target.value); setPage(1) }}
-                        disabled={availableProducts.length === 0}
-                        className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 disabled:opacity-50 ${
-                            activeProduct && activeProduct !== defaultProductId
-                                ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
-                                : 'border-slate-200 text-slate-700'
-                        }`}
-                    >
-                        {availableProducts.length === 0 ? (
-                            <option value="">Produk tidak tersedia</option>
-                        ) : (
-                            availableProducts.map((p) => (
-                                <option key={p.id} value={p.id}>{p.label}</option>
-                            ))
-                        )}
-                    </select>
+                    {modul !== 'Penjualan' && (
+                        <select
+                            value={activeProduct}
+                            onChange={(e) => { setFilterProduct(e.target.value); setPage(1) }}
+                            disabled={availableProducts.length === 0}
+                            className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 disabled:opacity-50 ${
+                                activeProduct && activeProduct !== defaultProductId
+                                    ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
+                                    : 'border-slate-200 text-slate-700'
+                            }`}
+                        >
+                            {availableProducts.length === 0 ? (
+                                <option value="">Produk tidak tersedia</option>
+                            ) : (
+                                availableProducts.map((p) => (
+                                    <option key={p.id} value={p.id}>{p.label}</option>
+                                ))
+                            )}
+                        </select>
+                    )}
 
                     {['Penjualan', 'Stok', 'Distribusi', 'Informasi AI'].includes(modul) && availableRegions.length > 0 && (
                         <select
@@ -1071,6 +1073,24 @@ export default function ModulOperasional({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
+                            {modul === 'Penjualan' && availableProducts.length > 0 && (
+                                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
+                                    {availableProducts.map((p) => (
+                                        <button
+                                            key={p.id}
+                                            type="button"
+                                            onClick={() => { setFilterProduct(p.id); setPage(1) }}
+                                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                                                activeProduct === p.id
+                                                    ? 'bg-white text-emerald-700 shadow-sm'
+                                                    : 'text-slate-600 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            {p.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                             {modul === 'Penjualan' && chartMeta.totalGroups > 10 && (
                                 <button
                                     type="button"
@@ -1132,7 +1152,7 @@ export default function ModulOperasional({
                         <div>
                             <h2 className="text-sm font-bold text-slate-800">Rincian Data {modul}</h2>
                             <div className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                                {modul === 'Penjualan' && salesTab !== 'BARIS' ? (
+                                {modul === 'Penjualan' ? (
                                     <>
                                         <span>{salesMatrix.rows.length} wilayah</span>
                                         <span>·</span>
@@ -1180,7 +1200,6 @@ export default function ModulOperasional({
                                             ['REALISASI', 'Realisasi'],
                                             ['ALOKASI', 'Alokasi'],
                                             ['CAPAIAN', '% Capaian'],
-                                            ['BARIS', 'Daftar Baris'],
                                         ] as [SalesTableTab, string][]
                                     ).map(([key, label]) => (
                                         <button
@@ -1202,7 +1221,7 @@ export default function ModulOperasional({
                             <button
                                 type="button"
                                 onClick={handleExportCsv}
-                                disabled={modul === 'Penjualan' && salesTab !== 'BARIS' ? salesMatrix.rows.length === 0 : sorted.length === 0}
+                                disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : sorted.length === 0}
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
                             >
                                 <Download size={14} />
@@ -1211,7 +1230,7 @@ export default function ModulOperasional({
                         </div>
                     </div>
 
-                    {modul === 'Penjualan' && salesTab !== 'BARIS' ? (
+                    {modul === 'Penjualan' ? (
                         <>
                             {/* TAMPILAN MOBILE: KARTU TAP-TO-EXPAND (TANPA GESER SAMPING) */}
                             <div className="divide-y divide-slate-100 md:hidden">
