@@ -3,7 +3,6 @@ import ReactECharts from 'echarts-for-react'
 import {
   Activity,
   BarChart3,
-  Bell,
   CalendarDays,
   ChevronDown,
   ClipboardList,
@@ -16,7 +15,6 @@ import {
   LogOut,
   Menu,
   Package,
-  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
@@ -174,11 +172,7 @@ function App() {
     operationalSources.map(([name, source, targetPage]) => ({ name, source, targetPage, status: 'pending' })),
   )
 
-  const currentDate = new Intl.DateTimeFormat('id-ID', {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
-  }).format(new Date())
-
-  async function loadDashboardData() {
+async function loadDashboardData() {
     setDataLoading(true)
     setDataError('')
     setSourceStatus((previous) => previous.map((item) => ({ ...item, status: 'loading', message: undefined })))
@@ -336,9 +330,17 @@ function App() {
   const combinedSalesData = useMemo(() => [...salesData, ...korporasiData], [salesData, korporasiData])
 
   const availableYears = useMemo(() => {
-    const years = combinedSalesData.map((row) => getYearFromPeriod(getText(row.PERIODE))).filter(Boolean)
+    const allRows = [
+      ...combinedSalesData,
+      ...stockData,
+      ...distribusiData,
+      ...lini1Data,
+      ...hargaGlobalData,
+      ...infoAiData,
+    ]
+    const years = allRows.map((row) => getYearFromPeriod(getText(row.PERIODE))).filter(Boolean)
     return [...new Set(years)].sort((a, b) => Number(b) - Number(a))
-  }, [combinedSalesData])
+  }, [combinedSalesData, stockData, distribusiData, lini1Data, hargaGlobalData, infoAiData])
 
   const activeYear = availableYears.includes(selectedYear) ? selectedYear : availableYears[0] ?? ''
 
@@ -649,8 +651,9 @@ function App() {
                       <button
                         key={item.label}
                         onClick={() => { setActivePage(item.label); setMobileMenu(false) }}
-                        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${active ? 'bg-emerald-600 font-semibold text-white shadow-lg' : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                          }`}
+                        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${
+                          active ? 'bg-emerald-600 font-semibold text-white shadow-lg' : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                        }`}
                       >
                         <Icon size={18} />
                         {item.label}
@@ -693,23 +696,32 @@ function App() {
             </div>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="hidden text-right md:block">
-              <div className="text-xs font-semibold text-slate-700">{currentDate}</div>
-              <div className="text-[11px] text-slate-400">Palembang, Indonesia</div>
+            <div className="group relative inline-flex items-center gap-2 rounded-2xl border border-slate-200/90 bg-white py-1.5 pl-2 pr-3 shadow-sm transition hover:border-emerald-300 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/15">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition group-hover:bg-emerald-100/80">
+                <CalendarDays size={16} />
+              </div>
+              <div className="flex flex-col pr-4">
+                <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-400 sm:text-[10px]">
+                  Tahun Data
+                </span>
+                <select
+                  aria-label="Filter Tahun Global"
+                  value={activeYear}
+                  onChange={(e) => setSelectedYear(e.target.value)}
+                  className="cursor-pointer appearance-none bg-transparent text-sm font-bold tabular-nums text-slate-800 outline-none"
+                >
+                  {availableYears.length === 0 ? (
+                    <option value="">—</option>
+                  ) : (
+                    availableYears.map((y) => <option key={y} value={y}>{y}</option>)
+                  )}
+                </select>
+              </div>
+              <ChevronDown
+                size={15}
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 transition group-hover:text-emerald-700"
+              />
             </div>
-            <button
-              type="button"
-              onClick={() => void loadDashboardData()}
-              disabled={dataLoading}
-              title="Muat ulang seluruh data"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-            >
-              <RefreshCw size={15} className={dataLoading ? 'animate-spin' : ''} />
-              <span className="hidden sm:inline">Sinkronkan</span>
-            </button>
-            <button type="button" aria-label="Notifikasi" className="relative rounded-xl border border-slate-200 p-2.5 text-slate-600 hover:bg-slate-50">
-              <Bell size={18} />
-            </button>
           </div>
         </header>
 
@@ -742,26 +754,8 @@ function App() {
                   <p className="mt-1 text-sm text-slate-500">Ringkasan kinerja pemasaran dan penjualan pupuk.</p>
                 </div>
 
-                <section className="w-full rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-4 xl:w-auto xl:min-w-[470px]">
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
-                    <div className="min-w-0">
-                      <label htmlFor="dashboard-year-filter" className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
-                        <CalendarDays size={13} className="text-emerald-700" /> Periode Tahun
-                      </label>
-                      <div className="group relative">
-                        <div className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-emerald-700"><CalendarDays size={17} /></div>
-                        <select
-                          id="dashboard-year-filter"
-                          value={activeYear}
-                          onChange={(e) => setSelectedYear(e.target.value)}
-                          className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-10 text-sm font-bold tabular-nums text-slate-800 outline-none hover:border-emerald-300 focus:border-emerald-500"
-                        >
-                          {availableYears.length === 0 ? <option value="">Tahun tidak tersedia</option> : availableYears.map((y) => <option key={y} value={y}>{y}</option>)}
-                        </select>
-                        <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400"><ChevronDown size={17} /></div>
-                      </div>
-                    </div>
-
+                <section className="w-full rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-4 xl:w-auto xl:min-w-[260px]">
+                  <div className="grid grid-cols-1 gap-3">
                     <div className="min-w-0">
                       <label htmlFor="dashboard-sector-filter" className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
                         <Factory size={13} className="text-emerald-700" /> Sektor Bisnis
@@ -862,8 +856,9 @@ function App() {
                           key={productId}
                           type="button"
                           onClick={() => setSelectedProduct(productId)}
-                          className={`rounded-lg px-4 py-2.5 text-xs font-semibold transition-all ${isActive ? 'bg-[#102b22] text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50'
-                            }`}
+                          className={`rounded-lg px-4 py-2.5 text-xs font-semibold transition-all ${
+                            isActive ? 'bg-[#102b22] text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50'
+                          }`}
                         >
                           {getText(product.NAMA_PRODUK)}
                         </button>
@@ -966,6 +961,7 @@ function App() {
           ) : OPERATIONAL_MODULES.includes(activePage as ModulType) ? (
             <ModulOperasional
               modul={activePage as ModulType}
+              selectedYear={activeYear}
               salesData={salesData}
               stockData={stockData}
               korporasiData={korporasiData}
@@ -985,8 +981,8 @@ function App() {
             <Pengaturan currentUserId={user.id} />
           ) : null}
 
-          <footer className="mt-8 flex flex-col justify-between gap-2 border-t border-slate-200 py-5 text-[11px] text-slate-400 sm:flex-row">
-            <span>© {new Date().getFullYear()} Adm Pemasaran & Penjualan</span>
+          <footer className="mt-8 flex flex-col justify-between gap-2 border-t border-slate-200 pt-5 pb-20 text-[11px] text-slate-400 sm:flex-row">
+            <span>© {new Date().getFullYear()} Adm Pemasaran & Penjualan PSP</span>
             <span>Developed by 00.0034</span>
           </footer>
         </main>
