@@ -478,17 +478,7 @@ export default function ModulOperasional({
             rows.push(['TOTAL', ...totalCells, grandCell])
         } else {
             if (sorted.length === 0) return
-            if (modul === 'Penjualan') {
-                headers = ['Periode', 'Sektor', 'Produk', 'Wilayah / Pasar', 'Jenis', 'Tonase']
-                rows = sorted.map((r) => [
-                    fmtPeriod(r.PERIODE),
-                    sectorName(r.SEKTOR_ID),
-                    productName(r.PRODUK_ID),
-                    r.WILAYAH_ID ? regionName(r.WILAYAH_ID) : txt(r.PASAR) || '—',
-                    txt(r.JENIS_DATA),
-                    num(r.TONASE),
-                ])
-            } else if (modul === 'Stok') {
+            if (modul === 'Stok') {
                 headers = ['Periode', 'Produk', 'Provinsi', 'Jenis Stok', 'Tonase']
                 rows = sorted.map((r) => [
                     fmtPeriod(r.PERIODE),
@@ -1173,14 +1163,6 @@ export default function ModulOperasional({
                                 ) : (
                                     <>
                                         <span>{sorted.length.toLocaleString('id-ID')} baris</span>
-                                        {modul === 'Penjualan' && (
-                                            <>
-                                                <span>·</span>
-                                                <span>Realisasi: <strong className="text-emerald-700">{fmt(salesTotals.realisasi)} ton</strong></span>
-                                                <span>·</span>
-                                                <span>Alokasi: <strong className="text-slate-700">{fmt(salesTotals.alokasi)} ton</strong></span>
-                                            </>
-                                        )}
                                         {(modul === 'Stok' || modul === 'Distribusi') && (
                                             <>
                                                 <span>·</span>
@@ -1473,13 +1455,6 @@ export default function ModulOperasional({
                                     <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
                                         <tr>
                                             <th className="px-4 py-3"><SortButton colKey="PERIODE" label="Periode" /></th>
-                                            {modul === 'Penjualan' && <>
-                                                <th className="px-4 py-3"><SortButton colKey="SEKTOR" label="Sektor" /></th>
-                                                <th className="px-4 py-3"><SortButton colKey="PRODUK" label="Produk" /></th>
-                                                <th className="px-4 py-3"><SortButton colKey="WILAYAH" label="Wilayah / Pasar" /></th>
-                                                <th className="px-4 py-3"><SortButton colKey="JENIS_DATA" label="Jenis" /></th>
-                                                <th className="px-4 py-3 text-right"><SortButton colKey="TONASE" label="Tonase" align="right" /></th>
-                                            </>}
                                             {modul === 'Stok' && <>
                                                 <th className="px-4 py-3"><SortButton colKey="PRODUK" label="Produk" /></th>
                                                 <th className="px-4 py-3"><SortButton colKey="WILAYAH" label="Provinsi" /></th>
@@ -1512,23 +1487,6 @@ export default function ModulOperasional({
                                         {visible.map((r, i) => (
                                             <tr key={txt(r.RECORD_ID) || i} className="border-t border-slate-100 hover:bg-slate-50/70">
                                                 <td className="px-4 py-3 font-semibold text-slate-700">{fmtPeriod(r.PERIODE)}</td>
-                                                {modul === 'Penjualan' && <>
-                                                    <td className="px-4 py-3">{sectorName(r.SEKTOR_ID)}</td>
-                                                    <td className="px-4 py-3 font-medium">{productName(r.PRODUK_ID)}</td>
-                                                    <td className="px-4 py-3">{r.WILAYAH_ID ? regionName(r.WILAYAH_ID) : txt(r.PASAR) || '—'}</td>
-                                                    <td className="px-4 py-3">
-                                                        <span
-                                                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                                                txt(r.JENIS_DATA).toUpperCase() === 'REALISASI'
-                                                                    ? 'bg-emerald-50 text-emerald-700'
-                                                                    : 'bg-slate-100 text-slate-600'
-                                                            }`}
-                                                        >
-                                                            {txt(r.JENIS_DATA)}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-4 py-3 text-right font-semibold tabular-nums">{fmt(num(r.TONASE))}</td>
-                                                </>}
                                                 {modul === 'Stok' && <>
                                                     <td className="px-4 py-3 font-medium">{productName(r.PRODUK_ID)}</td>
                                                     <td className="px-4 py-3">{regionName(r.WILAYAH_ID)}</td>
