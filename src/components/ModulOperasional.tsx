@@ -698,7 +698,7 @@ export default function ModulOperasional({
         return null
     }, [modul, filtered, regions, showAllRegions])
 
-    // Ringkasan KPI (selalu dari semua data: Realisasi + Alokasi) + Growth YTD
+    // Ringkasan KPI (selalu dari semua data: Realisasi + Alokasi) + Growth YTD per kartu
     const salesTotals = useMemo(() => {
         const alokasi = filtered
             .filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'ALOKASI')
@@ -709,8 +709,11 @@ export default function ModulOperasional({
         const gap = alokasi - realisasi
         const pct = alokasi > 0 ? (realisasi / alokasi) * 100 : 0
 
-        let growthYtd: number | null = null
-        let ytdSub = 'Pilih tahun tertentu'
+        let growthRealisasi: number | null = null
+        let growthAlokasi: number | null = null
+        let growthGap: number | null = null
+        let growthPct: number | null = null
+        let ytdSub = ''
 
         if (modul === 'Penjualan' && activeYear && /^\d{4}$/.test(activeYear)) {
             const prevYear = String(Number(activeYear) - 1)
@@ -730,51 +733,57 @@ export default function ModulOperasional({
                     .includes(q)
             }
 
-            const currRealRows = rawRows.filter(
-                (r) =>
-                    txt(r.PERIODE).startsWith(activeYear) &&
-                    txt(r.JENIS_DATA).toUpperCase() === 'REALISASI' &&
-                    matchesBase(r),
-            )
-            const maxMonth = currRealRows.reduce((mx, r) => {
+            const currRows = rawRows.filter((r) => txt(r.PERIODE).startsWith(activeYear) && matchesBase(r))
+            const maxMonth = currRows.reduce((mx, r) => {
+                if (txt(r.JENIS_DATA).toUpperCase() !== 'REALISASI') return mx
                 const m = Number(txt(r.PERIODE).slice(5, 7))
                 return m >= 1 && m <= 12 && num(r.TONASE) > 0 ? Math.max(mx, m) : mx
             }, 0)
 
             if (maxMonth > 0) {
-                const currYtd = currRealRows
-                    .filter((r) => {
-                        const m = Number(txt(r.PERIODE).slice(5, 7))
-                        return m >= 1 && m <= maxMonth
-                    })
+                const inYtd = (r: DataRecord) => {
+                    const m = Number(txt(r.PERIODE).slice(5, 7))
+                    return m >= 1 && m <= maxMonth
+                }
+                const prevRows = rawRows.filter(
+                    (r) => txt(r.PERIODE).startsWith(prevYear) && inYtd(r) && matchesBase(r),
+                )
+
+                const currRealYtd = currRows
+                    .filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'REALISASI' && inYtd(r))
+                    .reduce((s, r) => s + num(r.TONASE), 0)
+                const prevRealYtd = prevRows
+                    .filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'REALISASI')
                     .reduce((s, r) => s + num(r.TONASE), 0)
 
-                const prevYtd = rawRows
-                    .filter((r) => {
-                        const m = Number(txt(r.PERIODE).slice(5, 7))
-                        return (
-                            txt(r.PERIODE).startsWith(prevYear) &&
-                            txt(r.JENIS_DATA).toUpperCase() === 'REALISASI' &&
-                            m >= 1 &&
-                            m <= maxMonth &&
-                            matchesBase(r)
-                        )
-                    })
+                const currAlokYtd = currRows
+                    .filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'ALOKASI' && inYtd(r))
                     .reduce((s, r) => s + num(r.TONASE), 0)
+                const prevAlokYtd = prevRows
+                    .filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'ALOKASI')
+                    .reduce((s, r) => s + num(r.TONASE), 0)
+
+                const currGapYtd = currAlokYtd - currRealYtd
+                const prevGapYtd = prevAlokYtd - prevRealYtd
+                const currPctYtd = currAlokYtd > 0 ? (currRealYtd / currAlokYtd) * 100 : 0
+                const prevPctYtd = prevAlokYtd > 0 ? (prevRealYtd / prevAlokYtd) * 100 : 0
+
+                if (prevRealYtd > 0) growthRealisasi = ((currRealYtd - prevRealYtd) / prevRealYtd) * 100
+                if (prevAlokYtd > 0) growthAlokasi = ((currAlokYtd - prevAlokYtd) / prevAlokYtd) * 100
+                if (prevGapYtd !== 0) growthGap = ((currGapYtd - prevGapYtd) / Math.abs(prevGapYtd)) * 100
+                if (prevAlokYtd > 0 && currAlokYtd > 0) growthPct = currPctYtd - prevPctYtd
 
                 const monthLabel = maxMonth === 1 ? 'Jan' : `Jan–${MONTHS[maxMonth - 1]}`
-                if (prevYtd > 0) {
-                    growthYtd = ((currYtd - prevYtd) / prevYtd) * 100
-                    ytdSub = `${monthLabel} ${activeYear} vs ${prevYear}`
-                } else {
-                    ytdSub = `Data ${prevYear} belum tersedia`
-                }
+                ytdSub =
+                    prevRealYtd > 0 || prevAlokYtd > 0
+                        ? `YTD ${monthLabel} vs ${prevYear}`
+                        : `Pembanding ${prevYear} kosong`
             } else {
                 ytdSub = 'Belum ada realisasi'
             }
         }
 
-        return { alokasi, realisasi, gap, pct, growthYtd, ytdSub }
+        return { alokasi, realisasi, gap, pct, growthRealisasi, growthAlokasi, growthGap, growthPct, ytdSub }
     }, [modul, filtered, rawRows, activeYear, activeSector, activeProduct, search, sectors, products, regions])
 
     const periodSubLabel = activeYear || 'Semua Tahun'
@@ -786,54 +795,48 @@ export default function ModulOperasional({
         sub: string
         icon: typeof TrendingUp
         tone: 'emerald' | 'slate' | 'amber' | 'teal' | 'rose'
-        progress?: number
+        ytdGrowth?: number | null
+        ytdSuffix?: string
     }
 
     const summaryCards: SummaryCard[] = useMemo(() => {
         if (modul === 'Penjualan') {
-            const growthVal = salesTotals.growthYtd
             return [
                 {
                     label: 'Total Realisasi',
                     value: fmt(salesTotals.realisasi, 0),
                     unit: 'ton',
-                    sub: `Periode ${periodSubLabel}`,
+                    sub: salesTotals.ytdSub || `Periode ${periodSubLabel}`,
                     icon: TrendingUp,
                     tone: 'emerald',
+                    ytdGrowth: salesTotals.growthRealisasi,
                 },
                 {
                     label: 'Total Alokasi',
                     value: fmt(salesTotals.alokasi, 0),
                     unit: 'ton',
-                    sub: `${filtered.length.toLocaleString('id-ID')} baris data`,
+                    sub: salesTotals.ytdSub || `${filtered.length.toLocaleString('id-ID')} baris data`,
                     icon: Package,
                     tone: 'slate',
+                    ytdGrowth: salesTotals.growthAlokasi,
                 },
                 {
                     label: 'Sisa Alokasi',
                     value: fmt(salesTotals.gap, 0),
                     unit: 'ton',
-                    sub: 'Alokasi - Realisasi',
+                    sub: salesTotals.ytdSub || 'Alokasi - Realisasi',
                     icon: Scale,
                     tone: 'amber',
+                    ytdGrowth: salesTotals.growthGap,
                 },
                 {
                     label: 'Pencapaian',
                     value: `${fmt(salesTotals.pct, 1)}%`,
-                    sub: 'Realisasi vs Alokasi',
+                    sub: salesTotals.ytdSub || 'Realisasi vs Alokasi',
                     icon: Target,
                     tone: salesTotals.pct >= 85 ? 'emerald' : salesTotals.pct >= 60 ? 'amber' : 'rose',
-                    progress: Math.min(100, Math.max(0, salesTotals.pct)),
-                },
-                {
-                    label: 'Growth YTD',
-                    value:
-                        growthVal === null
-                            ? '—'
-                            : `${growthVal >= 0 ? '+' : ''}${fmt(growthVal, 1)}%`,
-                    sub: salesTotals.ytdSub,
-                    icon: growthVal !== null && growthVal < 0 ? ArrowDownRight : ArrowUpRight,
-                    tone: growthVal === null ? 'slate' : growthVal >= 0 ? 'emerald' : 'rose',
+                    ytdGrowth: salesTotals.growthPct,
+                    ytdSuffix: '% pts',
                 },
             ]
         }
@@ -960,7 +963,6 @@ export default function ModulOperasional({
                             onChange={(e) => { setYear(e.target.value); setPage(1) }}
                             className="cursor-pointer appearance-none bg-transparent text-sm font-bold tabular-nums text-slate-800 outline-none"
                         >
-                            <option value="">Semua Tahun</option>
                             {years.map((y) => <option key={y} value={y}>{y}</option>)}
                         </select>
                     </div>
@@ -972,15 +974,7 @@ export default function ModulOperasional({
             </div>
 
             {/* KPI Ringkas */}
-            <div
-                className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${
-                    summaryCards.length === 5
-                        ? 'lg:grid-cols-3 xl:grid-cols-5'
-                        : summaryCards.length === 4
-                          ? 'lg:grid-cols-4'
-                          : 'lg:grid-cols-3'
-                }`}
-            >
+            <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${summaryCards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                 {summaryCards.map((c) => {
                     const CardIcon = c.icon
                     const toneBadge = {
@@ -990,12 +984,9 @@ export default function ModulOperasional({
                         teal: 'bg-teal-50 text-teal-700',
                         rose: 'bg-rose-50 text-rose-700',
                     }[c.tone]
-                    const valueColor =
-                        c.label === 'Growth YTD' && c.value !== '—'
-                            ? c.tone === 'rose'
-                                ? 'text-rose-600'
-                                : 'text-emerald-700'
-                            : 'text-slate-900'
+                    const hasYtd = typeof c.ytdGrowth === 'number'
+                    const isUp = (c.ytdGrowth ?? 0) >= 0
+                    const TrendIcon = isUp ? ArrowUpRight : ArrowDownRight
                     return (
                         <div
                             key={c.label}
@@ -1008,30 +999,30 @@ export default function ModulOperasional({
                                 </div>
                             </div>
 
-                            <div className="mt-3">
-                                <div className={`text-2xl font-extrabold tracking-tight tabular-nums ${valueColor}`}>
-                                    {c.value}
-                                    {c.unit && (
-                                        <span className="ml-1.5 text-xs font-semibold text-slate-400">{c.unit}</span>
-                                    )}
-                                </div>
-                                {typeof c.progress === 'number' && (
-                                    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                                        <div
-                                            className={`h-full rounded-full transition-all ${
-                                                c.progress >= 85
-                                                    ? 'bg-emerald-600'
-                                                    : c.progress >= 60
-                                                      ? 'bg-amber-500'
-                                                      : 'bg-rose-500'
-                                            }`}
-                                            style={{ width: `${c.progress}%` }}
-                                        />
-                                    </div>
+                            <div className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-slate-900">
+                                {c.value}
+                                {c.unit && (
+                                    <span className="ml-1.5 text-xs font-semibold text-slate-400">{c.unit}</span>
                                 )}
                             </div>
 
-                            <div className="mt-2.5 text-[11px] font-medium text-slate-400">{c.sub}</div>
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                                {hasYtd ? (
+                                    <span
+                                        className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                                            isUp ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'
+                                        }`}
+                                    >
+                                        <TrendIcon size={12} />
+                                        {isUp ? '+' : ''}
+                                        {fmt(c.ytdGrowth!, 1)}
+                                        {c.ytdSuffix ?? '%'}
+                                    </span>
+                                ) : (
+                                    <span className="text-[11px] font-medium text-slate-300">—</span>
+                                )}
+                                <span className="text-[11px] font-medium text-slate-400">{c.sub}</span>
+                            </div>
                         </div>
                     )
                 })}
@@ -1257,12 +1248,14 @@ export default function ModulOperasional({
 
                             <button
                                 type="button"
+                                aria-label="Export CSV"
+                                title="Export CSV"
                                 onClick={handleExportCsv}
                                 disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : sorted.length === 0}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 p-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 sm:px-3 sm:py-2"
                             >
-                                <Download size={14} />
-                                Export CSV
+                                <Download size={15} />
+                                <span className="hidden sm:inline">Export CSV</span>
                             </button>
                         </div>
                     </div>
