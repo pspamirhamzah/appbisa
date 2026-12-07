@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import ReactECharts from 'echarts-for-react'
 import {
   Activity,
+  ArrowRight,
   BarChart3,
   CalendarDays,
   ChevronDown,
   ClipboardList,
   Database,
+  Eye,
+  EyeOff,
   Factory,
   Globe2,
   LayoutDashboard,
@@ -122,6 +125,7 @@ function App() {
   const [loginPassword, setLoginPassword] = useState('')
   const [loginError, setLoginError] = useState('')
   const [loginLoading, setLoginLoading] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
   const [logoutLoading, setLogoutLoading] = useState(false)
 
   const [activePage, setActivePage] = useState('Dashboard')
@@ -741,44 +745,146 @@ async function loadDashboardData() {
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#204473] via-[#1a375e] to-[#112440] p-5">
-        <div className="w-full max-w-md rounded-2xl bg-white p-7 shadow-2xl sm:p-9">
-          <div className="mb-7 text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#204473] text-white"><BarChart3 size={32} /></div>
-            <h1 className="mt-5 text-2xl font-bold text-slate-900">APP Bisa V2</h1>
-            <p className="mt-2 text-sm text-slate-500">Sistem Informasi Pemasaran dan Penjualan</p>
-            <div className="mt-3 text-xs font-semibold tracking-widest text-[#25A6D9]">PT PUPUK SRIWIDJAJA PALEMBANG</div>
-          </div>
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-[#122643] via-[#204473] to-[#163156] p-4 sm:p-6">
+        {/* Ambient Mesh Glow & Subtle Grid */}
+        <div className="pointer-events-none absolute -top-28 right-10 h-96 w-96 rounded-full bg-[#25A6D9]/25 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-28 left-10 h-96 w-96 rounded-full bg-[#55A63F]/15 blur-3xl" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.07)_1px,transparent_1px)] [background-size:24px_24px]" />
 
-          <div className="mb-6 border-t border-slate-100 pt-6">
-            <h2 className="text-lg font-bold text-slate-800">Selamat Datang</h2>
-            <p className="mt-1 text-sm text-slate-500">Silakan login untuk mengakses aplikasi.</p>
-          </div>
-
-          <form onSubmit={handleLogin} className="space-y-5">
+        <div className="relative z-10 grid w-full max-w-4xl overflow-hidden rounded-3xl border border-white/15 bg-white/95 shadow-2xl shadow-slate-950/40 backdrop-blur-xl lg:grid-cols-12">
+          {/* Left Editorial Brand Panel */}
+          <div className="hidden flex-col justify-between bg-gradient-to-br from-[#204473] via-[#1a3860] to-[#112542] p-9 text-white lg:col-span-5 lg:flex">
             <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">Username</label>
-              <div className="relative">
-                <UserCircle size={18} className="absolute left-3 top-3 text-slate-400" />
-                <input type="text" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} placeholder="Masukkan username" autoComplete="username" required disabled={loginLoading} className="w-full rounded-lg border border-slate-200 py-3 pl-10 pr-3 text-sm outline-none focus:border-emerald-600" />
+              <div className="inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold tracking-wider text-[#7dd3fc]">
+                <span className="h-2 w-2 rounded-full bg-[#25A6D9]" />
+                APP BISA V2
+              </div>
+              <h1 className="mt-6 font-['Plus_Jakarta_Sans'] text-2xl font-extrabold leading-snug tracking-tight text-white">
+                Kendali Pemasaran & Penjualan dalam Satu Layar.
+              </h1>
+              <p className="mt-3 text-xs leading-relaxed text-slate-300">
+                Adm Pemasaran & Penjualan · PT Pupuk Sriwidjaja Palembang
+              </p>
+            </div>
+
+            <div className="space-y-3 border-t border-white/10 pt-6">
+              <div className="flex items-center gap-3 text-xs text-slate-200">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/20 text-[#7dd3fc]">
+                  <TrendingUp size={15} />
+                </div>
+                <span>Monitoring Alokasi, Realisasi & Stok</span>
+              </div>
+              <div className="flex items-center gap-3 text-xs text-slate-200">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#55A63F]/20 text-[#86efac]">
+                  <Globe2 size={15} />
+                </div>
+                <span>Analisis Multi-Sektor & Provinsi</span>
+              </div>
+              <div className="flex items-center gap-3 text-xs text-slate-200">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F2A341]/20 text-[#fcd34d]">
+                  <ShieldCheck size={15} />
+                </div>
+                <span>Akses Terenkripsi & Role-Based</span>
               </div>
             </div>
-            <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">Password</label>
-              <div className="relative">
-                <LockKeyhole size={18} className="absolute left-3 top-3 text-slate-400" />
-                <input type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="Masukkan password" autoComplete="current-password" required disabled={loginLoading} className="w-full rounded-lg border border-slate-200 py-3 pl-10 pr-3 text-sm outline-none focus:border-emerald-600" />
+          </div>
+
+          {/* Right Login Form Panel */}
+          <div className="flex flex-col justify-center p-7 sm:p-10 lg:col-span-7">
+            <div className="mb-6 flex items-center gap-3 lg:hidden">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#204473] text-white shadow-sm">
+                <BarChart3 size={22} />
+              </div>
+              <div>
+                <div className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold text-[#204473]">APP Bisa V2</div>
+                <div className="text-[11px] font-medium text-slate-500">Adm Pemasaran & Penjualan</div>
               </div>
             </div>
-            {loginError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{loginError}</div>}
-            <button type="submit" disabled={loginLoading || !loginUsername.trim() || !loginPassword} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#204473] py-3 text-sm font-semibold text-white hover:bg-[#19365c] disabled:opacity-60">
-              {loginLoading ? <><LoaderCircle size={18} className="animate-spin" /> Memproses Login...</> : 'Login ke APP Bisa V2'}
-            </button>
-          </form>
 
-          <div className="mt-7 border-t border-slate-100 pt-5 text-center">
-            <p className="text-xs text-slate-400">Akses sistem dilindungi autentikasi dan keamanan server.</p>
-            <p className="mt-2 text-xs text-slate-400">APP Bisa V2 · Versi 2.0</p>
+            <div className="mb-7">
+              <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-extrabold tracking-tight text-[#204473]">
+                Selamat Datang
+              </h2>
+              <p className="mt-1.5 text-sm text-slate-500">
+                Silakan masuk dengan akun Anda untuk melanjutkan.
+              </p>
+            </div>
+
+            <form onSubmit={handleLogin} className="space-y-5">
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Username
+                </label>
+                <div className="relative">
+                  <UserCircle size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={loginUsername}
+                    onChange={(e) => setLoginUsername(e.target.value)}
+                    placeholder="Masukkan username"
+                    autoComplete="username"
+                    required
+                    disabled={loginLoading}
+                    className="w-full rounded-xl border border-slate-200 bg-[#F2F2F2]/60 py-3 pl-10 pr-4 text-sm font-medium text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white focus:ring-4 focus:ring-[#25A6D9]/15"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Password
+                </label>
+                <div className="relative">
+                  <LockKeyhole size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Masukkan password"
+                    autoComplete="current-password"
+                    required
+                    disabled={loginLoading}
+                    className="w-full rounded-xl border border-slate-200 bg-[#F2F2F2]/60 py-3 pl-10 pr-11 text-sm font-medium text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white focus:ring-4 focus:ring-[#25A6D9]/15"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+                  >
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
+              </div>
+
+              {loginError && (
+                <div role="alert" className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
+                  <AlertCircle size={15} className="shrink-0" />
+                  <span>{loginError}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loginLoading || !loginUsername.trim() || !loginPassword}
+                className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#204473] to-[#25A6D9] py-3.5 text-sm font-bold text-white shadow-lg shadow-[#204473]/25 transition hover:opacity-95 disabled:opacity-60"
+              >
+                {loginLoading ? (
+                  <>
+                    <LoaderCircle size={18} className="animate-spin" /> Memproses Login...
+                  </>
+                ) : (
+                  <>
+                    <span>Masuk ke Dashboard</span>
+                    <ArrowRight size={17} className="transition-transform group-hover:translate-x-0.5" />
+                  </>
+                )}
+              </button>
+            </form>
+
+            <div className="mt-8 border-t border-slate-100 pt-5 text-center text-[11px] text-slate-400">
+              © {new Date().getFullYear()} Adm Pemasaran & Penjualan · Versi 2.0
+            </div>
           </div>
         </div>
       </div>
@@ -837,7 +943,7 @@ async function loadDashboardData() {
             <div className="flex items-center gap-2 text-xs font-bold text-[#204473]">
               <Activity size={15} className="text-[#25A6D9]" /> Sistem Monitoring
             </div>
-            <p className="mt-1 text-[11px] leading-4 text-slate-500">Adm Pemasaran & Penjualan PSP</p>
+            <p className="mt-1 text-[11px] leading-4 text-slate-500">Adm Pemasaran & Penjualan</p>
           </div>
         </div>
 
@@ -957,7 +1063,6 @@ async function loadDashboardData() {
                   <h2 className="text-sm font-bold text-slate-800">Indikator Kinerja Utama</h2>
                   <p className="mt-1 text-[11px] text-slate-400">Realisasi, alokasi, pencapaian, dan pertumbuhan penjualan</p>
                 </div>
-                <span className="text-[11px] text-slate-400">{ytdLabel} · Sumber: Google Sheets V2</span>
               </div>
 
               <div className="mb-6 grid grid-cols-1 gap-5 lg:grid-cols-2">
