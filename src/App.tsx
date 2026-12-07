@@ -1016,7 +1016,7 @@ async function loadDashboardData() {
                 <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
                   <div className="mb-5 flex items-center justify-between">
                     <div>
-                      <h2 className="text-sm font-bold text-slate-800">Tren Penjualan & Stok</h2>
+                      <h2 className="text-sm font-bold text-slate-800">Tren Nasional</h2>
                       <p className="mt-1 text-xs text-slate-400">Alokasi, realisasi, dan stok Januari–Desember {activeYear}</p>
                     </div>
                     <BarChart3 className="text-[#25A6D9]" size={21} />
@@ -1032,7 +1032,7 @@ async function loadDashboardData() {
                   <div className="mb-5 flex items-center justify-between">
                     <div>
                       <h2 className="text-sm font-bold text-slate-800">Komposisi Produk</h2>
-                      <p className="mt-1 text-xs text-slate-400">Distribusi realisasi berdasarkan produk</p>
+                      <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-400">NASIONAL</p>
                     </div>
                     <Activity className="text-[#25A6D9]" size={21} />
                   </div>
@@ -1048,7 +1048,7 @@ async function loadDashboardData() {
                 <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
                   <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div>
-                      <h2 className="text-sm font-bold text-slate-800">Tren Penjualan & Stok per Provinsi</h2>
+                      <h2 className="text-sm font-bold text-slate-800">Tren per Provinsi</h2>
                       <p className="mt-1 text-xs text-slate-400">Alokasi, realisasi, dan stok Januari–Desember {activeYear}</p>
                     </div>
 
@@ -1084,8 +1084,8 @@ async function loadDashboardData() {
                 <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                   <div className="mb-5 flex items-center justify-between">
                     <div>
-                      <h2 className="text-sm font-bold text-slate-800">Komposisi Produk ({activeProvinceName})</h2>
-                      <p className="mt-1 text-xs text-slate-400">Distribusi realisasi berdasarkan produk</p>
+                      <h2 className="text-sm font-bold text-slate-800">Komposisi Produk</h2>
+                      <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{activeProvinceName}</p>
                     </div>
                     <Activity className="text-[#25A6D9]" size={21} />
                   </div>
@@ -1128,7 +1128,7 @@ async function loadDashboardData() {
           ) : null}
 
           <footer className="mt-8 flex flex-col items-center justify-center gap-1 border-t border-slate-200 py-5 text-center text-[11px] text-slate-400">
-            <span>© {new Date().getFullYear()} Adm Pemasaran & Penjualan PSP</span>
+            <span>© {new Date().getFullYear()} Adm Pemasaran & Penjualan</span>
             <span>Developed by 00.0034</span>
           </footer>
         </main>
