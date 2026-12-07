@@ -1068,7 +1068,7 @@ export default function ModulOperasional({
             {/* Grafik Visualisasi */}
             {chartMeta && (
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
                         <div>
                             <h2 className="text-sm font-bold text-slate-800">
                                 {modul === 'Penjualan' ? 'Penjualan per Provinsi' : modul}
@@ -1076,8 +1076,8 @@ export default function ModulOperasional({
                             <p className="mt-0.5 text-xs text-slate-400">Periode {periodSubLabel}</p>
                         </div>
 
-                        <div className="flex items-center gap-2">
-                            <BarChart3 size={20} className="text-emerald-700" />
+                        <div className="flex shrink-0 items-center justify-center rounded-xl bg-emerald-50 p-2 text-emerald-700">
+                            <BarChart3 size={18} />
                         </div>
                     </div>
 
