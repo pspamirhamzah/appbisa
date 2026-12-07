@@ -80,6 +80,10 @@ function formatTon(value: number): string {
   return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 3 }).format(value)
 }
 
+function formatTonRounded(value: number): string {
+  return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(value)
+}
+
 function formatPercent(value: number): string {
   return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value) + '%'
 }
@@ -1084,7 +1088,7 @@ async function loadDashboardData() {
                       </div>
                       <div className="mt-5">
                         <div className="flex flex-wrap items-baseline gap-2">
-                          <span className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{dataLoading ? '...' : data.available ? formatTon(data.realisasi) : '—'}</span>
+                          <span className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{dataLoading ? '...' : data.available ? formatTonRounded(data.realisasi) : '—'}</span>
                           <span className="text-sm font-medium text-slate-400">ton</span>
                         </div>
                         <p className="mt-1 text-xs text-slate-400">Total realisasi penjualan</p>
@@ -1101,7 +1105,7 @@ async function loadDashboardData() {
                       <div className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
                         <div className="min-w-0">
                           <p className="text-[11px] font-medium text-slate-400">Alokasi</p>
-                          <p className="mt-1 break-words text-base font-bold text-slate-800">{dataLoading ? '...' : data.available ? formatTon(data.alokasi) : '—'}</p>
+                          <p className="mt-1 break-words text-base font-bold text-slate-800">{dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}</p>
                           <p className="mt-0.5 text-[10px] text-slate-400">Ton</p>
                         </div>
                         <div className="min-w-0 border-l border-slate-100 pl-4">
@@ -1122,7 +1126,7 @@ async function loadDashboardData() {
                   <div className="mb-5 flex items-center justify-between">
                     <div>
                       <h2 className="text-sm font-bold text-slate-800">Tren Nasional</h2>
-                      <p className="mt-1 text-xs text-slate-400">Alokasi, realisasi, dan stok Januari–Desember {activeYear}</p>
+                      <p className="mt-1 text-xs text-slate-400">Alokasi, realisasi, dan stok {activeProduct ? productName(activeProduct) : 'Produk'} {activeYear}</p>
                     </div>
                     <BarChart3 className="text-[#25A6D9]" size={21} />
                   </div>
@@ -1154,7 +1158,7 @@ async function loadDashboardData() {
                   <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div>
                       <h2 className="text-sm font-bold text-slate-800">Tren per Provinsi</h2>
-                      <p className="mt-1 text-xs text-slate-400">Alokasi, realisasi, dan stok Januari–Desember {activeYear}</p>
+                      <p className="mt-1 text-xs text-slate-400">Alokasi, realisasi, dan stok {activeProduct ? productName(activeProduct) : 'Produk'} {activeYear}</p>
                     </div>
 
                     {availableProvinces.length > 0 && (
