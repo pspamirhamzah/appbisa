@@ -484,8 +484,8 @@ async function loadDashboardData() {
           type: 'line',
           smooth: true,
           showSymbol: false,
-          lineStyle: { width: 2.5, color: '#0284c7' },
-          itemStyle: { color: '#0284c7' },
+          lineStyle: { width: 2.5, color: '#cbd5e1' },
+          itemStyle: { color: '#cbd5e1' },
           data: monthly.map((i) => i.alokasi),
         },
         {
@@ -502,12 +502,12 @@ async function loadDashboardData() {
               x2: 1,
               y2: 0,
               colorStops: [
-                { offset: 0, color: '#047857' },
-                { offset: 1, color: '#34d399' },
+                { offset: 0, color: '#0284c7' },
+                { offset: 1, color: '#38bdf8' },
               ],
             },
           },
-          itemStyle: { color: '#059669' },
+          itemStyle: { color: '#0284c7' },
           areaStyle: {
             color: {
               type: 'linear',
@@ -516,8 +516,8 @@ async function loadDashboardData() {
               x2: 0,
               y2: 1,
               colorStops: [
-                { offset: 0, color: 'rgba(16, 185, 129, 0.22)' },
-                { offset: 1, color: 'rgba(16, 185, 129, 0.0)' },
+                { offset: 0, color: 'rgba(2, 132, 199, 0.22)' },
+                { offset: 1, color: 'rgba(2, 132, 199, 0.0)' },
               ],
             },
           },
@@ -631,8 +631,8 @@ async function loadDashboardData() {
           type: 'line',
           smooth: true,
           showSymbol: false,
-          lineStyle: { width: 2.5, color: '#0284c7' },
-          itemStyle: { color: '#0284c7' },
+          lineStyle: { width: 2.5, color: '#cbd5e1' },
+          itemStyle: { color: '#cbd5e1' },
           data: monthly.map((i) => i.alokasi),
         },
         {
@@ -649,12 +649,12 @@ async function loadDashboardData() {
               x2: 1,
               y2: 0,
               colorStops: [
-                { offset: 0, color: '#047857' },
-                { offset: 1, color: '#34d399' },
+                { offset: 0, color: '#0284c7' },
+                { offset: 1, color: '#38bdf8' },
               ],
             },
           },
-          itemStyle: { color: '#059669' },
+          itemStyle: { color: '#0284c7' },
           areaStyle: {
             color: {
               type: 'linear',
@@ -663,8 +663,8 @@ async function loadDashboardData() {
               x2: 0,
               y2: 1,
               colorStops: [
-                { offset: 0, color: 'rgba(16, 185, 129, 0.22)' },
-                { offset: 1, color: 'rgba(16, 185, 129, 0.0)' },
+                { offset: 0, color: 'rgba(2, 132, 199, 0.22)' },
+                { offset: 1, color: 'rgba(2, 132, 199, 0.0)' },
               ],
             },
           },
