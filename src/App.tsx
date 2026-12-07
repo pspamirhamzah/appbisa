@@ -484,8 +484,8 @@ async function loadDashboardData() {
           type: 'line',
           smooth: true,
           showSymbol: false,
-          lineStyle: { width: 2.5, color: '#cbd5e1' },
-          itemStyle: { color: '#cbd5e1' },
+          lineStyle: { width: 2.5, color: '#94a3b8' },
+          itemStyle: { color: '#94a3b8' },
           data: monthly.map((i) => i.alokasi),
         },
         {
@@ -502,12 +502,12 @@ async function loadDashboardData() {
               x2: 1,
               y2: 0,
               colorStops: [
-                { offset: 0, color: '#0284c7' },
-                { offset: 1, color: '#38bdf8' },
+                { offset: 0, color: '#204473' },
+                { offset: 1, color: '#25A6D9' },
               ],
             },
           },
-          itemStyle: { color: '#0284c7' },
+          itemStyle: { color: '#25A6D9' },
           areaStyle: {
             color: {
               type: 'linear',
@@ -516,8 +516,8 @@ async function loadDashboardData() {
               x2: 0,
               y2: 1,
               colorStops: [
-                { offset: 0, color: 'rgba(2, 132, 199, 0.22)' },
-                { offset: 1, color: 'rgba(2, 132, 199, 0.0)' },
+                { offset: 0, color: 'rgba(37, 166, 217, 0.22)' },
+                { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
               ],
             },
           },
@@ -536,6 +536,7 @@ async function loadDashboardData() {
     })
     const data = Object.entries(totals).map(([id, value]) => ({ name: productName(id), value })).filter((i) => i.value > 0)
     return {
+      color: ['#204473', '#25A6D9', '#55A63F', '#F2A341', '#94a3b8'],
       tooltip: {
         trigger: 'item',
         formatter: (p: { name: string; value: number; percent: number }) => `${p.name}<br/>${formatTon(p.value)} ton (${p.percent}%)`,
@@ -631,8 +632,8 @@ async function loadDashboardData() {
           type: 'line',
           smooth: true,
           showSymbol: false,
-          lineStyle: { width: 2.5, color: '#cbd5e1' },
-          itemStyle: { color: '#cbd5e1' },
+          lineStyle: { width: 2.5, color: '#94a3b8' },
+          itemStyle: { color: '#94a3b8' },
           data: monthly.map((i) => i.alokasi),
         },
         {
@@ -649,12 +650,12 @@ async function loadDashboardData() {
               x2: 1,
               y2: 0,
               colorStops: [
-                { offset: 0, color: '#0284c7' },
-                { offset: 1, color: '#38bdf8' },
+                { offset: 0, color: '#204473' },
+                { offset: 1, color: '#25A6D9' },
               ],
             },
           },
-          itemStyle: { color: '#0284c7' },
+          itemStyle: { color: '#25A6D9' },
           areaStyle: {
             color: {
               type: 'linear',
@@ -663,8 +664,8 @@ async function loadDashboardData() {
               x2: 0,
               y2: 1,
               colorStops: [
-                { offset: 0, color: 'rgba(2, 132, 199, 0.22)' },
-                { offset: 1, color: 'rgba(2, 132, 199, 0.0)' },
+                { offset: 0, color: 'rgba(37, 166, 217, 0.22)' },
+                { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
               ],
             },
           },
@@ -693,6 +694,7 @@ async function loadDashboardData() {
     })
     const data = Object.entries(totals).map(([id, value]) => ({ name: productName(id), value })).filter((i) => i.value > 0)
     return {
+      color: ['#204473', '#25A6D9', '#55A63F', '#F2A341', '#94a3b8'],
       tooltip: {
         trigger: 'item',
         formatter: (p: { name: string; value: number; percent: number }) => `${p.name}<br/>${formatTon(p.value)} ton (${p.percent}%)`,
@@ -739,13 +741,13 @@ async function loadDashboardData() {
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#102b22] p-5">
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#204473] via-[#1a375e] to-[#112440] p-5">
         <div className="w-full max-w-md rounded-2xl bg-white p-7 shadow-2xl sm:p-9">
           <div className="mb-7 text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-700 text-white"><BarChart3 size={32} /></div>
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#204473] text-white"><BarChart3 size={32} /></div>
             <h1 className="mt-5 text-2xl font-bold text-slate-900">APP Bisa V2</h1>
             <p className="mt-2 text-sm text-slate-500">Sistem Informasi Pemasaran dan Penjualan</p>
-            <div className="mt-3 text-xs font-semibold tracking-widest text-emerald-700">PT PUPUK SRIWIDJAJA PALEMBANG</div>
+            <div className="mt-3 text-xs font-semibold tracking-widest text-[#25A6D9]">PT PUPUK SRIWIDJAJA PALEMBANG</div>
           </div>
 
           <div className="mb-6 border-t border-slate-100 pt-6">
@@ -769,7 +771,7 @@ async function loadDashboardData() {
               </div>
             </div>
             {loginError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{loginError}</div>}
-            <button type="submit" disabled={loginLoading || !loginUsername.trim() || !loginPassword} className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">
+            <button type="submit" disabled={loginLoading || !loginUsername.trim() || !loginPassword} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#204473] py-3 text-sm font-semibold text-white hover:bg-[#19365c] disabled:opacity-60">
               {loginLoading ? <><LoaderCircle size={18} className="animate-spin" /> Memproses Login...</> : 'Login ke APP Bisa V2'}
             </button>
           </form>
@@ -797,7 +799,7 @@ async function loadDashboardData() {
   const showProductDock = showSectorChips && availableProducts.length > 0
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800">
+    <div className="min-h-screen bg-gradient-to-br from-[#F2F2F2] via-[#edf4fa] to-[#e2eef8] text-slate-800">
       {sidebarOpen && (
         <button
           aria-label="Tutup menu"
@@ -807,22 +809,22 @@ async function loadDashboardData() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-gradient-to-b from-[#102b22] via-[#0e261e] to-[#091914] text-white shadow-2xl transition-transform duration-300 ease-out sm:rounded-r-3xl ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-[#204473]/10 bg-gradient-to-b from-[#e8f1fa] via-[#eff5fb] to-[#F2F2F2] text-slate-800 shadow-2xl transition-transform duration-300 ease-out sm:rounded-r-3xl ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-[74px] shrink-0 items-center justify-between border-b border-white/10 px-5">
+        <div className="flex h-[74px] shrink-0 items-center justify-between border-b border-[#204473]/10 px-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500 shadow-md shadow-emerald-950/40">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#204473] text-white shadow-sm">
               <BarChart3 size={22} />
             </div>
             <div>
-              <div className="text-base font-bold tracking-wide">APP Bisa</div>
-              <div className="text-[10px] font-medium tracking-[2px] text-emerald-300">VERSION 2.0</div>
+              <div className="font-['Plus_Jakarta_Sans'] text-base font-extrabold tracking-wide text-[#204473]">APP Bisa</div>
+              <div className="text-[10px] font-bold tracking-[2px] text-[#25A6D9]">VERSION 2.0</div>
             </div>
           </div>
           <button
-            className="rounded-xl p-2 text-slate-300 transition hover:bg-white/10 hover:text-white"
+            className="rounded-xl p-2 text-slate-500 transition hover:bg-[#204473]/10 hover:text-[#204473]"
             onClick={() => setSidebarOpen(false)}
             aria-label="Tutup sidebar"
           >
@@ -830,16 +832,16 @@ async function loadDashboardData() {
           </button>
         </div>
 
-        <div className="shrink-0 border-b border-white/10 px-5 py-4">
-          <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-200">
-              <Activity size={15} /> Sistem Monitoring
+        <div className="shrink-0 border-b border-[#204473]/10 px-5 py-4">
+          <div className="rounded-2xl border border-[#204473]/10 bg-white/80 p-3 shadow-xs">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#204473]">
+              <Activity size={15} className="text-[#25A6D9]" /> Sistem Monitoring
             </div>
-            <p className="mt-1 text-[11px] leading-4 text-slate-300">Adm Pemasaran & Penjualan PSP</p>
+            <p className="mt-1 text-[11px] leading-4 text-slate-500">Adm Pemasaran & Penjualan PSP</p>
           </div>
         </div>
 
-        <nav className="flex-1 space-y-5 overflow-y-auto overscroll-contain scroll-smooth px-3.5 py-4 [scrollbar-color:rgba(255,255,255,0.2)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/20 hover:[&::-webkit-scrollbar-thumb]:bg-white/35 [&::-webkit-scrollbar-track]:bg-transparent">
+        <nav className="flex-1 space-y-5 overflow-y-auto overscroll-contain scroll-smooth px-3.5 py-4 [scrollbar-color:rgba(32,68,115,0.2)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#204473]/20 hover:[&::-webkit-scrollbar-thumb]:bg-[#204473]/35 [&::-webkit-scrollbar-track]:bg-transparent">
           {groups.map((group) => {
             const groupItems = navigation.filter((item) => {
               if (item.group !== group) return false
@@ -849,7 +851,7 @@ async function loadDashboardData() {
             if (!groupItems.length) return null
             return (
               <div key={group}>
-                <div className="mb-2 px-3 text-[10px] font-bold tracking-[1.6px] text-slate-400/90">{group}</div>
+                <div className="mb-2 px-3 text-[10px] font-bold tracking-[1.6px] text-slate-400">{group}</div>
                 <div className="space-y-1">
                   {groupItems.map((item) => {
                     const Icon = item.icon
@@ -860,15 +862,15 @@ async function loadDashboardData() {
                         onClick={() => { setActivePage(item.label); setSidebarOpen(false) }}
                         className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition ${
                           active
-                            ? 'bg-emerald-500/20 font-semibold text-emerald-200 ring-1 ring-emerald-400/35 shadow-xs'
-                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                            ? 'bg-[#204473] font-semibold text-white shadow-sm'
+                            : 'text-slate-600 hover:bg-[#204473]/10 hover:text-[#204473]'
                         }`}
                       >
                         <span className="flex items-center gap-3">
-                          <Icon size={18} className={active ? 'text-emerald-300' : 'text-slate-400'} />
+                          <Icon size={18} className={active ? 'text-[#25A6D9]' : 'text-slate-400'} />
                           {item.label}
                         </span>
-                        {active && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+                        {active && <span className="h-1.5 w-1.5 rounded-full bg-[#25A6D9]" />}
                       </button>
                     )
                   })}
@@ -878,21 +880,21 @@ async function loadDashboardData() {
           })}
         </nav>
 
-        <div className="shrink-0 border-t border-white/10 bg-[#091914]/90 p-4">
-          <div className="flex items-center gap-3 rounded-2xl bg-white/5 p-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
+        <div className="shrink-0 border-t border-[#204473]/10 bg-white/70 p-4 backdrop-blur-xs">
+          <div className="flex items-center gap-3 rounded-2xl border border-[#204473]/10 bg-white p-3 shadow-xs">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#25A6D9]/15 text-[#204473]">
               <ShieldCheck size={19} />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold">{user.display_name}</div>
-              <div className="text-[11px] font-medium text-emerald-300">{user.role}</div>
+              <div className="truncate text-sm font-bold text-[#204473]">{user.display_name}</div>
+              <div className="text-[11px] font-bold text-[#55A63F]">{user.role}</div>
             </div>
           </div>
           <button
             type="button"
             onClick={() => { setSidebarOpen(false); void handleLogout() }}
             disabled={logoutLoading}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-400/25 px-3 py-2.5 text-sm font-semibold text-red-200 transition hover:bg-red-500/15 hover:text-white disabled:opacity-60"
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-60"
           >
             {logoutLoading ? <LoaderCircle size={17} className="animate-spin" /> : <LogOut size={17} />}
             {logoutLoading ? 'Memproses Logout...' : 'Logout'}
@@ -904,10 +906,10 @@ async function loadDashboardData() {
         <main className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-8 sm:pt-8">
           {/* Judul Halaman Tanpa Header Putih */}
           <div className={showSectorChips ? 'mb-4' : 'mb-6'}>
-            <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" /> {pageKicker}
+            <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#204473]">
+              <span className="h-2 w-2 rounded-full bg-[#25A6D9]" /> {pageKicker}
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{pageTitle}</h1>
+            <h1 className="font-['Plus_Jakarta_Sans'] text-2xl font-extrabold tracking-tight text-[#204473] sm:text-3xl">{pageTitle}</h1>
           </div>
 
           {/* Sticky Floating Pill Sektor (selalu terlihat saat scroll) */}
@@ -921,7 +923,7 @@ async function loadDashboardData() {
                     onClick={() => { setSector(s.id); setSelectedProduct('') }}
                     className={`rounded-full px-4 py-1.5 text-center text-xs font-bold transition ${
                       sector === s.id
-                        ? 'bg-emerald-700 text-white shadow-sm'
+                        ? 'bg-[#204473] text-white shadow-sm'
                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                     }`}
                   >
@@ -973,7 +975,7 @@ async function loadDashboardData() {
                           <p className="text-sm font-semibold text-slate-500">{item.title}</p>
                           <p className="mt-1 text-[11px] text-slate-400">{ytdLabel}</p>
                         </div>
-                        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${isUrea ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}`}><Icon size={22} /></div>
+                        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${isUrea ? 'bg-[#204473]/10 text-[#204473]' : 'bg-[#25A6D9]/15 text-[#204473]'}`}><Icon size={22} /></div>
                       </div>
                       <div className="mt-5">
                         <div className="flex flex-wrap items-baseline gap-2">
@@ -985,10 +987,10 @@ async function loadDashboardData() {
                       <div className="mt-6">
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <span className="text-xs font-medium text-slate-500">Pencapaian alokasi</span>
-                          <span className={`text-sm font-bold ${isUrea ? 'text-emerald-700' : 'text-blue-700'}`}>{dataLoading ? '...' : data.available ? formatPercent(data.achievement) : '—'}</span>
+                          <span className={`text-sm font-bold ${isUrea ? 'text-[#204473]' : 'text-[#25A6D9]'}`}>{dataLoading ? '...' : data.available ? formatPercent(data.achievement) : '—'}</span>
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                          <div className={`h-full rounded-full transition-all duration-500 ${isUrea ? 'bg-emerald-600' : 'bg-blue-600'}`} style={{ width: `${data.available ? Math.min(Math.max(data.achievement, 0), 100) : 0}%` }} />
+                          <div className={`h-full rounded-full transition-all duration-500 ${isUrea ? 'bg-[#204473]' : 'bg-[#25A6D9]'}`} style={{ width: `${data.available ? Math.min(Math.max(data.achievement, 0), 100) : 0}%` }} />
                         </div>
                       </div>
                       <div className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
@@ -999,7 +1001,7 @@ async function loadDashboardData() {
                         </div>
                         <div className="min-w-0 border-l border-slate-100 pl-4">
                           <p className="text-[11px] font-medium text-slate-400">Growth YoY</p>
-                          <div className={`mt-1 flex flex-wrap items-center gap-1 text-base font-bold ${growth === null ? 'text-slate-400' : positive ? 'text-emerald-700' : 'text-red-600'}`}>
+                          <div className={`mt-1 flex flex-wrap items-center gap-1 text-base font-bold ${growth === null ? 'text-slate-400' : positive ? 'text-[#55A63F]' : 'text-rose-600'}`}>
                             {dataLoading ? <span>...</span> : !data.available || growth === null ? <span>—</span> : <><span>{positive ? '↑' : '↓'}</span><span>{growth >= 0 ? '+' : ''}{formatPercent(growth)}</span></>}
                           </div>
                           <p className="mt-0.5 text-[10px] text-slate-400">Dibandingkan tahun sebelumnya</p>
@@ -1017,7 +1019,7 @@ async function loadDashboardData() {
                       <h2 className="text-sm font-bold text-slate-800">Tren Penjualan & Stok</h2>
                       <p className="mt-1 text-xs text-slate-400">Alokasi, realisasi, dan stok Januari–Desember {activeYear}</p>
                     </div>
-                    <BarChart3 className="text-emerald-700" size={21} />
+                    <BarChart3 className="text-[#25A6D9]" size={21} />
                   </div>
                   {filteredSales.length > 0 || filteredStock.length > 0 ? (
                     <ReactECharts option={trendOption} style={{ height: 290, width: '100%' }} notMerge lazyUpdate />
@@ -1032,7 +1034,7 @@ async function loadDashboardData() {
                       <h2 className="text-sm font-bold text-slate-800">Komposisi Produk</h2>
                       <p className="mt-1 text-xs text-slate-400">Distribusi realisasi berdasarkan produk</p>
                     </div>
-                    <Activity className="text-emerald-700" size={21} />
+                    <Activity className="text-[#25A6D9]" size={21} />
                   </div>
                   {filteredSalesBySector.some((r) => getText(r.JENIS_DATA).toUpperCase() === 'REALISASI') ? (
                     <ReactECharts option={productOption} style={{ height: 290, width: '100%' }} notMerge lazyUpdate />
@@ -1085,7 +1087,7 @@ async function loadDashboardData() {
                       <h2 className="text-sm font-bold text-slate-800">Komposisi Produk ({activeProvinceName})</h2>
                       <p className="mt-1 text-xs text-slate-400">Distribusi realisasi berdasarkan produk</p>
                     </div>
-                    <Activity className="text-emerald-700" size={21} />
+                    <Activity className="text-[#25A6D9]" size={21} />
                   </div>
                   {provinceSalesBySector.some((r) => getText(r.JENIS_DATA).toUpperCase() === 'REALISASI') ? (
                     <ReactECharts option={provinceProductOption} style={{ height: 290, width: '100%' }} notMerge lazyUpdate />
@@ -1104,6 +1106,8 @@ async function loadDashboardData() {
               selectedYear={activeYear}
               selectedSector={sector}
               selectedProduct={activeProduct}
+              userRole={user.role}
+              onDataUpdated={loadDashboardData}
               salesData={salesData}
               stockData={stockData}
               korporasiData={korporasiData}
@@ -1138,7 +1142,7 @@ async function loadDashboardData() {
             onClick={() => setSidebarOpen(true)}
             aria-label="Buka menu navigasi"
             title="Menu Navigasi"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-700 transition hover:bg-emerald-50 hover:text-emerald-700"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-700 transition hover:bg-[#25A6D9]/10 hover:text-[#204473]"
           >
             <Menu size={18} />
           </button>
@@ -1147,7 +1151,7 @@ async function loadDashboardData() {
             <>
               <div className="h-5 w-px bg-slate-200" />
               <div className="relative flex items-center">
-                <CalendarDays size={14} className="pointer-events-none absolute left-2.5 text-emerald-700" />
+                <CalendarDays size={14} className="pointer-events-none absolute left-2.5 text-[#25A6D9]" />
                 <select
                   aria-label="Filter Tahun Global"
                   value={activeYear}
@@ -1179,7 +1183,7 @@ async function loadDashboardData() {
                       onClick={() => setSelectedProduct(productId)}
                       className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                         isActive
-                          ? 'bg-emerald-700 text-white shadow-sm'
+                          ? 'bg-[#204473] text-white shadow-sm'
                           : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                       }`}
                     >

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import {
     Activity,
+    AlertCircle,
     ArrowDown,
     ArrowDownRight,
     ArrowUp,
@@ -15,15 +16,18 @@ import {
     Download,
     Factory,
     Globe2,
+    LoaderCircle,
     Package,
+    Save,
     Scale,
     Search,
     Sparkles,
     Target,
     TrendingUp,
     Warehouse,
+    X,
 } from 'lucide-react'
-import type { DataRecord } from '../lib/api'
+import { batchSaveClosing, type DataRecord } from '../lib/api'
 
 export type ModulType =
     | 'Penjualan'
@@ -38,6 +42,8 @@ interface ModulOperasionalProps {
     selectedYear?: string
     selectedSector?: string
     selectedProduct?: string
+    userRole?: 'ADMIN' | 'USER'
+    onDataUpdated?: () => Promise<void> | void
     salesData: DataRecord[]
     stockData: DataRecord[]
     korporasiData: DataRecord[]
@@ -89,8 +95,8 @@ function fmtPeriod(p: unknown): string {
 }
 
 function getCapaianTone(pct: number): string {
-    if (pct >= 85) return 'text-emerald-700 bg-emerald-50'
-    if (pct >= 60) return 'text-amber-700 bg-amber-50'
+    if (pct >= 85) return 'text-[#3f832d] bg-[#55A63F]/15'
+    if (pct >= 60) return 'text-[#b46914] bg-[#F2A341]/15'
     return 'text-rose-700 bg-rose-50'
 }
 
@@ -99,6 +105,8 @@ export default function ModulOperasional({
     selectedYear,
     selectedSector,
     selectedProduct,
+    userRole,
+    onDataUpdated,
     salesData,
     stockData,
     korporasiData,
@@ -120,6 +128,17 @@ export default function ModulOperasional({
     const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({})
     const [matrixSortKey, setMatrixSortKey] = useState<'LABEL' | 'TOTAL'>('TOTAL')
     const [matrixSortDir, setMatrixSortDir] = useState<SortDir>('desc')
+    const [editingCell, setEditingCell] = useState<{
+        label: string
+        wilayahId: string
+        pasar: string
+        isKorporasi: boolean
+        monthIdx: number
+        recordId: string
+    } | null>(null)
+    const [editTonase, setEditTonase] = useState('')
+    const [editSaving, setEditSaving] = useState(false)
+    const [editError, setEditError] = useState('')
     const [sortKey, setSortKey] = useState<string>('PERIODE')
     const [sortDir, setSortDir] = useState<SortDir>('desc')
 
@@ -261,8 +280,13 @@ export default function ModulOperasional({
             return {
                 rows: [] as Array<{
                     label: string
+                    wilayahId: string
+                    pasar: string
+                    isKorporasi: boolean
                     realisasi: number[]
                     alokasi: number[]
+                    realisasiIds: string[]
+                    alokasiIds: string[]
                     totalRealisasi: number
                     totalAlokasi: number
                     pct: number
@@ -275,21 +299,46 @@ export default function ModulOperasional({
             }
         }
 
-        const byProv: Record<string, { realisasi: number[]; alokasi: number[] }> = {}
+        const byProv: Record<
+            string,
+            {
+                wilayahId: string
+                pasar: string
+                isKorporasi: boolean
+                realisasi: number[]
+                alokasi: number[]
+                realisasiIds: string[]
+                alokasiIds: string[]
+            }
+        > = {}
         filtered.forEach((r) => {
             const m = Number(txt(r.PERIODE).slice(5, 7))
             if (m < 1 || m > 12) return
-            const label = r.WILAYAH_ID ? regionName(r.WILAYAH_ID) : txt(r.PASAR) || 'KORPORASI'
+            const wId = txt(r.WILAYAH_ID)
+            const psr = txt(r.PASAR)
+            const isKorp = !wId
+            const label = wId ? regionName(wId) : psr || 'KORPORASI'
             if (!byProv[label]) {
                 byProv[label] = {
+                    wilayahId: wId,
+                    pasar: psr,
+                    isKorporasi: isKorp,
                     realisasi: Array.from({ length: 12 }, () => 0),
                     alokasi: Array.from({ length: 12 }, () => 0),
+                    realisasiIds: Array.from({ length: 12 }, () => ''),
+                    alokasiIds: Array.from({ length: 12 }, () => ''),
                 }
             }
             const jenis = txt(r.JENIS_DATA).toUpperCase()
             const val = num(r.TONASE)
-            if (jenis === 'REALISASI') byProv[label].realisasi[m - 1] += val
-            else if (jenis === 'ALOKASI') byProv[label].alokasi[m - 1] += val
+            const recId = txt(r.RECORD_ID)
+            if (jenis === 'REALISASI') {
+                byProv[label].realisasi[m - 1] += val
+                if (recId) byProv[label].realisasiIds[m - 1] = recId
+            } else if (jenis === 'ALOKASI') {
+                byProv[label].alokasi[m - 1] += val
+                if (recId) byProv[label].alokasiIds[m - 1] = recId
+            }
         })
 
         const totalsRealisasi = Array.from({ length: 12 }, () => 0)
@@ -307,8 +356,13 @@ export default function ModulOperasional({
             const pct = totalAlokasi > 0 ? (totalRealisasi / totalAlokasi) * 100 : 0
             return {
                 label,
+                wilayahId: d.wilayahId,
+                pasar: d.pasar,
+                isKorporasi: d.isKorporasi,
                 realisasi: d.realisasi,
                 alokasi: d.alokasi,
+                realisasiIds: d.realisasiIds,
+                alokasiIds: d.alokasiIds,
                 totalRealisasi,
                 totalAlokasi,
                 pct,
@@ -559,7 +613,7 @@ export default function ModulOperasional({
                         type: 'bar',
                         barMaxWidth: 16,
                         data: ordered.map(([, val]) => val.realisasi),
-                        itemStyle: { color: '#059669', borderRadius: [0, 6, 6, 0] },
+                        itemStyle: { color: '#55A63F', borderRadius: [0, 6, 6, 0] },
                         label: {
                             show: true,
                             position: 'right',
@@ -608,7 +662,7 @@ export default function ModulOperasional({
                             name: 'Stok Aktual',
                             type: 'bar',
                             data: byMonth,
-                            itemStyle: { color: '#0284c7', borderRadius: [6, 6, 0, 0] },
+                            itemStyle: { color: '#25A6D9', borderRadius: [6, 6, 0, 0] },
                         },
                     ],
                 },
@@ -672,7 +726,7 @@ export default function ModulOperasional({
                         axisLabel: { color: '#64748b', fontSize: 10, formatter: (v: number) => fmtCompact(v) },
                     },
                     series: [
-                        { name: 'Produksi', type: 'bar', data: prod, itemStyle: { color: '#059669' } },
+                        { name: 'Produksi', type: 'bar', data: prod, itemStyle: { color: '#204473' } },
                         { name: 'Curah', type: 'line', smooth: true, data: curah },
                         { name: 'Subsidi', type: 'line', smooth: true, data: sub },
                         { name: 'Non-Subsidi', type: 'line', smooth: true, data: nonsub },
@@ -941,6 +995,78 @@ export default function ModulOperasional({
         return alok > 0 ? `${fmt(pct, 1)}%` : '-'
     }
 
+    const canInlineEdit =
+        userRole === 'ADMIN' &&
+        modul === 'Penjualan' &&
+        (salesTab === 'REALISASI' || salesTab === 'ALOKASI') &&
+        /^\d{4}$/.test(activeYear) &&
+        Boolean(activeProduct)
+
+    function openCellEdit(
+        row: (typeof salesMatrix.rows)[number],
+        monthIdx: number,
+    ) {
+        if (!canInlineEdit) return
+        const currentVal = salesTab === 'REALISASI' ? row.realisasi[monthIdx] : row.alokasi[monthIdx]
+        const recordId = salesTab === 'REALISASI' ? row.realisasiIds[monthIdx] : row.alokasiIds[monthIdx]
+        setEditError('')
+        setEditTonase(currentVal > 0 ? String(currentVal) : '')
+        setEditingCell({
+            label: row.label,
+            wilayahId: row.wilayahId,
+            pasar: row.pasar || row.label,
+            isKorporasi: row.isKorporasi,
+            monthIdx,
+            recordId,
+        })
+    }
+
+    async function handleSaveCellEdit(e: React.FormEvent) {
+        e.preventDefault()
+        if (!editingCell || !canInlineEdit) return
+        const parsed = editTonase.trim() === '' ? 0 : Number(editTonase.replace(',', '.'))
+        if (!Number.isFinite(parsed) || parsed < 0) {
+            setEditError('Masukkan angka tonase yang valid (>= 0).')
+            return
+        }
+
+        const periodeStr = `${activeYear}-${String(editingCell.monthIdx + 1).padStart(2, '0')}`
+        const jenis = salesTab === 'REALISASI' ? 'REALISASI' : 'ALOKASI'
+        const sheet = editingCell.isKorporasi ? 'KORPORASI' : 'PENJUALAN'
+        const item: DataRecord = editingCell.isKorporasi
+            ? {
+                  ...(editingCell.recordId ? { RECORD_ID: editingCell.recordId } : {}),
+                  PERIODE: periodeStr,
+                  SEKTOR_ID: 'SEC003',
+                  PASAR: editingCell.pasar,
+                  PRODUK_ID: activeProduct,
+                  JENIS_DATA: jenis,
+                  TONASE: parsed,
+              }
+            : {
+                  ...(editingCell.recordId ? { RECORD_ID: editingCell.recordId } : {}),
+                  PERIODE: periodeStr,
+                  SEKTOR_ID: activeSector,
+                  PRODUK_ID: activeProduct,
+                  WILAYAH_ID: editingCell.wilayahId,
+                  JENIS_DATA: jenis,
+                  TONASE: parsed,
+              }
+
+        setEditSaving(true)
+        setEditError('')
+        try {
+            const res = await batchSaveClosing(sheet, [item])
+            if (!res.success) throw new Error(res.message || 'Gagal menyimpan perubahan.')
+            await onDataUpdated?.()
+            setEditingCell(null)
+        } catch (err) {
+            setEditError(err instanceof Error ? err.message : 'Gagal menyimpan perubahan.')
+        } finally {
+            setEditSaving(false)
+        }
+    }
+
     return (
         <div className="space-y-6">
             {/* KPI Ringkas (2 kolom di mobile, 4 kolom di desktop) */}
@@ -948,10 +1074,10 @@ export default function ModulOperasional({
                 {summaryCards.map((c) => {
                     const CardIcon = c.icon
                     const toneBadge = {
-                        emerald: 'bg-emerald-50 text-emerald-700',
-                        slate: 'bg-slate-100 text-slate-600',
-                        amber: 'bg-amber-50 text-amber-700',
-                        teal: 'bg-teal-50 text-teal-700',
+                        emerald: 'bg-[#25A6D9]/15 text-[#204473]',
+                        slate: 'bg-[#F2F2F2] text-[#204473]',
+                        amber: 'bg-[#F2A341]/15 text-[#b46914]',
+                        teal: 'bg-[#55A63F]/15 text-[#3f832d]',
                         rose: 'bg-rose-50 text-rose-700',
                     }[c.tone]
                     const hasYtd = typeof c.ytdGrowth === 'number'
@@ -960,7 +1086,7 @@ export default function ModulOperasional({
                     return (
                         <div
                             key={c.label}
-                            className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm transition hover:border-emerald-200 hover:shadow-md sm:p-5"
+                            className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm transition hover:border-[#25A6D9]/40 hover:shadow-md sm:p-5"
                         >
                             <div className="flex items-start justify-between gap-3">
                                 <span className="text-xs font-semibold text-slate-500">{c.label}</span>
@@ -969,7 +1095,7 @@ export default function ModulOperasional({
                                 </div>
                             </div>
 
-                            <div className="mt-2.5 text-lg font-extrabold tracking-tight tabular-nums text-slate-900 sm:mt-3 sm:text-2xl">
+                            <div className="mt-2.5 font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums text-[#204473] sm:mt-3 sm:text-2xl">
                                 {c.value}
                                 {c.unit && (
                                     <span className="ml-1.5 text-xs font-semibold text-slate-400">{c.unit}</span>
@@ -980,7 +1106,7 @@ export default function ModulOperasional({
                                 {hasYtd ? (
                                     <span
                                         className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                                            isUp ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'
+                                            isUp ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-rose-50 text-rose-600'
                                         }`}
                                     >
                                         <TrendIcon size={12} />
@@ -1062,7 +1188,7 @@ export default function ModulOperasional({
                             <p className="mt-0.5 text-xs text-slate-400">Periode {periodSubLabel}</p>
                         </div>
 
-                        <div className="flex shrink-0 items-center justify-center rounded-xl bg-emerald-50 p-2 text-emerald-700">
+                        <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
                             <BarChart3 size={18} />
                         </div>
                     </div>
@@ -1127,12 +1253,18 @@ export default function ModulOperasional({
                                                       ? 'Alokasi'
                                                       : 'Capaian'}
                                                 :{' '}
-                                                <strong className="text-emerald-700">
+                                                <strong className="text-[#204473]">
                                                     {salesTab === 'CAPAIAN'
                                                         ? `${fmt(salesMatrix.grandPct, 1)}%`
                                                         : `${fmt(salesTab === 'REALISASI' ? salesMatrix.grandRealisasi : salesMatrix.grandAlokasi, 0)} ton`}
                                                 </strong>
                                             </span>
+                                            {canInlineEdit && (
+                                                <>
+                                                    <span className="hidden sm:inline">·</span>
+                                                    <span className="hidden text-emerald-700/80 sm:inline">Klik angka untuk edit</span>
+                                                </>
+                                            )}
                                         </>
                                     ) : (
                                         <>
@@ -1176,7 +1308,7 @@ export default function ModulOperasional({
                                             onClick={() => { setSalesTab(key); setPage(1) }}
                                             className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                                                 salesTab === key
-                                                    ? 'bg-white text-emerald-700 shadow-sm'
+                                                    ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
                                             }`}
                                         >
@@ -1212,17 +1344,17 @@ export default function ModulOperasional({
                                 ) : (
                                     <>
                                         {/* Kartu Ringkasan TOTAL di paling atas */}
-                                        <div className="rounded-2xl bg-gradient-to-r from-emerald-700 to-emerald-800 p-4 text-white shadow-sm">
+                                        <div className="rounded-2xl bg-gradient-to-r from-[#204473] to-[#1a375e] p-4 text-white shadow-sm">
                                             <button
                                                 type="button"
                                                 onClick={() => toggleCard('__TOTAL__')}
                                                 className="flex w-full items-center justify-between gap-3 text-left"
                                             >
                                                 <div>
-                                                    <div className="text-[10px] font-bold uppercase tracking-widest text-emerald-200">
+                                                    <div className="text-[10px] font-bold uppercase tracking-widest text-[#7dd3fc]">
                                                         TOTAL KESELURUHAN
                                                     </div>
-                                                    <div className="mt-0.5 text-xs text-emerald-100/80">
+                                                    <div className="mt-0.5 text-xs text-sky-100/80">
                                                         Tap untuk rincian Jan–Des
                                                     </div>
                                                 </div>
@@ -1234,17 +1366,17 @@ export default function ModulOperasional({
                                                                 salesMatrix.grandAlokasi,
                                                                 salesMatrix.grandPct,
                                                             )}
-                                                            {salesTab !== 'CAPAIAN' && <span className="ml-1 text-xs font-medium text-emerald-200">ton</span>}
+                                                            {salesTab !== 'CAPAIAN' && <span className="ml-1 text-xs font-medium text-[#7dd3fc]">ton</span>}
                                                         </div>
                                                         {salesTab !== 'CAPAIAN' && salesMatrix.grandAlokasi > 0 && (
-                                                            <div className="text-[11px] font-medium text-emerald-200">
+                                                            <div className="text-[11px] font-medium text-[#7dd3fc]">
                                                                 Capaian {fmt(salesMatrix.grandPct, 1)}%
                                                             </div>
                                                         )}
                                                     </div>
                                                     <ChevronDown
                                                         size={16}
-                                                        className={`text-emerald-200 transition-transform ${
+                                                        className={`text-[#7dd3fc] transition-transform ${
                                                             expandedCards['__TOTAL__'] ? 'rotate-180' : ''
                                                         }`}
                                                     />
@@ -1255,7 +1387,7 @@ export default function ModulOperasional({
                                                 <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
                                                     {MONTHS_UPPER.map((m, idx) => (
                                                         <div key={m} className="rounded-xl bg-white/10 px-2.5 py-2 text-center backdrop-blur-xs">
-                                                            <div className="text-[10px] font-semibold text-emerald-200">{m}</div>
+                                                            <div className="text-[10px] font-semibold text-[#7dd3fc]">{m}</div>
                                                             <div className="mt-0.5 text-xs font-bold tabular-nums text-white">
                                                                 {renderMatrixCell(
                                                                     salesMatrix.totalsRealisasi[idx],
@@ -1299,9 +1431,9 @@ export default function ModulOperasional({
                                                                         <div
                                                                             className={`h-full rounded-full ${
                                                                                 row.pct >= 85
-                                                                                    ? 'bg-emerald-600'
+                                                                                    ? 'bg-[#55A63F]'
                                                                                     : row.pct >= 60
-                                                                                      ? 'bg-amber-500'
+                                                                                      ? 'bg-[#F2A341]'
                                                                                       : 'bg-rose-500'
                                                                             }`}
                                                                             style={{ width: `${barWidth}%` }}
@@ -1338,12 +1470,22 @@ export default function ModulOperasional({
                                                     {isOpen && (
                                                         <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
                                                             {MONTHS_UPPER.map((m, idx) => (
-                                                                <div key={m} className="rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center">
+                                                                <button
+                                                                    key={m}
+                                                                    type="button"
+                                                                    disabled={!canInlineEdit}
+                                                                    onClick={() => openCellEdit(row, idx)}
+                                                                    className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${
+                                                                        canInlineEdit
+                                                                            ? 'cursor-pointer hover:border-emerald-300 hover:bg-emerald-50/50 active:scale-95'
+                                                                            : 'cursor-default'
+                                                                    }`}
+                                                                >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
                                                                     <div className="mt-0.5 text-xs font-bold tabular-nums text-slate-800">
                                                                         {renderMatrixCell(row.realisasi[idx], row.alokasi[idx])}
                                                                     </div>
-                                                                </div>
+                                                                </button>
                                                             ))}
                                                         </div>
                                                     )}
@@ -1380,7 +1522,7 @@ export default function ModulOperasional({
                                                     {m}
                                                 </th>
                                             ))}
-                                            <th className="border-l border-slate-200/80 bg-emerald-50/50 px-4 py-3.5 text-right">
+                                            <th className="border-l border-slate-200/80 bg-[#204473]/5 px-4 py-3.5 text-right">
                                                 <button
                                                     type="button"
                                                     onClick={() => toggleMatrixSort('TOTAL')}
@@ -1402,7 +1544,7 @@ export default function ModulOperasional({
                                         {salesMatrix.rows.map((row, rIdx) => (
                                             <tr
                                                 key={row.label}
-                                                className="transition-colors even:bg-slate-50/40 hover:bg-emerald-50/35"
+                                                className="transition-colors even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10"
                                             >
                                                 <td className="px-4 py-3">
                                                     <div className="flex items-center gap-2.5">
@@ -1420,15 +1562,21 @@ export default function ModulOperasional({
                                                     return (
                                                         <td
                                                             key={m}
-                                                            className={`px-2.5 py-3 text-right tabular-nums ${
+                                                            onClick={() => canInlineEdit && openCellEdit(row, idx)}
+                                                            title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
+                                                            className={`px-2.5 py-3 text-right tabular-nums transition ${
                                                                 isEmpty ? 'text-slate-300' : 'font-medium text-slate-700'
+                                                            } ${
+                                                                canInlineEdit
+                                                                    ? 'cursor-pointer hover:bg-emerald-100/60 hover:font-bold hover:text-emerald-900'
+                                                                    : ''
                                                             }`}
                                                         >
                                                             {renderMatrixCell(row.realisasi[idx], row.alokasi[idx])}
                                                         </td>
                                                     )
                                                 })}
-                                                <td className="border-l border-slate-200/70 bg-emerald-50/25 px-4 py-3 text-right font-bold tabular-nums text-slate-900">
+                                                <td className="border-l border-slate-200/70 bg-[#204473]/[0.03] px-4 py-3 text-right font-bold tabular-nums text-slate-900">
                                                     {salesTab === 'CAPAIAN' && row.totalAlokasi > 0 ? (
                                                         <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${getCapaianTone(row.pct)}`}>
                                                             {fmt(row.pct, 1)}%
@@ -1462,7 +1610,7 @@ export default function ModulOperasional({
                                                         )}
                                                     </td>
                                                 ))}
-                                                <td className="border-l border-emerald-200 bg-emerald-700 px-4 py-3.5 text-right tabular-nums text-white">
+                                                <td className="border-l border-[#204473] bg-[#204473] px-4 py-3.5 text-right tabular-nums text-white">
                                                     {renderMatrixTotal(
                                                         salesMatrix.grandRealisasi,
                                                         salesMatrix.grandAlokasi,
@@ -1565,7 +1713,84 @@ export default function ModulOperasional({
                 </section>
             )}
 
+            {/* Modal Edit Cepat Sel Penjualan (Khusus ADMIN) */}
+            {editingCell && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+                    <form
+                        onSubmit={handleSaveCellEdit}
+                        className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
+                    >
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <div>
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#25A6D9]">
+                                    Edit Cepat {salesTab === 'REALISASI' ? 'Realisasi' : 'Alokasi'}
+                                </div>
+                                <h3 className="text-base font-bold text-slate-900">{editingCell.label}</h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setEditingCell(null)}
+                                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
 
+                        <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
+                                {MONTHS[editingCell.monthIdx]} {activeYear}
+                            </span>
+                            <span className="rounded-full bg-[#25A6D9]/15 px-2.5 py-1 text-[#204473]">
+                                {sectorName(activeSector)}
+                            </span>
+                            <span className="rounded-full bg-[#25A6D9]/15 px-2.5 py-1 text-[#204473]">
+                                {productName(activeProduct)}
+                            </span>
+                        </div>
+
+                        <div className="mt-4">
+                            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                                Tonase (ton)
+                            </label>
+                            <input
+                                type="number"
+                                step="any"
+                                min="0"
+                                autoFocus
+                                value={editTonase}
+                                onChange={(e) => setEditTonase(e.target.value)}
+                                placeholder="0"
+                                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-right text-base font-bold tabular-nums text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
+                            />
+                        </div>
+
+                        {editError && (
+                            <div className="mt-3 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+                                <AlertCircle size={14} className="shrink-0" />
+                                <span>{editError}</span>
+                            </div>
+                        )}
+
+                        <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
+                            <button
+                                type="button"
+                                onClick={() => setEditingCell(null)}
+                                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={editSaving}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] px-4 py-2 text-xs font-bold text-white hover:bg-[#19365c] disabled:opacity-50"
+                            >
+                                {editSaving ? <LoaderCircle size={14} className="animate-spin" /> : <Save size={14} />}
+                                Simpan
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
         </div>
     )
 }

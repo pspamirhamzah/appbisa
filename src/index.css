@@ -48,3 +48,12 @@ button {
   background: #d1fae5;
   color: #065f46;
 }
+
+@layer base {
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+  h1, h2, h3 {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  }
+}

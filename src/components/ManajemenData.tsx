@@ -1,38 +1,1559 @@
-import { useState } from 'react'
-import ManajemenPenjualan from './ManajemenPenjualan'
-import ManajemenStok from './ManajemenStok'
-import ManajemenTambahan from './ManajemenTambahan'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  LoaderCircle,
+  MapPinPlus,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react'
+import {
+  getMasters,
+  getPenjualan,
+  getStok,
+  getKorporasi,
+  getDistribusi,
+  getLini1,
+  getHargaGlobal,
+  updatePenjualan,
+  updateStok,
+  updateKorporasi,
+  updateDistribusi,
+  updateLini1,
+  updateHargaGlobal,
+  deletePenjualan,
+  deleteStok,
+  deleteKorporasi,
+  deleteDistribusi,
+  deleteLini1,
+  deleteHargaGlobal,
+  createMasterWilayah,
+  batchSaveClosing,
+  type DataRecord,
+} from '../lib/api'
 
 type TabName = 'Penjualan' | 'Stok' | 'Korporasi' | 'Distribusi' | 'Lini 1' | 'Harga Global'
+type ModeName = 'DAFTAR' | 'CLOSING'
+
+const TABS: TabName[] = ['Penjualan', 'Stok', 'Korporasi', 'Distribusi', 'Lini 1', 'Harga Global']
+const PAGE_SIZE = 20
+
+const txt = (v: unknown) => String(v ?? '').trim()
+
+function num(v: unknown): number {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0
+  let s = txt(v)
+  if (!s || s === '-') return 0
+  if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.')
+  else if (s.includes(',')) s = s.replace(',', '.')
+  const n = Number(s)
+  return Number.isFinite(n) ? n : 0
+}
+
+function toInputStr(v: unknown): string {
+  const s = txt(v)
+  if (!s || s === '-') return ''
+  const n = num(s)
+  return n === 0 && s !== '0' ? '' : String(n)
+}
+
+const fmt = (n: number, max = 2) =>
+  new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: max }).format(n)
+
+function fmtPeriod(p: unknown): string {
+  const s = txt(p)
+  if (!/^\d{4}-\d{2}$/.test(s)) return s || '—'
+  const [y, m] = s.split('-')
+  return new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(
+    new Date(Number(y), Number(m) - 1, 1),
+  )
+}
+
+function getMasterRows(masters: Record<string, DataRecord[]>, key: string): DataRecord[] {
+  const found = Object.keys(masters).find((k) => k.trim().toUpperCase() === key.toUpperCase())
+  return found ? masters[found] ?? [] : []
+}
 
 export default function ManajemenData() {
   const [activeTab, setActiveTab] = useState<TabName>('Penjualan')
-  const tabs: TabName[] = ['Penjualan', 'Stok', 'Korporasi', 'Distribusi', 'Lini 1', 'Harga Global']
+  const [mode, setMode] = useState<ModeName>('DAFTAR')
+
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [addingMaster, setAddingMaster] = useState(false)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  // Master & Data
+  const [sectors, setSectors] = useState<DataRecord[]>([])
+  const [products, setProducts] = useState<DataRecord[]>([])
+  const [regions, setRegions] = useState<DataRecord[]>([])
+  const [rowsByTab, setRowsByTab] = useState<Record<TabName, DataRecord[]>>({
+    Penjualan: [],
+    Stok: [],
+    Korporasi: [],
+    Distribusi: [],
+    'Lini 1': [],
+    'Harga Global': [],
+  })
+
+  // Header Closing Controls
+  const [periode, setPeriode] = useState(new Date().toISOString().slice(0, 7))
+  const [sektorId, setSektorId] = useState('SEC001')
+  const [produkId, setProdukId] = useState('PRD001')
+  const [jenisData, setJenisData] = useState<'REALISASI' | 'ALOKASI'>('REALISASI')
+  const [jenisStok, setJenisStok] = useState('AKTUAL')
+  const [kemasan, setKemasan] = useState('KANTONG')
+  const [transportasi, setTransportasi] = useState('TRUK')
+  const [hargaProduk, setHargaProduk] = useState('UREA')
+
+  // Input Grid States
+  const [valueMap, setValueMap] = useState<Record<string, string>>({})
+  const [lini1Map, setLini1Map] = useState<
+    Record<string, { PRODUKSI: string; CURAH: string; SUBSIDI: string; NON_SUBSIDI: string }>
+  >({})
+
+  // Cari / Tambah Provinsi / Pasar di Input Closing
+  const [entitySearch, setEntitySearch] = useState('')
+  const [pinnedRegionIds, setPinnedRegionIds] = useState<string[]>([])
+  const [customKorporasiPasar, setCustomKorporasiPasar] = useState<string[]>([])
+  const [customHargaPasar, setCustomHargaPasar] = useState<string[]>([])
+
+  // Daftar (Tabel + Search + Edit Modal + Hapus)
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [deletingId, setDeletingId] = useState('')
+  const [editingRow, setEditingRow] = useState<DataRecord | null>(null)
+  const [editForm, setEditForm] = useState<Record<string, string>>({})
+  const [editSaving, setEditSaving] = useState(false)
+
+  async function loadAll() {
+    setLoading(true)
+    setError('')
+    try {
+      const [mRes, pRes, sRes, kRes, dRes, lRes, hRes] = await Promise.all([
+        getMasters(),
+        getPenjualan(),
+        getStok(),
+        getKorporasi(),
+        getDistribusi(),
+        getLini1(),
+        getHargaGlobal(),
+      ])
+      const masters = (mRes.data ?? {}) as Record<string, DataRecord[]>
+      const sec = getMasterRows(masters, 'MASTER_SEKTOR')
+      const prd = getMasterRows(masters, 'MASTER_PRODUK')
+      const reg = getMasterRows(masters, 'MASTER_WILAYAH')
+
+      setSectors(sec)
+      setProducts(prd)
+      setRegions(reg)
+      setRowsByTab({
+        Penjualan: pRes.data ?? [],
+        Stok: sRes.data ?? [],
+        Korporasi: kRes.data ?? [],
+        Distribusi: dRes.data ?? [],
+        'Lini 1': lRes.data ?? [],
+        'Harga Global': hRes.data ?? [],
+      })
+
+      if (sec.length > 0 && !sec.some((i) => txt(i.SEKTOR_ID) === sektorId)) {
+        setSektorId(txt(sec[0].SEKTOR_ID))
+      }
+      if (prd.length > 0 && !prd.some((i) => txt(i.PRODUK_ID) === produkId)) {
+        setProdukId(txt(prd[0].PRODUK_ID))
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat data manajemen.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void loadAll()
+  }, [])
+
+  const sectorName = (id: unknown) =>
+    txt(sectors.find((i) => txt(i.SEKTOR_ID) === txt(id))?.NAMA_SEKTOR) || txt(id) || '—'
+  const productName = (id: unknown) =>
+    txt(products.find((i) => txt(i.PRODUK_ID) === txt(id))?.NAMA_PRODUK) || txt(id) || '—'
+  const regionName = (id: unknown) =>
+    txt(regions.find((i) => txt(i.WILAYAH_ID) === txt(id))?.NAMA_WILAYAH) || txt(id) || '—'
+
+  // Tahun referensi untuk daftar provinsi di Input Closing:
+  // Pakai tahun berjalan (dari periode), jika belum ada data sama sekali (misal awal tahun 2027), ambil tahun sebelumnya
+  const closingReferenceInfo = useMemo(() => {
+    const targetYear = periode.slice(0, 4)
+    const rows = rowsByTab[activeTab]
+    const matchesScope = (r: DataRecord) => {
+      if (['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && sektorId) {
+        return txt(r.SEKTOR_ID) === sektorId
+      }
+      return true
+    }
+
+    const yearsAvailable = [
+      ...new Set(
+        rows
+          .filter(matchesScope)
+          .map((r) => txt(r.PERIODE).slice(0, 4))
+          .filter((y) => /^\d{4}$/.test(y)),
+      ),
+    ].sort((a, b) => Number(b) - Number(a))
+
+    if (yearsAvailable.includes(targetYear)) {
+      return { refYear: targetYear, fallbackFromPrev: false }
+    }
+    const prevYear = String(Number(targetYear) - 1)
+    if (yearsAvailable.includes(prevYear)) {
+      return { refYear: prevYear, fallbackFromPrev: true }
+    }
+    return { refYear: yearsAvailable[0] ?? '', fallbackFromPrev: Boolean(yearsAvailable[0]) }
+  }, [rowsByTab, activeTab, periode, sektorId])
+
+  // Daftar entitas (baris) untuk Form Closing sesuai tab aktif & tahun referensi
+  const entityRows = useMemo(() => {
+    if (activeTab === 'Penjualan' || activeTab === 'Stok' || activeTab === 'Distribusi') {
+      const refYear = closingReferenceInfo.refYear
+      const usedRegionIds = new Set(
+        rowsByTab[activeTab]
+          .filter(
+            (r) =>
+              (!refYear || txt(r.PERIODE).startsWith(refYear)) &&
+              (!sektorId || txt(r.SEKTOR_ID) === sektorId),
+          )
+          .map((r) => txt(r.WILAYAH_ID))
+          .filter(Boolean),
+      )
+
+      pinnedRegionIds.forEach((id) => usedRegionIds.add(id))
+
+      const baseRegions =
+        usedRegionIds.size > 0
+          ? regions.filter((r) => usedRegionIds.has(txt(r.WILAYAH_ID)))
+          : regions
+
+      return [...baseRegions]
+        .sort((a, b) => txt(a.NAMA_WILAYAH).localeCompare(txt(b.NAMA_WILAYAH), 'id'))
+        .map((r) => ({ key: txt(r.WILAYAH_ID), label: txt(r.NAMA_WILAYAH) || txt(r.WILAYAH_ID) }))
+    }
+    if (activeTab === 'Korporasi') {
+      const fromData = rowsByTab.Korporasi.map((r) => txt(r.PASAR).toUpperCase()).filter(Boolean)
+      const all = [...new Set([...fromData, ...customKorporasiPasar])]
+      return all.sort((a, b) => a.localeCompare(b, 'id')).map((p) => ({ key: p, label: p }))
+    }
+    if (activeTab === 'Harga Global') {
+      const fromData = rowsByTab['Harga Global'].map((r) => txt(r.WILAYAH_PASAR).toUpperCase()).filter(Boolean)
+      const all = [...new Set([...fromData, ...customHargaPasar])]
+      return all.sort((a, b) => a.localeCompare(b, 'id')).map((p) => ({ key: p, label: p }))
+    }
+    return products.map((p) => ({
+      key: txt(p.PRODUK_ID),
+      label: txt(p.NAMA_PRODUK) || txt(p.PRODUK_ID),
+    }))
+  }, [
+    activeTab,
+    regions,
+    products,
+    rowsByTab,
+    closingReferenceInfo,
+    sektorId,
+    pinnedRegionIds,
+    customKorporasiPasar,
+    customHargaPasar,
+  ])
+
+  // Filter daftar input berdasarkan pencarian di Input Closing
+  const visibleEntityRows = useMemo(() => {
+    const q = entitySearch.trim().toLowerCase()
+    if (!q) return entityRows
+    return entityRows.filter((e) => e.label.toLowerCase().includes(q))
+  }, [entityRows, entitySearch])
+
+  // Cari di MASTER_WILAYAH database jika belum ada di daftar tahun berjalan
+  const dbRegionMatches = useMemo(() => {
+    if (!['Penjualan', 'Stok', 'Distribusi'].includes(activeTab)) return []
+    const q = entitySearch.trim().toLowerCase()
+    if (!q) return []
+    const currentKeys = new Set(entityRows.map((e) => e.key))
+    return regions.filter(
+      (r) =>
+        !currentKeys.has(txt(r.WILAYAH_ID)) &&
+        txt(r.NAMA_WILAYAH).toLowerCase().includes(q),
+    )
+  }, [activeTab, entitySearch, entityRows, regions])
+
+  const exactMatchInDb = useMemo(() => {
+    const q = entitySearch.trim().toUpperCase()
+    if (!q) return true
+    if (activeTab === 'Korporasi' || activeTab === 'Harga Global') {
+      return entityRows.some((e) => e.label.toUpperCase() === q)
+    }
+    return regions.some((r) => txt(r.NAMA_WILAYAH).toUpperCase() === q)
+  }, [activeTab, entitySearch, entityRows, regions])
+
+  // Cari data yang sudah tersimpan di Google Sheets untuk kombinasi header closing saat ini
+  const existingRecordByKey = useMemo(() => {
+    const map: Record<string, DataRecord> = {}
+    const currentRows = rowsByTab[activeTab]
+
+    if (activeTab === 'Penjualan') {
+      currentRows.forEach((r) => {
+        if (
+          txt(r.PERIODE) === periode &&
+          txt(r.SEKTOR_ID) === sektorId &&
+          txt(r.PRODUK_ID) === produkId &&
+          txt(r.JENIS_DATA).toUpperCase() === jenisData
+        ) {
+          map[txt(r.WILAYAH_ID)] = r
+        }
+      })
+    } else if (activeTab === 'Stok') {
+      currentRows.forEach((r) => {
+        if (
+          txt(r.PERIODE) === periode &&
+          txt(r.SEKTOR_ID) === sektorId &&
+          txt(r.PRODUK_ID) === produkId &&
+          txt(r.JENIS_STOK).toUpperCase() === jenisStok.toUpperCase()
+        ) {
+          map[txt(r.WILAYAH_ID)] = r
+        }
+      })
+    } else if (activeTab === 'Korporasi') {
+      currentRows.forEach((r) => {
+        if (
+          txt(r.PERIODE) === periode &&
+          txt(r.PRODUK_ID) === produkId &&
+          txt(r.JENIS_DATA).toUpperCase() === jenisData
+        ) {
+          map[txt(r.PASAR).toUpperCase()] = r
+        }
+      })
+    } else if (activeTab === 'Distribusi') {
+      currentRows.forEach((r) => {
+        if (
+          txt(r.PERIODE) === periode &&
+          txt(r.SEKTOR_ID) === sektorId &&
+          txt(r.PRODUK_ID) === produkId &&
+          txt(r.KEMASAN).toUpperCase() === kemasan.toUpperCase() &&
+          txt(r.TRANSPORTASI).toUpperCase() === transportasi.toUpperCase()
+        ) {
+          map[txt(r.WILAYAH_ID)] = r
+        }
+      })
+    } else if (activeTab === 'Lini 1') {
+      currentRows.forEach((r) => {
+        if (txt(r.PERIODE) === periode) {
+          map[txt(r.PRODUK_ID)] = r
+        }
+      })
+    } else if (activeTab === 'Harga Global') {
+      currentRows.forEach((r) => {
+        if (txt(r.PERIODE) === periode && txt(r.PRODUK).toUpperCase() === hargaProduk.toUpperCase()) {
+          map[txt(r.WILAYAH_PASAR).toUpperCase()] = r
+        }
+      })
+    }
+
+    return map
+  }, [
+    activeTab,
+    rowsByTab,
+    periode,
+    sektorId,
+    produkId,
+    jenisData,
+    jenisStok,
+    kemasan,
+    transportasi,
+    hargaProduk,
+  ])
+
+  // Sinkronkan isi form setiap kali header closing atau data berubah
+  useEffect(() => {
+    if (activeTab === 'Lini 1') {
+      const next: Record<string, { PRODUKSI: string; CURAH: string; SUBSIDI: string; NON_SUBSIDI: string }> = {}
+      entityRows.forEach((e) => {
+        const rec = existingRecordByKey[e.key]
+        next[e.key] = {
+          PRODUKSI: rec ? toInputStr(rec.PRODUKSI) : '',
+          CURAH: rec ? toInputStr(rec.CURAH) : '',
+          SUBSIDI: rec ? toInputStr(rec.SUBSIDI) : '',
+          NON_SUBSIDI: rec ? toInputStr(rec.NON_SUBSIDI) : '',
+        }
+      })
+      setLini1Map(next)
+    } else {
+      const next: Record<string, string> = {}
+      entityRows.forEach((e) => {
+        const rec = existingRecordByKey[e.key]
+        next[e.key] = rec ? toInputStr(activeTab === 'Harga Global' ? rec.HARGA : rec.TONASE) : ''
+      })
+      setValueMap(next)
+    }
+  }, [activeTab, entityRows, existingRecordByKey])
+
+  async function handleAddNewEntity() {
+    const name = entitySearch.trim().toUpperCase()
+    if (!name) return
+    setError('')
+    setSuccess('')
+
+    if (activeTab === 'Korporasi') {
+      setCustomKorporasiPasar((prev) => (prev.includes(name) ? prev : [...prev, name]))
+      setEntitySearch('')
+      setSuccess(`Pasar ${name} ditambahkan ke daftar input.`)
+      return
+    }
+    if (activeTab === 'Harga Global') {
+      setCustomHargaPasar((prev) => (prev.includes(name) ? prev : [...prev, name]))
+      setEntitySearch('')
+      setSuccess(`Wilayah pasar ${name} ditambahkan ke daftar input.`)
+      return
+    }
+
+    setAddingMaster(true)
+    try {
+      const res = await createMasterWilayah(name)
+      if (!res.success) throw new Error(res.message || 'Gagal menambah provinsi.')
+      const created = res.data
+      if (created) {
+        const newId = txt(created.WILAYAH_ID)
+        setRegions((prev) => (prev.some((r) => txt(r.WILAYAH_ID) === newId) ? prev : [...prev, created]))
+        setPinnedRegionIds((prev) => (prev.includes(newId) ? prev : [...prev, newId]))
+      }
+      setEntitySearch('')
+      setSuccess(res.message || `Provinsi ${name} berhasil ditambahkan ke MASTER_WILAYAH.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menambahkan provinsi baru.')
+    } finally {
+      setAddingMaster(false)
+    }
+  }
+
+  async function handleSaveClosing(e: FormEvent) {
+    e.preventDefault()
+    if (!/^\d{4}-\d{2}$/.test(periode)) {
+      setError('Format periode harus YYYY-MM.')
+      return
+    }
+    setError('')
+    setSuccess('')
+
+    const sheetMap: Record<TabName, 'PENJUALAN' | 'STOK' | 'KORPORASI' | 'DISTRIBUSI' | 'LINI_1' | 'HARGA_GLOBAL'> = {
+      Penjualan: 'PENJUALAN',
+      Stok: 'STOK',
+      Korporasi: 'KORPORASI',
+      Distribusi: 'DISTRIBUSI',
+      'Lini 1': 'LINI_1',
+      'Harga Global': 'HARGA_GLOBAL',
+    }
+
+    const items: DataRecord[] = []
+
+    if (activeTab === 'Lini 1') {
+      entityRows.forEach((ent) => {
+        const vals = lini1Map[ent.key]
+        if (!vals) return
+        const hasAny = vals.PRODUKSI !== '' || vals.CURAH !== '' || vals.SUBSIDI !== '' || vals.NON_SUBSIDI !== ''
+        if (!hasAny) return
+        const existing = existingRecordByKey[ent.key]
+        items.push({
+          ...(existing?.RECORD_ID ? { RECORD_ID: txt(existing.RECORD_ID) } : {}),
+          PERIODE: periode,
+          PRODUK_ID: ent.key,
+          PRODUKSI: vals.PRODUKSI === '' ? 0 : num(vals.PRODUKSI),
+          CURAH: vals.CURAH === '' ? 0 : num(vals.CURAH),
+          SUBSIDI: vals.SUBSIDI === '' ? 0 : num(vals.SUBSIDI),
+          NON_SUBSIDI: vals.NON_SUBSIDI === '' ? 0 : num(vals.NON_SUBSIDI),
+        })
+      })
+    } else {
+      entityRows.forEach((ent) => {
+        const rawVal = valueMap[ent.key] ?? ''
+        if (rawVal.trim() === '') return
+        const val = num(rawVal)
+        const existing = existingRecordByKey[ent.key]
+        const baseId = existing?.RECORD_ID ? { RECORD_ID: txt(existing.RECORD_ID) } : {}
+
+        if (activeTab === 'Penjualan') {
+          items.push({
+            ...baseId,
+            PERIODE: periode,
+            SEKTOR_ID: sektorId,
+            PRODUK_ID: produkId,
+            WILAYAH_ID: ent.key,
+            JENIS_DATA: jenisData,
+            TONASE: val,
+          })
+        } else if (activeTab === 'Stok') {
+          items.push({
+            ...baseId,
+            PERIODE: periode,
+            SEKTOR_ID: sektorId,
+            PRODUK_ID: produkId,
+            WILAYAH_ID: ent.key,
+            JENIS_STOK: jenisStok,
+            TONASE: val,
+          })
+        } else if (activeTab === 'Korporasi') {
+          items.push({
+            ...baseId,
+            PERIODE: periode,
+            SEKTOR_ID: 'SEC003',
+            PASAR: ent.key,
+            PRODUK_ID: produkId,
+            JENIS_DATA: jenisData,
+            TONASE: val,
+          })
+        } else if (activeTab === 'Distribusi') {
+          items.push({
+            ...baseId,
+            PERIODE: periode,
+            WILAYAH_ID: ent.key,
+            SEKTOR_ID: sektorId,
+            PRODUK_ID: produkId,
+            KEMASAN: kemasan,
+            TRANSPORTASI: transportasi,
+            TONASE: val,
+          })
+        } else if (activeTab === 'Harga Global') {
+          items.push({
+            ...baseId,
+            PERIODE: periode,
+            PRODUK: hargaProduk,
+            WILAYAH_PASAR: ent.key,
+            HARGA: val,
+          })
+        }
+      })
+    }
+
+    if (items.length === 0) {
+      setError('Isi minimal satu baris angka sebelum menyimpan.')
+      return
+    }
+
+    setSaving(true)
+    try {
+      const res = await batchSaveClosing(sheetMap[activeTab], items)
+      if (!res.success) throw new Error(res.message || 'Gagal menyimpan closing.')
+      setSuccess(res.message || 'Data closing berhasil disimpan ke Google Sheets.')
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan data closing.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const closingStats = useMemo(() => {
+    if (activeTab === 'Lini 1') {
+      let filled = 0
+      let totalProd = 0
+      Object.values(lini1Map).forEach((v) => {
+        if (v.PRODUKSI !== '' || v.CURAH !== '' || v.SUBSIDI !== '' || v.NON_SUBSIDI !== '') filled++
+        totalProd += num(v.PRODUKSI)
+      })
+      return { filled, total: totalProd, unit: 'ton produksi' }
+    }
+    let filled = 0
+    let total = 0
+    Object.values(valueMap).forEach((v) => {
+      if (v.trim() !== '') {
+        filled++
+        total += num(v)
+      }
+    })
+    return { filled, total, unit: activeTab === 'Harga Global' ? 'USD akumulasi' : 'ton' }
+  }, [activeTab, valueMap, lini1Map])
+
+  // Daftar + Edit + Hapus
+  const historyRows = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const list = rowsByTab[activeTab]
+    const filtered = q
+      ? list.filter((r) =>
+          [
+            ...Object.values(r).map(txt),
+            sectorName(r.SEKTOR_ID),
+            productName(r.PRODUK_ID),
+            regionName(r.WILAYAH_ID),
+          ]
+            .join(' ')
+            .toLowerCase()
+            .includes(q),
+        )
+      : list
+    return [...filtered].sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
+  }, [rowsByTab, activeTab, search, sectors, products, regions])
+
+  const totalPages = Math.max(1, Math.ceil(historyRows.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const visibleHistory = historyRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+
+  function openEditModal(row: DataRecord) {
+    setEditingRow(row)
+    setEditForm({
+      PERIODE: txt(row.PERIODE),
+      SEKTOR_ID: txt(row.SEKTOR_ID),
+      PRODUK_ID: txt(row.PRODUK_ID),
+      WILAYAH_ID: txt(row.WILAYAH_ID),
+      JENIS_DATA: txt(row.JENIS_DATA) || 'REALISASI',
+      JENIS_STOK: txt(row.JENIS_STOK) || 'AKTUAL',
+      PASAR: txt(row.PASAR),
+      KEMASAN: txt(row.KEMASAN) || 'KANTONG',
+      TRANSPORTASI: txt(row.TRANSPORTASI) || 'TRUK',
+      PRODUK: txt(row.PRODUK) || 'UREA',
+      WILAYAH_PASAR: txt(row.WILAYAH_PASAR),
+      TONASE: toInputStr(row.TONASE),
+      PRODUKSI: toInputStr(row.PRODUKSI),
+      CURAH: toInputStr(row.CURAH),
+      SUBSIDI: toInputStr(row.SUBSIDI),
+      NON_SUBSIDI: toInputStr(row.NON_SUBSIDI),
+      HARGA: toInputStr(row.HARGA),
+    })
+  }
+
+  async function handleSaveEdit(e: FormEvent) {
+    e.preventDefault()
+    if (!editingRow) return
+    const id = txt(editingRow.RECORD_ID)
+    if (!id) return
+    setEditSaving(true)
+    setError('')
+    setSuccess('')
+    try {
+      if (activeTab === 'Penjualan') {
+        await updatePenjualan(id, {
+          PERIODE: editForm.PERIODE,
+          SEKTOR_ID: editForm.SEKTOR_ID,
+          PRODUK_ID: editForm.PRODUK_ID,
+          WILAYAH_ID: editForm.WILAYAH_ID,
+          JENIS_DATA: editForm.JENIS_DATA as 'ALOKASI' | 'REALISASI',
+          TONASE: num(editForm.TONASE),
+        })
+      } else if (activeTab === 'Stok') {
+        await updateStok(id, {
+          PERIODE: editForm.PERIODE,
+          SEKTOR_ID: editForm.SEKTOR_ID,
+          PRODUK_ID: editForm.PRODUK_ID,
+          WILAYAH_ID: editForm.WILAYAH_ID,
+          JENIS_STOK: editForm.JENIS_STOK,
+          TONASE: num(editForm.TONASE),
+        })
+      } else if (activeTab === 'Korporasi') {
+        await updateKorporasi(id, {
+          PERIODE: editForm.PERIODE,
+          SEKTOR_ID: 'SEC003',
+          PASAR: editForm.PASAR,
+          PRODUK_ID: editForm.PRODUK_ID,
+          JENIS_DATA: editForm.JENIS_DATA as 'ALOKASI' | 'REALISASI',
+          TONASE: num(editForm.TONASE),
+        })
+      } else if (activeTab === 'Distribusi') {
+        await updateDistribusi(id, {
+          PERIODE: editForm.PERIODE,
+          WILAYAH_ID: editForm.WILAYAH_ID,
+          SEKTOR_ID: editForm.SEKTOR_ID,
+          PRODUK_ID: editForm.PRODUK_ID,
+          KEMASAN: editForm.KEMASAN,
+          TRANSPORTASI: editForm.TRANSPORTASI,
+          TONASE: num(editForm.TONASE),
+        })
+      } else if (activeTab === 'Lini 1') {
+        await updateLini1(id, {
+          PERIODE: editForm.PERIODE,
+          PRODUK_ID: editForm.PRODUK_ID,
+          PRODUKSI: num(editForm.PRODUKSI),
+          CURAH: num(editForm.CURAH),
+          SUBSIDI: num(editForm.SUBSIDI),
+          NON_SUBSIDI: num(editForm.NON_SUBSIDI),
+        })
+      } else {
+        await updateHargaGlobal(id, {
+          PERIODE: editForm.PERIODE,
+          PRODUK: editForm.PRODUK,
+          WILAYAH_PASAR: editForm.WILAYAH_PASAR,
+          HARGA: num(editForm.HARGA),
+        })
+      }
+      setEditingRow(null)
+      setSuccess('Perubahan data berhasil disimpan.')
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memperbarui data.')
+    } finally {
+      setEditSaving(false)
+    }
+  }
+
+  async function handleDeleteRow(recordId: string) {
+    if (!recordId || !window.confirm('Hapus baris data ini dari Google Sheets?')) return
+    setDeletingId(recordId)
+    setError('')
+    setSuccess('')
+    try {
+      if (activeTab === 'Penjualan') await deletePenjualan(recordId)
+      else if (activeTab === 'Stok') await deleteStok(recordId)
+      else if (activeTab === 'Korporasi') await deleteKorporasi(recordId)
+      else if (activeTab === 'Distribusi') await deleteDistribusi(recordId)
+      else if (activeTab === 'Lini 1') await deleteLini1(recordId)
+      else await deleteHargaGlobal(recordId)
+      setSuccess('Data berhasil dihapus.')
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus data.')
+    } finally {
+      setDeletingId('')
+    }
+  }
+
+  const nonCorporateSectors = sectors.filter((s) => txt(s.SEKTOR_ID) !== 'SEC003')
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap gap-2 border-b border-slate-200">
-        {tabs.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => setActiveTab(tab)}
-            className={`border-b-2 px-5 py-3 text-sm font-semibold transition-colors ${activeTab === tab
-                ? 'border-emerald-700 text-emerald-700'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+      {/* Tab Sheet + Toggle Mode */}
+      <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-3 sm:flex-row sm:items-center">
+        <div className="flex flex-wrap gap-1.5">
+          {TABS.map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => {
+                setActiveTab(tab)
+                setPage(1)
+                setEntitySearch('')
+                setPinnedRegionIds([])
+                setError('')
+                setSuccess('')
+              }}
+              className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                activeTab === tab
+                  ? 'bg-[#204473] text-white shadow-sm'
+                  : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
               }`}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setMode('DAFTAR')}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                mode === 'DAFTAR' ? 'bg-[#204473] text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Data
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('CLOSING')}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                mode === 'CLOSING' ? 'bg-[#204473] text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Input
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            disabled={loading}
+            title="Muat ulang data"
+            className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50 disabled:opacity-50"
           >
-            {tab}
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
           </button>
-        ))}
+        </div>
       </div>
 
-      {activeTab === 'Penjualan' && <ManajemenPenjualan />}
-      {activeTab === 'Stok' && <ManajemenStok />}
-      {activeTab === 'Korporasi' && <ManajemenTambahan jenis="KORPORASI" />}
-      {activeTab === 'Distribusi' && <ManajemenTambahan jenis="DISTRIBUSI" />}
-      {activeTab === 'Lini 1' && <ManajemenTambahan jenis="LINI1" />}
-      {activeTab === 'Harga Global' && <ManajemenTambahan jenis="HARGA_GLOBAL" />}
+      {error && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs font-medium text-red-700">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      {success && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-medium text-emerald-800">
+          <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+          <span>{success}</span>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500">
+          <LoaderCircle size={22} className="mr-2.5 animate-spin text-emerald-700" />
+          Memuat data dari Google Sheets...
+        </div>
+      ) : mode === 'DAFTAR' ? (
+        /* MODE DAFTAR (DEFAULT) + EDIT & HAPUS */
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center">
+            <div className="text-sm font-bold text-slate-800">
+              Daftar Data {activeTab} ({historyRows.length.toLocaleString('id-ID')} baris)
+            </div>
+            <div className="relative w-full sm:w-64">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  setPage(1)
+                }}
+                placeholder="Cari periode, wilayah, produk..."
+                className="w-full rounded-xl border border-slate-200 py-2 pl-8 pr-8 text-xs outline-none focus:border-[#25A6D9]"
+              />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Hapus pencarian"
+                  onClick={() => {
+                    setSearch('')
+                    setPage(1)
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left text-xs">
+              <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Periode</th>
+                  {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && <th className="px-4 py-3">Sektor</th>}
+                  <th className="px-4 py-3">Produk</th>
+                  {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && <th className="px-4 py-3">Provinsi</th>}
+                  {activeTab === 'Korporasi' && <th className="px-4 py-3">Pasar</th>}
+                  {activeTab === 'Harga Global' && <th className="px-4 py-3">Wilayah Pasar</th>}
+                  {['Penjualan', 'Korporasi'].includes(activeTab) && <th className="px-4 py-3">Jenis</th>}
+                  {activeTab === 'Stok' && <th className="px-4 py-3">Jenis Stok</th>}
+                  {activeTab === 'Distribusi' && <th className="px-4 py-3">Kemasan / Trans</th>}
+                  <th className="px-4 py-3 text-right">
+                    {activeTab === 'Lini 1' ? 'Produksi' : activeTab === 'Harga Global' ? 'Harga' : 'Tonase'}
+                  </th>
+                  <th className="px-4 py-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {visibleHistory.map((r, i) => {
+                  const id = txt(r.RECORD_ID)
+                  return (
+                    <tr key={id || i} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3 font-semibold text-slate-700">{fmtPeriod(r.PERIODE)}</td>
+                      {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
+                        <td className="px-4 py-3">{sectorName(r.SEKTOR_ID)}</td>
+                      )}
+                      <td className="px-4 py-3 font-medium">
+                        {activeTab === 'Harga Global' ? txt(r.PRODUK) : productName(r.PRODUK_ID)}
+                      </td>
+                      {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
+                        <td className="px-4 py-3">{regionName(r.WILAYAH_ID)}</td>
+                      )}
+                      {activeTab === 'Korporasi' && <td className="px-4 py-3">{txt(r.PASAR)}</td>}
+                      {activeTab === 'Harga Global' && <td className="px-4 py-3">{txt(r.WILAYAH_PASAR)}</td>}
+                      {['Penjualan', 'Korporasi'].includes(activeTab) && (
+                        <td className="px-4 py-3">{txt(r.JENIS_DATA)}</td>
+                      )}
+                      {activeTab === 'Stok' && <td className="px-4 py-3">{txt(r.JENIS_STOK)}</td>}
+                      {activeTab === 'Distribusi' && (
+                        <td className="px-4 py-3">
+                          {txt(r.KEMASAN)} · {txt(r.TRANSPORTASI)}
+                        </td>
+                      )}
+                      <td className="px-4 py-3 text-right font-bold tabular-nums">
+                        {activeTab === 'Lini 1'
+                          ? fmt(num(r.PRODUKSI))
+                          : activeTab === 'Harga Global'
+                            ? `$${fmt(num(r.HARGA))}`
+                            : fmt(num(r.TONASE))}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(r)}
+                            disabled={!id}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                          >
+                            <Pencil size={12} />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteRow(id)}
+                            disabled={!id || deletingId === id}
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40"
+                          >
+                            {deletingId === id ? <LoaderCircle size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                            Hapus
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+                {visibleHistory.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-400">
+                      Tidak ada data yang cocok.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
+            <span>
+              Halaman {safePage} dari {totalPages}
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 disabled:opacity-40"
+              >
+                <ChevronLeft size={14} /> Sebelumnya
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 disabled:opacity-40"
+              >
+                Berikutnya <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
+        </section>
+      ) : (
+        /* MODE INPUT CLOSING BULANAN (PROPORTIONAL & CASCADING) */
+        <div className="mx-auto max-w-4xl space-y-4">
+          {/* Kartu Parameter Closing */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="text-sm font-bold text-slate-800">Parameter Closing · {activeTab}</h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && closingReferenceInfo.refYear
+                    ? closingReferenceInfo.fallbackFromPrev
+                      ? `Daftar provinsi diambil dari data tahun ${closingReferenceInfo.refYear} (tahun ${periode.slice(0, 4)} belum memiliki data).`
+                      : `Daftar provinsi mengikuti data aktif tahun ${closingReferenceInfo.refYear}.`
+                    : 'Pilih parameter untuk memuat atau memperbarui data closing bulan terpilih.'}
+                </p>
+              </div>
+            </div>
+
+            <div
+              className={`grid grid-cols-1 gap-3.5 sm:grid-cols-2 ${
+                activeTab === 'Penjualan' || activeTab === 'Stok'
+                  ? 'lg:grid-cols-4'
+                  : activeTab === 'Korporasi'
+                    ? 'lg:grid-cols-3'
+                    : activeTab === 'Distribusi'
+                      ? 'lg:grid-cols-5'
+                      : 'lg:grid-cols-2'
+              }`}
+            >
+              <div>
+                <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Periode Closing
+                </label>
+                <input
+                  type="month"
+                  value={periode}
+                  onChange={(e) => setPeriode(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                />
+              </div>
+
+              {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
+                <div>
+                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Sektor
+                  </label>
+                  <select
+                    value={sektorId}
+                    onChange={(e) => {
+                      setSektorId(e.target.value)
+                      setPinnedRegionIds([])
+                    }}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                  >
+                    {(nonCorporateSectors.length > 0 ? nonCorporateSectors : sectors).map((s) => (
+                      <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>
+                        {txt(s.NAMA_SEKTOR)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {['Penjualan', 'Stok', 'Korporasi', 'Distribusi'].includes(activeTab) && (
+                <div>
+                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Produk
+                  </label>
+                  <select
+                    value={produkId}
+                    onChange={(e) => setProdukId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                  >
+                    {products.map((p) => (
+                      <option key={txt(p.PRODUK_ID)} value={txt(p.PRODUK_ID)}>
+                        {txt(p.NAMA_PRODUK)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {['Penjualan', 'Korporasi'].includes(activeTab) && (
+                <div>
+                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Jenis Data
+                  </label>
+                  <select
+                    value={jenisData}
+                    onChange={(e) => setJenisData(e.target.value as 'REALISASI' | 'ALOKASI')}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                  >
+                    <option value="REALISASI">REALISASI</option>
+                    <option value="ALOKASI">ALOKASI</option>
+                  </select>
+                </div>
+              )}
+
+              {activeTab === 'Stok' && (
+                <div>
+                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Jenis Stok
+                  </label>
+                  <input
+                    value={jenisStok}
+                    onChange={(e) => setJenisStok(e.target.value.toUpperCase())}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                  />
+                </div>
+              )}
+
+              {activeTab === 'Distribusi' && (
+                <>
+                  <div>
+                    <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Kemasan
+                    </label>
+                    <select
+                      value={kemasan}
+                      onChange={(e) => setKemasan(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                    >
+                      <option value="KANTONG">KANTONG</option>
+                      <option value="CURAH">CURAH</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Transportasi
+                    </label>
+                    <select
+                      value={transportasi}
+                      onChange={(e) => setTransportasi(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                    >
+                      <option value="TRUK">TRUK</option>
+                      <option value="KAPAL">KAPAL</option>
+                    </select>
+                  </div>
+                </>
+              )}
+
+              {activeTab === 'Harga Global' && (
+                <div>
+                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Produk
+                  </label>
+                  <select
+                    value={hargaProduk}
+                    onChange={(e) => setHargaProduk(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                  >
+                    <option value="UREA">UREA</option>
+                    <option value="AMMONIA">AMMONIA</option>
+                  </select>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Bar Cari di Database sebelum Tambah Provinsi / Pasar */}
+          {activeTab !== 'Lini 1' && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative flex-1">
+                  <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    value={entitySearch}
+                    onChange={(e) => setEntitySearch(e.target.value)}
+                    placeholder={
+                      activeTab === 'Korporasi'
+                        ? 'Cari atau tambah pasar baru (contoh: EKSPOR)...'
+                        : activeTab === 'Harga Global'
+                          ? 'Cari atau tambah wilayah pasar baru...'
+                          : 'Cari provinsi di database sebelum menambah baru...'
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 pl-10 pr-9 text-xs font-medium text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                  />
+                  {entitySearch && (
+                    <button
+                      type="button"
+                      aria-label="Hapus pencarian"
+                      onClick={() => setEntitySearch('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+                <div className="text-xs font-medium text-slate-500">
+                  Menampilkan <strong className="text-slate-800">{visibleEntityRows.length}</strong> baris
+                </div>
+              </div>
+
+              {/* Jika ditemukan di MASTER_WILAYAH database tapi belum masuk daftar tahun ini */}
+              {dbRegionMatches.length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs">
+                  <span className="font-semibold text-slate-500">Ditemukan di MASTER_WILAYAH:</span>
+                  {dbRegionMatches.slice(0, 5).map((r) => (
+                    <button
+                      key={txt(r.WILAYAH_ID)}
+                      type="button"
+                      onClick={() => {
+                        setPinnedRegionIds((prev) => [...prev, txt(r.WILAYAH_ID)])
+                        setEntitySearch('')
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-semibold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      <Plus size={12} />
+                      Masukkan {txt(r.NAMA_WILAYAH)}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Jika tidak ada di database sama sekali -> tawarkan Tambah ke MASTER_WILAYAH */}
+              {entitySearch.trim() !== '' && !exactMatchInDb && dbRegionMatches.length === 0 && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/50 px-3.5 py-2.5 text-xs">
+                  <div className="flex items-center gap-2 font-medium text-emerald-900">
+                    <MapPinPlus size={15} className="text-emerald-700" />
+                    <span>
+                      "<strong>{entitySearch.trim().toUpperCase()}</strong>" belum terdaftar di database.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleAddNewEntity()}
+                    disabled={addingMaster}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] px-3.5 py-1.5 font-semibold text-white hover:bg-[#19365c] disabled:opacity-50"
+                  >
+                    {addingMaster ? <LoaderCircle size={13} className="animate-spin" /> : <Plus size={13} />}
+                    Tambah ke {activeTab === 'Korporasi' || activeTab === 'Harga Global' ? 'Daftar' : 'MASTER_WILAYAH'}
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Tabel Input Massal Closing yang Proporsional */}
+          <form onSubmit={handleSaveClosing} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="overflow-x-auto">
+              {activeTab === 'Lini 1' ? (
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50/90 text-[10px] uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3.5">Produk</th>
+                      <th className="px-4 py-3.5">Status</th>
+                      <th className="px-3 py-3.5 text-right">Produksi (ton)</th>
+                      <th className="px-3 py-3.5 text-right">Curah (ton)</th>
+                      <th className="px-3 py-3.5 text-right">Subsidi (ton)</th>
+                      <th className="px-4 py-3.5 text-right">Non-Subsidi (ton)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {visibleEntityRows.map((ent) => {
+                      const existing = Boolean(existingRecordByKey[ent.key])
+                      const rowVals = lini1Map[ent.key] ?? {
+                        PRODUKSI: '',
+                        CURAH: '',
+                        SUBSIDI: '',
+                        NON_SUBSIDI: '',
+                      }
+                      return (
+                        <tr key={ent.key} className="even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
+                          <td className="px-4 py-3 font-bold text-slate-800">{ent.label}</td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                                existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {existing ? 'Tersimpan' : 'Baru'}
+                            </span>
+                          </td>
+                          {(['PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI'] as const).map((field) => (
+                            <td key={field} className="px-3 py-2 text-right">
+                              <input
+                                type="number"
+                                step="any"
+                                min="0"
+                                placeholder="0"
+                                value={rowVals[field]}
+                                onChange={(e) =>
+                                  setLini1Map((prev) => ({
+                                    ...prev,
+                                    [ent.key]: { ...rowVals, [field]: e.target.value },
+                                  }))
+                                }
+                                className="w-28 rounded-xl border border-slate-200 px-2.5 py-2 text-right font-semibold tabular-nums text-slate-800 outline-none focus:border-[#25A6D9]"
+                              />
+                            </td>
+                          ))}
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              ) : (
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50/90 text-[10px] uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th className="w-14 px-4 py-3.5 text-center">No</th>
+                      <th className="px-4 py-3.5">
+                        {activeTab === 'Korporasi'
+                          ? 'Pasar'
+                          : activeTab === 'Harga Global'
+                            ? 'Wilayah Pasar'
+                            : 'Provinsi'}
+                      </th>
+                      <th className="w-28 px-4 py-3.5">Status</th>
+                      <th className="w-56 px-4 py-3.5 text-right">
+                        {activeTab === 'Harga Global' ? 'Harga (USD / ton)' : 'Tonase (ton)'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {visibleEntityRows.map((ent, idx) => {
+                      const existing = Boolean(existingRecordByKey[ent.key])
+                      return (
+                        <tr key={ent.key} className="even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
+                          <td className="px-4 py-2.5 text-center font-semibold tabular-nums text-slate-400">
+                            {idx + 1}
+                          </td>
+                          <td className="px-4 py-2.5 text-sm font-semibold text-slate-800">{ent.label}</td>
+                          <td className="px-4 py-2.5">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                                existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {existing ? 'Tersimpan' : 'Baru'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2 text-right">
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              placeholder="0"
+                              value={valueMap[ent.key] ?? ''}
+                              onChange={(e) =>
+                                setValueMap((prev) => ({ ...prev, [ent.key]: e.target.value }))
+                              }
+                              className="w-full max-w-[190px] rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-right text-sm font-bold tabular-nums text-slate-800 outline-none focus:border-[#25A6D9] focus:ring-2 focus:ring-emerald-500/15"
+                            />
+                          </td>
+                        </tr>
+                      )
+                    })}
+                    {visibleEntityRows.length === 0 && (
+                      <tr>
+                        <td colSpan={4} className="px-4 py-10 text-center text-sm text-slate-400">
+                          Tidak ada provinsi yang cocok dengan pencarian Anda.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div className="flex flex-col justify-between gap-3 border-t border-slate-200 bg-slate-50/90 px-5 py-4 sm:flex-row sm:items-center">
+              <div className="text-xs text-slate-600">
+                <strong className="text-slate-900">{closingStats.filled}</strong> baris terisi · Total:{' '}
+                <strong className="text-[#204473]">
+                  {fmt(closingStats.total)} {closingStats.unit}
+                </strong>
+              </div>
+              <button
+                type="submit"
+                disabled={saving || closingStats.filled === 0}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#204473] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#19365c] disabled:opacity-50"
+              >
+                {saving ? <LoaderCircle size={15} className="animate-spin" /> : <Save size={15} />}
+                {saving ? 'Menyimpan ke Google Sheets...' : `Simpan Closing ${activeTab}`}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL EDIT BARIS (DARI TABEL DAFTAR) */}
+      {editingRow && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleSaveEdit}
+            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">Edit Data {activeTab}</h3>
+              <button
+                type="button"
+                onClick={() => setEditingRow(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">Periode</label>
+                <input
+                  type="month"
+                  required
+                  value={editForm.PERIODE ?? ''}
+                  onChange={(e) => setEditForm((f) => ({ ...f, PERIODE: e.target.value }))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
+                />
+              </div>
+
+              {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Sektor</label>
+                  <select
+                    value={editForm.SEKTOR_ID ?? ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, SEKTOR_ID: e.target.value }))}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
+                  >
+                    {sectors.map((s) => (
+                      <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>
+                        {txt(s.NAMA_SEKTOR)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {activeTab !== 'Harga Global' ? (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Produk</label>
+                  <select
+                    value={editForm.PRODUK_ID ?? ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, PRODUK_ID: e.target.value }))}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
+                  >
+                    {products.map((p) => (
+                      <option key={txt(p.PRODUK_ID)} value={txt(p.PRODUK_ID)}>
+                        {txt(p.NAMA_PRODUK)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Produk</label>
+                  <select
+                    value={editForm.PRODUK ?? 'UREA'}
+                    onChange={(e) => setEditForm((f) => ({ ...f, PRODUK: e.target.value }))}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
+                  >
+                    <option value="UREA">UREA</option>
+                    <option value="AMMONIA">AMMONIA</option>
+                  </select>
+                </div>
+              )}
+
+              {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Provinsi</label>
+                  <select
+                    value={editForm.WILAYAH_ID ?? ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, WILAYAH_ID: e.target.value }))}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
+                  >
+                    {regions.map((w) => (
+                      <option key={txt(w.WILAYAH_ID)} value={txt(w.WILAYAH_ID)}>
+                        {txt(w.NAMA_WILAYAH)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {activeTab === 'Korporasi' && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Pasar</label>
+                  <input
+                    required
+                    value={editForm.PASAR ?? ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, PASAR: e.target.value.toUpperCase() }))}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
+                  />
+                </div>
+              )}
+
+              {activeTab === 'Harga Global' && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Wilayah Pasar</label>
+                  <input
+                    required
+                    value={editForm.WILAYAH_PASAR ?? ''}
+                    onChange={(e) => setEditForm((f) => ({ ...f, WILAYAH_PASAR: e.target.value.toUpperCase() }))}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
+                  />
+                </div>
+              )}
+
+              {['Penjualan', 'Korporasi'].includes(activeTab) && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Jenis Data</label>
+                  <select
+                    value={editForm.JENIS_DATA ?? 'REALISASI'}
+                    onChange={(e) => setEditForm((f) => ({ ...f, JENIS_DATA: e.target.value }))}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
+                  >
+                    <option value="REALISASI">REALISASI</option>
+                    <option value="ALOKASI">ALOKASI</option>
+                  </select>
+                </div>
+              )}
+
+              {activeTab === 'Stok' && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Jenis Stok</label>
+                  <input
+                    required
+                    value={editForm.JENIS_STOK ?? 'AKTUAL'}
+                    onChange={(e) => setEditForm((f) => ({ ...f, JENIS_STOK: e.target.value.toUpperCase() }))}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
+                  />
+                </div>
+              )}
+
+              {activeTab === 'Distribusi' && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Kemasan</label>
+                    <select
+                      value={editForm.KEMASAN ?? 'KANTONG'}
+                      onChange={(e) => setEditForm((f) => ({ ...f, KEMASAN: e.target.value }))}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
+                    >
+                      <option value="KANTONG">KANTONG</option>
+                      <option value="CURAH">CURAH</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Transportasi</label>
+                    <select
+                      value={editForm.TRANSPORTASI ?? 'TRUK'}
+                      onChange={(e) => setEditForm((f) => ({ ...f, TRANSPORTASI: e.target.value }))}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
+                    >
+                      <option value="TRUK">TRUK</option>
+                      <option value="KAPAL">KAPAL</option>
+                    </select>
+                  </div>
+                </>
+              )}
+
+              {activeTab === 'Lini 1' ? (
+                <>
+                  {(['PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI'] as const).map((fKey) => (
+                    <div key={fKey}>
+                      <label className="mb-1 block text-xs font-semibold text-slate-600">{fKey}</label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        value={editForm[fKey] ?? ''}
+                        onChange={(e) => setEditForm((f) => ({ ...f, [fKey]: e.target.value }))}
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold tabular-nums outline-none focus:border-[#25A6D9]"
+                      />
+                    </div>
+                  ))}
+                </>
+              ) : (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">
+                    {activeTab === 'Harga Global' ? 'Harga (USD)' : 'Tonase'}
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    required
+                    value={activeTab === 'Harga Global' ? editForm.HARGA ?? '' : editForm.TONASE ?? ''}
+                    onChange={(e) =>
+                      setEditForm((f) => ({
+                        ...f,
+                        [activeTab === 'Harga Global' ? 'HARGA' : 'TONASE']: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold tabular-nums outline-none focus:border-[#25A6D9]"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="mt-6 flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setEditingRow(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={editSaving}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] px-5 py-2 text-xs font-bold text-white hover:bg-[#19365c] disabled:opacity-50"
+              >
+                {editSaving ? <LoaderCircle size={14} className="animate-spin" /> : <Save size={14} />}
+                Simpan Perubahan
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   )
 }
