@@ -701,9 +701,6 @@ async function loadDashboardData() {
                 <CalendarDays size={16} />
               </div>
               <div className="flex flex-col pr-4">
-                <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-400 sm:text-[10px]">
-                  Tahun Data
-                </span>
                 <select
                   aria-label="Filter Tahun Global"
                   value={activeYear}
