@@ -472,9 +472,57 @@ async function loadDashboardData() {
         splitLine: { lineStyle: { color: '#f1f5f9' } },
       },
       series: [
-        { name: 'Alokasi', type: 'line', smooth: true, data: monthly.map((i) => i.alokasi), symbolSize: 6 },
-        { name: 'Realisasi', type: 'line', smooth: true, data: monthly.map((i) => i.realisasi), symbolSize: 6 },
-        { name: 'Stok', type: 'line', smooth: true, data: monthly.map((i) => i.stok), symbolSize: 7 },
+        {
+          name: 'Stok',
+          type: 'bar',
+          barMaxWidth: 22,
+          data: monthly.map((i) => i.stok),
+          itemStyle: { color: '#cbd5e1', borderRadius: [4, 4, 0, 0] },
+        },
+        {
+          name: 'Alokasi',
+          type: 'line',
+          smooth: true,
+          showSymbol: false,
+          lineStyle: { width: 2.5, color: '#0284c7' },
+          itemStyle: { color: '#0284c7' },
+          data: monthly.map((i) => i.alokasi),
+        },
+        {
+          name: 'Realisasi',
+          type: 'line',
+          smooth: true,
+          showSymbol: false,
+          lineStyle: {
+            width: 3,
+            color: {
+              type: 'linear',
+              x: 0,
+              y: 0,
+              x2: 1,
+              y2: 0,
+              colorStops: [
+                { offset: 0, color: '#047857' },
+                { offset: 1, color: '#34d399' },
+              ],
+            },
+          },
+          itemStyle: { color: '#059669' },
+          areaStyle: {
+            color: {
+              type: 'linear',
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: 'rgba(16, 185, 129, 0.22)' },
+                { offset: 1, color: 'rgba(16, 185, 129, 0.0)' },
+              ],
+            },
+          },
+          data: monthly.map((i) => i.realisasi),
+        },
       ],
     }
   }, [filteredSales, filteredStock, activeYear])
@@ -571,12 +619,99 @@ async function loadDashboardData() {
         splitLine: { lineStyle: { color: '#f1f5f9' } },
       },
       series: [
-        { name: 'Alokasi', type: 'line', smooth: true, data: monthly.map((i) => i.alokasi), symbolSize: 6 },
-        { name: 'Realisasi', type: 'line', smooth: true, data: monthly.map((i) => i.realisasi), symbolSize: 6 },
-        { name: 'Stok', type: 'line', smooth: true, data: monthly.map((i) => i.stok), symbolSize: 7 },
+        {
+          name: 'Stok',
+          type: 'bar',
+          barMaxWidth: 22,
+          data: monthly.map((i) => i.stok),
+          itemStyle: { color: '#cbd5e1', borderRadius: [4, 4, 0, 0] },
+        },
+        {
+          name: 'Alokasi',
+          type: 'line',
+          smooth: true,
+          showSymbol: false,
+          lineStyle: { width: 2.5, color: '#0284c7' },
+          itemStyle: { color: '#0284c7' },
+          data: monthly.map((i) => i.alokasi),
+        },
+        {
+          name: 'Realisasi',
+          type: 'line',
+          smooth: true,
+          showSymbol: false,
+          lineStyle: {
+            width: 3,
+            color: {
+              type: 'linear',
+              x: 0,
+              y: 0,
+              x2: 1,
+              y2: 0,
+              colorStops: [
+                { offset: 0, color: '#047857' },
+                { offset: 1, color: '#34d399' },
+              ],
+            },
+          },
+          itemStyle: { color: '#059669' },
+          areaStyle: {
+            color: {
+              type: 'linear',
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: 'rgba(16, 185, 129, 0.22)' },
+                { offset: 1, color: 'rgba(16, 185, 129, 0.0)' },
+              ],
+            },
+          },
+          data: monthly.map((i) => i.realisasi),
+        },
       ],
     }
   }, [provinceSales, provinceStock, activeYear])
+
+  const provinceSalesBySector = useMemo(
+    () => filteredSalesBySector.filter((r) => getText(r.WILAYAH_ID) === activeProvince),
+    [filteredSalesBySector, activeProvince],
+  )
+
+  const activeProvinceName = useMemo(
+    () => getText(availableProvinces.find((r) => getText(r.WILAYAH_ID) === activeProvince)?.NAMA_WILAYAH) || 'Provinsi',
+    [availableProvinces, activeProvince],
+  )
+
+  const provinceProductOption = useMemo(() => {
+    const totals: Record<string, number> = {}
+    provinceSalesBySector.forEach((row) => {
+      if (getText(row.JENIS_DATA).toUpperCase() !== 'REALISASI') return
+      const id = getText(row.PRODUK_ID)
+      if (id) totals[id] = (totals[id] ?? 0) + parseNumber(row.TONASE)
+    })
+    const data = Object.entries(totals).map(([id, value]) => ({ name: productName(id), value })).filter((i) => i.value > 0)
+    return {
+      tooltip: {
+        trigger: 'item',
+        formatter: (p: { name: string; value: number; percent: number }) => `${p.name}<br/>${formatTon(p.value)} ton (${p.percent}%)`,
+      },
+      legend: { orient: 'horizontal', bottom: 0, textStyle: { color: '#64748b', fontSize: 10 } },
+      series: [
+        {
+          name: 'Realisasi Produk',
+          type: 'pie',
+          radius: ['43%', '70%'],
+          center: ['50%', '43%'],
+          avoidLabelOverlap: true,
+          itemStyle: { borderRadius: 5, borderColor: '#fff', borderWidth: 2 },
+          label: { show: false },
+          data,
+        },
+      ],
+    }
+  }, [provinceSalesBySector, productData])
 
   const sectorChips = useMemo(
     () =>
@@ -909,41 +1044,60 @@ async function loadDashboardData() {
                 </section>
               </div>
 
-              <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-800">Tren Penjualan & Stok per Provinsi</h2>
-                    <p className="mt-1 text-xs text-slate-400">Alokasi, realisasi, dan stok Januari–Desember {activeYear}</p>
+              <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
+                  <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">Tren Penjualan & Stok per Provinsi</h2>
+                      <p className="mt-1 text-xs text-slate-400">Alokasi, realisasi, dan stok Januari–Desember {activeYear}</p>
+                    </div>
+
+                    {availableProvinces.length > 0 && (
+                      <div className="group relative inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-2.5 pr-8 transition hover:border-emerald-300 focus-within:border-emerald-500 sm:self-auto">
+                        <MapPin size={15} className="shrink-0 text-emerald-700" />
+                        <select
+                          aria-label="Filter Provinsi"
+                          value={activeProvince}
+                          onChange={(e) => setSelectedProvince(e.target.value)}
+                          className="cursor-pointer appearance-none bg-transparent text-xs font-bold text-slate-800 outline-none"
+                        >
+                          {availableProvinces.map((r) => (
+                            <option key={getText(r.WILAYAH_ID)} value={getText(r.WILAYAH_ID)}>
+                              {getText(r.NAMA_WILAYAH)}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                      </div>
+                    )}
                   </div>
 
-                  {availableProvinces.length > 0 && (
-                    <div className="group relative inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-2.5 pr-8 transition hover:border-emerald-300 focus-within:border-emerald-500 sm:self-auto">
-                      <MapPin size={15} className="shrink-0 text-emerald-700" />
-                      <select
-                        aria-label="Filter Provinsi"
-                        value={activeProvince}
-                        onChange={(e) => setSelectedProvince(e.target.value)}
-                        className="cursor-pointer appearance-none bg-transparent text-xs font-bold text-slate-800 outline-none"
-                      >
-                        {availableProvinces.map((r) => (
-                          <option key={getText(r.WILAYAH_ID)} value={getText(r.WILAYAH_ID)}>
-                            {getText(r.NAMA_WILAYAH)}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  {provinceSales.length > 0 || provinceStock.length > 0 ? (
+                    <ReactECharts option={provinceTrendOption} style={{ height: 290, width: '100%' }} notMerge lazyUpdate />
+                  ) : (
+                    <div className="flex min-h-[230px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
+                      Belum ada data penjualan atau stok untuk provinsi ini
                     </div>
                   )}
-                </div>
+                </section>
 
-                {provinceSales.length > 0 || provinceStock.length > 0 ? (
-                  <ReactECharts option={provinceTrendOption} style={{ height: 290, width: '100%' }} notMerge lazyUpdate />
-                ) : (
-                  <div className="flex min-h-[230px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
-                    Belum ada data penjualan atau stok untuk provinsi ini
+                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div className="mb-5 flex items-center justify-between">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">Komposisi Produk ({activeProvinceName})</h2>
+                      <p className="mt-1 text-xs text-slate-400">Distribusi realisasi berdasarkan produk</p>
+                    </div>
+                    <Activity className="text-emerald-700" size={21} />
                   </div>
-                )}
-              </section>
+                  {provinceSalesBySector.some((r) => getText(r.JENIS_DATA).toUpperCase() === 'REALISASI') ? (
+                    <ReactECharts option={provinceProductOption} style={{ height: 290, width: '100%' }} notMerge lazyUpdate />
+                  ) : (
+                    <div className="flex min-h-[230px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
+                      Belum ada data realisasi untuk provinsi ini
+                    </div>
+                  )}
+                </section>
+              </div>
 
               {/* Floating Pill Filter Produk (Dashboard) */}
               {availableProducts.length > 0 && (
