@@ -125,7 +125,7 @@ function App() {
   const [logoutLoading, setLogoutLoading] = useState(false)
 
   const [activePage, setActivePage] = useState('Dashboard')
-  const [mobileMenu, setMobileMenu] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [selectedYear, setSelectedYear] = useState('')
   const [sector, setSector] = useState('SEC001')
   const [selectedProduct, setSelectedProduct] = useState('')
@@ -789,30 +789,57 @@ async function loadDashboardData() {
   ]
   const ytdLabel = ytdMonth > 0 ? `YTD s.d. ${MONTH_SHORT_NAMES[ytdMonth - 1]} ${activeYear}` : `YTD ${activeYear || '—'}`
 
+  const activeNavGroup = navigation.find((n) => n.label === activePage)?.group ?? 'UTAMA'
+  const pageKicker = activeNavGroup === 'UTAMA' ? 'EXECUTIVE OVERVIEW' : activeNavGroup
+  const pageTitle = activePage === 'Dashboard' ? 'Dashboard Manajemen' : activePage
+  const showSectorChips = activePage === 'Dashboard' || activePage === 'Penjualan'
+  const showYearDock = activePage === 'Dashboard' || OPERATIONAL_MODULES.includes(activePage as ModulType)
+  const showProductDock = showSectorChips && availableProducts.length > 0
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
-      {mobileMenu && <button aria-label="Tutup menu" className="fixed inset-0 z-40 bg-slate-950/40 lg:hidden" onClick={() => setMobileMenu(false)} />}
+      {sidebarOpen && (
+        <button
+          aria-label="Tutup menu"
+          className="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-xs transition-opacity"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
 
-      <aside className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-[#102b22] text-white transition-transform duration-300 lg:translate-x-0 ${mobileMenu ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="flex h-[76px] items-center justify-between border-b border-white/10 px-5">
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-gradient-to-b from-[#102b22] via-[#0e261e] to-[#091914] text-white shadow-2xl transition-transform duration-300 ease-out sm:rounded-r-3xl ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex h-[74px] shrink-0 items-center justify-between border-b border-white/10 px-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500"><BarChart3 size={23} /></div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500 shadow-md shadow-emerald-950/40">
+              <BarChart3 size={22} />
+            </div>
             <div>
-              <div className="text-lg font-bold tracking-wide">APP Bisa</div>
-              <div className="text-[10px] tracking-[2px] text-emerald-300">VERSION 2.0</div>
+              <div className="text-base font-bold tracking-wide">APP Bisa</div>
+              <div className="text-[10px] font-medium tracking-[2px] text-emerald-300">VERSION 2.0</div>
             </div>
           </div>
-          <button className="rounded-lg p-2 text-slate-300 hover:bg-white/10 lg:hidden" onClick={() => setMobileMenu(false)} aria-label="Tutup sidebar"><X size={20} /></button>
+          <button
+            className="rounded-xl p-2 text-slate-300 transition hover:bg-white/10 hover:text-white"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Tutup sidebar"
+          >
+            <X size={19} />
+          </button>
         </div>
 
-        <div className="border-b border-white/10 px-5 py-5">
-          <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-emerald-200"><Activity size={16} /> Sistem Monitoring</div>
-            <p className="mt-1 text-xs leading-5 text-slate-300">Pemasaran & Penjualan Pusri</p>
+        <div className="shrink-0 border-b border-white/10 px-5 py-4">
+          <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-3">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-200">
+              <Activity size={15} /> Sistem Monitoring
+            </div>
+            <p className="mt-1 text-[11px] leading-4 text-slate-300">Adm Pemasaran & Penjualan PSP</p>
           </div>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-5">
+        <nav className="flex-1 space-y-5 overflow-y-auto overscroll-contain scroll-smooth px-3.5 py-4 [scrollbar-color:rgba(255,255,255,0.2)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/20 hover:[&::-webkit-scrollbar-thumb]:bg-white/35 [&::-webkit-scrollbar-track]:bg-transparent">
           {groups.map((group) => {
             const groupItems = navigation.filter((item) => {
               if (item.group !== group) return false
@@ -821,8 +848,8 @@ async function loadDashboardData() {
             })
             if (!groupItems.length) return null
             return (
-              <div key={group} className="mb-6">
-                <div className="mb-2 px-3 text-[10px] font-bold tracking-[1.5px] text-slate-400">{group}</div>
+              <div key={group}>
+                <div className="mb-2 px-3 text-[10px] font-bold tracking-[1.6px] text-slate-400/90">{group}</div>
                 <div className="space-y-1">
                   {groupItems.map((item) => {
                     const Icon = item.icon
@@ -830,13 +857,18 @@ async function loadDashboardData() {
                     return (
                       <button
                         key={item.label}
-                        onClick={() => { setActivePage(item.label); setMobileMenu(false) }}
-                        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${
-                          active ? 'bg-emerald-600 font-semibold text-white shadow-lg' : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                        onClick={() => { setActivePage(item.label); setSidebarOpen(false) }}
+                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition ${
+                          active
+                            ? 'bg-emerald-500/20 font-semibold text-emerald-200 ring-1 ring-emerald-400/35 shadow-xs'
+                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
                         }`}
                       >
-                        <Icon size={18} />
-                        {item.label}
+                        <span className="flex items-center gap-3">
+                          <Icon size={18} className={active ? 'text-emerald-300' : 'text-slate-400'} />
+                          {item.label}
+                        </span>
+                        {active && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />}
                       </button>
                     )
                   })}
@@ -846,19 +878,21 @@ async function loadDashboardData() {
           })}
         </nav>
 
-        <div className="border-t border-white/10 p-4">
-          <div className="flex items-center gap-3 rounded-xl bg-white/5 p-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300"><ShieldCheck size={19} /></div>
+        <div className="shrink-0 border-t border-white/10 bg-[#091914]/90 p-4">
+          <div className="flex items-center gap-3 rounded-2xl bg-white/5 p-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
+              <ShieldCheck size={19} />
+            </div>
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold">{user.display_name}</div>
-              <div className="text-xs text-emerald-300">{user.role}</div>
+              <div className="text-[11px] font-medium text-emerald-300">{user.role}</div>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => { setMobileMenu(false); void handleLogout() }}
+            onClick={() => { setSidebarOpen(false); void handleLogout() }}
             disabled={logoutLoading}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-red-400/20 px-3 py-2.5 text-sm font-semibold text-red-200 transition hover:bg-red-500/10 hover:text-white disabled:opacity-60"
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-400/25 px-3 py-2.5 text-sm font-semibold text-red-200 transition hover:bg-red-500/15 hover:text-white disabled:opacity-60"
           >
             {logoutLoading ? <LoaderCircle size={17} className="animate-spin" /> : <LogOut size={17} />}
             {logoutLoading ? 'Memproses Logout...' : 'Logout'}
@@ -866,46 +900,37 @@ async function loadDashboardData() {
         </div>
       </aside>
 
-      <div className="min-h-screen lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur-md sm:px-7">
-          <div className="flex min-w-0 items-center gap-3">
-            <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMobileMenu(true)} aria-label="Buka menu"><Menu size={22} /></button>
-            <div className="min-w-0">
-              <div className="truncate text-base font-bold text-slate-800 sm:text-lg">{activePage}</div>
-              <div className="hidden text-xs text-slate-500 sm:block">Sistem Informasi Pemasaran dan Penjualan</div>
+      <div className="min-h-screen">
+        <main className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-8 sm:pt-8">
+          {/* Judul Halaman Tanpa Header Putih */}
+          <div className={showSectorChips ? 'mb-4' : 'mb-6'}>
+            <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" /> {pageKicker}
             </div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{pageTitle}</h1>
           </div>
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="group relative inline-flex items-center gap-2 rounded-2xl border border-slate-200/90 bg-white py-1.5 pl-2 pr-3 shadow-sm transition hover:border-emerald-300 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/15">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition group-hover:bg-emerald-100/80">
-                <CalendarDays size={16} />
-              </div>
-              <div className="flex flex-col pr-4">
-                <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-400 sm:text-[10px]">
-                  Tahun Data
-                </span>
-                <select
-                  aria-label="Filter Tahun Global"
-                  value={activeYear}
-                  onChange={(e) => setSelectedYear(e.target.value)}
-                  className="cursor-pointer appearance-none bg-transparent text-sm font-bold tabular-nums text-slate-800 outline-none"
-                >
-                  {availableYears.length === 0 ? (
-                    <option value="">—</option>
-                  ) : (
-                    availableYears.map((y) => <option key={y} value={y}>{y}</option>)
-                  )}
-                </select>
-              </div>
-              <ChevronDown
-                size={15}
-                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 transition group-hover:text-emerald-700"
-              />
-            </div>
-          </div>
-        </header>
 
-        <main className="mx-auto max-w-[1600px] p-4 sm:p-7">
+          {/* Sticky Floating Pill Sektor (selalu terlihat saat scroll) */}
+          {showSectorChips && (
+            <div className="sticky top-4 z-20 mb-6 flex justify-center">
+              <div className="grid w-full max-w-sm grid-cols-3 items-center gap-1 rounded-full border border-slate-200/90 bg-white/90 p-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-md sm:inline-flex sm:w-auto sm:max-w-none">
+                {sectorChips.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => { setSector(s.id); setSelectedProduct('') }}
+                    className={`rounded-full px-4 py-1.5 text-center text-xs font-bold transition ${
+                      sector === s.id
+                        ? 'bg-emerald-700 text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {dataError && (
             <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
               <AlertCircle size={19} className="mt-0.5 shrink-0" />
@@ -925,33 +950,6 @@ async function loadDashboardData() {
 
           {activePage === 'Dashboard' ? (
             <>
-              <div className="mb-7 flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
-                <div>
-                  <div className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-700">
-                    <span className="h-2 w-2 rounded-full bg-emerald-500" /> Executive Overview
-                  </div>
-                  <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Dashboard Manajemen</h1>
-                  <p className="mt-1 text-sm text-slate-500">Ringkasan kinerja pemasaran dan penjualan pupuk.</p>
-                </div>
-
-                <div className="grid w-full grid-cols-3 rounded-2xl border border-slate-200/90 bg-white p-1 shadow-sm sm:inline-flex sm:w-auto">
-                  {sectorChips.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => { setSector(s.id); setSelectedProduct('') }}
-                      className={`rounded-xl px-3 py-2 text-center text-xs font-semibold transition sm:px-4 ${
-                        sector === s.id
-                          ? 'bg-emerald-700 text-white shadow-sm'
-                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
                 <div>
                   <h2 className="text-sm font-bold text-slate-800">Indikator Kinerja Utama</h2>
@@ -1099,39 +1097,13 @@ async function loadDashboardData() {
                 </section>
               </div>
 
-              {/* Floating Pill Filter Produk (Dashboard) */}
-              {availableProducts.length > 0 && (
-                <div className="fixed bottom-5 left-1/2 z-30 -translate-x-1/2 lg:left-[calc(50%+8rem)]">
-                  <div className="flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/10 backdrop-blur-md">
-                    <span className="hidden pl-2.5 pr-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:inline">
-                      Produk
-                    </span>
-                    {availableProducts.map((product) => {
-                      const productId = getText(product.PRODUK_ID)
-                      const isActive = activeProduct === productId
-                      return (
-                        <button
-                          key={productId}
-                          type="button"
-                          onClick={() => setSelectedProduct(productId)}
-                          className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
-                            isActive
-                              ? 'bg-emerald-700 text-white shadow-sm'
-                              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                          }`}
-                        >
-                          {getText(product.NAMA_PRODUK)}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
             </>
           ) : OPERATIONAL_MODULES.includes(activePage as ModulType) ? (
             <ModulOperasional
               modul={activePage as ModulType}
               selectedYear={activeYear}
+              selectedSector={sector}
+              selectedProduct={activeProduct}
               salesData={salesData}
               stockData={stockData}
               korporasiData={korporasiData}
@@ -1151,11 +1123,74 @@ async function loadDashboardData() {
             <Pengaturan currentUserId={user.id} />
           ) : null}
 
-          <footer className="mt-8 flex flex-col items-center justify-center gap-1 border-t border-slate-200 pt-5 pb-20 text-center text-[11px] text-slate-400">
+          <footer className="mt-8 flex flex-col items-center justify-center gap-1 border-t border-slate-200 py-5 text-center text-[11px] text-slate-400">
             <span>© {new Date().getFullYear()} Adm Pemasaran & Penjualan PSP</span>
             <span>Developed by 00.0034</span>
           </footer>
         </main>
+      </div>
+
+      {/* Unified Bottom Floating Dock: Hamburger + Tahun + Produk */}
+      <div className="fixed bottom-5 left-1/2 z-30 -translate-x-1/2">
+        <div className="flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/15 backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Buka menu navigasi"
+            title="Menu Navigasi"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-700 transition hover:bg-emerald-50 hover:text-emerald-700"
+          >
+            <Menu size={18} />
+          </button>
+
+          {showYearDock && (
+            <>
+              <div className="h-5 w-px bg-slate-200" />
+              <div className="relative flex items-center">
+                <CalendarDays size={14} className="pointer-events-none absolute left-2.5 text-emerald-700" />
+                <select
+                  aria-label="Filter Tahun Global"
+                  value={activeYear}
+                  onChange={(e) => setSelectedYear(e.target.value)}
+                  className="h-9 cursor-pointer appearance-none rounded-full bg-transparent pl-8 pr-7 text-xs font-bold tabular-nums text-slate-800 outline-none transition hover:bg-slate-100"
+                >
+                  {availableYears.length === 0 ? (
+                    <option value="">—</option>
+                  ) : (
+                    availableYears.map((y) => <option key={y} value={y}>{y}</option>)
+                  )}
+                </select>
+                <ChevronDown size={13} className="pointer-events-none absolute right-2.5 text-slate-400" />
+              </div>
+            </>
+          )}
+
+          {showProductDock && (
+            <>
+              <div className="h-5 w-px bg-slate-200" />
+              <div className="flex items-center gap-1 pr-0.5">
+                {availableProducts.map((product) => {
+                  const productId = getText(product.PRODUK_ID)
+                  const isActive = activeProduct === productId
+                  return (
+                    <button
+                      key={productId}
+                      type="button"
+                      onClick={() => setSelectedProduct(productId)}
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                        isActive
+                          ? 'bg-emerald-700 text-white shadow-sm'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      }`}
+                    >
+                      {getText(product.NAMA_PRODUK)}
+                    </button>
+                  )
+                })}
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </div>
   )
