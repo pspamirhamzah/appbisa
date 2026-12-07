@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
@@ -439,7 +439,7 @@ export default function ManajemenData() {
     }
   }
 
-  async function handleSaveClosing(e: FormEvent) {
+  async function handleSaveClosing(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!/^\d{4}-\d{2}$/.test(periode)) {
       setError('Format periode harus YYYY-MM.')
@@ -623,7 +623,7 @@ export default function ManajemenData() {
     })
   }
 
-  async function handleSaveEdit(e: FormEvent) {
+  async function handleSaveEdit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!editingRow) return
     const id = txt(editingRow.RECORD_ID)
@@ -647,7 +647,7 @@ export default function ManajemenData() {
           SEKTOR_ID: editForm.SEKTOR_ID,
           PRODUK_ID: editForm.PRODUK_ID,
           WILAYAH_ID: editForm.WILAYAH_ID,
-          JENIS_STOK: editForm.JENIS_STOK,
+          JENIS_STOK: (editForm.JENIS_STOK || 'AKTUAL') as 'AKTUAL',
           TONASE: num(editForm.TONASE),
         })
       } else if (activeTab === 'Korporasi') {
