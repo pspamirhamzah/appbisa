@@ -94,6 +94,7 @@ export default function ManajemenData() {
   // Master & Data
   const [sectors, setSectors] = useState<DataRecord[]>([])
   const [products, setProducts] = useState<DataRecord[]>([])
+  const [productSectors, setProductSectors] = useState<DataRecord[]>([])
   const [regions, setRegions] = useState<DataRecord[]>([])
   const [rowsByTab, setRowsByTab] = useState<Record<TabName, DataRecord[]>>({
     Penjualan: [],
@@ -150,10 +151,12 @@ export default function ManajemenData() {
       const masters = (mRes.data ?? {}) as Record<string, DataRecord[]>
       const sec = getMasterRows(masters, 'MASTER_SEKTOR')
       const prd = getMasterRows(masters, 'MASTER_PRODUK')
+      const prdSec = getMasterRows(masters, 'MASTER_PRODUK_SEKTOR')
       const reg = getMasterRows(masters, 'MASTER_WILAYAH')
 
       setSectors(sec)
       setProducts(prd)
+      setProductSectors(prdSec)
       setRegions(reg)
       setRowsByTab({
         Penjualan: pRes.data ?? [],
@@ -188,14 +191,58 @@ export default function ManajemenData() {
   const regionName = (id: unknown) =>
     txt(regions.find((i) => txt(i.WILAYAH_ID) === txt(id))?.NAMA_WILAYAH) || txt(id) || '—'
 
-  // Tahun referensi untuk daftar provinsi di Input Closing:
-  // Pakai tahun berjalan (dari periode), jika belum ada data sama sekali (misal awal tahun 2027), ambil tahun sebelumnya
+  // Filter bertingkat Produk berdasarkan Sektor (untuk Penjualan, Stok, Distribusi, Korporasi)
+  const closingProducts = useMemo(() => {
+    const targetSector = activeTab === 'Korporasi' ? 'SEC003' : sektorId
+    const mappedIds = new Set(
+      productSectors
+        .filter((ps) => txt(ps.SEKTOR_ID) === targetSector)
+        .map((ps) => txt(ps.PRODUK_ID))
+        .filter(Boolean),
+    )
+    const filtered = mappedIds.size > 0 ? products.filter((p) => mappedIds.has(txt(p.PRODUK_ID))) : products
+    return filtered.length > 0 ? filtered : products
+  }, [activeTab, sektorId, products, productSectors])
+
+  useEffect(() => {
+    if (
+      ['Penjualan', 'Stok', 'Korporasi', 'Distribusi'].includes(activeTab) &&
+      closingProducts.length > 0 &&
+      !closingProducts.some((p) => txt(p.PRODUK_ID) === produkId)
+    ) {
+      setProdukId(txt(closingProducts[0].PRODUK_ID))
+    }
+  }, [activeTab, closingProducts, produkId])
+
+  const hargaGlobalProductOptions = useMemo(() => {
+    const fromData = [...new Set(rowsByTab['Harga Global'].map((r) => txt(r.PRODUK).toUpperCase()).filter(Boolean))]
+    return fromData.length > 0 ? fromData : ['UREA', 'AMMONIA']
+  }, [rowsByTab])
+
+  useEffect(() => {
+    if (
+      activeTab === 'Harga Global' &&
+      hargaGlobalProductOptions.length > 0 &&
+      !hargaGlobalProductOptions.includes(hargaProduk.toUpperCase())
+    ) {
+      setHargaProduk(hargaGlobalProductOptions[0])
+    }
+  }, [activeTab, hargaGlobalProductOptions, hargaProduk])
+
+  // Tahun referensi untuk daftar provinsi/pasar di Input Closing (berdasarkan Sektor + Produk):
+  // Pakai tahun berjalan (dari periode), jika belum ada data sama sekali, ambil tahun sebelumnya
   const closingReferenceInfo = useMemo(() => {
     const targetYear = periode.slice(0, 4)
     const rows = rowsByTab[activeTab]
     const matchesScope = (r: DataRecord) => {
-      if (['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && sektorId) {
-        return txt(r.SEKTOR_ID) === sektorId
+      if (['Penjualan', 'Stok', 'Distribusi'].includes(activeTab)) {
+        return (!sektorId || txt(r.SEKTOR_ID) === sektorId) && (!produkId || txt(r.PRODUK_ID) === produkId)
+      }
+      if (activeTab === 'Korporasi') {
+        return !produkId || txt(r.PRODUK_ID) === produkId
+      }
+      if (activeTab === 'Harga Global') {
+        return !hargaProduk || txt(r.PRODUK).toUpperCase() === hargaProduk.toUpperCase()
       }
       return true
     }
@@ -217,18 +264,19 @@ export default function ManajemenData() {
       return { refYear: prevYear, fallbackFromPrev: true }
     }
     return { refYear: yearsAvailable[0] ?? '', fallbackFromPrev: Boolean(yearsAvailable[0]) }
-  }, [rowsByTab, activeTab, periode, sektorId])
+  }, [rowsByTab, activeTab, periode, sektorId, produkId, hargaProduk])
 
-  // Daftar entitas (baris) untuk Form Closing sesuai tab aktif & tahun referensi
+  // Daftar entitas (baris) untuk Form Closing sesuai tab aktif, sektor, produk, & tahun referensi
   const entityRows = useMemo(() => {
+    const refYear = closingReferenceInfo.refYear
     if (activeTab === 'Penjualan' || activeTab === 'Stok' || activeTab === 'Distribusi') {
-      const refYear = closingReferenceInfo.refYear
       const usedRegionIds = new Set(
         rowsByTab[activeTab]
           .filter(
             (r) =>
               (!refYear || txt(r.PERIODE).startsWith(refYear)) &&
-              (!sektorId || txt(r.SEKTOR_ID) === sektorId),
+              (!sektorId || txt(r.SEKTOR_ID) === sektorId) &&
+              (!produkId || txt(r.PRODUK_ID) === produkId),
           )
           .map((r) => txt(r.WILAYAH_ID))
           .filter(Boolean),
@@ -246,16 +294,28 @@ export default function ManajemenData() {
         .map((r) => ({ key: txt(r.WILAYAH_ID), label: txt(r.NAMA_WILAYAH) || txt(r.WILAYAH_ID) }))
     }
     if (activeTab === 'Korporasi') {
-      const fromData = rowsByTab.Korporasi.map((r) => txt(r.PASAR).toUpperCase()).filter(Boolean)
+      const fromData = rowsByTab.Korporasi
+        .filter((r) => (!refYear || txt(r.PERIODE).startsWith(refYear)) && (!produkId || txt(r.PRODUK_ID) === produkId))
+        .map((r) => txt(r.PASAR).toUpperCase())
+        .filter(Boolean)
       const all = [...new Set([...fromData, ...customKorporasiPasar])]
       return all.sort((a, b) => a.localeCompare(b, 'id')).map((p) => ({ key: p, label: p }))
     }
     if (activeTab === 'Harga Global') {
-      const fromData = rowsByTab['Harga Global'].map((r) => txt(r.WILAYAH_PASAR).toUpperCase()).filter(Boolean)
+      const fromData = rowsByTab['Harga Global']
+        .filter(
+          (r) =>
+            (!refYear || txt(r.PERIODE).startsWith(refYear)) &&
+            (!hargaProduk || txt(r.PRODUK).toUpperCase() === hargaProduk.toUpperCase()),
+        )
+        .map((r) => txt(r.WILAYAH_PASAR).toUpperCase())
+        .filter(Boolean)
       const all = [...new Set([...fromData, ...customHargaPasar])]
       return all.sort((a, b) => a.localeCompare(b, 'id')).map((p) => ({ key: p, label: p }))
     }
-    return products.map((p) => ({
+    const lini1ProdIds = new Set(rowsByTab['Lini 1'].map((r) => txt(r.PRODUK_ID)).filter(Boolean))
+    const lini1Prods = lini1ProdIds.size > 0 ? products.filter((p) => lini1ProdIds.has(txt(p.PRODUK_ID))) : products
+    return lini1Prods.map((p) => ({
       key: txt(p.PRODUK_ID),
       label: txt(p.NAMA_PRODUK) || txt(p.PRODUK_ID),
     }))
@@ -266,6 +326,8 @@ export default function ManajemenData() {
     rowsByTab,
     closingReferenceInfo,
     sektorId,
+    produkId,
+    hargaProduk,
     pinnedRegionIds,
     customKorporasiPasar,
     customHargaPasar,
@@ -1014,10 +1076,13 @@ export default function ManajemenData() {
                   </label>
                   <select
                     value={produkId}
-                    onChange={(e) => setProdukId(e.target.value)}
+                    onChange={(e) => {
+                      setProdukId(e.target.value)
+                      setPinnedRegionIds([])
+                    }}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
                   >
-                    {products.map((p) => (
+                    {closingProducts.map((p) => (
                       <option key={txt(p.PRODUK_ID)} value={txt(p.PRODUK_ID)}>
                         {txt(p.NAMA_PRODUK)}
                       </option>
@@ -1099,8 +1164,11 @@ export default function ManajemenData() {
                     onChange={(e) => setHargaProduk(e.target.value)}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
                   >
-                    <option value="UREA">UREA</option>
-                    <option value="AMMONIA">AMMONIA</option>
+                    {hargaGlobalProductOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
                   </select>
                 </div>
               )}
