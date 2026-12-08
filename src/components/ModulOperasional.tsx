@@ -563,23 +563,26 @@ export default function ModulOperasional({
         [salesMatrix.rows],
     )
 
-    const activeSalesScope = isKorporasiPenjualan
-        ? salesMatrix.rows.some((r) => r.label === salesTrendScope)
+    const defaultSalesScope = isKorporasiPenjualan ? 'ALL' : 'NASIONAL'
+    const activeSalesScope =
+        salesTrendScope !== defaultSalesScope && salesMatrix.rows.some((r) => r.label === salesTrendScope)
             ? salesTrendScope
-            : salesProvinceOptions[0] ?? 'DALAM NEGERI'
-        : salesTrendScope !== 'NASIONAL' && salesMatrix.rows.some((r) => r.label === salesTrendScope)
-          ? salesTrendScope
-          : 'NASIONAL'
+            : defaultSalesScope
 
     const salesMonthlyChartOption = useMemo(() => {
         if (modul !== 'Penjualan') return null
-        const selectedRow =
-            activeSalesScope === 'NASIONAL'
-                ? null
-                : salesMatrix.rows.find((r) => r.label === activeSalesScope) ?? null
+        const isAllSales = activeSalesScope === 'NASIONAL' || activeSalesScope === 'ALL'
+        const selectedRow = isAllSales
+            ? null
+            : salesMatrix.rows.find((r) => r.label === activeSalesScope) ?? null
         const realisasiSeries = selectedRow ? selectedRow.realisasi : salesMatrix.totalsRealisasi
         const alokasiSeries = selectedRow ? selectedRow.alokasi : salesMatrix.totalsAlokasi
-        const scopeLabel = activeSalesScope === 'NASIONAL' ? 'Nasional' : activeSalesScope
+        const scopeLabel =
+            activeSalesScope === 'NASIONAL'
+                ? 'Nasional'
+                : activeSalesScope === 'ALL'
+                  ? 'Semua Pasar'
+                  : toTitleCase(activeSalesScope)
 
         return {
             tooltip: {
@@ -1427,9 +1430,10 @@ export default function ModulOperasional({
 
     // Ringkasan KPI (untuk Korporasi mengikuti pasar Dalam Negeri / Ekspor yang dipilih) + Growth YTD per kartu
     const salesTotals = useMemo(() => {
-        const scopedFiltered = isKorporasiPenjualan
-            ? filtered.filter((r) => (txt(r.PASAR) || 'KORPORASI') === activeSalesScope)
-            : filtered
+        const scopedFiltered =
+            isKorporasiPenjualan && activeSalesScope !== 'ALL'
+                ? filtered.filter((r) => (txt(r.PASAR) || 'KORPORASI') === activeSalesScope)
+                : filtered
         const alokasi = scopedFiltered
             .filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'ALOKASI')
             .reduce((s, r) => s + num(r.TONASE), 0)
@@ -1451,7 +1455,7 @@ export default function ModulOperasional({
             const matchesBase = (r: DataRecord) => {
                 if (activeSector && txt(r.SEKTOR_ID) !== activeSector) return false
                 if (activeProduct && txt(r.PRODUK_ID) !== activeProduct) return false
-                if (isKorporasiPenjualan && (txt(r.PASAR) || 'KORPORASI') !== activeSalesScope) return false
+                if (isKorporasiPenjualan && activeSalesScope !== 'ALL' && (txt(r.PASAR) || 'KORPORASI') !== activeSalesScope) return false
                 if (!q) return true
                 return [
                     ...Object.values(r).map(txt),
@@ -1972,7 +1976,13 @@ export default function ModulOperasional({
                                       ? activeStockScope
                                       : activeDistScope) === 'NASIONAL'
                                     ? 'Nasional'
-                                    : toTitleCase(
+                                    : (modul === 'Penjualan'
+                                          ? activeSalesScope
+                                          : modul === 'Stok'
+                                            ? activeStockScope
+                                            : activeDistScope) === 'ALL'
+                                      ? 'All (DN & Ekspor)'
+                                      : toTitleCase(
                                           modul === 'Penjualan'
                                               ? activeSalesScope
                                               : modul === 'Stok'
@@ -2002,7 +2012,7 @@ export default function ModulOperasional({
                                 aria-label="Pilih cakupan wilayah tren bulanan"
                                 className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#204473] outline-none transition focus:border-[#25A6D9] sm:flex-initial sm:py-1.5"
                             >
-                                {!isKorporasiPenjualan && <option value="NASIONAL">Nasional</option>}
+                                <option value={modul === 'Penjualan' && isKorporasiPenjualan ? 'ALL' : 'NASIONAL'}>{modul === 'Penjualan' && isKorporasiPenjualan ? 'All (DN & Ekspor)' : 'Nasional'}</option>
                                 {(modul === 'Penjualan'
                                     ? salesProvinceOptions
                                     : modul === 'Stok'
@@ -2014,38 +2024,32 @@ export default function ModulOperasional({
                                     </option>
                                 ))}
                             </select>
-                            {!isKorporasiPenjualan && (
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        modul === 'Penjualan'
-                                            ? setSalesTrendScope('NASIONAL')
-                                            : modul === 'Stok'
-                                              ? setStockTrendScope('NASIONAL')
-                                              : setDistTrendScope('NASIONAL')
-                                    }
-                                    disabled={
-                                        (modul === 'Penjualan'
-                                            ? activeSalesScope
-                                            : modul === 'Stok'
-                                              ? activeStockScope
-                                              : activeDistScope) === 'NASIONAL'
-                                    }
-                                    aria-label="Reset ke Nasional"
-                                    title="Reset ke Nasional"
-                                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
-                                        (modul === 'Penjualan'
-                                            ? activeSalesScope
-                                            : modul === 'Stok'
-                                              ? activeStockScope
-                                              : activeDistScope) !== 'NASIONAL'
-                                            ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
-                                            : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
-                                    }`}
-                                >
-                                    <RotateCcw size={14} />
-                                </button>
-                            )}
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    modul === 'Penjualan'
+                                        ? setSalesTrendScope(defaultSalesScope)
+                                        : modul === 'Stok'
+                                          ? setStockTrendScope('NASIONAL')
+                                          : setDistTrendScope('NASIONAL')
+                                }
+                                disabled={
+                                    modul === 'Penjualan'
+                                        ? activeSalesScope === defaultSalesScope
+                                        : (modul === 'Stok' ? activeStockScope : activeDistScope) === 'NASIONAL'
+                                }
+                                aria-label="Reset filter wilayah"
+                                title={isKorporasiPenjualan ? 'Reset ke All' : 'Reset ke Nasional'}
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                                    (modul === 'Penjualan'
+                                        ? activeSalesScope !== defaultSalesScope
+                                        : (modul === 'Stok' ? activeStockScope : activeDistScope) !== 'NASIONAL')
+                                        ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
+                                        : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
+                                }`}
+                            >
+                                <RotateCcw size={14} />
+                            </button>
                         </div>
                     </div>
 
