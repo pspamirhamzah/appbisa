@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import {useEffect, useMemo, useState, type FormEvent, useRef } from 'react'
 import ReactECharts from 'echarts-for-react'
 import {
   Activity,
