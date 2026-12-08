@@ -2298,14 +2298,14 @@ export default function ModulOperasional({
                                         [
                                             ['AKTUAL', 'Aktual'],
                                             ['SAFETY', 'Safety'],
-                                            ['RASIO', '% vs Safety'],
+                                            ['RASIO', '%'],
                                         ] as [StockTableTab, string][]
                                     ).map(([key, label]) => (
                                         <button
                                             key={key}
                                             type="button"
                                             onClick={() => setStockTab(key)}
-                                            className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
+                                            className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
                                                 stockTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -2323,14 +2323,14 @@ export default function ModulOperasional({
                                         [
                                             ['REALISASI', 'Realisasi'],
                                             ['ALOKASI', 'Alokasi'],
-                                            ['CAPAIAN', '% Capaian'],
+                                            ['CAPAIAN', '%'],
                                         ] as [SalesTableTab, string][]
                                     ).map(([key, label]) => (
                                         <button
                                             key={key}
                                             type="button"
                                             onClick={() => setSalesTab(key)}
-                                            className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
+                                            className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
                                                 salesTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -2355,7 +2355,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setDistTab(key)}
-                                            className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
+                                            className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
                                                 distTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -2379,7 +2379,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setLini1Tab(key)}
-                                            className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
+                                            className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
                                                 lini1Tab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -2396,14 +2396,14 @@ export default function ModulOperasional({
                                     {(
                                         [
                                             ['HARGA', 'Harga ($/t)'],
-                                            ['MOM', 'Perubahan MoM'],
+                                            ['MOM', 'MoM'],
                                         ] as [HargaTableTab, string][]
                                     ).map(([key, label]) => (
                                         <button
                                             key={key}
                                             type="button"
                                             onClick={() => setHargaTab(key)}
-                                            className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
+                                            className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
                                                 hargaTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
