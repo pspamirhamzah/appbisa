@@ -1651,7 +1651,7 @@ async function loadDashboardData() {
       </div>
 
       {/* Unified Bottom Floating Dock: Hamburger + Tahun + Produk */}
-      <div className="fixed bottom-5 left-1/2 z-30 -translate-x-1/2">
+      <div className="fixed bottom-5 left-1/2 z-30 max-w-[calc(100vw-1.5rem)] -translate-x-1/2">
         <div className="flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/15 backdrop-blur-md">
           <button
             type="button"
@@ -1688,41 +1688,50 @@ async function loadDashboardData() {
           {showProductDock && (
             <>
               <div className="h-5 w-px bg-slate-200" />
-              {/* Mobile (< sm): Compact expandable pill */}
-              <div ref={productDockRef} className="flex items-center gap-1 pr-0.5 sm:hidden">
-                {!productExpanded || availableProducts.length <= 1 ? (
-                  <button
-                    type="button"
-                    onClick={() => availableProducts.length > 1 && setProductExpanded(true)}
-                    aria-expanded={false}
-                    aria-label="Pilih produk"
-                    className="inline-flex items-center gap-1 rounded-full bg-[#204473] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition active:scale-95"
-                  >
-                    <span>{productName(activeProduct) || getText(availableProducts[0]?.NAMA_PRODUK)}</span>
-                    {availableProducts.length > 1 && <ChevronDown size={13} className="text-[#7dd3fc]" />}
-                  </button>
-                ) : (
-                  availableProducts.map((product) => {
-                    const productId = getText(product.PRODUK_ID)
-                    const isActive = activeProduct === productId
-                    return (
-                      <button
-                        key={productId}
-                        type="button"
-                        onClick={() => {
-                          setSelectedProduct(productId)
-                          setProductExpanded(false)
-                        }}
-                        className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                          isActive
-                            ? 'bg-[#204473] text-white shadow-sm'
-                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                        }`}
-                      >
-                        {getText(product.NAMA_PRODUK)}
-                      </button>
-                    )
-                  })
+              {/* Mobile (< sm): Compact pill + floating popover di atas tombol agar dock tidak melebar */}
+              <div ref={productDockRef} className="relative flex items-center pr-0.5 sm:hidden">
+                <button
+                  type="button"
+                  onClick={() => availableProducts.length > 1 && setProductExpanded((v) => !v)}
+                  aria-expanded={productExpanded}
+                  aria-label="Pilih produk"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#204473] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition active:scale-95"
+                >
+                  <span className="max-w-[96px] truncate">
+                    {productName(activeProduct) || getText(availableProducts[0]?.NAMA_PRODUK)}
+                  </span>
+                  {availableProducts.length > 1 && (
+                    <ChevronDown
+                      size={13}
+                      className={`text-[#7dd3fc] transition-transform ${productExpanded ? 'rotate-180' : ''}`}
+                    />
+                  )}
+                </button>
+
+                {productExpanded && availableProducts.length > 1 && (
+                  <div className="absolute bottom-full right-0 mb-2.5 flex min-w-[148px] flex-col gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/15 backdrop-blur-md">
+                    {availableProducts.map((product) => {
+                      const productId = getText(product.PRODUK_ID)
+                      const isActive = activeProduct === productId
+                      return (
+                        <button
+                          key={productId}
+                          type="button"
+                          onClick={() => {
+                            setSelectedProduct(productId)
+                            setProductExpanded(false)
+                          }}
+                          className={`w-full rounded-xl px-3 py-2 text-left text-xs font-bold transition ${
+                            isActive
+                              ? 'bg-[#204473] text-white shadow-xs'
+                              : 'text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {getText(product.NAMA_PRODUK)}
+                        </button>
+                      )
+                    })}
+                  </div>
                 )}
               </div>
 
