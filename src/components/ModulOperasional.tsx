@@ -2448,10 +2448,10 @@ export default function ModulOperasional({
                                             >
                                                 <div>
                                                     <div className="text-[10px] font-bold uppercase tracking-widest text-[#7dd3fc]">
-                                                        POSISI STOK NASIONAL
+                                                        TOTAL
                                                     </div>
                                                     <div className="mt-0.5 text-xs text-sky-100/80">
-                                                        Tap untuk rincian Jan–Des
+                                                        Tap untuk rincian
                                                     </div>
                                                 </div>
                                                 <div className="flex items-center gap-2.5">
@@ -2739,10 +2739,10 @@ export default function ModulOperasional({
                                             >
                                                 <div>
                                                     <div className="text-[10px] font-bold uppercase tracking-widest text-[#7dd3fc]">
-                                                        TOTAL KESELURUHAN
+                                                        TOTAL
                                                     </div>
                                                     <div className="mt-0.5 text-xs text-sky-100/80">
-                                                        Tap untuk rincian Jan–Des
+                                                        Tap untuk rincian
                                                     </div>
                                                 </div>
                                                 <div className="flex items-center gap-2.5">
@@ -3025,9 +3025,9 @@ export default function ModulOperasional({
                                             >
                                                 <div>
                                                     <div className="text-[10px] font-bold uppercase tracking-widest text-[#7dd3fc]">
-                                                        TOTAL DISTRIBUSI
+                                                        TOTAL
                                                     </div>
-                                                    <div className="mt-0.5 text-xs text-sky-100/80">Tap untuk rincian Jan–Des</div>
+                                                    <div className="mt-0.5 text-xs text-sky-100/80">Tap untuk rincian</div>
                                                 </div>
                                                 <div className="flex items-center gap-2.5">
                                                     <div className="text-right">
