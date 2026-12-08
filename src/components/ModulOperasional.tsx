@@ -1145,88 +1145,155 @@ export default function ModulOperasional({
                 ? distMonthlyChartOption
                 : null
 
-    const chartMeta = useMemo(() => {
-        if (modul === 'Lini 1') {
-            const prod = lini1Matrix.rows[0]?.months ?? []
-            const curah = lini1Matrix.rows[1]?.months ?? []
-            const sub = lini1Matrix.rows[2]?.months ?? []
-            const nonsub = lini1Matrix.rows[3]?.months ?? []
-            return {
-                option: {
-                    tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${fmt(v, 0)} ton` },
-                    legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
-                    grid: { left: 10, right: 16, top: 20, bottom: 42, containLabel: true },
-                    xAxis: {
-                        type: 'category',
-                        data: MONTHS,
-                        axisLabel: { color: '#64748b', fontSize: 11 },
-                        axisLine: { lineStyle: { color: '#e2e8f0' } },
-                    },
-                    yAxis: {
-                        type: 'value',
-                        splitNumber: 4,
-                        axisLabel: {
-                            color: '#64748b',
-                            fontSize: 10,
-                            hideOverlap: true,
-                            formatter: (v: number) => fmtCompact(v),
-                        },
-                        splitLine: { lineStyle: { color: '#f1f5f9' } },
-                    },
-                    series: [
-                        {
-                            name: 'Produksi',
-                            type: 'bar',
-                            barWidth: '48%',
-                            data: prod,
-                            itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
-                        },
-                        {
-                            name: 'Curah',
-                            type: 'line',
-                            smooth: true,
-                            showSymbol: false,
-                            lineStyle: { width: 3, color: '#55A63F' },
-                            itemStyle: { color: '#55A63F' },
-                            areaStyle: {
-                                color: {
-                                    type: 'linear',
-                                    x: 0,
-                                    y: 0,
-                                    x2: 0,
-                                    y2: 1,
-                                    colorStops: [
-                                        { offset: 0, color: 'rgba(85, 166, 63, 0.20)' },
-                                        { offset: 1, color: 'rgba(85, 166, 63, 0.0)' },
-                                    ],
-                                },
-                            },
-                            data: curah,
-                        },
-                        {
-                            name: 'Subsidi',
-                            type: 'line',
-                            smooth: true,
-                            showSymbol: false,
-                            lineStyle: { width: 3, color: '#25A6D9' },
-                            itemStyle: { color: '#25A6D9' },
-                            data: sub,
-                        },
-                        {
-                            name: 'Non-Subsidi',
-                            type: 'line',
-                            smooth: true,
-                            showSymbol: false,
-                            lineStyle: { width: 3, color: '#fb7185' },
-                            itemStyle: { color: '#fb7185' },
-                            data: nonsub,
-                        },
-                    ],
+    const lini1Charts = useMemo(() => {
+        if (modul !== 'Lini 1') return null
+        const prod = lini1Matrix.rows[0]?.months ?? []
+        const curah = lini1Matrix.rows[1]?.months ?? []
+        const sub = lini1Matrix.rows[2]?.months ?? []
+        const nonsub = lini1Matrix.rows[3]?.months ?? []
+        const totalPengeluaran = lini1Matrix.totalsPengeluaran
+
+        const summaryOption = {
+            tooltip: {
+                trigger: 'axis',
+                axisPointer: { type: 'shadow' },
+                formatter: (params: Array<{ dataIndex?: number }>) => {
+                    const idx = params[0]?.dataIndex ?? 0
+                    const p = prod[idx] ?? 0
+                    const exp = totalPengeluaran[idx] ?? 0
+                    const gap = p - exp
+                    return [
+                        `<div style="font-weight:700;margin-bottom:4px">${MONTHS[idx]} ${activeYear || ''}</div>`,
+                        `Produksi: <b>${fmt(p, 0)} ton</b>`,
+                        `Total Pengeluaran: <b>${fmt(exp, 0)} ton</b>`,
+                        `Selisih: <b>${fmt(gap, 0)} ton</b>`,
+                    ].join('<br/>')
                 },
-                totalGroups: 12,
-                chartHeight: 340,
-            }
+            },
+            legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
+            grid: { left: 10, right: 16, top: 20, bottom: 42, containLabel: true },
+            xAxis: {
+                type: 'category',
+                data: MONTHS,
+                axisLabel: { color: '#64748b', fontSize: 11 },
+                axisLine: { lineStyle: { color: '#e2e8f0' } },
+            },
+            yAxis: {
+                type: 'value',
+                splitNumber: 4,
+                axisLabel: {
+                    color: '#64748b',
+                    fontSize: 10,
+                    hideOverlap: true,
+                    formatter: (v: number) => fmtCompact(v),
+                },
+                splitLine: { lineStyle: { color: '#f1f5f9' } },
+            },
+            series: [
+                {
+                    name: 'Produksi',
+                    type: 'bar',
+                    barWidth: '48%',
+                    data: prod,
+                    itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
+                },
+                {
+                    name: 'Total Pengeluaran',
+                    type: 'line',
+                    smooth: true,
+                    showSymbol: false,
+                    lineStyle: { width: 3, color: '#55A63F' },
+                    itemStyle: { color: '#55A63F' },
+                    areaStyle: {
+                        color: {
+                            type: 'linear',
+                            x: 0,
+                            y: 0,
+                            x2: 0,
+                            y2: 1,
+                            colorStops: [
+                                { offset: 0, color: 'rgba(85, 166, 63, 0.22)' },
+                                { offset: 1, color: 'rgba(85, 166, 63, 0.0)' },
+                            ],
+                        },
+                    },
+                    data: totalPengeluaran,
+                },
+            ],
         }
+
+        const breakdownOption = {
+            tooltip: {
+                trigger: 'axis',
+                valueFormatter: (v: number) => `${fmt(v, 0)} ton`,
+            },
+            legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
+            grid: { left: 10, right: 16, top: 20, bottom: 42, containLabel: true },
+            xAxis: {
+                type: 'category',
+                data: MONTHS,
+                axisLabel: { color: '#64748b', fontSize: 11 },
+                axisLine: { lineStyle: { color: '#e2e8f0' } },
+            },
+            yAxis: {
+                type: 'value',
+                splitNumber: 4,
+                axisLabel: {
+                    color: '#64748b',
+                    fontSize: 10,
+                    hideOverlap: true,
+                    formatter: (v: number) => fmtCompact(v),
+                },
+                splitLine: { lineStyle: { color: '#f1f5f9' } },
+            },
+            series: [
+                {
+                    name: 'Curah',
+                    type: 'line',
+                    smooth: true,
+                    showSymbol: false,
+                    lineStyle: { width: 3, color: '#55A63F' },
+                    itemStyle: { color: '#55A63F' },
+                    areaStyle: {
+                        color: {
+                            type: 'linear',
+                            x: 0,
+                            y: 0,
+                            x2: 0,
+                            y2: 1,
+                            colorStops: [
+                                { offset: 0, color: 'rgba(85, 166, 63, 0.18)' },
+                                { offset: 1, color: 'rgba(85, 166, 63, 0.0)' },
+                            ],
+                        },
+                    },
+                    data: curah,
+                },
+                {
+                    name: 'Subsidi',
+                    type: 'line',
+                    smooth: true,
+                    showSymbol: false,
+                    lineStyle: { width: 3, color: '#25A6D9' },
+                    itemStyle: { color: '#25A6D9' },
+                    data: sub,
+                },
+                {
+                    name: 'Non-Subsidi',
+                    type: 'line',
+                    smooth: true,
+                    showSymbol: false,
+                    lineStyle: { width: 3, color: '#fb7185' },
+                    itemStyle: { color: '#fb7185' },
+                    data: nonsub,
+                },
+            ],
+        }
+
+        return { summaryOption, breakdownOption }
+    }, [modul, lini1Matrix, activeYear])
+
+    const chartMeta = useMemo(() => {
 
         if (modul === 'Harga Global') {
             const palette = ['#204473', '#25A6D9', '#55A63F', '#F2A341', '#fb7185']
@@ -1293,7 +1360,7 @@ export default function ModulOperasional({
         }
 
         return null
-    }, [modul, lini1Matrix, hargaMatrix])
+    }, [modul, hargaMatrix])
 
     // Ringkasan KPI (selalu dari semua data: Realisasi + Alokasi) + Growth YTD per kartu
     const salesTotals = useMemo(() => {
@@ -1870,12 +1937,62 @@ export default function ModulOperasional({
                         </div>
                     )}
                 </section>
+            ) : lini1Charts ? (
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
+                            <div>
+                                <h2 className="text-sm font-bold text-slate-800">Produksi vs Total Pengeluaran</h2>
+                                <p className="mt-0.5 text-xs text-slate-400">Jan–Des {periodSubLabel}</p>
+                            </div>
+                            <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
+                                <BarChart3 size={18} />
+                            </div>
+                        </div>
+                        {filtered.length > 0 ? (
+                            <ReactECharts
+                                option={lini1Charts.summaryOption}
+                                style={{ height: 320, width: '100%' }}
+                                notMerge
+                                lazyUpdate
+                            />
+                        ) : (
+                            <div className="flex h-48 items-center justify-center text-sm text-slate-400">
+                                Tidak ada data untuk filter ini.
+                            </div>
+                        )}
+                    </section>
+
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
+                            <div>
+                                <h2 className="text-sm font-bold text-slate-800">Rincian Pengeluaran Lini 1</h2>
+                                <p className="mt-0.5 text-xs text-slate-400">Curah, Subsidi & Non-Subsidi · Jan–Des {periodSubLabel}</p>
+                            </div>
+                            <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
+                                <Activity size={18} />
+                            </div>
+                        </div>
+                        {filtered.length > 0 ? (
+                            <ReactECharts
+                                option={lini1Charts.breakdownOption}
+                                style={{ height: 320, width: '100%' }}
+                                notMerge
+                                lazyUpdate
+                            />
+                        ) : (
+                            <div className="flex h-48 items-center justify-center text-sm text-slate-400">
+                                Tidak ada data untuk filter ini.
+                            </div>
+                        )}
+                    </section>
+                </div>
             ) : (
                 chartMeta && (
                     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                         <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
                             <div>
-                                <h2 className="text-sm font-bold text-slate-800">{modul === 'Lini 1' ? 'Tren Produksi & Pengeluaran Lini 1' : 'Tren Harga Global'}</h2>
+                                <h2 className="text-sm font-bold text-slate-800">Tren Harga Global</h2>
                                 <p className="mt-0.5 text-xs text-slate-400">Jan–Des {periodSubLabel}</p>
                             </div>
 
