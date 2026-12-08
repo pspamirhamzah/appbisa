@@ -429,7 +429,8 @@ async function loadDashboardData() {
         (row) =>
           getYearFromPeriod(getText(row.PERIODE)) === activeYear &&
           getText(row.SEKTOR_ID) === sector &&
-          getText(row.JENIS_DATA).toUpperCase() === 'REALISASI',
+          getText(row.JENIS_DATA).toUpperCase() === 'REALISASI' &&
+          parseNumber(row.TONASE) > 0,
       )
       .map((row) => getMonthFromPeriod(getText(row.PERIODE)))
       .filter((m) => m >= 1 && m <= 12)
@@ -942,6 +943,7 @@ async function loadDashboardData() {
     { title: 'Realisasi NPK', data: kpiNpk, icon: Package },
   ]
   const ytdLabel = ytdMonth > 0 ? `YTD s.d. ${MONTH_SHORT_NAMES[ytdMonth - 1]} ${activeYear}` : `YTD ${activeYear || '—'}`
+  const ytdMobileLabel = ytdMonth > 0 ? `s.d. ${MONTH_SHORT_NAMES[ytdMonth - 1]} ${activeYear}` : activeYear || '—'
 
   const activeNavGroup = navigation.find((n) => n.label === activePage)?.group ?? 'UTAMA'
   const pageKicker = activeNavGroup === 'UTAMA' ? 'EXECUTIVE OVERVIEW' : activeNavGroup
@@ -1149,7 +1151,10 @@ async function loadDashboardData() {
                       <div className="flex items-start justify-between gap-2 sm:items-center sm:gap-3">
                         <div className="min-w-0">
                           <p className="truncate text-xs font-bold text-slate-600 sm:text-sm sm:font-semibold sm:text-slate-500">{item.title}</p>
-                          <p className="mt-0.5 truncate text-[10px] text-slate-400 sm:mt-1 sm:text-[11px]">{ytdLabel}</p>
+                          <p className="mt-0.5 text-[10px] text-slate-400 sm:mt-1 sm:text-[11px]">
+                            <span className="sm:hidden">{ytdMobileLabel}</span>
+                            <span className="hidden sm:inline">{ytdLabel}</span>
+                          </p>
                         </div>
                         <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-11 sm:w-11 sm:rounded-xl ${isUrea ? 'bg-[#204473]/10 text-[#204473]' : 'bg-[#25A6D9]/15 text-[#204473]'}`}>
                           <Icon className="h-4 w-4 sm:h-[22px] sm:w-[22px]" />
