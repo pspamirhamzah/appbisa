@@ -1859,12 +1859,12 @@ export default function ModulOperasional({
             <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${summaryCards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                 {summaryCards.map((c) => {
                     const CardIcon = c.icon
-                    const toneBadge = {
-                        emerald: 'bg-[#25A6D9]/15 text-[#204473]',
-                        slate: 'bg-[#F2F2F2] text-[#204473]',
-                        amber: 'bg-[#F2A341]/15 text-[#b46914]',
-                        teal: 'bg-[#55A63F]/15 text-[#3f832d]',
-                        rose: 'bg-rose-50 text-rose-700',
+                    const toneColor = {
+                        emerald: 'text-[#25A6D9]',
+                        slate: 'text-[#204473]',
+                        amber: 'text-[#F2A341]',
+                        teal: 'text-[#55A63F]',
+                        rose: 'text-[#fb7185]',
                     }[c.tone]
                     const hasYtd = typeof c.ytdGrowth === 'number'
                     const isUp = (c.ytdGrowth ?? 0) >= 0
@@ -1872,13 +1872,15 @@ export default function ModulOperasional({
                     return (
                         <div
                             key={c.label}
-                            className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm transition hover:border-[#25A6D9]/40 hover:shadow-md sm:p-5"
+                            className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm transition hover:border-[#25A6D9]/40 hover:shadow-md sm:p-5"
                         >
-                            <div className="flex items-start justify-between gap-3">
+                            <CardIcon
+                                aria-hidden="true"
+                                strokeWidth={1.35}
+                                className={`pointer-events-none absolute -right-3 -top-3 h-20 w-20 -rotate-12 opacity-[0.09] transition-transform duration-300 group-hover:scale-105 sm:-right-3.5 sm:-top-3.5 sm:h-24 sm:w-24 ${toneColor}`}
+                            />
+                            <div className="relative z-10">
                                 <span className="text-xs font-semibold text-slate-500">{c.label}</span>
-                                <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${toneBadge}`}>
-                                    <CardIcon size={17} />
-                                </div>
                             </div>
 
                             <div className="mt-2.5 font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums text-[#204473] sm:mt-3 sm:text-2xl">
