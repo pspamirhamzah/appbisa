@@ -731,7 +731,71 @@ export default function ModulOperasional({
         let headers: string[] = []
         let rows: (string | number)[][] = []
 
-        if (modul === 'Distribusi') {
+        if (modul === 'Stok') {
+            if (stockMatrix.rows.length === 0) return
+            headers = ['PROVINSI', ...MONTHS_UPPER, 'AKHIR']
+            rows = stockMatrix.rows.map((r) => {
+                const cells = MONTHS_UPPER.map((_, idx) => {
+                    if (stockTab === 'AKTUAL') return Math.round(r.aktual[idx])
+                    if (stockTab === 'SAFETY') return Math.round(r.safety[idx])
+                    return r.safety[idx] > 0 ? Number(((r.aktual[idx] / r.safety[idx]) * 100).toFixed(1)) : 0
+                })
+                const endCell =
+                    stockTab === 'AKTUAL'
+                        ? Math.round(r.lastAktual)
+                        : stockTab === 'SAFETY'
+                          ? Math.round(r.lastSafety)
+                          : Number(r.pct.toFixed(1))
+                return [r.label, ...cells, endCell]
+            })
+            const totalCells = MONTHS_UPPER.map((_, idx) => {
+                if (stockTab === 'AKTUAL') return Math.round(stockMatrix.totalsAktual[idx])
+                if (stockTab === 'SAFETY') return Math.round(stockMatrix.totalsSafety[idx])
+                return stockMatrix.totalsSafety[idx] > 0
+                    ? Number(((stockMatrix.totalsAktual[idx] / stockMatrix.totalsSafety[idx]) * 100).toFixed(1))
+                    : 0
+            })
+            const grandCell =
+                stockTab === 'AKTUAL'
+                    ? Math.round(stockMatrix.grandAktual)
+                    : stockTab === 'SAFETY'
+                      ? Math.round(stockMatrix.grandSafety)
+                      : Number(stockMatrix.grandPct.toFixed(1))
+            rows.push(['TOTAL', ...totalCells, grandCell])
+        } else if (modul === 'Penjualan') {
+            if (salesMatrix.rows.length === 0) return
+            headers = ['PROVINSI', ...MONTHS_UPPER, 'TOTAL']
+            rows = salesMatrix.rows.map((r) => {
+                const cells = MONTHS_UPPER.map((_, idx) => {
+                    if (salesTab === 'REALISASI') return Math.round(r.realisasi[idx])
+                    if (salesTab === 'ALOKASI') return Math.round(r.alokasi[idx])
+                    return r.alokasi[idx] > 0 ? Number(((r.realisasi[idx] / r.alokasi[idx]) * 100).toFixed(1)) : 0
+                })
+                const totalCell =
+                    salesTab === 'REALISASI'
+                        ? Math.round(r.totalRealisasi)
+                        : salesTab === 'ALOKASI'
+                          ? Math.round(r.totalAlokasi)
+                          : Number(r.pct.toFixed(1))
+                return [r.label, ...cells, totalCell]
+            })
+            const totalCells = MONTHS_UPPER.map((_, idx) => {
+                if (salesTab === 'REALISASI') return Math.round(salesMatrix.totalsRealisasi[idx])
+                if (salesTab === 'ALOKASI') return Math.round(salesMatrix.totalsAlokasi[idx])
+                return salesMatrix.totalsAlokasi[idx] > 0
+                    ? Number(((salesMatrix.totalsRealisasi[idx] / salesMatrix.totalsAlokasi[idx]) * 100).toFixed(1))
+                    : 0
+            })
+            const grandCell =
+                salesTab === 'REALISASI'
+                    ? Math.round(salesMatrix.grandRealisasi)
+                    : salesTab === 'ALOKASI'
+                      ? Math.round(salesMatrix.grandAlokasi)
+                      : Number(salesMatrix.grandPct.toFixed(1))
+            rows.push(['TOTAL', ...totalCells, grandCell])
+        } else {
+            if (sorted.length === 0) return
+            if (modul === 'Distribusi') {
                 headers = ['Periode', 'Provinsi', 'Sektor', 'Produk', 'Kemasan', 'Transportasi', 'Tonase']
                 rows = sorted.map((r) => [
                     fmtPeriod(r.PERIODE),
