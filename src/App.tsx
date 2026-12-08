@@ -310,9 +310,12 @@ async function loadDashboardData() {
   const activeYear = availableYears.includes(selectedYear) ? selectedYear : availableYears[0] ?? ''
 
   const availableProducts = useMemo(() => {
-    const productIds = productSectorData
-      .filter((item) => getText(item.SEKTOR_ID) === sector)
-      .map((item) => getText(item.PRODUK_ID))
+    const ignoreSector = activePage === 'Lini 1' || activePage === 'Harga Global'
+    const productIds = ignoreSector
+      ? []
+      : productSectorData
+          .filter((item) => getText(item.SEKTOR_ID) === sector)
+          .map((item) => getText(item.PRODUK_ID))
 
     const filtered = productData.filter((product) => {
       if (!isRowActive(product)) return false
@@ -326,7 +329,7 @@ async function loadDashboardData() {
       if (aUrea !== bUrea) return aUrea - bUrea
       return getText(a.NAMA_PRODUK).localeCompare(getText(b.NAMA_PRODUK), 'id')
     })
-  }, [productSectorData, productData, sector])
+  }, [productSectorData, productData, sector, activePage])
 
   useEffect(() => {
     if (availableProducts.length === 0) return setSelectedProduct('')
@@ -717,14 +720,19 @@ async function loadDashboardData() {
   )
 
   const visibleSectorChips = useMemo(() => {
-    if (activePage !== 'Stok') return sectorChips
-    const stockSectorIds = new Set(stockData.map((r) => getText(r.SEKTOR_ID)).filter(Boolean))
-    const matched = sectorChips.filter((s) => stockSectorIds.has(s.id))
+    if (activePage !== 'Stok' && activePage !== 'Distribusi') return sectorChips
+    const source = activePage === 'Stok' ? stockData : distribusiData
+    const presentIds = new Set(source.map((r) => getText(r.SEKTOR_ID)).filter(Boolean))
+    const matched = sectorChips.filter((s) => presentIds.has(s.id))
     return matched.length > 0 ? matched : sectorChips
-  }, [activePage, sectorChips, stockData])
+  }, [activePage, sectorChips, stockData, distribusiData])
 
   useEffect(() => {
-    if (activePage === 'Stok' && visibleSectorChips.length > 0 && !visibleSectorChips.some((s) => s.id === sector)) {
+    if (
+      (activePage === 'Stok' || activePage === 'Distribusi') &&
+      visibleSectorChips.length > 0 &&
+      !visibleSectorChips.some((s) => s.id === sector)
+    ) {
       setSector(visibleSectorChips[0].id)
     }
   }, [activePage, visibleSectorChips, sector])
@@ -897,9 +905,11 @@ async function loadDashboardData() {
   const activeNavGroup = navigation.find((n) => n.label === activePage)?.group ?? 'UTAMA'
   const pageKicker = activeNavGroup === 'UTAMA' ? 'EXECUTIVE OVERVIEW' : activeNavGroup
   const pageTitle = activePage === 'Dashboard' ? 'Dashboard Manajemen' : activePage
-  const showSectorChips = activePage === 'Dashboard' || activePage === 'Penjualan' || activePage === 'Stok'
+  const showSectorChips =
+    activePage === 'Dashboard' || activePage === 'Penjualan' || activePage === 'Stok' || activePage === 'Distribusi'
   const showYearDock = activePage === 'Dashboard' || OPERATIONAL_MODULES.includes(activePage as ModulType)
-  const showProductDock = showSectorChips && availableProducts.length > 0
+  const showProductDock =
+    (showSectorChips || activePage === 'Lini 1' || activePage === 'Harga Global') && availableProducts.length > 0
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#F2F2F2] via-[#edf4fa] to-[#e2eef8] text-slate-800">
