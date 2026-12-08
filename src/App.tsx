@@ -458,18 +458,16 @@ async function loadDashboardData() {
       .map((r) => ({ value: getText(r.WILAYAH_ID), label: toTitleCase(getText(r.NAMA_WILAYAH)) }))
   }, [isKorporasiSector, regionData, filteredSales, filteredSalesBySector, filteredStock])
 
+  const defaultScopeValue = isKorporasiSector ? 'ALL' : 'NASIONAL'
+
   const activeProvince = useMemo(() => {
-    if (isKorporasiSector) {
-      if (availableScopeOptions.some((o) => o.value === selectedProvince)) {
-        return selectedProvince
-      }
-      return availableScopeOptions[0]?.value ?? 'DALAM NEGERI'
-    }
-    if (selectedProvince !== 'NASIONAL' && availableScopeOptions.some((o) => o.value === selectedProvince)) {
+    if (selectedProvince !== defaultScopeValue && availableScopeOptions.some((o) => o.value === selectedProvince)) {
       return selectedProvince
     }
-    return 'NASIONAL'
-  }, [isKorporasiSector, selectedProvince, availableScopeOptions])
+    return defaultScopeValue
+  }, [defaultScopeValue, selectedProvince, availableScopeOptions])
+
+  const isAllScope = activeProvince === 'NASIONAL' || activeProvince === 'ALL'
 
   const ytdMonth = useMemo(() => {
     if (!activeYear) return 0
@@ -478,14 +476,14 @@ async function loadDashboardData() {
         (row) =>
           getYearFromPeriod(getText(row.PERIODE)) === activeYear &&
           getText(row.SEKTOR_ID) === sector &&
-          (!isKorporasiSector || getText(row.PASAR).toUpperCase() === activeProvince.toUpperCase()) &&
+          (!isKorporasiSector || isAllScope || getText(row.PASAR).toUpperCase() === activeProvince.toUpperCase()) &&
           getText(row.JENIS_DATA).toUpperCase() === 'REALISASI' &&
           parseNumber(row.TONASE) > 0,
       )
       .map((row) => getMonthFromPeriod(getText(row.PERIODE)))
       .filter((m) => m >= 1 && m <= 12)
     return months.length > 0 ? Math.max(...months) : 12
-  }, [combinedSalesData, activeYear, sector, isKorporasiSector, activeProvince])
+  }, [combinedSalesData, activeYear, sector, isKorporasiSector, isAllScope, activeProvince])
 
   const categoryProductIds = useMemo(() => {
     const sectorProductIds = new Set(
@@ -507,7 +505,7 @@ async function loadDashboardData() {
     const productIds = categoryProductIds[category]
     const available = productIds.length > 0
     const matchesMarket = (row: DataRecord) =>
-      !isKorporasiSector || getText(row.PASAR).toUpperCase() === activeProvince.toUpperCase()
+      !isKorporasiSector || isAllScope || getText(row.PASAR).toUpperCase() === activeProvince.toUpperCase()
     const currentYearRows = combinedSalesData.filter((row) => {
       const year = getYearFromPeriod(getText(row.PERIODE))
       return (
@@ -554,37 +552,38 @@ async function loadDashboardData() {
     }
   }
 
-  const kpiUrea = useMemo(() => calculateCategoryKPI('UREA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, activeProvince])
-  const kpiNpk = useMemo(() => calculateCategoryKPI('NPK'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, activeProvince])
-  const kpiAmonia = useMemo(() => calculateCategoryKPI('AMONIA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, activeProvince])
+  const kpiUrea = useMemo(() => calculateCategoryKPI('UREA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
+  const kpiNpk = useMemo(() => calculateCategoryKPI('NPK'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
+  const kpiAmonia = useMemo(() => calculateCategoryKPI('AMONIA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
   const productName = (id: string) => getText(productData.find((i) => getText(i.PRODUK_ID) === id)?.NAMA_PRODUK) || id
 
   const activeProvinceName = useMemo(() => {
     if (activeProvince === 'NASIONAL') return 'NASIONAL'
+    if (activeProvince === 'ALL') return 'SEMUA PASAR'
     return availableScopeOptions.find((o) => o.value === activeProvince)?.label || 'Provinsi'
   }, [availableScopeOptions, activeProvince])
 
   const scopedSales = useMemo(() => {
-    if (activeProvince === 'NASIONAL') return filteredSales
+    if (isAllScope) return filteredSales
     if (isKorporasiSector) {
       return filteredSales.filter((r) => getText(r.PASAR).toUpperCase() === activeProvince.toUpperCase())
     }
     return filteredSales.filter((r) => getText(r.WILAYAH_ID) === activeProvince)
-  }, [filteredSales, activeProvince, isKorporasiSector])
+  }, [filteredSales, isAllScope, activeProvince, isKorporasiSector])
 
   const scopedStock = useMemo(() => {
-    if (activeProvince === 'NASIONAL') return filteredStock
     if (isKorporasiSector) return []
+    if (isAllScope) return filteredStock
     return filteredStock.filter((r) => getText(r.WILAYAH_ID) === activeProvince)
-  }, [filteredStock, activeProvince, isKorporasiSector])
+  }, [filteredStock, isAllScope, activeProvince, isKorporasiSector])
 
   const scopedSalesBySector = useMemo(() => {
-    if (activeProvince === 'NASIONAL') return filteredSalesBySector
+    if (isAllScope) return filteredSalesBySector
     if (isKorporasiSector) {
       return filteredSalesBySector.filter((r) => getText(r.PASAR).toUpperCase() === activeProvince.toUpperCase())
     }
     return filteredSalesBySector.filter((r) => getText(r.WILAYAH_ID) === activeProvince)
-  }, [filteredSalesBySector, activeProvince, isKorporasiSector])
+  }, [filteredSalesBySector, isAllScope, activeProvince, isKorporasiSector])
 
   const dashboardTrendOption = useMemo(() => {
     const monthly = Array.from({ length: 12 }, () => ({ alokasi: 0, realisasi: 0, stok: 0 }))
@@ -618,51 +617,83 @@ async function loadDashboardData() {
         },
         splitLine: { lineStyle: { color: '#f1f5f9' } },
       },
-      series: [
-        {
-          name: 'Stok',
-          type: 'bar',
-          barWidth: '48%',
-          data: monthly.map((i) => i.stok),
-          itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
-        },
-        {
-          name: 'Alokasi',
-          type: 'line',
-          smooth: true,
-          showSymbol: false,
-          lineStyle: { width: 2.5, color: '#fb7185' },
-          itemStyle: { color: '#fb7185' },
-          data: monthly.map((i) => i.alokasi),
-        },
-        {
-          name: 'Realisasi',
-          type: 'line',
-          smooth: true,
-          showSymbol: false,
-          lineStyle: {
-            width: 3,
-            color: '#55A63F',
-          },
-          itemStyle: { color: '#55A63F' },
-          areaStyle: {
-            color: {
-              type: 'linear',
-              x: 0,
-              y: 0,
-              x2: 0,
-              y2: 1,
-              colorStops: [
-                { offset: 0, color: 'rgba(85, 166, 63, 0.24)' },
-                { offset: 1, color: 'rgba(85, 166, 63, 0.0)' },
-              ],
+      series: isKorporasiSector
+        ? [
+            {
+              name: 'Realisasi',
+              type: 'bar',
+              barWidth: '48%',
+              data: monthly.map((i) => i.realisasi),
+              itemStyle: { color: '#55A63F', borderRadius: [6, 6, 0, 0] },
             },
-          },
-          data: monthly.map((i) => i.realisasi),
-        },
-      ],
+            {
+              name: 'Alokasi',
+              type: 'line',
+              smooth: true,
+              showSymbol: false,
+              lineStyle: { width: 3, color: '#fb7185' },
+              itemStyle: { color: '#fb7185' },
+              areaStyle: {
+                color: {
+                  type: 'linear',
+                  x: 0,
+                  y: 0,
+                  x2: 0,
+                  y2: 1,
+                  colorStops: [
+                    { offset: 0, color: 'rgba(251, 113, 133, 0.22)' },
+                    { offset: 1, color: 'rgba(251, 113, 133, 0.0)' },
+                  ],
+                },
+              },
+              data: monthly.map((i) => i.alokasi),
+            },
+          ]
+        : [
+            {
+              name: 'Stok',
+              type: 'bar',
+              barWidth: '48%',
+              data: monthly.map((i) => i.stok),
+              itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
+            },
+            {
+              name: 'Alokasi',
+              type: 'line',
+              smooth: true,
+              showSymbol: false,
+              lineStyle: { width: 2.5, color: '#fb7185' },
+              itemStyle: { color: '#fb7185' },
+              data: monthly.map((i) => i.alokasi),
+            },
+            {
+              name: 'Realisasi',
+              type: 'line',
+              smooth: true,
+              showSymbol: false,
+              lineStyle: {
+                width: 3,
+                color: '#55A63F',
+              },
+              itemStyle: { color: '#55A63F' },
+              areaStyle: {
+                color: {
+                  type: 'linear',
+                  x: 0,
+                  y: 0,
+                  x2: 0,
+                  y2: 1,
+                  colorStops: [
+                    { offset: 0, color: 'rgba(85, 166, 63, 0.24)' },
+                    { offset: 1, color: 'rgba(85, 166, 63, 0.0)' },
+                  ],
+                },
+              },
+              data: monthly.map((i) => i.realisasi),
+            },
+          ],
     }
-  }, [scopedSales, scopedStock, activeYear])
+  }, [scopedSales, scopedStock, activeYear, isKorporasiSector])
 
   const dashboardProductOption = useMemo(() => {
     const totals: Record<string, number> = {}
@@ -1280,9 +1311,9 @@ async function loadDashboardData() {
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
                   <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div>
-                      <h2 className="text-sm font-bold text-slate-800">Tren Penjualan & Stok</h2>
+                      <h2 className="text-sm font-bold text-slate-800">{isKorporasiSector ? 'Tren Penjualan Korporasi' : 'Tren Penjualan & Stok'}</h2>
                       <p className="mt-1 text-xs text-slate-400">
-                        {activeProvince === 'NASIONAL' ? 'Nasional' : activeProvinceName} · {activeProduct ? productName(activeProduct) : 'Produk'} {activeYear}
+                        {activeProvince === 'NASIONAL' ? 'Nasional' : activeProvince === 'ALL' ? 'Semua Pasar' : activeProvinceName} · {activeProduct ? productName(activeProduct) : 'Produk'} {activeYear}
                       </p>
                     </div>
 
@@ -1295,7 +1326,7 @@ async function loadDashboardData() {
                           onChange={(e) => setSelectedProvince(e.target.value)}
                           className="w-full cursor-pointer appearance-none bg-transparent text-xs font-bold text-[#204473] outline-none sm:w-auto"
                         >
-                          {!isKorporasiSector && <option value="NASIONAL">Nasional</option>}
+                          <option value={defaultScopeValue}>{isKorporasiSector ? 'All (DN & Ekspor)' : 'Nasional'}</option>
                           {availableScopeOptions.map((o) => (
                             <option key={o.value} value={o.value}>
                               {o.label}
@@ -1304,22 +1335,20 @@ async function loadDashboardData() {
                         </select>
                         <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                       </div>
-                      {!isKorporasiSector && (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedProvince('NASIONAL')}
-                          disabled={activeProvince === 'NASIONAL'}
-                          aria-label="Reset ke Nasional"
-                          title={activeProvince !== 'NASIONAL' ? 'Reset ke Nasional' : 'Sudah menampilkan Nasional'}
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
-                            activeProvince !== 'NASIONAL'
-                              ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
-                              : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
-                          }`}
-                        >
-                          <RotateCcw size={14} />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProvince(defaultScopeValue)}
+                        disabled={isAllScope}
+                        aria-label={isKorporasiSector ? 'Reset ke Semua Pasar' : 'Reset ke Nasional'}
+                        title={!isAllScope ? (isKorporasiSector ? 'Reset ke Semua Pasar' : 'Reset ke Nasional') : 'Sudah menampilkan semua'}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                          !isAllScope
+                            ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
+                            : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
+                        }`}
+                      >
+                        <RotateCcw size={14} />
+                      </button>
                     </div>
                   </div>
 
