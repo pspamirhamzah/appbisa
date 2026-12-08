@@ -1561,7 +1561,7 @@ export default function ManajemenData() {
                       : 'lg:grid-cols-2'
               }`}
             >
-              <div>
+              <div className={['Korporasi', 'Distribusi', 'Lini 1'].includes(activeTab) ? 'col-span-2 sm:col-span-1' : ''}>
                 <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Periode Closing
                 </label>
