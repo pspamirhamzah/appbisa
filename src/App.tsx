@@ -61,7 +61,6 @@ const navigation = [
   { label: 'Pengaturan', icon: Settings, group: 'SISTEM' },
 ]
 
-const groups = ['UTAMA', 'DATA OPERASIONAL', 'ANALISIS', 'SISTEM']
 const MONTH_SHORT_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 const OPERATIONAL_MODULES: ModulType[] = ['Penjualan', 'Stok', 'Distribusi', 'Lini 1', 'Harga Global', 'Informasi AI']
 
