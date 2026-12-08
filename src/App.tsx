@@ -88,12 +88,6 @@ function formatPercent(value: number): string {
   return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value) + '%'
 }
 
-function toTitleCase(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/\b\w/g, (c) => c.toUpperCase())
-}
-
 function getText(value: unknown): string {
   return String(value ?? '').trim()
 }
@@ -518,7 +512,7 @@ async function loadDashboardData() {
 
   const activeProvinceName = useMemo(() => {
     if (activeProvince === 'NASIONAL') return 'NASIONAL'
-    return toTitleCase(getText(availableProvinces.find((r) => getText(r.WILAYAH_ID) === activeProvince)?.NAMA_WILAYAH) || 'Provinsi')
+    return getText(availableProvinces.find((r) => getText(r.WILAYAH_ID) === activeProvince)?.NAMA_WILAYAH) || 'Provinsi'
   }, [availableProvinces, activeProvince])
 
   const scopedSales = useMemo(
@@ -1042,9 +1036,9 @@ async function loadDashboardData() {
                   <button
                     type="button"
                     onClick={() => setActivePage('Dashboard')}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#25A6D9] transition hover:text-[#204473] hover:underline"
+                    className="inline-flex items-center gap-1 text-[#25A6D9] transition hover:text-[#204473] hover:underline"
                   >
-                    <ArrowLeft size={11} />
+                    <ArrowLeft size={12} />
                     <span>Dashboard</span>
                   </button>
                   <span className="text-slate-300">/</span>
@@ -1250,7 +1244,7 @@ async function loadDashboardData() {
                           <option value="NASIONAL">Nasional</option>
                           {availableProvinces.map((r) => (
                             <option key={getText(r.WILAYAH_ID)} value={getText(r.WILAYAH_ID)}>
-                              {toTitleCase(getText(r.NAMA_WILAYAH))}
+                              {getText(r.NAMA_WILAYAH)}
                             </option>
                           ))}
                         </select>
