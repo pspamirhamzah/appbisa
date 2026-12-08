@@ -647,7 +647,7 @@ export default function ManajemenData() {
           SEKTOR_ID: editForm.SEKTOR_ID,
           PRODUK_ID: editForm.PRODUK_ID,
           WILAYAH_ID: editForm.WILAYAH_ID,
-          JENIS_STOK: (editForm.JENIS_STOK || 'AKTUAL') as 'AKTUAL',
+          JENIS_STOK: (editForm.JENIS_STOK === 'SAFETY' ? 'SAFETY' : 'AKTUAL'),
           TONASE: num(editForm.TONASE),
         })
       } else if (activeTab === 'Korporasi') {
@@ -1047,11 +1047,14 @@ export default function ManajemenData() {
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Jenis Stok
                   </label>
-                  <input
+                  <select
                     value={jenisStok}
-                    onChange={(e) => setJenisStok(e.target.value.toUpperCase())}
+                    onChange={(e) => setJenisStok(e.target.value)}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
-                  />
+                  >
+                    <option value="AKTUAL">AKTUAL</option>
+                    <option value="SAFETY">SAFETY</option>
+                  </select>
                 </div>
               )}
 
@@ -1459,12 +1462,14 @@ export default function ManajemenData() {
               {activeTab === 'Stok' && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Jenis Stok</label>
-                  <input
-                    required
+                  <select
                     value={editForm.JENIS_STOK ?? 'AKTUAL'}
-                    onChange={(e) => setEditForm((f) => ({ ...f, JENIS_STOK: e.target.value.toUpperCase() }))}
+                    onChange={(e) => setEditForm((f) => ({ ...f, JENIS_STOK: e.target.value }))}
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  />
+                  >
+                    <option value="AKTUAL">AKTUAL</option>
+                    <option value="SAFETY">SAFETY</option>
+                  </select>
                 </div>
               )}
 
