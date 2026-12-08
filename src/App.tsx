@@ -1136,7 +1136,7 @@ async function loadDashboardData() {
                 </div>
               </div>
 
-              <div className="mb-6 grid grid-cols-1 gap-5 lg:grid-cols-2">
+              <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-5">
                 {kpiCards.map((item) => {
                   const Icon = item.icon
                   const data = item.data
@@ -1145,39 +1145,68 @@ async function loadDashboardData() {
                   const positive = growth !== null && growth >= 0
 
                   return (
-                    <section key={item.title} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6">
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-slate-500">{item.title}</p>
-                          <p className="mt-1 text-[11px] text-slate-400">{ytdLabel}</p>
+                    <section key={item.title} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm transition-shadow hover:shadow-md sm:p-6">
+                      <div className="flex items-start justify-between gap-2 sm:items-center sm:gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-slate-600 sm:text-sm sm:font-semibold sm:text-slate-500">{item.title}</p>
+                          <p className="mt-0.5 truncate text-[10px] text-slate-400 sm:mt-1 sm:text-[11px]">{ytdLabel}</p>
                         </div>
-                        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${isUrea ? 'bg-[#204473]/10 text-[#204473]' : 'bg-[#25A6D9]/15 text-[#204473]'}`}><Icon size={22} /></div>
-                      </div>
-                      <div className="mt-5">
-                        <div className="flex flex-wrap items-baseline gap-2">
-                          <span className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{dataLoading ? '...' : data.available ? formatTonRounded(data.realisasi) : '—'}</span>
-                          <span className="text-sm font-medium text-slate-400">ton</span>
+                        <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-11 sm:w-11 sm:rounded-xl ${isUrea ? 'bg-[#204473]/10 text-[#204473]' : 'bg-[#25A6D9]/15 text-[#204473]'}`}>
+                          <Icon className="h-4 w-4 sm:h-[22px] sm:w-[22px]" />
                         </div>
-                        <p className="mt-1 text-xs text-slate-400">Total realisasi penjualan</p>
                       </div>
-                      <div className="mt-6">
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium text-slate-500">Pencapaian alokasi</span>
-                          <span className={`text-sm font-bold ${isUrea ? 'text-[#204473]' : 'text-[#25A6D9]'}`}>{dataLoading ? '...' : data.available ? formatPercent(data.achievement) : '—'}</span>
+
+                      <div className="mt-3 sm:mt-5">
+                        <div className="flex flex-wrap items-baseline gap-1 sm:gap-2">
+                          <span className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums text-slate-900 sm:text-4xl">
+                            {dataLoading ? '...' : data.available ? formatTonRounded(data.realisasi) : '—'}
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-400 sm:text-sm">ton</span>
+                        </div>
+                        <p className="mt-0.5 text-[10px] text-slate-400 sm:mt-1 sm:text-xs">Total realisasi penjualan</p>
+                      </div>
+
+                      <div className="mt-3.5 sm:mt-6">
+                        <div className="mb-1.5 flex items-center justify-between gap-1.5 sm:mb-2 sm:gap-2">
+                          <span className="text-[10px] font-medium text-slate-500 sm:text-xs">
+                            <span className="sm:hidden">Capaian</span>
+                            <span className="hidden sm:inline">Pencapaian alokasi</span>
+                          </span>
+                          <span className={`text-xs font-bold tabular-nums sm:text-sm ${isUrea ? 'text-[#204473]' : 'text-[#25A6D9]'}`}>
+                            {dataLoading ? '...' : data.available ? formatPercent(data.achievement) : '—'}
+                          </span>
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                           <div className={`h-full rounded-full transition-all duration-500 ${isUrea ? 'bg-[#204473]' : 'bg-[#25A6D9]'}`} style={{ width: `${data.available ? Math.min(Math.max(data.achievement, 0), 100) : 0}%` }} />
                         </div>
                       </div>
-                      <div className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+
+                      {/* Mobile (< sm): 2 baris ringkas agar angka tidak berhimpitan */}
+                      <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5 sm:hidden">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-medium text-slate-400">Alokasi</span>
+                          <span className="font-bold tabular-nums text-slate-800">
+                            {dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-medium text-slate-400">YoY</span>
+                          <span className={`font-bold tabular-nums ${growth === null ? 'text-slate-400' : positive ? 'text-[#55A63F]' : 'text-rose-600'}`}>
+                            {dataLoading ? '...' : !data.available || growth === null ? '—' : `${positive ? '↑' : '↓'} ${growth >= 0 ? '+' : ''}${formatPercent(growth)}`}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Desktop (sm+): 2 kolom penuh */}
+                      <div className="mt-5 hidden grid-cols-2 gap-4 border-t border-slate-100 pt-4 sm:grid">
                         <div className="min-w-0">
                           <p className="text-[11px] font-medium text-slate-400">Alokasi</p>
-                          <p className="mt-1 break-words text-base font-bold text-slate-800">{dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}</p>
+                          <p className="mt-1 break-words text-base font-bold tabular-nums text-slate-800">{dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}</p>
                           <p className="mt-0.5 text-[10px] text-slate-400">Ton</p>
                         </div>
                         <div className="min-w-0 border-l border-slate-100 pl-4">
                           <p className="text-[11px] font-medium text-slate-400">Growth YoY</p>
-                          <div className={`mt-1 flex flex-wrap items-center gap-1 text-base font-bold ${growth === null ? 'text-slate-400' : positive ? 'text-[#55A63F]' : 'text-rose-600'}`}>
+                          <div className={`mt-1 flex flex-wrap items-center gap-1 text-base font-bold tabular-nums ${growth === null ? 'text-slate-400' : positive ? 'text-[#55A63F]' : 'text-rose-600'}`}>
                             {dataLoading ? <span>...</span> : !data.available || growth === null ? <span>—</span> : <><span>{positive ? '↑' : '↓'}</span><span>{growth >= 0 ? '+' : ''}{formatPercent(growth)}</span></>}
                           </div>
                           <p className="mt-0.5 text-[10px] text-slate-400">Dibandingkan tahun sebelumnya</p>
