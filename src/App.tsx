@@ -430,6 +430,47 @@ async function loadDashboardData() {
     [stockData, activeYear, sector, activeProduct],
   )
 
+  const isKorporasiSector = useMemo(
+    () =>
+      sector === 'SEC003' ||
+      (!filteredSalesBySector.some((r) => getText(r.WILAYAH_ID)) && filteredSalesBySector.some((r) => getText(r.PASAR))),
+    [sector, filteredSalesBySector],
+  )
+
+  const availableScopeOptions = useMemo(() => {
+    if (isKorporasiSector) {
+      const markets = [
+        ...new Set(filteredSalesBySector.map((r) => getText(r.PASAR).toUpperCase()).filter(Boolean)),
+      ].sort((a, b) => {
+        if (a === 'DALAM NEGERI') return -1
+        if (b === 'DALAM NEGERI') return 1
+        return a.localeCompare(b, 'id')
+      })
+      return markets.map((m) => ({ value: m, label: toTitleCase(m) }))
+    }
+    const presentIds = new Set([
+      ...filteredSales.map((r) => getText(r.WILAYAH_ID)).filter(Boolean),
+      ...filteredStock.map((r) => getText(r.WILAYAH_ID)).filter(Boolean),
+    ])
+    const base = regionData.filter((r) => isRowActive(r) && (presentIds.size === 0 || presentIds.has(getText(r.WILAYAH_ID))))
+    return base
+      .sort((a, b) => getText(a.NAMA_WILAYAH).localeCompare(getText(b.NAMA_WILAYAH), 'id'))
+      .map((r) => ({ value: getText(r.WILAYAH_ID), label: toTitleCase(getText(r.NAMA_WILAYAH)) }))
+  }, [isKorporasiSector, regionData, filteredSales, filteredSalesBySector, filteredStock])
+
+  const activeProvince = useMemo(() => {
+    if (isKorporasiSector) {
+      if (availableScopeOptions.some((o) => o.value === selectedProvince)) {
+        return selectedProvince
+      }
+      return availableScopeOptions[0]?.value ?? 'DALAM NEGERI'
+    }
+    if (selectedProvince !== 'NASIONAL' && availableScopeOptions.some((o) => o.value === selectedProvince)) {
+      return selectedProvince
+    }
+    return 'NASIONAL'
+  }, [isKorporasiSector, selectedProvince, availableScopeOptions])
+
   const ytdMonth = useMemo(() => {
     if (!activeYear) return 0
     const months = combinedSalesData
@@ -437,41 +478,58 @@ async function loadDashboardData() {
         (row) =>
           getYearFromPeriod(getText(row.PERIODE)) === activeYear &&
           getText(row.SEKTOR_ID) === sector &&
+          (!isKorporasiSector || getText(row.PASAR).toUpperCase() === activeProvince.toUpperCase()) &&
           getText(row.JENIS_DATA).toUpperCase() === 'REALISASI' &&
           parseNumber(row.TONASE) > 0,
       )
       .map((row) => getMonthFromPeriod(getText(row.PERIODE)))
       .filter((m) => m >= 1 && m <= 12)
     return months.length > 0 ? Math.max(...months) : 12
-  }, [combinedSalesData, activeYear, sector])
+  }, [combinedSalesData, activeYear, sector, isKorporasiSector, activeProvince])
 
   const categoryProductIds = useMemo(() => {
     const sectorProductIds = new Set(
       productSectorData.filter((i) => getText(i.SEKTOR_ID) === sector).map((i) => getText(i.PRODUK_ID)),
     )
-    const matchCategory = (product: DataRecord, keyword: string) => {
+    const matchCategory = (product: DataRecord, keywords: string[]) => {
       const nameOrCat = (getText(product.KATEGORI) || getText(product.NAMA_PRODUK)).toUpperCase()
       const inSector = sectorProductIds.size === 0 || sectorProductIds.has(getText(product.PRODUK_ID))
-      return inSector && isRowActive(product) && nameOrCat.includes(keyword)
+      return inSector && isRowActive(product) && keywords.some((kw) => nameOrCat.includes(kw))
     }
     return {
-      UREA: productData.filter((p) => matchCategory(p, 'UREA')).map((p) => getText(p.PRODUK_ID)),
-      NPK: productData.filter((p) => matchCategory(p, 'NPK')).map((p) => getText(p.PRODUK_ID)),
+      UREA: productData.filter((p) => matchCategory(p, ['UREA'])).map((p) => getText(p.PRODUK_ID)),
+      NPK: productData.filter((p) => matchCategory(p, ['NPK'])).map((p) => getText(p.PRODUK_ID)),
+      AMONIA: productData.filter((p) => matchCategory(p, ['AMONIA', 'AMMONIA'])).map((p) => getText(p.PRODUK_ID)),
     }
   }, [productData, productSectorData, sector])
 
-  function calculateCategoryKPI(category: 'UREA' | 'NPK'): CategoryKPI {
+  function calculateCategoryKPI(category: 'UREA' | 'NPK' | 'AMONIA'): CategoryKPI {
     const productIds = categoryProductIds[category]
     const available = productIds.length > 0
+    const matchesMarket = (row: DataRecord) =>
+      !isKorporasiSector || getText(row.PASAR).toUpperCase() === activeProvince.toUpperCase()
     const currentYearRows = combinedSalesData.filter((row) => {
       const year = getYearFromPeriod(getText(row.PERIODE))
-      return year === activeYear && getText(row.SEKTOR_ID) === sector && productIds.includes(getText(row.PRODUK_ID))
+      return (
+        year === activeYear &&
+        getText(row.SEKTOR_ID) === sector &&
+        productIds.includes(getText(row.PRODUK_ID)) &&
+        matchesMarket(row)
+      )
     })
     const previousYear = String(Number(activeYear) - 1)
     const previousRows = combinedSalesData.filter((row) => {
       const year = getYearFromPeriod(getText(row.PERIODE))
       const month = getMonthFromPeriod(getText(row.PERIODE))
-      return year === previousYear && month >= 1 && month <= ytdMonth && getText(row.SEKTOR_ID) === sector && productIds.includes(getText(row.PRODUK_ID)) && getText(row.JENIS_DATA).toUpperCase() === 'REALISASI'
+      return (
+        year === previousYear &&
+        month >= 1 &&
+        month <= ytdMonth &&
+        getText(row.SEKTOR_ID) === sector &&
+        productIds.includes(getText(row.PRODUK_ID)) &&
+        matchesMarket(row) &&
+        getText(row.JENIS_DATA).toUpperCase() === 'REALISASI'
+      )
     })
 
     let realisasi = 0
@@ -496,48 +554,37 @@ async function loadDashboardData() {
     }
   }
 
-  const kpiUrea = useMemo(() => calculateCategoryKPI('UREA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds])
-  const kpiNpk = useMemo(() => calculateCategoryKPI('NPK'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds])
+  const kpiUrea = useMemo(() => calculateCategoryKPI('UREA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, activeProvince])
+  const kpiNpk = useMemo(() => calculateCategoryKPI('NPK'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, activeProvince])
+  const kpiAmonia = useMemo(() => calculateCategoryKPI('AMONIA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, activeProvince])
   const productName = (id: string) => getText(productData.find((i) => getText(i.PRODUK_ID) === id)?.NAMA_PRODUK) || id
-
-  const availableProvinces = useMemo(() => {
-    const presentIds = new Set([
-      ...filteredSales.map((r) => getText(r.WILAYAH_ID)).filter(Boolean),
-      ...filteredStock.map((r) => getText(r.WILAYAH_ID)).filter(Boolean),
-    ])
-    const base = regionData.filter((r) => isRowActive(r) && (presentIds.size === 0 || presentIds.has(getText(r.WILAYAH_ID))))
-    return base.sort((a, b) => getText(a.NAMA_WILAYAH).localeCompare(getText(b.NAMA_WILAYAH), 'id'))
-  }, [regionData, filteredSales, filteredStock])
-
-  const activeProvince = useMemo(() => {
-    if (selectedProvince !== 'NASIONAL' && availableProvinces.some((r) => getText(r.WILAYAH_ID) === selectedProvince)) {
-      return selectedProvince
-    }
-    return 'NASIONAL'
-  }, [selectedProvince, availableProvinces])
 
   const activeProvinceName = useMemo(() => {
     if (activeProvince === 'NASIONAL') return 'NASIONAL'
-    return toTitleCase(getText(availableProvinces.find((r) => getText(r.WILAYAH_ID) === activeProvince)?.NAMA_WILAYAH) || 'Provinsi')
-  }, [availableProvinces, activeProvince])
+    return availableScopeOptions.find((o) => o.value === activeProvince)?.label || 'Provinsi'
+  }, [availableScopeOptions, activeProvince])
 
-  const scopedSales = useMemo(
-    () => (activeProvince === 'NASIONAL' ? filteredSales : filteredSales.filter((r) => getText(r.WILAYAH_ID) === activeProvince)),
-    [filteredSales, activeProvince],
-  )
+  const scopedSales = useMemo(() => {
+    if (activeProvince === 'NASIONAL') return filteredSales
+    if (isKorporasiSector) {
+      return filteredSales.filter((r) => getText(r.PASAR).toUpperCase() === activeProvince.toUpperCase())
+    }
+    return filteredSales.filter((r) => getText(r.WILAYAH_ID) === activeProvince)
+  }, [filteredSales, activeProvince, isKorporasiSector])
 
-  const scopedStock = useMemo(
-    () => (activeProvince === 'NASIONAL' ? filteredStock : filteredStock.filter((r) => getText(r.WILAYAH_ID) === activeProvince)),
-    [filteredStock, activeProvince],
-  )
+  const scopedStock = useMemo(() => {
+    if (activeProvince === 'NASIONAL') return filteredStock
+    if (isKorporasiSector) return []
+    return filteredStock.filter((r) => getText(r.WILAYAH_ID) === activeProvince)
+  }, [filteredStock, activeProvince, isKorporasiSector])
 
-  const scopedSalesBySector = useMemo(
-    () =>
-      activeProvince === 'NASIONAL'
-        ? filteredSalesBySector
-        : filteredSalesBySector.filter((r) => getText(r.WILAYAH_ID) === activeProvince),
-    [filteredSalesBySector, activeProvince],
-  )
+  const scopedSalesBySector = useMemo(() => {
+    if (activeProvince === 'NASIONAL') return filteredSalesBySector
+    if (isKorporasiSector) {
+      return filteredSalesBySector.filter((r) => getText(r.PASAR).toUpperCase() === activeProvince.toUpperCase())
+    }
+    return filteredSalesBySector.filter((r) => getText(r.WILAYAH_ID) === activeProvince)
+  }, [filteredSalesBySector, activeProvince, isKorporasiSector])
 
   const dashboardTrendOption = useMemo(() => {
     const monthly = Array.from({ length: 12 }, () => ({ alokasi: 0, realisasi: 0, stok: 0 }))
@@ -930,6 +977,7 @@ async function loadDashboardData() {
   const kpiCards = [
     { title: 'Realisasi Urea', data: kpiUrea, icon: TrendingUp },
     { title: 'Realisasi NPK', data: kpiNpk, icon: Package },
+    ...(kpiAmonia.available ? [{ title: 'Realisasi Amonia', data: kpiAmonia, icon: Factory }] : []),
   ]
   const ytdLabel = ytdMonth > 0 ? `YTD s.d. ${MONTH_SHORT_NAMES[ytdMonth - 1]} ${activeYear}` : `YTD ${activeYear || '—'}`
   const ytdMobileLabel = ytdMonth > 0 ? `s.d. ${MONTH_SHORT_NAMES[ytdMonth - 1]} ${activeYear}` : activeYear || '—'
@@ -1143,7 +1191,7 @@ async function loadDashboardData() {
                 </div>
               </div>
 
-              <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-5">
+              <div className={`mb-6 grid grid-cols-2 gap-3 sm:gap-5 ${kpiCards.length === 3 ? 'lg:grid-cols-3' : ''}`}>
                 {kpiCards.map((item) => {
                   const Icon = item.icon
                   const data = item.data
@@ -1247,29 +1295,31 @@ async function loadDashboardData() {
                           onChange={(e) => setSelectedProvince(e.target.value)}
                           className="w-full cursor-pointer appearance-none bg-transparent text-xs font-bold text-[#204473] outline-none sm:w-auto"
                         >
-                          <option value="NASIONAL">Nasional</option>
-                          {availableProvinces.map((r) => (
-                            <option key={getText(r.WILAYAH_ID)} value={getText(r.WILAYAH_ID)}>
-                              {toTitleCase(getText(r.NAMA_WILAYAH))}
+                          {!isKorporasiSector && <option value="NASIONAL">Nasional</option>}
+                          {availableScopeOptions.map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {o.label}
                             </option>
                           ))}
                         </select>
                         <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedProvince('NASIONAL')}
-                        disabled={activeProvince === 'NASIONAL'}
-                        aria-label="Reset ke Nasional"
-                        title={activeProvince !== 'NASIONAL' ? 'Reset ke Nasional' : 'Sudah menampilkan Nasional'}
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
-                          activeProvince !== 'NASIONAL'
-                            ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
-                            : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
-                        }`}
-                      >
-                        <RotateCcw size={14} />
-                      </button>
+                      {!isKorporasiSector && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedProvince('NASIONAL')}
+                          disabled={activeProvince === 'NASIONAL'}
+                          aria-label="Reset ke Nasional"
+                          title={activeProvince !== 'NASIONAL' ? 'Reset ke Nasional' : 'Sudah menampilkan Nasional'}
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                            activeProvince !== 'NASIONAL'
+                              ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
+                              : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
+                          }`}
+                        >
+                          <RotateCcw size={14} />
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -1335,34 +1385,40 @@ async function loadDashboardData() {
                     </div>
                   </div>
 
-                  <div className="mt-3.5 space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400">Safety: {formatTonRounded(operationalSnapshots.stok.safety)} t</span>
-                      <span
-                        className={`font-bold tabular-nums ${
-                          operationalSnapshots.stok.pct >= 100
-                            ? 'text-[#55A63F]'
-                            : operationalSnapshots.stok.pct >= 80
-                              ? 'text-[#F2A341]'
-                              : 'text-rose-600'
-                        }`}
-                      >
-                        {operationalSnapshots.stok.safety > 0 ? formatPercent(operationalSnapshots.stok.pct) : '—'}
-                      </span>
+                  {operationalSnapshots.stok.safety > 0 ? (
+                    <div className="mt-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-slate-400">Safety: {formatTonRounded(operationalSnapshots.stok.safety)} t</span>
+                        <span
+                          className={`font-bold tabular-nums ${
+                            operationalSnapshots.stok.pct >= 100
+                              ? 'text-[#55A63F]'
+                              : operationalSnapshots.stok.pct >= 80
+                                ? 'text-[#F2A341]'
+                                : 'text-rose-600'
+                          }`}
+                        >
+                          {formatPercent(operationalSnapshots.stok.pct)}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className={`h-full rounded-full ${
+                            operationalSnapshots.stok.pct >= 100
+                              ? 'bg-[#55A63F]'
+                              : operationalSnapshots.stok.pct >= 80
+                                ? 'bg-[#F2A341]'
+                                : 'bg-rose-500'
+                          }`}
+                          style={{ width: `${Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100)}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className={`h-full rounded-full ${
-                          operationalSnapshots.stok.pct >= 100
-                            ? 'bg-[#55A63F]'
-                            : operationalSnapshots.stok.pct >= 80
-                              ? 'bg-[#F2A341]'
-                              : 'bg-rose-500'
-                        }`}
-                        style={{ width: `${Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100)}%` }}
-                      />
+                  ) : (
+                    <div className="mt-3.5 border-t border-slate-100 pt-2 text-[11px] text-slate-400">
+                      Posisi stok aktual terakhir
                     </div>
-                  </div>
+                  )}
                 </button>
 
                 {/* 2. Snapshot Distribusi */}
