@@ -66,6 +66,10 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', '
 const MONTHS_UPPER = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES']
 
 const txt = (v: unknown) => String(v ?? '').trim()
+const toTitleCase = (s: string) =>
+    s
+        .toLowerCase()
+        .replace(/\b\w/g, (c) => c.toUpperCase())
 
 function num(v: unknown): number {
     if (typeof v === 'number') return Number.isFinite(v) ? v : 0
@@ -1867,11 +1871,13 @@ export default function ModulOperasional({
                                       ? activeStockScope
                                       : activeDistScope) === 'NASIONAL'
                                     ? 'Nasional'
-                                    : modul === 'Penjualan'
-                                      ? activeSalesScope
-                                      : modul === 'Stok'
-                                        ? activeStockScope
-                                        : activeDistScope}{' '}
+                                    : toTitleCase(
+                                          modul === 'Penjualan'
+                                              ? activeSalesScope
+                                              : modul === 'Stok'
+                                                ? activeStockScope
+                                                : activeDistScope,
+                                      )}{' '}
                                 · Jan–Des {periodSubLabel}
                             </p>
                         </div>
@@ -1903,7 +1909,7 @@ export default function ModulOperasional({
                                       : distProvinceOptions
                                 ).map((prov) => (
                                     <option key={prov} value={prov}>
-                                        {prov}
+                                        {toTitleCase(prov)}
                                     </option>
                                 ))}
                             </select>
