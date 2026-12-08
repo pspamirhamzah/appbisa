@@ -240,12 +240,13 @@ export default function ModulOperasional({
         return urea?.id || availableProducts[0]?.id || ''
     }, [availableProducts])
 
-    const selectedProductLabel = selectedProduct ? productName(selectedProduct).toUpperCase() : ''
+    const normProd = (s: string) => s.trim().toUpperCase().replace('AMMONIA', 'AMONIA')
+    const selectedProductLabel = selectedProduct ? normProd(productName(selectedProduct)) : ''
     const activeProduct =
         modul === 'Harga Global' &&
         selectedProductLabel &&
-        availableProducts.some((p) => p.id.toUpperCase() === selectedProductLabel)
-            ? availableProducts.find((p) => p.id.toUpperCase() === selectedProductLabel)!.id
+        availableProducts.some((p) => normProd(p.id) === selectedProductLabel)
+            ? availableProducts.find((p) => normProd(p.id) === selectedProductLabel)!.id
             : modul !== 'Informasi AI' && selectedProduct && availableProducts.some((p) => p.id === selectedProduct)
               ? selectedProduct
               : filterProduct && availableProducts.some((p) => p.id === filterProduct)
