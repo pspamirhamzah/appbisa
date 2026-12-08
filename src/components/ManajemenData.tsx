@@ -214,6 +214,19 @@ export default function ManajemenData() {
     }
   }, [activeTab, closingProducts, produkId])
 
+  const stockHasSafetyForSector = useMemo(() => {
+    if (sektorId === 'SEC001') return true
+    return rowsByTab.Stok.some(
+      (r) => txt(r.SEKTOR_ID) === sektorId && txt(r.JENIS_STOK).toUpperCase() === 'SAFETY',
+    )
+  }, [sektorId, rowsByTab.Stok])
+
+  useEffect(() => {
+    if (activeTab === 'Stok' && !stockHasSafetyForSector && jenisStok !== 'AKTUAL') {
+      setJenisStok('AKTUAL')
+    }
+  }, [activeTab, stockHasSafetyForSector, jenisStok])
+
   const hargaGlobalProductOptions = useMemo(() => {
     const fromData = [...new Set(rowsByTab['Harga Global'].map((r) => txt(r.PRODUK).toUpperCase()).filter(Boolean))]
     return fromData.length > 0 ? fromData : ['UREA', 'AMMONIA']
@@ -1238,7 +1251,7 @@ export default function ManajemenData() {
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
                   >
                     <option value="AKTUAL">AKTUAL</option>
-                    <option value="SAFETY">SAFETY</option>
+                    {stockHasSafetyForSector && <option value="SAFETY">SAFETY</option>}
                   </select>
                 </div>
               )}
