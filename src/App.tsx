@@ -93,6 +93,14 @@ function toTitleCase(s: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
+function formatProductLabel(s: string): string {
+  return s
+    .trim()
+    .split(/\s+/)
+    .map((w) => (w.toUpperCase() === 'NPK' ? 'NPK' : toTitleCase(w)))
+    .join(' ')
+}
+
 function getText(value: unknown): string {
   return String(value ?? '').trim()
 }
@@ -1708,7 +1716,7 @@ async function loadDashboardData() {
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >
-                  {getText(product.NAMA_PRODUK)}
+                  {formatProductLabel(getText(product.NAMA_PRODUK))}
                 </button>
               )
             })}
