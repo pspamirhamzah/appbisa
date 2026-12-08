@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx'
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -549,12 +550,12 @@ export default function ManajemenData() {
     const wb = XLSX.utils.book_new()
 
     const appendMatrixSheet = (sheetName: string, entityHeader: string) => {
-      const aoa: (string | number)[][] = [[entityHeader, ...EXCEL_MONTHS]]
+      const aoa: (string | number)[][] = [['TAHUN', entityHeader, ...EXCEL_MONTHS]]
       entityRows.forEach((ent) => {
-        aoa.push([ent.label, ...EXCEL_MONTHS.map(() => '')])
+        aoa.push([targetYear, ent.label, ...EXCEL_MONTHS.map(() => '')])
       })
       const ws = XLSX.utils.aoa_to_sheet(aoa)
-      ws['!cols'] = [{ wch: 26 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
+      ws['!cols'] = [{ wch: 9 }, { wch: 26 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
       XLSX.utils.book_append_sheet(wb, ws, sheetName)
     }
 
@@ -685,9 +686,14 @@ export default function ManajemenData() {
           const sheetTrans =
             upperTab.includes('KAPAL') ? 'KAPAL' : upperTab.includes('TRUK') ? 'TRUK' : transportasi
 
+          const idxYear = headers.indexOf('TAHUN')
+          const idxLabel = idxYear === 0 ? 1 : 0
+
           for (let r = 1; r < rawRows.length; r++) {
             const row = rawRows[r] ?? []
-            const label = txt(row[0])
+            const rawYr = idxYear >= 0 ? txt(row[idxYear]) : ''
+            const rowYear = /^\d{4}$/.test(rawYr) ? rawYr : targetYear
+            const label = txt(row[idxLabel])
             if (!label || label.toUpperCase() === 'TOTAL') continue
 
             let entityKey = label.toUpperCase()
@@ -708,7 +714,7 @@ export default function ManajemenData() {
               if (colIdx < 0) return
               const val = parseExcelCell(row[colIdx])
               if (val === null) return
-              const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
+              const per = `${rowYear}-${String(mIdx + 1).padStart(2, '0')}`
 
               if (activeTab === 'Penjualan') {
                 const ex = existingRows.find(
@@ -812,7 +818,8 @@ export default function ManajemenData() {
         throw new Error('Tidak ada sel angka yang terbaca dari file Excel.')
       }
 
-      setExcelPreview({ sheet, year: targetYear, items, skippedUnknown })
+      const itemYears = [...new Set(items.map((it) => txt(it.PERIODE).slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))].sort()
+      setExcelPreview({ sheet, year: itemYears.length > 0 ? itemYears.join(', ') : targetYear, items, skippedUnknown })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal membaca file Excel.')
     }
@@ -1578,13 +1585,14 @@ export default function ManajemenData() {
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Sektor
                   </label>
-                  <select
+                  <div className="relative">
+                    <select
                     value={sektorId}
                     onChange={(e) => {
                       setSektorId(e.target.value)
                       setPinnedRegionIds([])
                     }}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
                   >
                     {(nonCorporateSectors.length > 0 ? nonCorporateSectors : sectors).map((s) => (
                       <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>
@@ -1592,6 +1600,8 @@ export default function ManajemenData() {
                       </option>
                     ))}
                   </select>
+                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  </div>
                 </div>
               )}
 
@@ -1600,13 +1610,14 @@ export default function ManajemenData() {
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Produk
                   </label>
-                  <select
+                  <div className="relative">
+                    <select
                     value={produkId}
                     onChange={(e) => {
                       setProdukId(e.target.value)
                       setPinnedRegionIds([])
                     }}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
                   >
                     {closingProducts.map((p) => (
                       <option key={txt(p.PRODUK_ID)} value={txt(p.PRODUK_ID)}>
@@ -1614,6 +1625,8 @@ export default function ManajemenData() {
                       </option>
                     ))}
                   </select>
+                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  </div>
                 </div>
               )}
 
@@ -1622,14 +1635,17 @@ export default function ManajemenData() {
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Jenis Data
                   </label>
-                  <select
+                  <div className="relative">
+                    <select
                     value={jenisData}
                     onChange={(e) => setJenisData(e.target.value as 'REALISASI' | 'ALOKASI')}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
                   >
                     <option value="REALISASI">REALISASI</option>
                     <option value="ALOKASI">ALOKASI</option>
                   </select>
+                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  </div>
                 </div>
               )}
 
@@ -1638,14 +1654,17 @@ export default function ManajemenData() {
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Jenis Stok
                   </label>
-                  <select
+                  <div className="relative">
+                    <select
                     value={jenisStok}
                     onChange={(e) => setJenisStok(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
                   >
                     <option value="AKTUAL">AKTUAL</option>
                     {stockHasSafetyForSector && <option value="SAFETY">SAFETY</option>}
                   </select>
+                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  </div>
                 </div>
               )}
 
@@ -1655,27 +1674,33 @@ export default function ManajemenData() {
                     <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Kemasan
                     </label>
+                    <div className="relative">
                     <select
                       value={kemasan}
                       onChange={(e) => setKemasan(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
                     >
                       <option value="KANTONG">KANTONG</option>
                       <option value="CURAH">CURAH</option>
                     </select>
+                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  </div>
                   </div>
                   <div>
                     <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Transportasi
                     </label>
+                    <div className="relative">
                     <select
                       value={transportasi}
                       onChange={(e) => setTransportasi(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
                     >
                       <option value="TRUK">TRUK</option>
                       <option value="KAPAL">KAPAL</option>
                     </select>
+                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  </div>
                   </div>
                 </>
               )}
@@ -1685,10 +1710,11 @@ export default function ManajemenData() {
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Produk
                   </label>
-                  <select
+                  <div className="relative">
+                    <select
                     value={hargaProduk}
                     onChange={(e) => setHargaProduk(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
                   >
                     {hargaGlobalProductOptions.map((opt) => (
                       <option key={opt} value={opt}>
@@ -1696,6 +1722,8 @@ export default function ManajemenData() {
                       </option>
                     ))}
                   </select>
+                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  </div>
                 </div>
               )}
             </div>
@@ -1828,7 +1856,7 @@ export default function ManajemenData() {
                                   [ent.key]: { ...rowVals, [field]: e.target.value },
                                 }))
                               }
-                              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-right text-sm font-bold tabular-nums text-slate-900 outline-none focus:border-[#25A6D9] focus:bg-white"
+                              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-right text-sm font-bold tabular-nums text-slate-900 outline-none focus:border-[#25A6D9] focus:bg-white [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                             />
                           </div>
                         ))}
@@ -1869,7 +1897,7 @@ export default function ManajemenData() {
                         onChange={(e) =>
                           setValueMap((prev) => ({ ...prev, [ent.key]: e.target.value }))
                         }
-                        className="w-32 shrink-0 rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2.5 text-right text-sm font-bold tabular-nums text-slate-900 outline-none focus:border-[#25A6D9] focus:bg-white"
+                        className="w-32 shrink-0 rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2.5 text-right text-sm font-bold tabular-nums text-slate-900 outline-none focus:border-[#25A6D9] focus:bg-white [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                       />
                     </div>
                   )
@@ -1928,7 +1956,7 @@ export default function ManajemenData() {
                                     [ent.key]: { ...rowVals, [field]: e.target.value },
                                   }))
                                 }
-                                className="w-28 rounded-xl border border-slate-200 px-2.5 py-2 text-right font-semibold tabular-nums text-slate-800 outline-none focus:border-[#25A6D9]"
+                                className="w-28 rounded-xl border border-slate-200 px-2.5 py-2 text-right font-semibold tabular-nums text-slate-800 outline-none focus:border-[#25A6D9] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                               />
                             </td>
                           ))}
@@ -1983,7 +2011,7 @@ export default function ManajemenData() {
                               onChange={(e) =>
                                 setValueMap((prev) => ({ ...prev, [ent.key]: e.target.value }))
                               }
-                              className="w-full max-w-[190px] rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-right text-sm font-bold tabular-nums text-slate-800 outline-none focus:border-[#25A6D9] focus:ring-2 focus:ring-emerald-500/15"
+                              className="w-full max-w-[190px] rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-right text-sm font-bold tabular-nums text-slate-800 outline-none focus:border-[#25A6D9] focus:ring-2 focus:ring-emerald-500/15 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                             />
                           </td>
                         </tr>
@@ -2204,7 +2232,7 @@ export default function ManajemenData() {
                         min="0"
                         value={editForm[fKey] ?? ''}
                         onChange={(e) => setEditForm((f) => ({ ...f, [fKey]: e.target.value }))}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold tabular-nums outline-none focus:border-[#25A6D9]"
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold tabular-nums outline-none focus:border-[#25A6D9] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                       />
                     </div>
                   ))}
@@ -2226,7 +2254,7 @@ export default function ManajemenData() {
                         [activeTab === 'Harga Global' ? 'HARGA' : 'TONASE']: e.target.value,
                       }))
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold tabular-nums outline-none focus:border-[#25A6D9]"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold tabular-nums outline-none focus:border-[#25A6D9] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                   />
                 </div>
               )}
