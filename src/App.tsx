@@ -1109,25 +1109,26 @@ async function loadDashboardData() {
       </aside>
 
       <div className="min-h-screen">
-        <main className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-8 sm:pt-8">
-          {/* Sticky Top Floating Bar ala Gemini Android: (1) Menu `=` | (2) Sektor | (3) Tahun */}
+        <main className="mx-auto max-w-6xl px-4 pt-6 pb-28 sm:px-8 sm:pt-8">
+          {/* Sticky Top Floating Bar: HP ([Menu][Sektor] di kiri, [Tahun] di kanan) | Desktop ([Menu] kiri, [Sektor] tengah, [Tahun] kanan) */}
           <div className="sticky top-3 z-30 mb-5 flex items-center justify-between gap-2">
-            {/* 1. Kiri: Floating Pill Menu Sidebar */}
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Buka menu navigasi"
-              title="Menu Navigasi"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200/80 bg-white/95 text-slate-700 shadow-md shadow-slate-900/5 backdrop-blur-md transition hover:bg-white hover:text-[#204473]"
-            >
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                <path d="M3 6.5H15M3 11.5H15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            </button>
+            <div className="flex items-center gap-2">
+              {/* 1. Floating Pill Menu Sidebar (HP: bulat; Desktop: kapsul seragam) */}
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Buka menu navigasi"
+                title="Menu Navigasi"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-2 rounded-full border border-slate-200/80 bg-white/95 text-slate-700 shadow-md shadow-slate-900/5 backdrop-blur-md transition hover:bg-white hover:text-[#204473] sm:w-auto sm:px-4"
+              >
+                <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  <path d="M3 6.5H15M3 11.5H15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+                <span className="hidden font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#204473] sm:inline">Menu</span>
+              </button>
 
-            {/* 2. Tengah: Floating Pill Sektor (Mobile: dropdown popover; Desktop: terbuka) */}
-            {showSectorChips ? (
-              <div className="flex justify-center">
+              {/* 2a. Mobile: Floating Pill Sektor berdampingan dengan Menu */}
+              {showSectorChips && (
                 <div ref={sectorPillRef} className="relative sm:hidden">
                   <button
                     type="button"
@@ -1145,7 +1146,7 @@ async function loadDashboardData() {
                     )}
                   </button>
                   {sectorExpanded && visibleSectorChips.length > 1 && (
-                    <div className="absolute left-1/2 top-full z-40 mt-2 flex min-w-[148px] -translate-x-1/2 flex-col gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/15 backdrop-blur-md">
+                    <div className="absolute left-0 top-full z-40 mt-2 flex min-w-[148px] flex-col gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/15 backdrop-blur-md">
                       {visibleSectorChips.map((s) => (
                         <button
                           key={s.id}
@@ -1165,29 +1166,32 @@ async function loadDashboardData() {
                     </div>
                   )}
                 </div>
+              )}
+            </div>
 
-                <div className="hidden items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-md shadow-slate-900/5 backdrop-blur-md sm:inline-flex">
-                  {visibleSectorChips.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => { setSector(s.id); setSelectedProduct('') }}
-                      className={`rounded-full px-4 py-1.5 text-center text-xs font-bold transition ${
-                        sector === s.id
-                          ? 'bg-[#204473] text-white shadow-sm'
-                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
+            {/* 2b. Desktop: Floating Pill Sektor di tengah (tinggi h-10 seragam) */}
+            {showSectorChips ? (
+              <div className="hidden h-10 items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-md shadow-slate-900/5 backdrop-blur-md sm:inline-flex">
+                {visibleSectorChips.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => { setSector(s.id); setSelectedProduct('') }}
+                    className={`h-8 rounded-full px-4 text-center text-xs font-bold transition ${
+                      sector === s.id
+                        ? 'bg-[#204473] text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
               </div>
             ) : (
-              <div />
+              <div className="hidden sm:block" />
             )}
 
-            {/* 3. Kanan: Floating Pill Tahun */}
+            {/* 3. Kanan: Floating Pill Tahun (tinggi h-10 seragam) */}
             {showYearDock ? (
               <div className="relative flex h-10 shrink-0 items-center rounded-full border border-slate-200/80 bg-white/95 shadow-md shadow-slate-900/5 backdrop-blur-md">
                 <CalendarDays size={14} className="pointer-events-none absolute left-3 text-[#25A6D9]" />
