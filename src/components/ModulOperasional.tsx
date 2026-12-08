@@ -123,6 +123,7 @@ export default function ModulOperasional({
     const [filterProduct, setFilterProduct] = useState('')
     const [salesTab, setSalesTab] = useState<SalesTableTab>('REALISASI')
     const [stockTab, setStockTab] = useState<StockTableTab>('AKTUAL')
+    const [stockTrendScope, setStockTrendScope] = useState<string>('NASIONAL')
     const [search, setSearch] = useState('')
     const [page, setPage] = useState(1)
 
@@ -505,6 +506,97 @@ export default function ModulOperasional({
         return { rows, totalsAktual, totalsSafety, grandAktual, grandSafety, grandPct, lastMonthIdx: maxMonthIdx }
     }, [modul, filtered, regions, matrixSortKey, matrixSortDir, stockTab])
 
+    const activeStockScope =
+        stockTrendScope !== 'NASIONAL' && stockMatrix.rows.some((r) => r.label === stockTrendScope)
+            ? stockTrendScope
+            : 'NASIONAL'
+
+    const stockProvinceOptions = useMemo(
+        () => [...stockMatrix.rows].map((r) => r.label).sort((a, b) => a.localeCompare(b, 'id')),
+        [stockMatrix.rows],
+    )
+
+    const stockMonthlyChartOption = useMemo(() => {
+        if (modul !== 'Stok') return null
+        const selectedRow =
+            activeStockScope === 'NASIONAL'
+                ? null
+                : stockMatrix.rows.find((r) => r.label === activeStockScope) ?? null
+        const aktualSeries = selectedRow ? selectedRow.aktual : stockMatrix.totalsAktual
+        const safetySeries = selectedRow ? selectedRow.safety : stockMatrix.totalsSafety
+        const scopeLabel = activeStockScope === 'NASIONAL' ? 'Nasional' : activeStockScope
+
+        return {
+            tooltip: {
+                trigger: 'axis',
+                axisPointer: { type: 'shadow' },
+                formatter: (params: Array<{ dataIndex?: number }>) => {
+                    const idx = params[0]?.dataIndex ?? 0
+                    const akt = aktualSeries[idx] ?? 0
+                    const saf = safetySeries[idx] ?? 0
+                    const gap = akt - saf
+                    const pct = saf > 0 ? (akt / saf) * 100 : 0
+                    return [
+                        `<div style="font-weight:700;margin-bottom:4px">${MONTHS[idx]} ${activeYear || ''} · ${scopeLabel}</div>`,
+                        `Stok Aktual: <b>${fmt(akt)} ton</b>`,
+                        `Stok Safety: <b>${fmt(saf)} ton</b>`,
+                        `Selisih: <b>${fmt(gap)} ton</b>`,
+                        `Kecukupan: <b>${fmt(pct, 1)}%</b>`,
+                    ].join('<br/>')
+                },
+            },
+            legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
+            grid: { left: 10, right: 16, top: 20, bottom: 42, containLabel: true },
+            xAxis: {
+                type: 'category',
+                data: MONTHS,
+                axisLabel: { color: '#64748b', fontSize: 11 },
+                axisLine: { lineStyle: { color: '#e2e8f0' } },
+            },
+            yAxis: {
+                type: 'value',
+                splitNumber: 4,
+                axisLabel: {
+                    color: '#64748b',
+                    fontSize: 10,
+                    hideOverlap: true,
+                    formatter: (v: number) => fmtCompact(v),
+                },
+                splitLine: { lineStyle: { color: '#f1f5f9' } },
+            },
+            series: [
+                {
+                    name: 'Stok Aktual',
+                    type: 'bar',
+                    barMaxWidth: 22,
+                    data: aktualSeries,
+                    itemStyle: { color: '#cbd5e1', borderRadius: [6, 6, 0, 0] },
+                },
+                {
+                    name: 'Stok Safety',
+                    type: 'line',
+                    smooth: true,
+                    showSymbol: false,
+                    symbolSize: 6,
+                    lineStyle: { width: 2.5, color: '#fb7185' },
+                    itemStyle: { color: '#fb7185' },
+                    data: safetySeries,
+                },
+            ],
+        }
+    }, [modul, activeStockScope, stockMatrix, activeYear])
+
+    const stockProvChartEvents = useMemo(
+        () => ({
+            click: (params: { name?: string }) => {
+                const clicked = txt(params?.name)
+                if (!clicked) return
+                setStockTrendScope((prev) => (prev === clicked ? 'NASIONAL' : clicked))
+            },
+        }),
+        [],
+    )
+
     function toggleMatrixSort(key: 'LABEL' | 'TOTAL') {
         if (matrixSortKey === key) {
             setMatrixSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
@@ -833,8 +925,14 @@ export default function ModulOperasional({
                             name: 'Stok Aktual',
                             type: 'bar',
                             barMaxWidth: 16,
-                            data: ordered.map((r) => r.lastAktual),
-                            itemStyle: { color: '#cbd5e1', borderRadius: [0, 6, 6, 0] },
+                            cursor: 'pointer',
+                            data: ordered.map((r) => ({
+                                value: r.lastAktual,
+                                itemStyle: {
+                                    color: activeStockScope === r.label ? '#204473' : '#cbd5e1',
+                                    borderRadius: [0, 6, 6, 0],
+                                },
+                            })),
                             label: {
                                 show: true,
                                 position: 'right',
@@ -956,7 +1054,7 @@ export default function ModulOperasional({
         }
 
         return null
-    }, [modul, filtered, regions, stockMatrix])
+    }, [modul, filtered, regions, stockMatrix, activeStockScope])
 
     // Ringkasan KPI (selalu dari semua data: Realisasi + Alokasi) + Growth YTD per kartu
     const salesTotals = useMemo(() => {
@@ -1448,34 +1546,121 @@ export default function ModulOperasional({
             )}
 
             {/* Grafik Visualisasi */}
-            {chartMeta && (
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
-                        <div>
-                            <h2 className="text-sm font-bold text-slate-800">
-                                {modul === 'Penjualan' ? 'Penjualan per Provinsi' : modul === 'Stok' ? 'Stok per Provinsi' : modul}
-                            </h2>
-                            <p className="mt-0.5 text-xs text-slate-400">Periode {periodSubLabel}</p>
+            {modul === 'Stok' && chartMeta && stockMonthlyChartOption ? (
+                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+                    {/* Kiri: Tren Stok Bulanan (Aktual vs Safety) */}
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="mb-4 flex flex-wrap items-start justify-between gap-3 sm:items-center">
+                            <div>
+                                <h2 className="text-sm font-bold text-slate-800">Tren Stok Bulanan</h2>
+                                <p className="mt-0.5 text-xs text-slate-400">
+                                    {activeStockScope === 'NASIONAL' ? 'Nasional' : activeStockScope} · Jan–Des {periodSubLabel}
+                                </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                                {activeStockScope !== 'NASIONAL' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setStockTrendScope('NASIONAL')}
+                                        className="rounded-xl border border-[#25A6D9]/30 bg-[#25A6D9]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#204473] transition hover:bg-[#25A6D9]/20"
+                                    >
+                                        Reset Nasional
+                                    </button>
+                                )}
+                                <select
+                                    value={activeStockScope}
+                                    onChange={(e) => setStockTrendScope(e.target.value)}
+                                    aria-label="Pilih cakupan wilayah tren stok"
+                                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#204473] outline-none transition focus:border-[#25A6D9]"
+                                >
+                                    <option value="NASIONAL">Nasional</option>
+                                    {stockProvinceOptions.map((prov) => (
+                                        <option key={prov} value={prov}>
+                                            {prov}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
-                            <BarChart3 size={18} />
-                        </div>
-                    </div>
+                        {filtered.length > 0 ? (
+                            <ReactECharts
+                                option={stockMonthlyChartOption}
+                                style={{ height: 340, width: '100%' }}
+                                notMerge
+                                lazyUpdate
+                            />
+                        ) : (
+                            <div className="flex h-48 items-center justify-center text-sm text-slate-400">
+                                Tidak ada data untuk filter ini.
+                            </div>
+                        )}
+                    </section>
 
-                    {filtered.length > 0 ? (
-                        <ReactECharts
-                            option={chartMeta.option}
-                            style={{ height: chartMeta.chartHeight, width: '100%' }}
-                            notMerge
-                            lazyUpdate
-                        />
-                    ) : (
-                        <div className="flex h-48 items-center justify-center text-sm text-slate-400">
-                            Tidak ada data untuk filter ini.
+                    {/* Kanan: Stok per Provinsi (Posisi Terakhir) — Klik Bar untuk Filter Kiri */}
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
+                            <div>
+                                <h2 className="text-sm font-bold text-slate-800">Stok per Provinsi</h2>
+                                <p className="mt-0.5 text-xs text-slate-400">
+                                    {stockMatrix.lastMonthIdx >= 0
+                                        ? `Posisi ${MONTHS[stockMatrix.lastMonthIdx]} ${activeYear || ''}`
+                                        : `Periode ${periodSubLabel}`}{' '}
+                                    · Klik bar untuk lihat tren bulanan
+                                </p>
+                            </div>
+
+                            <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
+                                <BarChart3 size={18} />
+                            </div>
                         </div>
-                    )}
-                </section>
+
+                        {filtered.length > 0 ? (
+                            <ReactECharts
+                                option={chartMeta.option}
+                                style={{ height: chartMeta.chartHeight, width: '100%' }}
+                                onEvents={stockProvChartEvents}
+                                notMerge
+                                lazyUpdate
+                            />
+                        ) : (
+                            <div className="flex h-48 items-center justify-center text-sm text-slate-400">
+                                Tidak ada data untuk filter ini.
+                            </div>
+                        )}
+                    </section>
+                </div>
+            ) : (
+                chartMeta && (
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
+                            <div>
+                                <h2 className="text-sm font-bold text-slate-800">
+                                    {modul === 'Penjualan' ? 'Penjualan per Provinsi' : modul}
+                                </h2>
+                                <p className="mt-0.5 text-xs text-slate-400">Periode {periodSubLabel}</p>
+                            </div>
+
+                            <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
+                                <BarChart3 size={18} />
+                            </div>
+                        </div>
+
+                        {filtered.length > 0 ? (
+                            <ReactECharts
+                                option={chartMeta.option}
+                                style={{ height: chartMeta.chartHeight, width: '100%' }}
+                                notMerge
+                                lazyUpdate
+                            />
+                        ) : (
+                            <div className="flex h-48 items-center justify-center text-sm text-slate-400">
+                                Tidak ada data untuk filter ini.
+                            </div>
+                        )}
+                    </section>
+                )
             )}
 
             {/* Tampilan Khusus Informasi AI (Cards) atau Rincian Data */}
