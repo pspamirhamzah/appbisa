@@ -1600,7 +1600,7 @@ export default function ManajemenData() {
                       </option>
                     ))}
                   </select>
-                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
                 </div>
               )}
@@ -1625,7 +1625,7 @@ export default function ManajemenData() {
                       </option>
                     ))}
                   </select>
-                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
                 </div>
               )}
@@ -1644,7 +1644,7 @@ export default function ManajemenData() {
                     <option value="REALISASI">REALISASI</option>
                     <option value="ALOKASI">ALOKASI</option>
                   </select>
-                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
                 </div>
               )}
@@ -1663,7 +1663,7 @@ export default function ManajemenData() {
                     <option value="AKTUAL">AKTUAL</option>
                     {stockHasSafetyForSector && <option value="SAFETY">SAFETY</option>}
                   </select>
-                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
                 </div>
               )}
@@ -1683,7 +1683,7 @@ export default function ManajemenData() {
                       <option value="KANTONG">KANTONG</option>
                       <option value="CURAH">CURAH</option>
                     </select>
-                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
                   </div>
                   <div>
@@ -1699,7 +1699,7 @@ export default function ManajemenData() {
                       <option value="TRUK">TRUK</option>
                       <option value="KAPAL">KAPAL</option>
                     </select>
-                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
                   </div>
                 </>
@@ -1722,7 +1722,7 @@ export default function ManajemenData() {
                       </option>
                     ))}
                   </select>
-                    <ChevronDown size=15 className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
                 </div>
               )}
