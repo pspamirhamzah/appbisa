@@ -132,6 +132,10 @@ function App() {
 
   const [activePage, setActivePage] = useState('Dashboard')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sectorExpanded, setSectorExpanded] = useState(false)
+  const [productExpanded, setProductExpanded] = useState(false)
+  const sectorPillRef = useRef<HTMLDivElement>(null)
+  const productDockRef = useRef<HTMLDivElement>(null)
   const [selectedYear, setSelectedYear] = useState('')
   const [sector, setSector] = useState('SEC001')
   const [selectedProduct, setSelectedProduct] = useState('')
@@ -349,6 +353,24 @@ async function loadDashboardData() {
       return getText(a.NAMA_PRODUK).localeCompare(getText(b.NAMA_PRODUK), 'id')
     })
   }, [productSectorData, productData, sector, activePage, lini1Data, hargaGlobalData])
+
+  useEffect(() => {
+    setSectorExpanded(false)
+    setProductExpanded(false)
+  }, [activePage])
+
+  useEffect(() => {
+    function handleOutside(e: PointerEvent) {
+      if (sectorExpanded && sectorPillRef.current && !sectorPillRef.current.contains(e.target as Node)) {
+        setSectorExpanded(false)
+      }
+      if (productExpanded && productDockRef.current && !productDockRef.current.contains(e.target as Node)) {
+        setProductExpanded(false)
+      }
+    }
+    document.addEventListener('pointerdown', handleOutside)
+    return () => document.removeEventListener('pointerdown', handleOutside)
+  }, [sectorExpanded, productExpanded])
 
   useEffect(() => {
     if (availableProducts.length === 0) return setSelectedProduct('')
@@ -1028,10 +1050,49 @@ async function loadDashboardData() {
             <h1 className="font-['Plus_Jakarta_Sans'] text-2xl font-extrabold tracking-tight text-[#204473] sm:text-3xl">{pageTitle}</h1>
           </div>
 
-          {/* Sticky Floating Pill Sektor (selalu terlihat saat scroll) */}
+          {/* Sticky Floating Pill Sektor (HP: ringkas auto-hide; Desktop: terbuka penuh) */}
           {showSectorChips && (
             <div className="sticky top-4 z-20 mb-6 flex justify-center">
-              <div className={`grid w-full max-w-sm ${visibleSectorChips.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} items-center gap-1 rounded-full border border-slate-200/90 bg-white/90 p-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-md sm:inline-flex sm:w-auto sm:max-w-none`}>
+              {/* Mobile (< sm): Compact expandable pill */}
+              <div
+                ref={sectorPillRef}
+                className="inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/90 p-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-md transition-all duration-200 sm:hidden"
+              >
+                {!sectorExpanded ? (
+                  <button
+                    type="button"
+                    onClick={() => setSectorExpanded(true)}
+                    aria-expanded={false}
+                    aria-label="Pilih sektor"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#204473] px-4 py-1.5 text-xs font-bold text-white shadow-sm transition active:scale-95"
+                  >
+                    <span>{visibleSectorChips.find((s) => s.id === sector)?.label ?? visibleSectorChips[0]?.label ?? 'Sektor'}</span>
+                    {visibleSectorChips.length > 1 && <ChevronDown size={13} className="text-[#7dd3fc]" />}
+                  </button>
+                ) : (
+                  visibleSectorChips.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        setSector(s.id)
+                        setSelectedProduct('')
+                        setSectorExpanded(false)
+                      }}
+                      className={`rounded-full px-3.5 py-1.5 text-center text-xs font-bold transition ${
+                        sector === s.id
+                          ? 'bg-[#204473] text-white shadow-sm'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))
+                )}
+              </div>
+
+              {/* Desktop (sm+): Selalu terbuka */}
+              <div className="hidden items-center gap-1 rounded-full border border-slate-200/90 bg-white/90 p-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-md sm:inline-flex">
                 {visibleSectorChips.map((s) => (
                   <button
                     key={s.id}
@@ -1287,7 +1348,46 @@ async function loadDashboardData() {
           {showProductDock && (
             <>
               <div className="h-5 w-px bg-slate-200" />
-              <div className="flex items-center gap-1 pr-0.5">
+              {/* Mobile (< sm): Compact expandable pill */}
+              <div ref={productDockRef} className="flex items-center gap-1 pr-0.5 sm:hidden">
+                {!productExpanded || availableProducts.length <= 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => availableProducts.length > 1 && setProductExpanded(true)}
+                    aria-expanded={false}
+                    aria-label="Pilih produk"
+                    className="inline-flex items-center gap-1 rounded-full bg-[#204473] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition active:scale-95"
+                  >
+                    <span>{productName(activeProduct) || getText(availableProducts[0]?.NAMA_PRODUK)}</span>
+                    {availableProducts.length > 1 && <ChevronDown size={13} className="text-[#7dd3fc]" />}
+                  </button>
+                ) : (
+                  availableProducts.map((product) => {
+                    const productId = getText(product.PRODUK_ID)
+                    const isActive = activeProduct === productId
+                    return (
+                      <button
+                        key={productId}
+                        type="button"
+                        onClick={() => {
+                          setSelectedProduct(productId)
+                          setProductExpanded(false)
+                        }}
+                        className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                          isActive
+                            ? 'bg-[#204473] text-white shadow-sm'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        }`}
+                      >
+                        {getText(product.NAMA_PRODUK)}
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+
+              {/* Desktop (sm+): Selalu terbuka */}
+              <div className="hidden items-center gap-1 pr-0.5 sm:flex">
                 {availableProducts.map((product) => {
                   const productId = getText(product.PRODUK_ID)
                   const isActive = activeProduct === productId
