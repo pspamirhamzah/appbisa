@@ -58,6 +58,7 @@ interface ModulOperasionalProps {
 
 type SortDir = 'asc' | 'desc'
 type SalesTableTab = 'REALISASI' | 'ALOKASI' | 'CAPAIAN'
+type StockTableTab = 'AKTUAL' | 'SAFETY' | 'RASIO'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 const MONTHS_UPPER = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES']
@@ -121,6 +122,7 @@ export default function ModulOperasional({
     const [filterSector, setFilterSector] = useState('')
     const [filterProduct, setFilterProduct] = useState('')
     const [salesTab, setSalesTab] = useState<SalesTableTab>('REALISASI')
+    const [stockTab, setStockTab] = useState<StockTableTab>('AKTUAL')
     const [search, setSearch] = useState('')
     const [page, setPage] = useState(1)
 
@@ -191,7 +193,7 @@ export default function ModulOperasional({
     }, [modul, rawRows, sectors, sectorChips])
 
     const activeSector =
-        modul === 'Penjualan'
+        modul === 'Penjualan' || modul === 'Stok'
             ? selectedSector && sectorChips.some((s) => s.id === selectedSector)
                 ? selectedSector
                 : filterSector && sectorChips.some((s) => s.id === filterSector)
@@ -235,7 +237,7 @@ export default function ModulOperasional({
     }, [availableProducts])
 
     const activeProduct =
-        modul === 'Penjualan' && selectedProduct && availableProducts.some((p) => p.id === selectedProduct)
+        (modul === 'Penjualan' || modul === 'Stok') && selectedProduct && availableProducts.some((p) => p.id === selectedProduct)
             ? selectedProduct
             : filterProduct && availableProducts.some((p) => p.id === filterProduct)
               ? filterProduct
@@ -387,6 +389,122 @@ export default function ModulOperasional({
         return { rows, totalsRealisasi, totalsAlokasi, grandRealisasi, grandAlokasi, grandPct }
     }, [modul, filtered, regions, matrixSortKey, matrixSortDir, salesTab])
 
+    // =====================================================
+    // MATRIKS BULANAN STOK (PROVINSI x JAN..DES + AKHIR)
+    // =====================================================
+    const stockMatrix = useMemo(() => {
+        if (modul !== 'Stok') {
+            return {
+                rows: [] as Array<{
+                    label: string
+                    wilayahId: string
+                    aktual: number[]
+                    safety: number[]
+                    aktualIds: string[]
+                    safetyIds: string[]
+                    lastAktual: number
+                    lastSafety: number
+                    pct: number
+                }>,
+                totalsAktual: Array.from({ length: 12 }, () => 0),
+                totalsSafety: Array.from({ length: 12 }, () => 0),
+                grandAktual: 0,
+                grandSafety: 0,
+                grandPct: 0,
+                lastMonthIdx: -1,
+            }
+        }
+
+        const byProv: Record<
+            string,
+            {
+                wilayahId: string
+                aktual: number[]
+                safety: number[]
+                aktualIds: string[]
+                safetyIds: string[]
+            }
+        > = {}
+        let maxMonthIdx = -1
+
+        filtered.forEach((r) => {
+            const m = Number(txt(r.PERIODE).slice(5, 7))
+            if (m < 1 || m > 12) return
+            const wId = txt(r.WILAYAH_ID)
+            const label = wId ? regionName(wId) : 'LAINNYA'
+            if (!byProv[label]) {
+                byProv[label] = {
+                    wilayahId: wId,
+                    aktual: Array.from({ length: 12 }, () => 0),
+                    safety: Array.from({ length: 12 }, () => 0),
+                    aktualIds: Array.from({ length: 12 }, () => ''),
+                    safetyIds: Array.from({ length: 12 }, () => ''),
+                }
+            }
+            const jenis = txt(r.JENIS_STOK).toUpperCase()
+            const val = num(r.TONASE)
+            const recId = txt(r.RECORD_ID)
+            if (val > 0 && m - 1 > maxMonthIdx) maxMonthIdx = m - 1
+            if (jenis === 'AKTUAL') {
+                byProv[label].aktual[m - 1] += val
+                if (recId) byProv[label].aktualIds[m - 1] = recId
+            } else if (jenis === 'SAFETY') {
+                byProv[label].safety[m - 1] += val
+                if (recId) byProv[label].safetyIds[m - 1] = recId
+            }
+        })
+
+        const totalsAktual = Array.from({ length: 12 }, () => 0)
+        const totalsSafety = Array.from({ length: 12 }, () => 0)
+
+        const rows = Object.entries(byProv).map(([label, d]) => {
+            let lastAktual = 0
+            let lastSafety = 0
+            let lastAktMonth = -1
+            let lastSafMonth = -1
+            for (let i = 0; i < 12; i++) {
+                totalsAktual[i] += d.aktual[i]
+                totalsSafety[i] += d.safety[i]
+                if (d.aktual[i] > 0) lastAktMonth = i
+                if (d.safety[i] > 0) lastSafMonth = i
+            }
+            const refIdx = maxMonthIdx >= 0 ? maxMonthIdx : Math.max(lastAktMonth, lastSafMonth)
+            if (refIdx >= 0) {
+                lastAktual = d.aktual[refIdx] > 0 ? d.aktual[refIdx] : lastAktMonth >= 0 ? d.aktual[lastAktMonth] : 0
+                lastSafety = d.safety[refIdx] > 0 ? d.safety[refIdx] : lastSafMonth >= 0 ? d.safety[lastSafMonth] : 0
+            }
+            const pct = lastSafety > 0 ? (lastAktual / lastSafety) * 100 : 0
+            return {
+                label,
+                wilayahId: d.wilayahId,
+                aktual: d.aktual,
+                safety: d.safety,
+                aktualIds: d.aktualIds,
+                safetyIds: d.safetyIds,
+                lastAktual,
+                lastSafety,
+                pct,
+            }
+        })
+
+        rows.sort((a, b) => {
+            if (matrixSortKey === 'LABEL') {
+                return matrixSortDir === 'asc'
+                    ? a.label.localeCompare(b.label, 'id')
+                    : b.label.localeCompare(a.label, 'id')
+            }
+            const valA = stockTab === 'SAFETY' ? a.lastSafety : stockTab === 'RASIO' ? a.pct : a.lastAktual
+            const valB = stockTab === 'SAFETY' ? b.lastSafety : stockTab === 'RASIO' ? b.pct : b.lastAktual
+            return matrixSortDir === 'asc' ? valA - valB : valB - valA
+        })
+
+        const grandAktual = maxMonthIdx >= 0 ? totalsAktual[maxMonthIdx] : 0
+        const grandSafety = maxMonthIdx >= 0 ? totalsSafety[maxMonthIdx] : 0
+        const grandPct = grandSafety > 0 ? (grandAktual / grandSafety) * 100 : 0
+
+        return { rows, totalsAktual, totalsSafety, grandAktual, grandSafety, grandPct, lastMonthIdx: maxMonthIdx }
+    }, [modul, filtered, regions, matrixSortKey, matrixSortDir, stockTab])
+
     function toggleMatrixSort(key: 'LABEL' | 'TOTAL') {
         if (matrixSortKey === key) {
             setMatrixSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
@@ -450,7 +568,38 @@ export default function ModulOperasional({
         let headers: string[] = []
         let rows: (string | number)[][] = []
 
-        if (modul === 'Penjualan') {
+        if (modul === 'Stok') {
+            if (stockMatrix.rows.length === 0) return
+            headers = ['PROVINSI', ...MONTHS_UPPER, 'AKHIR']
+            rows = stockMatrix.rows.map((r) => {
+                const cells = MONTHS_UPPER.map((_, idx) => {
+                    if (stockTab === 'AKTUAL') return Math.round(r.aktual[idx])
+                    if (stockTab === 'SAFETY') return Math.round(r.safety[idx])
+                    return r.safety[idx] > 0 ? Number(((r.aktual[idx] / r.safety[idx]) * 100).toFixed(1)) : 0
+                })
+                const endCell =
+                    stockTab === 'AKTUAL'
+                        ? Math.round(r.lastAktual)
+                        : stockTab === 'SAFETY'
+                          ? Math.round(r.lastSafety)
+                          : Number(r.pct.toFixed(1))
+                return [r.label, ...cells, endCell]
+            })
+            const totalCells = MONTHS_UPPER.map((_, idx) => {
+                if (stockTab === 'AKTUAL') return Math.round(stockMatrix.totalsAktual[idx])
+                if (stockTab === 'SAFETY') return Math.round(stockMatrix.totalsSafety[idx])
+                return stockMatrix.totalsSafety[idx] > 0
+                    ? Number(((stockMatrix.totalsAktual[idx] / stockMatrix.totalsSafety[idx]) * 100).toFixed(1))
+                    : 0
+            })
+            const grandCell =
+                stockTab === 'AKTUAL'
+                    ? Math.round(stockMatrix.grandAktual)
+                    : stockTab === 'SAFETY'
+                      ? Math.round(stockMatrix.grandSafety)
+                      : Number(stockMatrix.grandPct.toFixed(1))
+            rows.push(['TOTAL', ...totalCells, grandCell])
+        } else if (modul === 'Penjualan') {
             if (salesMatrix.rows.length === 0) return
             headers = ['PROVINSI', ...MONTHS_UPPER, 'TOTAL']
             rows = salesMatrix.rows.map((r) => {
@@ -533,7 +682,7 @@ export default function ModulOperasional({
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         const slug = modul.toLowerCase().replace(/\s+/g, '-')
-        const tabSuffix = modul === 'Penjualan' ? `-${salesTab.toLowerCase()}` : ''
+        const tabSuffix = modul === 'Penjualan' ? `-${salesTab.toLowerCase()}` : modul === 'Stok' ? `-${stockTab.toLowerCase()}` : ''
         a.href = url
         a.download = `${slug}${tabSuffix}-${activeYear || 'semua'}.csv`
         a.click()
@@ -643,31 +792,83 @@ export default function ModulOperasional({
         }
 
         if (modul === 'Stok') {
-            const byMonth = Array.from({ length: 12 }, () => 0)
-            filtered.forEach((r) => {
-                const m = Number(txt(r.PERIODE).slice(5, 7))
-                if (m >= 1 && m <= 12) byMonth[m - 1] += num(r.TONASE)
+            const ordered = [...stockMatrix.rows]
+                .sort((a, b) => (b.lastAktual || b.lastSafety) - (a.lastAktual || a.lastSafety))
+                .reverse()
+            const byLabel: Record<string, { aktual: number; safety: number }> = {}
+            ordered.forEach((r) => {
+                byLabel[r.label] = { aktual: r.lastAktual, safety: r.lastSafety }
             })
+            const monthText = stockMatrix.lastMonthIdx >= 0 ? MONTHS[stockMatrix.lastMonthIdx] : ''
             return {
                 option: {
-                    tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${fmt(v)} ton` },
-                    grid: { left: 15, right: 20, top: 20, bottom: 25, containLabel: true },
-                    xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#64748b', fontSize: 10 } },
-                    yAxis: {
+                    tooltip: {
+                        trigger: 'axis',
+                        axisPointer: { type: 'shadow' },
+                        formatter: (params: Array<{ name: string }>) => {
+                            const label = params[0]?.name ?? ''
+                            const item = byLabel[label] ?? { aktual: 0, safety: 0 }
+                            const gap = item.aktual - item.safety
+                            const pct = item.safety > 0 ? (item.aktual / item.safety) * 100 : 0
+                            return [
+                                `<div style="font-weight:700;margin-bottom:4px">${label}${monthText ? ` (${monthText})` : ''}</div>`,
+                                `Stok Aktual: <b>${fmt(item.aktual)} ton</b>`,
+                                `Stok Safety: <b>${fmt(item.safety)} ton</b>`,
+                                `Selisih: <b>${fmt(gap)} ton</b>`,
+                                `Kecukupan: <b>${fmt(pct, 1)}%</b>`,
+                            ].join('<br/>')
+                        },
+                    },
+                    legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
+                    grid: { left: 6, right: 86, top: 12, bottom: 38, containLabel: true },
+                    xAxis: {
                         type: 'value',
-                        axisLabel: { color: '#64748b', fontSize: 10, formatter: (v: number) => fmtCompact(v) },
+                        splitNumber: 3,
+                        axisLabel: {
+                            color: '#64748b',
+                            fontSize: 10,
+                            hideOverlap: true,
+                            formatter: (v: number) => fmtCompact(v),
+                        },
+                        splitLine: { lineStyle: { color: '#f1f5f9' } },
+                    },
+                    yAxis: {
+                        type: 'category',
+                        data: ordered.map((r) => r.label),
+                        axisLabel: { color: '#334155', fontSize: 11, width: 96, overflow: 'truncate' },
                     },
                     series: [
                         {
                             name: 'Stok Aktual',
                             type: 'bar',
-                            data: byMonth,
-                            itemStyle: { color: '#25A6D9', borderRadius: [6, 6, 0, 0] },
+                            barMaxWidth: 16,
+                            data: ordered.map((r) => r.lastAktual),
+                            itemStyle: { color: '#cbd5e1', borderRadius: [0, 6, 6, 0] },
+                            label: {
+                                show: true,
+                                position: 'right',
+                                color: '#1e293b',
+                                fontSize: 10,
+                                fontWeight: 600,
+                                formatter: (p: { dataIndex: number; value: number }) => {
+                                    const saf = ordered[p.dataIndex]?.lastSafety ?? 0
+                                    const pct = saf > 0 ? ` · ${fmt((p.value / saf) * 100, 0)}%` : ''
+                                    return `${fmtCompact(p.value)}${pct}`
+                                },
+                            },
+                        },
+                        {
+                            name: 'Stok Safety',
+                            type: 'bar',
+                            barMaxWidth: 14,
+                            data: ordered.map((r) => r.lastSafety),
+                            itemStyle: { color: '#fb7185', borderRadius: [0, 6, 6, 0] },
+                            label: { show: false },
                         },
                     ],
                 },
-                totalGroups: 12,
-                chartHeight: 300,
+                totalGroups: ordered.length,
+                chartHeight: Math.max(300, ordered.length * 36 + 70),
             }
         }
 
@@ -764,7 +965,7 @@ export default function ModulOperasional({
         }
 
         return null
-    }, [modul, filtered, regions])
+    }, [modul, filtered, regions, stockMatrix])
 
     // Ringkasan KPI (selalu dari semua data: Realisasi + Alokasi) + Growth YTD per kartu
     const salesTotals = useMemo(() => {
@@ -909,12 +1110,74 @@ export default function ModulOperasional({
             ]
         }
         if (modul === 'Stok') {
-            const total = filtered.reduce((s, r) => s + num(r.TONASE), 0)
-            const wilayahCount = new Set(filtered.map((r) => txt(r.WILAYAH_ID)).filter(Boolean)).size
+            const refIdx = stockMatrix.lastMonthIdx
+            const refMonthNum = refIdx >= 0 ? refIdx + 1 : 0
+            const refMonthLabel = refIdx >= 0 ? `${MONTHS[refIdx]} ${activeYear}` : periodSubLabel
+            const prevYear = activeYear && /^\d{4}$/.test(activeYear) ? String(Number(activeYear) - 1) : ''
+
+            let prevAktual = 0
+            let prevSafety = 0
+            if (prevYear && refMonthNum > 0) {
+                rawRows.forEach((r) => {
+                    const m = Number(txt(r.PERIODE).slice(5, 7))
+                    if (
+                        txt(r.PERIODE).startsWith(prevYear) &&
+                        m === refMonthNum &&
+                        (!activeSector || txt(r.SEKTOR_ID) === activeSector) &&
+                        (!activeProduct || txt(r.PRODUK_ID) === activeProduct)
+                    ) {
+                        const j = txt(r.JENIS_STOK).toUpperCase()
+                        if (j === 'AKTUAL') prevAktual += num(r.TONASE)
+                        else if (j === 'SAFETY') prevSafety += num(r.TONASE)
+                    }
+                })
+            }
+
+            const gap = stockMatrix.grandAktual - stockMatrix.grandSafety
+            const prevGap = prevAktual - prevSafety
+            const growthAktual = prevAktual > 0 ? ((stockMatrix.grandAktual - prevAktual) / prevAktual) * 100 : null
+            const growthSafety = prevSafety > 0 ? ((stockMatrix.grandSafety - prevSafety) / prevSafety) * 100 : null
+            const growthGap = prevGap !== 0 && (prevAktual > 0 || prevSafety > 0) ? ((gap - prevGap) / Math.abs(prevGap)) * 100 : null
+            const prevPct = prevSafety > 0 ? (prevAktual / prevSafety) * 100 : 0
+            const growthPct = prevSafety > 0 && stockMatrix.grandSafety > 0 ? stockMatrix.grandPct - prevPct : null
+
             return [
-                { label: 'Akumulasi Stok Aktual', value: fmt(total, 0), unit: 'ton', sub: periodSubLabel, icon: Warehouse, tone: 'emerald' },
-                { label: 'Cakupan Wilayah', value: fmt(wilayahCount, 0), unit: 'Provinsi', sub: 'Wilayah tercatat', icon: Globe2, tone: 'slate' },
-                { label: 'Jumlah Record', value: filtered.length.toLocaleString('id-ID'), sub: 'Data stok aktual', icon: BarChart3, tone: 'teal' },
+                {
+                    label: 'Stok Aktual',
+                    value: fmt(stockMatrix.grandAktual, 0),
+                    unit: 'ton',
+                    sub: `Posisi ${refMonthLabel}`,
+                    icon: Warehouse,
+                    tone: 'emerald',
+                    ytdGrowth: growthAktual,
+                },
+                {
+                    label: 'Stok Safety',
+                    value: fmt(stockMatrix.grandSafety, 0),
+                    unit: 'ton',
+                    sub: `Posisi ${refMonthLabel}`,
+                    icon: Package,
+                    tone: 'rose',
+                    ytdGrowth: growthSafety,
+                },
+                {
+                    label: 'Selisih vs Safety',
+                    value: fmt(gap, 0),
+                    unit: 'ton',
+                    sub: 'Aktual - Safety',
+                    icon: Scale,
+                    tone: gap >= 0 ? 'teal' : 'amber',
+                    ytdGrowth: growthGap,
+                },
+                {
+                    label: 'Rasio Kecukupan',
+                    value: stockMatrix.grandSafety > 0 ? `${fmt(stockMatrix.grandPct, 1)}%` : '—',
+                    sub: 'Aktual vs Safety',
+                    icon: Target,
+                    tone: stockMatrix.grandPct >= 100 ? 'teal' : stockMatrix.grandPct >= 80 ? 'amber' : 'rose',
+                    ytdGrowth: growthPct,
+                    ytdSuffix: '% pts',
+                },
             ]
         }
         if (modul === 'Distribusi') {
@@ -952,7 +1215,7 @@ export default function ModulOperasional({
             { label: 'Periode Tercatat', value: `${new Set(filtered.map((r) => txt(r.PERIODE))).size}`, unit: 'Bulan', sub: periodSubLabel, icon: CalendarDays, tone: 'slate' },
             { label: 'Kategori', value: `${new Set(filtered.map((r) => txt(r.KATEGORI)).filter(Boolean)).size}`, unit: 'Topik', sub: 'INFO_AI', icon: BarChart3, tone: 'teal' },
         ]
-    }, [modul, filtered, salesTotals, periodSubLabel])
+    }, [modul, filtered, salesTotals, stockMatrix, periodSubLabel, activeYear, activeSector, activeProduct, rawRows])
 
 
 
@@ -997,25 +1260,25 @@ export default function ModulOperasional({
 
     const canInlineEdit =
         userRole === 'ADMIN' &&
-        modul === 'Penjualan' &&
-        (salesTab === 'REALISASI' || salesTab === 'ALOKASI') &&
         /^\d{4}$/.test(activeYear) &&
-        Boolean(activeProduct)
+        Boolean(activeProduct) &&
+        ((modul === 'Penjualan' && (salesTab === 'REALISASI' || salesTab === 'ALOKASI')) ||
+            (modul === 'Stok' && (stockTab === 'AKTUAL' || stockTab === 'SAFETY')))
 
     function openCellEdit(
-        row: (typeof salesMatrix.rows)[number],
+        row: { label: string; wilayahId: string; pasar?: string; isKorporasi?: boolean },
         monthIdx: number,
+        currentVal: number,
+        recordId: string,
     ) {
         if (!canInlineEdit) return
-        const currentVal = salesTab === 'REALISASI' ? row.realisasi[monthIdx] : row.alokasi[monthIdx]
-        const recordId = salesTab === 'REALISASI' ? row.realisasiIds[monthIdx] : row.alokasiIds[monthIdx]
         setEditError('')
         setEditTonase(currentVal > 0 ? String(currentVal) : '')
         setEditingCell({
             label: row.label,
             wilayahId: row.wilayahId,
             pasar: row.pasar || row.label,
-            isKorporasi: row.isKorporasi,
+            isKorporasi: Boolean(row.isKorporasi),
             monthIdx,
             recordId,
         })
@@ -1031,27 +1294,43 @@ export default function ModulOperasional({
         }
 
         const periodeStr = `${activeYear}-${String(editingCell.monthIdx + 1).padStart(2, '0')}`
-        const jenis = salesTab === 'REALISASI' ? 'REALISASI' : 'ALOKASI'
-        const sheet = editingCell.isKorporasi ? 'KORPORASI' : 'PENJUALAN'
-        const item: DataRecord = editingCell.isKorporasi
-            ? {
-                  ...(editingCell.recordId ? { RECORD_ID: editingCell.recordId } : {}),
-                  PERIODE: periodeStr,
-                  SEKTOR_ID: 'SEC003',
-                  PASAR: editingCell.pasar,
-                  PRODUK_ID: activeProduct,
-                  JENIS_DATA: jenis,
-                  TONASE: parsed,
-              }
-            : {
-                  ...(editingCell.recordId ? { RECORD_ID: editingCell.recordId } : {}),
-                  PERIODE: periodeStr,
-                  SEKTOR_ID: activeSector,
-                  PRODUK_ID: activeProduct,
-                  WILAYAH_ID: editingCell.wilayahId,
-                  JENIS_DATA: jenis,
-                  TONASE: parsed,
-              }
+        let sheet: 'PENJUALAN' | 'KORPORASI' | 'STOK' = 'PENJUALAN'
+        let item: DataRecord
+
+        if (modul === 'Stok') {
+            sheet = 'STOK'
+            item = {
+                ...(editingCell.recordId ? { RECORD_ID: editingCell.recordId } : {}),
+                PERIODE: periodeStr,
+                SEKTOR_ID: activeSector,
+                PRODUK_ID: activeProduct,
+                WILAYAH_ID: editingCell.wilayahId,
+                JENIS_STOK: stockTab === 'SAFETY' ? 'SAFETY' : 'AKTUAL',
+                TONASE: parsed,
+            }
+        } else if (editingCell.isKorporasi) {
+            sheet = 'KORPORASI'
+            item = {
+                ...(editingCell.recordId ? { RECORD_ID: editingCell.recordId } : {}),
+                PERIODE: periodeStr,
+                SEKTOR_ID: 'SEC003',
+                PASAR: editingCell.pasar,
+                PRODUK_ID: activeProduct,
+                JENIS_DATA: salesTab === 'REALISASI' ? 'REALISASI' : 'ALOKASI',
+                TONASE: parsed,
+            }
+        } else {
+            sheet = 'PENJUALAN'
+            item = {
+                ...(editingCell.recordId ? { RECORD_ID: editingCell.recordId } : {}),
+                PERIODE: periodeStr,
+                SEKTOR_ID: activeSector,
+                PRODUK_ID: activeProduct,
+                WILAYAH_ID: editingCell.wilayahId,
+                JENIS_DATA: salesTab === 'REALISASI' ? 'REALISASI' : 'ALOKASI',
+                TONASE: parsed,
+            }
+        }
 
         setEditSaving(true)
         setEditError('')
@@ -1125,7 +1404,7 @@ export default function ModulOperasional({
             </div>
 
             {/* Filter Bar (untuk modul selain Penjualan) */}
-            {modul !== 'Penjualan' && (
+            {modul !== 'Penjualan' && modul !== 'Stok' && (
                 <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                     <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${['Distribusi', 'Informasi AI'].includes(modul) && (availableSectors as DataRecord[]).length > 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                         <div className="relative lg:col-span-2">
@@ -1183,7 +1462,7 @@ export default function ModulOperasional({
                     <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
                         <div>
                             <h2 className="text-sm font-bold text-slate-800">
-                                {modul === 'Penjualan' ? 'Penjualan per Provinsi' : modul}
+                                {modul === 'Penjualan' ? 'Penjualan per Provinsi' : modul === 'Stok' ? 'Stok per Provinsi' : modul}
                             </h2>
                             <p className="mt-0.5 text-xs text-slate-400">Periode {periodSubLabel}</p>
                         </div>
@@ -1242,7 +1521,31 @@ export default function ModulOperasional({
                             <div>
                                 <h2 className="text-sm font-bold text-slate-800">Rincian Data {modul}</h2>
                                 <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                                    {modul === 'Penjualan' ? (
+                                    {modul === 'Stok' ? (
+                                        <>
+                                            <span>{stockMatrix.rows.length} wilayah</span>
+                                            <span>·</span>
+                                            <span>
+                                                {stockTab === 'AKTUAL'
+                                                    ? 'Aktual'
+                                                    : stockTab === 'SAFETY'
+                                                      ? 'Safety'
+                                                      : 'Kecukupan'}
+                                                :{' '}
+                                                <strong className="text-[#204473]">
+                                                    {stockTab === 'RASIO'
+                                                        ? `${fmt(stockMatrix.grandPct, 1)}%`
+                                                        : `${fmt(stockTab === 'AKTUAL' ? stockMatrix.grandAktual : stockMatrix.grandSafety, 0)} ton`}
+                                                </strong>
+                                            </span>
+                                            {canInlineEdit && (
+                                                <>
+                                                    <span className="hidden sm:inline">·</span>
+                                                    <span className="hidden text-[#25A6D9] sm:inline">Klik angka untuk edit</span>
+                                                </>
+                                            )}
+                                        </>
+                                    ) : modul === 'Penjualan' ? (
                                         <>
                                             <span>{salesMatrix.rows.length} wilayah</span>
                                             <span>·</span>
@@ -1285,7 +1588,7 @@ export default function ModulOperasional({
                                 aria-label="Export CSV"
                                 title="Export CSV"
                                 onClick={handleExportCsv}
-                                disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : sorted.length === 0}
+                                disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : modul === 'Stok' ? stockMatrix.rows.length === 0 : sorted.length === 0}
                                 className="inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-200 p-2 text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 sm:hidden"
                             >
                                 <Download size={15} />
@@ -1293,6 +1596,31 @@ export default function ModulOperasional({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
+                            {modul === 'Stok' && (
+                                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
+                                    {(
+                                        [
+                                            ['AKTUAL', 'Aktual'],
+                                            ['SAFETY', 'Safety'],
+                                            ['RASIO', '% vs Safety'],
+                                        ] as [StockTableTab, string][]
+                                    ).map(([key, label]) => (
+                                        <button
+                                            key={key}
+                                            type="button"
+                                            onClick={() => { setStockTab(key); setPage(1) }}
+                                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                                                stockTab === key
+                                                    ? 'bg-[#204473] text-white shadow-sm'
+                                                    : 'text-slate-600 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+
                             {modul === 'Penjualan' && (
                                 <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
                                     {(
@@ -1323,7 +1651,7 @@ export default function ModulOperasional({
                                 aria-label="Export CSV"
                                 title="Export CSV"
                                 onClick={handleExportCsv}
-                                disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : sorted.length === 0}
+                                disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : modul === 'Stok' ? stockMatrix.rows.length === 0 : sorted.length === 0}
                                 className="hidden items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 sm:inline-flex"
                             >
                                 <Download size={15} />
@@ -1332,7 +1660,301 @@ export default function ModulOperasional({
                         </div>
                     </div>
 
-                    {modul === 'Penjualan' ? (
+                    {modul === 'Stok' ? (
+                        <>
+                            {/* TAMPILAN MOBILE STOK: KARTU TAP-TO-EXPAND */}
+                            <div className="space-y-2.5 p-3 md:hidden">
+                                {stockMatrix.rows.length === 0 ? (
+                                    <div className="px-4 py-10 text-center text-sm text-slate-400">
+                                        <Activity className="mx-auto mb-2 text-slate-300" size={28} />
+                                        Tidak ada data stok yang cocok.
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div className="rounded-2xl bg-gradient-to-r from-[#204473] to-[#1a375e] p-4 text-white shadow-sm">
+                                            <button
+                                                type="button"
+                                                onClick={() => toggleCard('__STOK_TOTAL__')}
+                                                className="flex w-full items-center justify-between gap-3 text-left"
+                                            >
+                                                <div>
+                                                    <div className="text-[10px] font-bold uppercase tracking-widest text-[#7dd3fc]">
+                                                        POSISI STOK NASIONAL
+                                                    </div>
+                                                    <div className="mt-0.5 text-xs text-sky-100/80">
+                                                        Tap untuk rincian Jan–Des
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center gap-2.5">
+                                                    <div className="text-right">
+                                                        <div className="text-lg font-bold tabular-nums">
+                                                            {stockTab === 'RASIO'
+                                                                ? `${fmt(stockMatrix.grandPct, 1)}%`
+                                                                : fmt(stockTab === 'AKTUAL' ? stockMatrix.grandAktual : stockMatrix.grandSafety, 0)}
+                                                            {stockTab !== 'RASIO' && <span className="ml-1 text-xs font-medium text-[#7dd3fc]">ton</span>}
+                                                        </div>
+                                                        {stockTab !== 'RASIO' && stockMatrix.grandSafety > 0 && (
+                                                            <div className="text-[11px] font-medium text-[#7dd3fc]">
+                                                                Kecukupan {fmt(stockMatrix.grandPct, 1)}%
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <ChevronDown
+                                                        size={16}
+                                                        className={`text-[#7dd3fc] transition-transform ${
+                                                            expandedCards['__STOK_TOTAL__'] ? 'rotate-180' : ''
+                                                        }`}
+                                                    />
+                                                </div>
+                                            </button>
+
+                                            {expandedCards['__STOK_TOTAL__'] && (
+                                                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
+                                                    {MONTHS_UPPER.map((m, idx) => (
+                                                        <div key={m} className="rounded-xl bg-white/10 px-2.5 py-2 text-center backdrop-blur-xs">
+                                                            <div className="text-[10px] font-semibold text-[#7dd3fc]">{m}</div>
+                                                            <div className="mt-0.5 text-xs font-bold tabular-nums text-white">
+                                                                {stockTab === 'AKTUAL'
+                                                                    ? stockMatrix.totalsAktual[idx] > 0 ? fmt(stockMatrix.totalsAktual[idx], 0) : '-'
+                                                                    : stockTab === 'SAFETY'
+                                                                      ? stockMatrix.totalsSafety[idx] > 0 ? fmt(stockMatrix.totalsSafety[idx], 0) : '-'
+                                                                      : stockMatrix.totalsSafety[idx] > 0 ? `${fmt((stockMatrix.totalsAktual[idx] / stockMatrix.totalsSafety[idx]) * 100, 0)}%` : '-'}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {stockMatrix.rows.map((row, rIdx) => {
+                                            const isOpen = Boolean(expandedCards[`stok_${row.label}`])
+                                            return (
+                                                <div
+                                                    key={row.label}
+                                                    className={`rounded-2xl border p-4 transition ${
+                                                        isOpen ? 'border-[#25A6D9]/40 bg-[#25A6D9]/5 shadow-xs' : 'border-slate-200/80 bg-white'
+                                                    }`}
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleCard(`stok_${row.label}`)}
+                                                        className="flex w-full items-center justify-between gap-3 text-left"
+                                                    >
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-slate-100 px-1 text-[10px] font-bold tabular-nums text-slate-500">
+                                                                    {rIdx + 1}
+                                                                </span>
+                                                                <span className="truncate text-sm font-bold text-slate-800">{row.label}</span>
+                                                            </div>
+                                                            {row.lastSafety > 0 && (
+                                                                <span className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${getCapaianTone(row.pct)}`}>
+                                                                    vs Safety {fmt(row.pct, 0)}%
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="flex items-center gap-2">
+                                                            <div className="text-right">
+                                                                <div className="text-sm font-bold tabular-nums text-slate-900">
+                                                                    {stockTab === 'RASIO'
+                                                                        ? row.lastSafety > 0 ? `${fmt(row.pct, 1)}%` : '-'
+                                                                        : fmt(stockTab === 'AKTUAL' ? row.lastAktual : row.lastSafety, 0)}
+                                                                </div>
+                                                                {stockTab !== 'RASIO' && <div className="text-[10px] text-slate-400">ton</div>}
+                                                            </div>
+                                                            <ChevronDown
+                                                                size={16}
+                                                                className={`text-slate-400 transition-transform ${
+                                                                    isOpen ? 'rotate-180 text-[#204473]' : ''
+                                                                }`}
+                                                            />
+                                                        </div>
+                                                    </button>
+
+                                                    {isOpen && (
+                                                        <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
+                                                            {MONTHS_UPPER.map((m, idx) => (
+                                                                <button
+                                                                    key={m}
+                                                                    type="button"
+                                                                    disabled={!canInlineEdit}
+                                                                    onClick={() =>
+                                                                        openCellEdit(
+                                                                            row,
+                                                                            idx,
+                                                                            stockTab === 'AKTUAL' ? row.aktual[idx] : row.safety[idx],
+                                                                            stockTab === 'AKTUAL' ? row.aktualIds[idx] : row.safetyIds[idx],
+                                                                        )
+                                                                    }
+                                                                    className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${
+                                                                        canInlineEdit
+                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                            : 'cursor-default'
+                                                                    }`}
+                                                                >
+                                                                    <div className="text-[10px] font-semibold text-slate-400">{m}</div>
+                                                                    <div className="mt-0.5 text-xs font-bold tabular-nums text-slate-800">
+                                                                        {stockTab === 'AKTUAL'
+                                                                            ? row.aktual[idx] > 0 ? fmt(row.aktual[idx], 0) : '-'
+                                                                            : stockTab === 'SAFETY'
+                                                                              ? row.safety[idx] > 0 ? fmt(row.safety[idx], 0) : '-'
+                                                                              : row.safety[idx] > 0 ? `${fmt((row.aktual[idx] / row.safety[idx]) * 100, 0)}%` : '-'}
+                                                                    </div>
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )
+                                        })}
+                                    </>
+                                )}
+                            </div>
+
+                            {/* TAMPILAN DESKTOP STOK: MATRIKS 14 KOLOM (PROVINSI x JAN..DES + AKHIR) */}
+                            <div className="hidden overflow-x-auto md:block">
+                                <table className="w-full min-w-[980px] border-collapse text-left text-xs">
+                                    <thead className="border-b border-slate-200 bg-slate-50/90 text-[10px] uppercase tracking-wider text-slate-500">
+                                        <tr>
+                                            <th className="px-4 py-3.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleMatrixSort('LABEL')}
+                                                    className={`inline-flex items-center gap-1 font-bold uppercase tracking-wider ${
+                                                        matrixSortKey === 'LABEL' ? 'text-[#204473]' : 'text-slate-600'
+                                                    }`}
+                                                >
+                                                    <span>Provinsi</span>
+                                                    {matrixSortKey === 'LABEL' ? (
+                                                        matrixSortDir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />
+                                                    ) : (
+                                                        <ArrowUpDown size={12} className="opacity-40" />
+                                                    )}
+                                                </button>
+                                            </th>
+                                            {MONTHS_UPPER.map((m) => (
+                                                <th key={m} className="px-2.5 py-3.5 text-right font-bold text-slate-500">
+                                                    {m}
+                                                </th>
+                                            ))}
+                                            <th className="border-l border-slate-200/80 bg-[#204473]/5 px-4 py-3.5 text-right">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleMatrixSort('TOTAL')}
+                                                    className={`ml-auto inline-flex items-center justify-end gap-1 font-bold uppercase tracking-wider ${
+                                                        matrixSortKey === 'TOTAL' ? 'text-[#204473]' : 'text-slate-700'
+                                                    }`}
+                                                >
+                                                    <span>Akhir</span>
+                                                    {matrixSortKey === 'TOTAL' ? (
+                                                        matrixSortDir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />
+                                                    ) : (
+                                                        <ArrowUpDown size={12} className="opacity-40" />
+                                                    )}
+                                                </button>
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {stockMatrix.rows.map((row, rIdx) => (
+                                            <tr key={row.label} className="transition-colors even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
+                                                <td className="px-4 py-3">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[10px] font-bold tabular-nums text-slate-500">
+                                                            {rIdx + 1}
+                                                        </span>
+                                                        <span className="font-semibold text-slate-800">{row.label}</span>
+                                                    </div>
+                                                </td>
+                                                {MONTHS_UPPER.map((m, idx) => {
+                                                    const val =
+                                                        stockTab === 'AKTUAL'
+                                                            ? row.aktual[idx]
+                                                            : stockTab === 'SAFETY'
+                                                              ? row.safety[idx]
+                                                              : row.safety[idx] > 0 ? (row.aktual[idx] / row.safety[idx]) * 100 : 0
+                                                    const isEmpty = stockTab === 'RASIO' ? row.safety[idx] === 0 : val === 0
+                                                    return (
+                                                        <td
+                                                            key={m}
+                                                            onClick={() =>
+                                                                canInlineEdit &&
+                                                                openCellEdit(
+                                                                    row,
+                                                                    idx,
+                                                                    stockTab === 'AKTUAL' ? row.aktual[idx] : row.safety[idx],
+                                                                    stockTab === 'AKTUAL' ? row.aktualIds[idx] : row.safetyIds[idx],
+                                                                )
+                                                            }
+                                                            title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
+                                                            className={`px-2.5 py-3 text-right tabular-nums transition ${
+                                                                isEmpty ? 'text-slate-300' : 'font-medium text-slate-700'
+                                                            } ${
+                                                                canInlineEdit
+                                                                    ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:font-bold hover:text-[#204473]'
+                                                                    : ''
+                                                            }`}
+                                                        >
+                                                            {isEmpty ? '-' : stockTab === 'RASIO' ? `${fmt(val, 0)}%` : fmt(val, 0)}
+                                                        </td>
+                                                    )
+                                                })}
+                                                <td className="border-l border-slate-200/70 bg-[#204473]/[0.03] px-4 py-3 text-right font-bold tabular-nums text-slate-900">
+                                                    {stockTab === 'RASIO' && row.lastSafety > 0 ? (
+                                                        <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${getCapaianTone(row.pct)}`}>
+                                                            {fmt(row.pct, 1)}%
+                                                        </span>
+                                                    ) : stockTab === 'RASIO' ? (
+                                                        '-'
+                                                    ) : (
+                                                        fmt(stockTab === 'AKTUAL' ? row.lastAktual : row.lastSafety, 0)
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                        {stockMatrix.rows.length === 0 && (
+                                            <tr>
+                                                <td colSpan={14} className="px-4 py-10 text-center text-sm text-slate-400">
+                                                    <Activity className="mx-auto mb-2 text-slate-300" size={28} />
+                                                    Tidak ada data stok yang cocok.
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                    {stockMatrix.rows.length > 0 && (
+                                        <tfoot>
+                                            <tr className="border-t-2 border-slate-200 bg-slate-100/90 font-bold text-slate-900">
+                                                <td className="px-4 py-3.5 text-[11px] uppercase tracking-wider text-slate-700">
+                                                    Total Nasional
+                                                </td>
+                                                {MONTHS_UPPER.map((m, idx) => {
+                                                    const val =
+                                                        stockTab === 'AKTUAL'
+                                                            ? stockMatrix.totalsAktual[idx]
+                                                            : stockTab === 'SAFETY'
+                                                              ? stockMatrix.totalsSafety[idx]
+                                                              : stockMatrix.totalsSafety[idx] > 0
+                                                                ? (stockMatrix.totalsAktual[idx] / stockMatrix.totalsSafety[idx]) * 100
+                                                                : 0
+                                                    const isEmpty = stockTab === 'RASIO' ? stockMatrix.totalsSafety[idx] === 0 : val === 0
+                                                    return (
+                                                        <td key={m} className="px-2.5 py-3.5 text-right tabular-nums text-slate-800">
+                                                            {isEmpty ? '-' : stockTab === 'RASIO' ? `${fmt(val, 0)}%` : fmt(val, 0)}
+                                                        </td>
+                                                    )
+                                                })}
+                                                <td className="border-l border-[#204473] bg-[#204473] px-4 py-3.5 text-right tabular-nums text-white">
+                                                    {stockTab === 'RASIO'
+                                                        ? stockMatrix.grandSafety > 0 ? `${fmt(stockMatrix.grandPct, 1)}%` : '-'
+                                                        : fmt(stockTab === 'AKTUAL' ? stockMatrix.grandAktual : stockMatrix.grandSafety, 0)}
+                                                </td>
+                                            </tr>
+                                        </tfoot>
+                                    )}
+                                </table>
+                            </div>
+                        </>
+                    ) : modul === 'Penjualan' ? (
                         <>
                             {/* TAMPILAN MOBILE: KARTU TAP-TO-EXPAND (TANPA GESER SAMPING) */}
                             <div className="space-y-2.5 p-3 md:hidden">
@@ -1474,7 +2096,7 @@ export default function ModulOperasional({
                                                                     key={m}
                                                                     type="button"
                                                                     disabled={!canInlineEdit}
-                                                                    onClick={() => openCellEdit(row, idx)}
+                                                                    onClick={() => openCellEdit(row, idx, salesTab === 'REALISASI' ? row.realisasi[idx] : row.alokasi[idx], salesTab === 'REALISASI' ? row.realisasiIds[idx] : row.alokasiIds[idx])}
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${
                                                                         canInlineEdit
                                                                             ? 'cursor-pointer hover:border-emerald-300 hover:bg-emerald-50/50 active:scale-95'
@@ -1562,7 +2184,7 @@ export default function ModulOperasional({
                                                     return (
                                                         <td
                                                             key={m}
-                                                            onClick={() => canInlineEdit && openCellEdit(row, idx)}
+                                                            onClick={() => canInlineEdit && openCellEdit(row, idx, salesTab === 'REALISASI' ? row.realisasi[idx] : row.alokasi[idx], salesTab === 'REALISASI' ? row.realisasiIds[idx] : row.alokasiIds[idx])}
                                                             title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
                                                             className={`px-2.5 py-3 text-right tabular-nums transition ${
                                                                 isEmpty ? 'text-slate-300' : 'font-medium text-slate-700'
@@ -1723,7 +2345,7 @@ export default function ModulOperasional({
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <div>
                                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#25A6D9]">
-                                    Edit Cepat {salesTab === 'REALISASI' ? 'Realisasi' : 'Alokasi'}
+                                    Edit Cepat {modul === 'Stok' ? (stockTab === 'SAFETY' ? 'Stok Safety' : 'Stok Aktual') : salesTab === 'REALISASI' ? 'Realisasi' : 'Alokasi'}
                                 </div>
                                 <h3 className="text-base font-bold text-slate-900">{editingCell.label}</h3>
                             </div>
