@@ -139,7 +139,7 @@ function App() {
   const [selectedYear, setSelectedYear] = useState('')
   const [sector, setSector] = useState('SEC001')
   const [selectedProduct, setSelectedProduct] = useState('')
-  const [selectedProvince, setSelectedProvince] = useState('')
+  const [selectedProvince, setSelectedProvince] = useState('NASIONAL')
 
   const [salesData, setSalesData] = useState<DataRecord[]>([])
   const [stockData, setStockData] = useState<DataRecord[]>([])
@@ -492,114 +492,6 @@ async function loadDashboardData() {
   const kpiNpk = useMemo(() => calculateCategoryKPI('NPK'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds])
   const productName = (id: string) => getText(productData.find((i) => getText(i.PRODUK_ID) === id)?.NAMA_PRODUK) || id
 
-  const trendOption = useMemo(() => {
-    const monthly = Array.from({ length: 12 }, () => ({ alokasi: 0, realisasi: 0, stok: 0 }))
-    filteredSales.forEach((row) => {
-      const match = /^(\d{4})-(\d{1,2})$/.exec(getText(row.PERIODE))
-      if (!match || match[1] !== activeYear) return
-      const m = Number(match[2])
-      if (m < 1 || m > 12) return
-      const jenis = getText(row.JENIS_DATA).toUpperCase()
-      if (jenis === 'ALOKASI') monthly[m - 1].alokasi += parseNumber(row.TONASE)
-      if (jenis === 'REALISASI') monthly[m - 1].realisasi += parseNumber(row.TONASE)
-    })
-    filteredStock.forEach((row) => {
-      const match = /^(\d{4})-(\d{1,2})$/.exec(getText(row.PERIODE))
-      if (!match || match[1] !== activeYear) return
-      const m = Number(match[2])
-      if (m >= 1 && m <= 12) monthly[m - 1].stok += parseNumber(row.TONASE)
-    })
-
-    return {
-      tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${formatTon(v)} ton` },
-      legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
-      grid: { left: 15, right: 20, top: 20, bottom: 45, containLabel: true },
-      xAxis: { type: 'category', data: MONTH_SHORT_NAMES, axisLabel: { color: '#64748b', fontSize: 10 }, axisLine: { lineStyle: { color: '#e2e8f0' } } },
-      yAxis: {
-        type: 'value',
-        axisLabel: {
-          color: '#64748b',
-          fontSize: 10,
-          formatter: (v: number) => new Intl.NumberFormat('id-ID', { notation: 'compact', maximumFractionDigits: 1 }).format(v),
-        },
-        splitLine: { lineStyle: { color: '#f1f5f9' } },
-      },
-      series: [
-        {
-          name: 'Stok',
-          type: 'bar',
-          barWidth: '48%',
-          data: monthly.map((i) => i.stok),
-          itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
-        },
-        {
-          name: 'Alokasi',
-          type: 'line',
-          smooth: true,
-          showSymbol: false,
-          lineStyle: { width: 2.5, color: '#fb7185' },
-          itemStyle: { color: '#fb7185' },
-          data: monthly.map((i) => i.alokasi),
-        },
-        {
-          name: 'Realisasi',
-          type: 'line',
-          smooth: true,
-          showSymbol: false,
-          lineStyle: {
-            width: 3,
-            color: '#55A63F',
-          },
-          itemStyle: { color: '#55A63F' },
-          areaStyle: {
-            color: {
-              type: 'linear',
-              x: 0,
-              y: 0,
-              x2: 0,
-              y2: 1,
-              colorStops: [
-                { offset: 0, color: 'rgba(85, 166, 63, 0.24)' },
-                { offset: 1, color: 'rgba(85, 166, 63, 0.0)' },
-              ],
-            },
-          },
-          data: monthly.map((i) => i.realisasi),
-        },
-      ],
-    }
-  }, [filteredSales, filteredStock, activeYear])
-
-  const productOption = useMemo(() => {
-    const totals: Record<string, number> = {}
-    filteredSalesBySector.forEach((row) => {
-      if (getText(row.JENIS_DATA).toUpperCase() !== 'REALISASI') return
-      const id = getText(row.PRODUK_ID)
-      if (id) totals[id] = (totals[id] ?? 0) + parseNumber(row.TONASE)
-    })
-    const data = Object.entries(totals).map(([id, value]) => ({ name: productName(id), value })).filter((i) => i.value > 0)
-    return {
-      color: ['#204473', '#25A6D9', '#55A63F', '#F2A341', '#94a3b8'],
-      tooltip: {
-        trigger: 'item',
-        formatter: (p: { name: string; value: number; percent: number }) => `${p.name}<br/>${formatTon(p.value)} ton (${p.percent}%)`,
-      },
-      legend: { orient: 'horizontal', bottom: 0, textStyle: { color: '#64748b', fontSize: 10 } },
-      series: [
-        {
-          name: 'Realisasi Produk',
-          type: 'pie',
-          radius: ['43%', '70%'],
-          center: ['50%', '43%'],
-          avoidLabelOverlap: true,
-          itemStyle: { borderRadius: 5, borderColor: '#fff', borderWidth: 2 },
-          label: { show: false },
-          data,
-        },
-      ],
-    }
-  }, [filteredSalesBySector, productData])
-
   const availableProvinces = useMemo(() => {
     const presentIds = new Set([
       ...filteredSales.map((r) => getText(r.WILAYAH_ID)).filter(Boolean),
@@ -609,30 +501,39 @@ async function loadDashboardData() {
     return base.sort((a, b) => getText(a.NAMA_WILAYAH).localeCompare(getText(b.NAMA_WILAYAH), 'id'))
   }, [regionData, filteredSales, filteredStock])
 
-  const defaultProvinceId = useMemo(() => {
-    const sumsel = availableProvinces.find((r) => getText(r.NAMA_WILAYAH).toUpperCase().includes('SUMATERA SELATAN'))
-    return getText(sumsel?.WILAYAH_ID) || getText(availableProvinces[0]?.WILAYAH_ID) || ''
-  }, [availableProvinces])
-
   const activeProvince = useMemo(() => {
-    if (selectedProvince && availableProvinces.some((r) => getText(r.WILAYAH_ID) === selectedProvince)) {
+    if (selectedProvince !== 'NASIONAL' && availableProvinces.some((r) => getText(r.WILAYAH_ID) === selectedProvince)) {
       return selectedProvince
     }
-    return defaultProvinceId
-  }, [selectedProvince, availableProvinces, defaultProvinceId])
+    return 'NASIONAL'
+  }, [selectedProvince, availableProvinces])
 
-  const provinceSales = useMemo(
-    () => filteredSales.filter((r) => getText(r.WILAYAH_ID) === activeProvince),
+  const activeProvinceName = useMemo(() => {
+    if (activeProvince === 'NASIONAL') return 'NASIONAL'
+    return getText(availableProvinces.find((r) => getText(r.WILAYAH_ID) === activeProvince)?.NAMA_WILAYAH) || 'Provinsi'
+  }, [availableProvinces, activeProvince])
+
+  const scopedSales = useMemo(
+    () => (activeProvince === 'NASIONAL' ? filteredSales : filteredSales.filter((r) => getText(r.WILAYAH_ID) === activeProvince)),
     [filteredSales, activeProvince],
   )
-  const provinceStock = useMemo(
-    () => filteredStock.filter((r) => getText(r.WILAYAH_ID) === activeProvince),
+
+  const scopedStock = useMemo(
+    () => (activeProvince === 'NASIONAL' ? filteredStock : filteredStock.filter((r) => getText(r.WILAYAH_ID) === activeProvince)),
     [filteredStock, activeProvince],
   )
 
-  const provinceTrendOption = useMemo(() => {
+  const scopedSalesBySector = useMemo(
+    () =>
+      activeProvince === 'NASIONAL'
+        ? filteredSalesBySector
+        : filteredSalesBySector.filter((r) => getText(r.WILAYAH_ID) === activeProvince),
+    [filteredSalesBySector, activeProvince],
+  )
+
+  const dashboardTrendOption = useMemo(() => {
     const monthly = Array.from({ length: 12 }, () => ({ alokasi: 0, realisasi: 0, stok: 0 }))
-    provinceSales.forEach((row) => {
+    scopedSales.forEach((row) => {
       const match = /^(\d{4})-(\d{1,2})$/.exec(getText(row.PERIODE))
       if (!match || match[1] !== activeYear) return
       const m = Number(match[2])
@@ -641,7 +542,7 @@ async function loadDashboardData() {
       if (jenis === 'ALOKASI') monthly[m - 1].alokasi += parseNumber(row.TONASE)
       if (jenis === 'REALISASI') monthly[m - 1].realisasi += parseNumber(row.TONASE)
     })
-    provinceStock.forEach((row) => {
+    scopedStock.forEach((row) => {
       const match = /^(\d{4})-(\d{1,2})$/.exec(getText(row.PERIODE))
       if (!match || match[1] !== activeYear) return
       const m = Number(match[2])
@@ -706,21 +607,11 @@ async function loadDashboardData() {
         },
       ],
     }
-  }, [provinceSales, provinceStock, activeYear])
+  }, [scopedSales, scopedStock, activeYear])
 
-  const provinceSalesBySector = useMemo(
-    () => filteredSalesBySector.filter((r) => getText(r.WILAYAH_ID) === activeProvince),
-    [filteredSalesBySector, activeProvince],
-  )
-
-  const activeProvinceName = useMemo(
-    () => getText(availableProvinces.find((r) => getText(r.WILAYAH_ID) === activeProvince)?.NAMA_WILAYAH) || 'Provinsi',
-    [availableProvinces, activeProvince],
-  )
-
-  const provinceProductOption = useMemo(() => {
+  const dashboardProductOption = useMemo(() => {
     const totals: Record<string, number> = {}
-    provinceSalesBySector.forEach((row) => {
+    scopedSalesBySector.forEach((row) => {
       if (getText(row.JENIS_DATA).toUpperCase() !== 'REALISASI') return
       const id = getText(row.PRODUK_ID)
       if (id) totals[id] = (totals[id] ?? 0) + parseNumber(row.TONASE)
@@ -746,7 +637,97 @@ async function loadDashboardData() {
         },
       ],
     }
-  }, [provinceSalesBySector, productData])
+  }, [scopedSalesBySector, productData])
+
+  // Snapshot Ringkasan Lintas Modul untuk Dashboard (Stok, Distribusi, Lini 1, Harga Global)
+  const operationalSnapshots = useMemo(() => {
+    // 1. Stok (bulan terakhir posisi tahun aktif)
+    const aktByMonth = Array.from({ length: 12 }, () => 0)
+    const safByMonth = Array.from({ length: 12 }, () => 0)
+    let lastStokIdx = -1
+    stockData.forEach((r) => {
+      if (
+        getYearFromPeriod(getText(r.PERIODE)) !== activeYear ||
+        (sector && getText(r.SEKTOR_ID) !== sector) ||
+        (activeProduct && getText(r.PRODUK_ID) !== activeProduct)
+      ) {
+        return
+      }
+      const m = getMonthFromPeriod(getText(r.PERIODE))
+      if (m < 1 || m > 12) return
+      const val = parseNumber(r.TONASE)
+      const j = getText(r.JENIS_STOK).toUpperCase()
+      if (j === 'AKTUAL') aktByMonth[m - 1] += val
+      else if (j === 'SAFETY') safByMonth[m - 1] += val
+      if (val > 0 && m - 1 > lastStokIdx) lastStokIdx = m - 1
+    })
+    const stokAktual = lastStokIdx >= 0 ? aktByMonth[lastStokIdx] : 0
+    const stokSafety = lastStokIdx >= 0 ? safByMonth[lastStokIdx] : 0
+    const stokPct = stokSafety > 0 ? (stokAktual / stokSafety) * 100 : 0
+    const stokMonthLabel = lastStokIdx >= 0 ? `${MONTH_SHORT_NAMES[lastStokIdx]} ${activeYear}` : activeYear || '—'
+
+    // 2. Distribusi
+    let distTotal = 0
+    let distTruk = 0
+    let distKapal = 0
+    distribusiData.forEach((r) => {
+      if (
+        getYearFromPeriod(getText(r.PERIODE)) !== activeYear ||
+        (sector && getText(r.SEKTOR_ID) !== sector) ||
+        (activeProduct && getText(r.PRODUK_ID) !== activeProduct)
+      ) {
+        return
+      }
+      const val = parseNumber(r.TONASE)
+      const tr = getText(r.TRANSPORTASI).toUpperCase()
+      distTotal += val
+      if (tr === 'TRUK') distTruk += val
+      else if (tr === 'KAPAL') distKapal += val
+    })
+    const trukPct = distTotal > 0 ? (distTruk / distTotal) * 100 : 0
+    const kapalPct = distTotal > 0 ? (distKapal / distTotal) * 100 : 0
+
+    // 3. Lini 1
+    let l1Prod = 0
+    let l1Exp = 0
+    lini1Data.forEach((r) => {
+      if (getYearFromPeriod(getText(r.PERIODE)) !== activeYear) return
+      if (activeProduct && getText(r.PRODUK_ID) !== activeProduct) return
+      l1Prod += parseNumber(r.PRODUKSI)
+      l1Exp += parseNumber(r.CURAH) + parseNumber(r.SUBSIDI) + parseNumber(r.NON_SUBSIDI)
+    })
+    const l1Pct = l1Prod > 0 ? (l1Exp / l1Prod) * 100 : 0
+
+    // 4. Harga Global
+    const normProd = (s: string) => s.trim().toUpperCase().replace('AMMONIA', 'AMONIA')
+    const activeProdNorm = activeProduct ? normProd(productName(activeProduct)) : ''
+    const byMarket: Record<string, { sum: number; count: number }> = {}
+    const filteredHg = hargaGlobalData.filter((r) => getYearFromPeriod(getText(r.PERIODE)) === activeYear)
+    const matchedHg = activeProdNorm
+      ? filteredHg.filter((r) => normProd(getText(r.PRODUK)) === activeProdNorm)
+      : filteredHg
+    const hgSource = matchedHg.length > 0 ? matchedHg : filteredHg
+    hgSource.forEach((r) => {
+      const val = parseNumber(r.HARGA)
+      if (val <= 0) return
+      const mkt = getText(r.WILAYAH_PASAR) || 'GLOBAL'
+      if (!byMarket[mkt]) byMarket[mkt] = { sum: 0, count: 0 }
+      byMarket[mkt].sum += val
+      byMarket[mkt].count += 1
+    })
+    const marketAvgs = Object.entries(byMarket)
+      .map(([name, d]) => ({ name, avg: d.count > 0 ? d.sum / d.count : 0 }))
+      .sort((a, b) => b.avg - a.avg)
+    const hgGrandAvg =
+      marketAvgs.length > 0 ? marketAvgs.reduce((s, m) => s + m.avg, 0) / marketAvgs.length : 0
+
+    return {
+      stok: { aktual: stokAktual, safety: stokSafety, pct: stokPct, monthLabel: stokMonthLabel },
+      dist: { total: distTotal, truk: distTruk, kapal: distKapal, trukPct, kapalPct },
+      lini1: { prod: l1Prod, exp: l1Exp, pct: l1Pct },
+      harga: { avg: hgGrandAvg, markets: marketAvgs.slice(0, 3), totalMarkets: marketAvgs.length },
+    }
+  }, [stockData, distribusiData, lini1Data, hargaGlobalData, activeYear, sector, activeProduct, productData])
 
   const sectorChips = useMemo(
     () =>
@@ -1222,55 +1203,36 @@ async function loadDashboardData() {
                 })}
               </div>
 
-              <div className="mb-7 grid grid-cols-1 gap-5 xl:grid-cols-3">
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
-                  <div className="mb-5 flex items-center justify-between">
+              {/* Baris Grafik Utama: Penjualan & Stok (Filter Nasional / Provinsi) + Komposisi Produk */}
+              <div className="mb-6 grid grid-cols-1 gap-5 xl:grid-cols-3">
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
+                  <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div>
-                      <h2 className="text-sm font-bold text-slate-800">Tren Nasional</h2>
-                      <p className="mt-1 text-xs text-slate-400">Alokasi, realisasi, dan stok {activeProduct ? productName(activeProduct) : 'Produk'} {activeYear}</p>
-                    </div>
-                    <BarChart3 className="text-[#25A6D9]" size={21} />
-                  </div>
-                  {filteredSales.length > 0 || filteredStock.length > 0 ? (
-                    <ReactECharts option={trendOption} style={{ height: 290, width: '100%' }} notMerge lazyUpdate />
-                  ) : (
-                    <div className="flex min-h-[230px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">Belum ada data penjualan atau stok</div>
-                  )}
-                </section>
-
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <div className="mb-5 flex items-center justify-between">
-                    <div>
-                      <h2 className="text-sm font-bold text-slate-800">Komposisi Produk</h2>
-                      <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-400">NASIONAL</p>
-                    </div>
-                    <Activity className="text-[#25A6D9]" size={21} />
-                  </div>
-                  {filteredSalesBySector.some((r) => getText(r.JENIS_DATA).toUpperCase() === 'REALISASI') ? (
-                    <ReactECharts option={productOption} style={{ height: 290, width: '100%' }} notMerge lazyUpdate />
-                  ) : (
-                    <div className="flex min-h-[230px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">Belum ada data realisasi</div>
-                  )}
-                </section>
-              </div>
-
-              <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
-                  <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                    <div>
-                      <h2 className="text-sm font-bold text-slate-800">Tren per Provinsi</h2>
-                      <p className="mt-1 text-xs text-slate-400">Alokasi, realisasi, dan stok {activeProduct ? productName(activeProduct) : 'Produk'} {activeYear}</p>
+                      <h2 className="text-sm font-bold text-slate-800">Tren Penjualan & Stok</h2>
+                      <p className="mt-1 text-xs text-slate-400">
+                        {activeProvince === 'NASIONAL' ? 'Nasional' : activeProvinceName} · {activeProduct ? productName(activeProduct) : 'Produk'} {activeYear}
+                      </p>
                     </div>
 
-                    {availableProvinces.length > 0 && (
-                      <div className="group relative inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-2.5 pr-8 transition hover:border-emerald-300 focus-within:border-emerald-500 sm:self-auto">
-                        <MapPin size={15} className="shrink-0 text-emerald-700" />
+                    <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                      {activeProvince !== 'NASIONAL' && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedProvince('NASIONAL')}
+                          className="rounded-xl border border-[#25A6D9]/30 bg-[#25A6D9]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#204473] transition hover:bg-[#25A6D9]/20"
+                        >
+                          Reset Nasional
+                        </button>
+                      )}
+                      <div className="group relative inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-2.5 pr-8 transition hover:border-[#25A6D9] focus-within:border-[#25A6D9]">
+                        <MapPin size={14} className="shrink-0 text-[#204473]" />
                         <select
-                          aria-label="Filter Provinsi"
+                          aria-label="Filter Wilayah Grafik"
                           value={activeProvince}
                           onChange={(e) => setSelectedProvince(e.target.value)}
-                          className="cursor-pointer appearance-none bg-transparent text-xs font-bold text-slate-800 outline-none"
+                          className="cursor-pointer appearance-none bg-transparent text-xs font-bold text-[#204473] outline-none"
                         >
+                          <option value="NASIONAL">Nasional</option>
                           {availableProvinces.map((r) => (
                             <option key={getText(r.WILAYAH_ID)} value={getText(r.WILAYAH_ID)}>
                               {getText(r.NAMA_WILAYAH)}
@@ -1279,34 +1241,220 @@ async function loadDashboardData() {
                         </select>
                         <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                       </div>
-                    )}
+                    </div>
                   </div>
 
-                  {provinceSales.length > 0 || provinceStock.length > 0 ? (
-                    <ReactECharts option={provinceTrendOption} style={{ height: 290, width: '100%' }} notMerge lazyUpdate />
+                  {scopedSales.length > 0 || scopedStock.length > 0 ? (
+                    <ReactECharts option={dashboardTrendOption} style={{ height: 300, width: '100%' }} notMerge lazyUpdate />
                   ) : (
-                    <div className="flex min-h-[230px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
-                      Belum ada data penjualan atau stok untuk provinsi ini
+                    <div className="flex min-h-[240px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
+                      Belum ada data penjualan atau stok
                     </div>
                   )}
                 </section>
 
-                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <div className="mb-5 flex items-center justify-between">
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div className="mb-4 flex items-center justify-between">
                     <div>
                       <h2 className="text-sm font-bold text-slate-800">Komposisi Produk</h2>
                       <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{activeProvinceName}</p>
                     </div>
                     <Activity className="text-[#25A6D9]" size={21} />
                   </div>
-                  {provinceSalesBySector.some((r) => getText(r.JENIS_DATA).toUpperCase() === 'REALISASI') ? (
-                    <ReactECharts option={provinceProductOption} style={{ height: 290, width: '100%' }} notMerge lazyUpdate />
+                  {scopedSalesBySector.some((r) => getText(r.JENIS_DATA).toUpperCase() === 'REALISASI') ? (
+                    <ReactECharts option={dashboardProductOption} style={{ height: 300, width: '100%' }} notMerge lazyUpdate />
                   ) : (
-                    <div className="flex min-h-[230px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
-                      Belum ada data realisasi untuk provinsi ini
+                    <div className="flex min-h-[240px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
+                      Belum ada data realisasi
                     </div>
                   )}
                 </section>
+              </div>
+
+              {/* Ringkasan Operasional Lintas Modul (Stok, Distribusi, Lini 1, Harga Global) */}
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-800">Ringkasan Operasional</h2>
+                  <p className="mt-0.5 text-[11px] text-slate-400">Ketuk kartu untuk melihat rincian per modul</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {/* 1. Snapshot Stok */}
+                <button
+                  type="button"
+                  onClick={() => setActivePage('Stok')}
+                  className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#25A6D9]/50 hover:shadow-md"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#204473]">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#25A6D9]/15 text-[#204473]">
+                          <Warehouse size={14} />
+                        </span>
+                        Stok Akhir
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                        {operationalSnapshots.stok.monthLabel} <ArrowRight size={12} />
+                      </span>
+                    </div>
+                    <div className="mt-3 flex items-baseline gap-1.5">
+                      <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                        {formatTonRounded(operationalSnapshots.stok.aktual)}
+                      </span>
+                      <span className="text-xs font-medium text-slate-400">ton</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-3.5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-400">Safety: {formatTonRounded(operationalSnapshots.stok.safety)} t</span>
+                      <span
+                        className={`font-bold tabular-nums ${
+                          operationalSnapshots.stok.pct >= 100
+                            ? 'text-[#55A63F]'
+                            : operationalSnapshots.stok.pct >= 80
+                              ? 'text-[#F2A341]'
+                              : 'text-rose-600'
+                        }`}
+                      >
+                        {operationalSnapshots.stok.safety > 0 ? formatPercent(operationalSnapshots.stok.pct) : '—'}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full ${
+                          operationalSnapshots.stok.pct >= 100
+                            ? 'bg-[#55A63F]'
+                            : operationalSnapshots.stok.pct >= 80
+                              ? 'bg-[#F2A341]'
+                              : 'bg-rose-500'
+                        }`}
+                        style={{ width: `${Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                </button>
+
+                {/* 2. Snapshot Distribusi */}
+                <button
+                  type="button"
+                  onClick={() => setActivePage('Distribusi')}
+                  className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#25A6D9]/50 hover:shadow-md"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#204473]">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#55A63F]/15 text-[#3f832d]">
+                          <Package size={14} />
+                        </span>
+                        Distribusi
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                        {activeYear || '—'} <ArrowRight size={12} />
+                      </span>
+                    </div>
+                    <div className="mt-3 flex items-baseline gap-1.5">
+                      <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                        {formatTonRounded(operationalSnapshots.dist.total)}
+                      </span>
+                      <span className="text-xs font-medium text-slate-400">ton</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-3.5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-medium text-[#204473]">Truk {formatPercent(operationalSnapshots.dist.trukPct)}</span>
+                      <span className="font-medium text-rose-600">Kapal {formatPercent(operationalSnapshots.dist.kapalPct)}</span>
+                    </div>
+                    <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-full bg-[#25A6D9]" style={{ width: `${operationalSnapshots.dist.trukPct}%` }} />
+                      <div className="h-full bg-[#fb7185]" style={{ width: `${operationalSnapshots.dist.kapalPct}%` }} />
+                    </div>
+                  </div>
+                </button>
+
+                {/* 3. Snapshot Lini 1 */}
+                <button
+                  type="button"
+                  onClick={() => setActivePage('Lini 1')}
+                  className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#25A6D9]/50 hover:shadow-md"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#204473]">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#204473]/10 text-[#204473]">
+                          <Factory size={14} />
+                        </span>
+                        Produksi Lini 1
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                        {activeYear || '—'} <ArrowRight size={12} />
+                      </span>
+                    </div>
+                    <div className="mt-3 flex items-baseline gap-1.5">
+                      <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                        {formatTonRounded(operationalSnapshots.lini1.prod)}
+                      </span>
+                      <span className="text-xs font-medium text-slate-400">ton</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-3.5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-400">Keluar: {formatTonRounded(operationalSnapshots.lini1.exp)} t</span>
+                      <span className="font-bold tabular-nums text-[#55A63F]">
+                        {operationalSnapshots.lini1.prod > 0 ? formatPercent(operationalSnapshots.lini1.pct) : '—'}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full rounded-full bg-[#55A63F]"
+                        style={{ width: `${Math.min(Math.max(operationalSnapshots.lini1.pct, 0), 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                </button>
+
+                {/* 4. Snapshot Harga Global */}
+                <button
+                  type="button"
+                  onClick={() => setActivePage('Harga Global')}
+                  className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#25A6D9]/50 hover:shadow-md"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#204473]">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F2A341]/15 text-[#b46914]">
+                          <Globe2 size={14} />
+                        </span>
+                        Harga Global
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                        {operationalSnapshots.harga.totalMarkets} Pasar <ArrowRight size={12} />
+                      </span>
+                    </div>
+                    <div className="mt-3 flex items-baseline gap-1.5">
+                      <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                        ${formatTonRounded(operationalSnapshots.harga.avg)}
+                      </span>
+                      <span className="text-xs font-medium text-slate-400">/ ton</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 space-y-1 border-t border-slate-100 pt-2">
+                    {operationalSnapshots.harga.markets.length > 0 ? (
+                      operationalSnapshots.harga.markets.map((m) => (
+                        <div key={m.name} className="flex items-center justify-between text-[11px]">
+                          <span className="truncate text-slate-500">{m.name}</span>
+                          <span className="font-bold tabular-nums text-slate-700">${formatTonRounded(m.avg)}</span>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-[11px] text-slate-400">Belum ada data pasar</div>
+                    )}
+                  </div>
+                </button>
               </div>
 
             </>
