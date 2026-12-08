@@ -310,12 +310,33 @@ async function loadDashboardData() {
   const activeYear = availableYears.includes(selectedYear) ? selectedYear : availableYears[0] ?? ''
 
   const availableProducts = useMemo(() => {
-    const ignoreSector = activePage === 'Lini 1' || activePage === 'Harga Global'
-    const productIds = ignoreSector
-      ? []
-      : productSectorData
-          .filter((item) => getText(item.SEKTOR_ID) === sector)
-          .map((item) => getText(item.PRODUK_ID))
+    const normProd = (s: string) => s.trim().toUpperCase().replace('AMMONIA', 'AMONIA')
+
+    if (activePage === 'Lini 1') {
+      const lini1ProdIds = new Set(lini1Data.map((r) => getText(r.PRODUK_ID)).filter(Boolean))
+      const filtered = productData.filter((p) => isRowActive(p) && (lini1ProdIds.size === 0 || lini1ProdIds.has(getText(p.PRODUK_ID))))
+      return filtered.sort((a, b) => {
+        const aUrea = getText(a.NAMA_PRODUK).toUpperCase().includes('UREA') ? 0 : 1
+        const bUrea = getText(b.NAMA_PRODUK).toUpperCase().includes('UREA') ? 0 : 1
+        if (aUrea !== bUrea) return aUrea - bUrea
+        return getText(a.NAMA_PRODUK).localeCompare(getText(b.NAMA_PRODUK), 'id')
+      })
+    }
+
+    if (activePage === 'Harga Global') {
+      const hgProds = new Set(hargaGlobalData.map((r) => normProd(getText(r.PRODUK))).filter(Boolean))
+      const filtered = productData.filter((p) => isRowActive(p) && (hgProds.size === 0 || hgProds.has(normProd(getText(p.NAMA_PRODUK)))))
+      return filtered.sort((a, b) => {
+        const aUrea = getText(a.NAMA_PRODUK).toUpperCase().includes('UREA') ? 0 : 1
+        const bUrea = getText(b.NAMA_PRODUK).toUpperCase().includes('UREA') ? 0 : 1
+        if (aUrea !== bUrea) return aUrea - bUrea
+        return getText(a.NAMA_PRODUK).localeCompare(getText(b.NAMA_PRODUK), 'id')
+      })
+    }
+
+    const productIds = productSectorData
+      .filter((item) => getText(item.SEKTOR_ID) === sector)
+      .map((item) => getText(item.PRODUK_ID))
 
     const filtered = productData.filter((product) => {
       if (!isRowActive(product)) return false
@@ -329,7 +350,7 @@ async function loadDashboardData() {
       if (aUrea !== bUrea) return aUrea - bUrea
       return getText(a.NAMA_PRODUK).localeCompare(getText(b.NAMA_PRODUK), 'id')
     })
-  }, [productSectorData, productData, sector, activePage])
+  }, [productSectorData, productData, sector, activePage, lini1Data, hargaGlobalData])
 
   useEffect(() => {
     if (availableProducts.length === 0) return setSelectedProduct('')
