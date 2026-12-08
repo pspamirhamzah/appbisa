@@ -15,6 +15,7 @@ import {
     Factory,
     Globe2,
     LoaderCircle,
+    MapPin,
     Package,
     RotateCcw,
     Save,
@@ -1729,10 +1730,15 @@ export default function ModulOperasional({
                 { label: 'Wilayah Pasar', value: fmt(markets, 0), unit: 'Pasar', sub: `${filtered.length} titik harga`, icon: BarChart3, tone: 'slate' },
             ]
         }
+        const latestPeriod = [...filtered]
+            .map((r) => txt(r.PERIODE))
+            .filter(Boolean)
+            .sort((a, b) => b.localeCompare(a))[0]
         return [
             { label: 'Total Catatan AI', value: filtered.length.toLocaleString('id-ID'), sub: 'Kebijakan & wawasan', icon: Sparkles, tone: 'emerald' },
             { label: 'Periode Tercatat', value: `${new Set(filtered.map((r) => txt(r.PERIODE))).size}`, unit: 'Bulan', sub: periodSubLabel, icon: CalendarDays, tone: 'slate' },
             { label: 'Kategori', value: `${new Set(filtered.map((r) => txt(r.KATEGORI)).filter(Boolean)).size}`, unit: 'Topik', sub: 'INFO_AI', icon: BarChart3, tone: 'teal' },
+            { label: 'Update Terbaru', value: latestPeriod ? fmtPeriod(latestPeriod) : '—', sub: 'Catatan terakhir', icon: Globe2, tone: 'amber' },
         ]
     }, [modul, filtered, salesTotals, stockMatrix, distMatrix, lini1Matrix, hargaMatrix, periodSubLabel, activeYear, activeSector, activeProduct, rawRows])
 
@@ -1994,36 +2000,40 @@ export default function ModulOperasional({
                         </div>
 
                         <div className="flex w-full items-center gap-2 sm:w-auto">
-                            <select
-                                value={
-                                    modul === 'Penjualan'
-                                        ? activeSalesScope
+                            <div className="group relative flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-3 pr-8 transition hover:border-[#25A6D9] focus-within:border-[#25A6D9] sm:flex-initial sm:py-1.5 sm:pl-2.5">
+                                <MapPin size={14} className="shrink-0 text-[#204473]" />
+                                <select
+                                    value={
+                                        modul === 'Penjualan'
+                                            ? activeSalesScope
+                                            : modul === 'Stok'
+                                              ? activeStockScope
+                                              : activeDistScope
+                                    }
+                                    onChange={(e) =>
+                                        modul === 'Penjualan'
+                                            ? setSalesTrendScope(e.target.value)
+                                            : modul === 'Stok'
+                                              ? setStockTrendScope(e.target.value)
+                                              : setDistTrendScope(e.target.value)
+                                    }
+                                    aria-label="Pilih cakupan wilayah tren bulanan"
+                                    className="w-full cursor-pointer appearance-none bg-transparent text-xs font-bold text-[#204473] outline-none sm:w-auto"
+                                >
+                                    <option value={modul === 'Penjualan' && isKorporasiPenjualan ? 'ALL' : 'NASIONAL'}>{modul === 'Penjualan' && isKorporasiPenjualan ? 'All (DN & Ekspor)' : 'Nasional'}</option>
+                                    {(modul === 'Penjualan'
+                                        ? salesProvinceOptions
                                         : modul === 'Stok'
-                                          ? activeStockScope
-                                          : activeDistScope
-                                }
-                                onChange={(e) =>
-                                    modul === 'Penjualan'
-                                        ? setSalesTrendScope(e.target.value)
-                                        : modul === 'Stok'
-                                          ? setStockTrendScope(e.target.value)
-                                          : setDistTrendScope(e.target.value)
-                                }
-                                aria-label="Pilih cakupan wilayah tren bulanan"
-                                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#204473] outline-none transition focus:border-[#25A6D9] sm:flex-initial sm:py-1.5"
-                            >
-                                <option value={modul === 'Penjualan' && isKorporasiPenjualan ? 'ALL' : 'NASIONAL'}>{modul === 'Penjualan' && isKorporasiPenjualan ? 'All (DN & Ekspor)' : 'Nasional'}</option>
-                                {(modul === 'Penjualan'
-                                    ? salesProvinceOptions
-                                    : modul === 'Stok'
-                                      ? stockProvinceOptions
-                                      : distProvinceOptions
-                                ).map((prov) => (
-                                    <option key={prov} value={prov}>
-                                        {toTitleCase(prov)}
-                                    </option>
-                                ))}
-                            </select>
+                                          ? stockProvinceOptions
+                                          : distProvinceOptions
+                                    ).map((prov) => (
+                                        <option key={prov} value={prov}>
+                                            {toTitleCase(prov)}
+                                        </option>
+                                    ))}
+                                </select>
+                                <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                            </div>
                             <button
                                 type="button"
                                 onClick={() =>
