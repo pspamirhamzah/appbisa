@@ -2,7 +2,9 @@ import {useEffect, useMemo, useState, type FormEvent, useRef } from 'react'
 import ReactECharts from 'echarts-for-react'
 import {
   Activity,
+  ArrowLeft,
   ArrowRight,
+  RotateCcw,
   BarChart3,
   CalendarDays,
   ChevronDown,
@@ -1028,7 +1030,23 @@ async function loadDashboardData() {
           {/* Judul Halaman Tanpa Header Putih */}
           <div className={showSectorChips ? 'mb-4' : 'mb-6'}>
             <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#204473]">
-              <span className="h-2 w-2 rounded-full bg-[#25A6D9]" /> {pageKicker}
+              <span className="h-2 w-2 rounded-full bg-[#25A6D9]" />
+              {activePage !== 'Dashboard' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setActivePage('Dashboard')}
+                    className="inline-flex items-center gap-1 text-[#25A6D9] transition hover:text-[#204473] hover:underline"
+                  >
+                    <ArrowLeft size={12} />
+                    <span>Dashboard</span>
+                  </button>
+                  <span className="text-slate-300">/</span>
+                  <span>{pageKicker}</span>
+                </>
+              ) : (
+                <span>{pageKicker}</span>
+              )}
             </div>
             <h1 className="font-['Plus_Jakarta_Sans'] text-2xl font-extrabold tracking-tight text-[#204473] sm:text-3xl">{pageTitle}</h1>
           </div>
@@ -1214,23 +1232,14 @@ async function loadDashboardData() {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                      {activeProvince !== 'NASIONAL' && (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedProvince('NASIONAL')}
-                          className="rounded-xl border border-[#25A6D9]/30 bg-[#25A6D9]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#204473] transition hover:bg-[#25A6D9]/20"
-                        >
-                          Reset Nasional
-                        </button>
-                      )}
-                      <div className="group relative inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-2.5 pr-8 transition hover:border-[#25A6D9] focus-within:border-[#25A6D9]">
+                    <div className="flex w-full items-center gap-2 sm:w-auto">
+                      <div className="group relative flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-3 pr-8 transition hover:border-[#25A6D9] focus-within:border-[#25A6D9] sm:flex-initial sm:py-1.5 sm:pl-2.5">
                         <MapPin size={14} className="shrink-0 text-[#204473]" />
                         <select
                           aria-label="Filter Wilayah Grafik"
                           value={activeProvince}
                           onChange={(e) => setSelectedProvince(e.target.value)}
-                          className="cursor-pointer appearance-none bg-transparent text-xs font-bold text-[#204473] outline-none"
+                          className="w-full cursor-pointer appearance-none bg-transparent text-xs font-bold text-[#204473] outline-none sm:w-auto"
                         >
                           <option value="NASIONAL">Nasional</option>
                           {availableProvinces.map((r) => (
@@ -1241,6 +1250,20 @@ async function loadDashboardData() {
                         </select>
                         <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProvince('NASIONAL')}
+                        disabled={activeProvince === 'NASIONAL'}
+                        aria-label="Reset ke Nasional"
+                        title={activeProvince !== 'NASIONAL' ? 'Reset ke Nasional' : 'Sudah menampilkan Nasional'}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                          activeProvince !== 'NASIONAL'
+                            ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
+                            : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
+                        }`}
+                      >
+                        <RotateCcw size={14} />
+                      </button>
                     </div>
                   </div>
 
