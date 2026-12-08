@@ -1286,16 +1286,16 @@ async function loadDashboardData() {
                         </div>
                       </div>
 
-                      {/* Desktop (sm+): 2 kolom penuh */}
-                      <div className="mt-5 hidden grid-cols-2 gap-4 border-t border-slate-100 pt-4 sm:grid">
+                      {/* Desktop (sm+): Kiri rata kiri (Alokasi), Kanan rata kanan (Growth YoY) */}
+                      <div className="mt-5 hidden items-start justify-between gap-4 border-t border-slate-100 pt-4 sm:flex">
                         <div className="min-w-0">
                           <p className="text-[11px] font-medium text-slate-400">Alokasi</p>
                           <p className="mt-1 break-words text-base font-bold tabular-nums text-slate-800">{dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}</p>
                           <p className="mt-0.5 text-[10px] text-slate-400">Ton</p>
                         </div>
-                        <div className="min-w-0 border-l border-slate-100 pl-4">
+                        <div className="flex min-w-0 flex-col items-end text-right">
                           <p className="text-[11px] font-medium text-slate-400">Growth YoY</p>
-                          <div className={`mt-1 flex flex-wrap items-center gap-1 text-base font-bold tabular-nums ${growth === null ? 'text-slate-400' : positive ? 'text-[#55A63F]' : 'text-rose-600'}`}>
+                          <div className={`mt-1 flex items-center justify-end gap-1 text-base font-bold tabular-nums ${growth === null ? 'text-slate-400' : positive ? 'text-[#55A63F]' : 'text-rose-600'}`}>
                             {dataLoading ? <span>...</span> : !data.available || growth === null ? <span>—</span> : <><span>{positive ? '↑' : '↓'}</span><span>{growth >= 0 ? '+' : ''}{formatPercent(growth)}</span></>}
                           </div>
                           <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-400">vs Tahun Lalu</p>
