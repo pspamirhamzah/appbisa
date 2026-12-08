@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react'
+import * as XLSX from 'xlsx'
 import {
   AlertCircle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Download,
+  FileSpreadsheet,
   LoaderCircle,
   MapPinPlus,
   Pencil,
@@ -12,6 +15,7 @@ import {
   Save,
   Search,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react'
 import {
@@ -44,6 +48,7 @@ type ModeName = 'DAFTAR' | 'CLOSING'
 
 const TABS: TabName[] = ['Penjualan', 'Stok', 'Korporasi', 'Distribusi', 'Lini 1', 'Harga Global']
 const PAGE_SIZE = 20
+const EXCEL_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES']
 
 const txt = (v: unknown) => String(v ?? '').trim()
 
@@ -88,6 +93,14 @@ export default function ManajemenData() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [addingMaster, setAddingMaster] = useState(false)
+  const excelInputRef = useRef<HTMLInputElement>(null)
+  const [excelSaving, setExcelSaving] = useState(false)
+  const [excelPreview, setExcelPreview] = useState<{
+    sheet: 'PENJUALAN' | 'STOK' | 'KORPORASI' | 'DISTRIBUSI' | 'LINI_1' | 'HARGA_GLOBAL'
+    year: string
+    items: DataRecord[]
+    skippedUnknown: string[]
+  } | null>(null)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
@@ -514,6 +527,319 @@ export default function ManajemenData() {
     }
   }
 
+  function getTargetSheetName(): 'PENJUALAN' | 'STOK' | 'KORPORASI' | 'DISTRIBUSI' | 'LINI_1' | 'HARGA_GLOBAL' {
+    switch (activeTab) {
+      case 'Penjualan':
+        return 'PENJUALAN'
+      case 'Stok':
+        return 'STOK'
+      case 'Korporasi':
+        return 'KORPORASI'
+      case 'Distribusi':
+        return 'DISTRIBUSI'
+      case 'Lini 1':
+        return 'LINI_1'
+      case 'Harga Global':
+        return 'HARGA_GLOBAL'
+    }
+  }
+
+  function handleDownloadExcelTemplate() {
+    const targetYear = /^\d{4}$/.test(periode.slice(0, 4)) ? periode.slice(0, 4) : String(new Date().getFullYear())
+    const wb = XLSX.utils.book_new()
+
+    const appendMatrixSheet = (sheetName: string, entityHeader: string) => {
+      const aoa: (string | number)[][] = [[entityHeader, ...EXCEL_MONTHS]]
+      entityRows.forEach((ent) => {
+        aoa.push([ent.label, ...EXCEL_MONTHS.map(() => '')])
+      })
+      const ws = XLSX.utils.aoa_to_sheet(aoa)
+      ws['!cols'] = [{ wch: 26 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
+      XLSX.utils.book_append_sheet(wb, ws, sheetName)
+    }
+
+    if (activeTab === 'Lini 1') {
+      const aoa: (string | number)[][] = [['PERIODE', 'PRODUK', 'PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI']]
+      for (let m = 1; m <= 12; m++) {
+        const p = `${targetYear}-${String(m).padStart(2, '0')}`
+        entityRows.forEach((ent) => {
+          aoa.push([p, ent.label, '', '', '', ''])
+        })
+      }
+      const ws = XLSX.utils.aoa_to_sheet(aoa)
+      ws['!cols'] = [{ wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }]
+      XLSX.utils.book_append_sheet(wb, ws, 'Lini 1')
+    } else if (activeTab === 'Penjualan') {
+      appendMatrixSheet('Realisasi', 'PROVINSI')
+      appendMatrixSheet('Alokasi', 'PROVINSI')
+    } else if (activeTab === 'Stok') {
+      appendMatrixSheet('Aktual', 'PROVINSI')
+      if (stockHasSafetyForSector) {
+        appendMatrixSheet('Safety', 'PROVINSI')
+      }
+    } else if (activeTab === 'Korporasi') {
+      appendMatrixSheet('Realisasi', 'PASAR')
+      appendMatrixSheet('Alokasi', 'PASAR')
+    } else if (activeTab === 'Distribusi') {
+      appendMatrixSheet('Truk', 'PROVINSI')
+      appendMatrixSheet('Kapal', 'PROVINSI')
+    } else {
+      appendMatrixSheet('Harga Global', 'WILAYAH_PASAR')
+    }
+
+    const slug = activeTab.toLowerCase().replace(/\s+/g, '-')
+    XLSX.writeFile(wb, `template-${slug}-${targetYear}.xlsx`)
+  }
+
+  async function handleUploadExcel(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+
+    setError('')
+    setSuccess('')
+    setExcelPreview(null)
+
+    try {
+      const buf = await file.arrayBuffer()
+      const wb = XLSX.read(buf, { type: 'array' })
+      if (wb.SheetNames.length === 0) throw new Error('File Excel kosong.')
+
+      const targetYear = /^\d{4}$/.test(periode.slice(0, 4)) ? periode.slice(0, 4) : String(new Date().getFullYear())
+      const sheet = getTargetSheetName()
+      const existingRows = rowsByTab[activeTab]
+      const items: DataRecord[] = []
+      const skippedUnknown: string[] = []
+
+      const parseExcelCell = (v: unknown): number | null => {
+        if (v === '' || v === null || v === undefined) return null
+        if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? v : null
+        const s = txt(v)
+        if (!s || s === '-') return null
+        const parsed = num(s)
+        return Number.isFinite(parsed) && parsed >= 0 ? parsed : null
+      }
+
+      if (activeTab === 'Lini 1') {
+        const ws = wb.Sheets[wb.SheetNames[0]]
+        const rawRows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' })
+        if (rawRows.length < 2) throw new Error('File Excel tidak memiliki baris data.')
+        const headers = (rawRows[0] ?? []).map((h) => txt(h).toUpperCase())
+        const idxPer = headers.indexOf('PERIODE')
+        const idxPrd = headers.indexOf('PRODUK')
+        const idxProd = headers.indexOf('PRODUKSI')
+        const idxCur = headers.indexOf('CURAH')
+        const idxSub = headers.indexOf('SUBSIDI')
+        const idxNon = headers.indexOf('NON_SUBSIDI')
+        if (idxPer < 0 || idxPrd < 0) {
+          throw new Error('Format template Lini 1 tidak sesuai (kolom PERIODE dan PRODUK wajib ada).')
+        }
+
+        for (let r = 1; r < rawRows.length; r++) {
+          const row = rawRows[r] ?? []
+          const per = txt(row[idxPer])
+          const prdLabel = txt(row[idxPrd]).toUpperCase()
+          if (!per || !prdLabel) continue
+          const matchedProd = products.find(
+            (p) => txt(p.NAMA_PRODUK).toUpperCase() === prdLabel || txt(p.PRODUK_ID).toUpperCase() === prdLabel,
+          )
+          if (!matchedProd) {
+            if (!skippedUnknown.includes(prdLabel)) skippedUnknown.push(prdLabel)
+            continue
+          }
+          const vProd = idxProd >= 0 ? parseExcelCell(row[idxProd]) : null
+          const vCur = idxCur >= 0 ? parseExcelCell(row[idxCur]) : null
+          const vSub = idxSub >= 0 ? parseExcelCell(row[idxSub]) : null
+          const vNon = idxNon >= 0 ? parseExcelCell(row[idxNon]) : null
+          if (vProd === null && vCur === null && vSub === null && vNon === null) continue
+
+          const pId = txt(matchedProd.PRODUK_ID)
+          const existing = existingRows.find((ex) => txt(ex.PERIODE) === per && txt(ex.PRODUK_ID) === pId)
+          items.push({
+            ...(existing?.RECORD_ID ? { RECORD_ID: txt(existing.RECORD_ID) } : {}),
+            PERIODE: per,
+            PRODUK_ID: pId,
+            PRODUKSI: vProd ?? num(existing?.PRODUKSI),
+            CURAH: vCur ?? num(existing?.CURAH),
+            SUBSIDI: vSub ?? num(existing?.SUBSIDI),
+            NON_SUBSIDI: vNon ?? num(existing?.NON_SUBSIDI),
+          })
+        }
+      } else {
+        let foundAnyMonthHeader = false
+
+        wb.SheetNames.forEach((tabSheetName) => {
+          const ws = wb.Sheets[tabSheetName]
+          const rawRows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' })
+          if (rawRows.length < 2) return
+          const headers = (rawRows[0] ?? []).map((h) => txt(h).toUpperCase())
+          const monthCols = EXCEL_MONTHS.map((m) => headers.indexOf(m))
+          if (monthCols.every((c) => c < 0)) return
+          foundAnyMonthHeader = true
+
+          const upperTab = tabSheetName.trim().toUpperCase()
+          const sheetJenisData =
+            upperTab.includes('ALOKASI') ? 'ALOKASI' : upperTab.includes('REALISASI') ? 'REALISASI' : jenisData
+          const sheetJenisStok =
+            upperTab.includes('SAFETY') ? 'SAFETY' : upperTab.includes('AKTUAL') ? 'AKTUAL' : jenisStok
+          const sheetTrans =
+            upperTab.includes('KAPAL') ? 'KAPAL' : upperTab.includes('TRUK') ? 'TRUK' : transportasi
+
+          for (let r = 1; r < rawRows.length; r++) {
+            const row = rawRows[r] ?? []
+            const label = txt(row[0])
+            if (!label || label.toUpperCase() === 'TOTAL') continue
+
+            let entityKey = label.toUpperCase()
+            if (activeTab === 'Penjualan' || activeTab === 'Stok' || activeTab === 'Distribusi') {
+              const reg = regions.find(
+                (rg) =>
+                  txt(rg.NAMA_WILAYAH).toUpperCase() === label.toUpperCase() ||
+                  txt(rg.WILAYAH_ID).toUpperCase() === label.toUpperCase(),
+              )
+              if (!reg) {
+                if (!skippedUnknown.includes(label)) skippedUnknown.push(label)
+                continue
+              }
+              entityKey = txt(reg.WILAYAH_ID)
+            }
+
+            monthCols.forEach((colIdx, mIdx) => {
+              if (colIdx < 0) return
+              const val = parseExcelCell(row[colIdx])
+              if (val === null) return
+              const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
+
+              if (activeTab === 'Penjualan') {
+                const ex = existingRows.find(
+                  (x) =>
+                    txt(x.PERIODE) === per &&
+                    txt(x.SEKTOR_ID) === sektorId &&
+                    txt(x.PRODUK_ID) === produkId &&
+                    txt(x.JENIS_DATA).toUpperCase() === sheetJenisData &&
+                    txt(x.WILAYAH_ID) === entityKey,
+                )
+                items.push({
+                  ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
+                  PERIODE: per,
+                  SEKTOR_ID: sektorId,
+                  PRODUK_ID: produkId,
+                  WILAYAH_ID: entityKey,
+                  JENIS_DATA: sheetJenisData,
+                  TONASE: val,
+                })
+              } else if (activeTab === 'Stok') {
+                if (sheetJenisStok === 'SAFETY' && !stockHasSafetyForSector) return
+                const ex = existingRows.find(
+                  (x) =>
+                    txt(x.PERIODE) === per &&
+                    txt(x.SEKTOR_ID) === sektorId &&
+                    txt(x.PRODUK_ID) === produkId &&
+                    txt(x.JENIS_STOK).toUpperCase() === sheetJenisStok &&
+                    txt(x.WILAYAH_ID) === entityKey,
+                )
+                items.push({
+                  ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
+                  PERIODE: per,
+                  SEKTOR_ID: sektorId,
+                  PRODUK_ID: produkId,
+                  WILAYAH_ID: entityKey,
+                  JENIS_STOK: sheetJenisStok,
+                  TONASE: val,
+                })
+              } else if (activeTab === 'Korporasi') {
+                const ex = existingRows.find(
+                  (x) =>
+                    txt(x.PERIODE) === per &&
+                    txt(x.PRODUK_ID) === produkId &&
+                    txt(x.JENIS_DATA).toUpperCase() === sheetJenisData &&
+                    txt(x.PASAR).toUpperCase() === entityKey,
+                )
+                items.push({
+                  ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
+                  PERIODE: per,
+                  SEKTOR_ID: 'SEC003',
+                  PASAR: entityKey,
+                  PRODUK_ID: produkId,
+                  JENIS_DATA: sheetJenisData,
+                  TONASE: val,
+                })
+              } else if (activeTab === 'Distribusi') {
+                const ex = existingRows.find(
+                  (x) =>
+                    txt(x.PERIODE) === per &&
+                    txt(x.SEKTOR_ID) === sektorId &&
+                    txt(x.PRODUK_ID) === produkId &&
+                    txt(x.KEMASAN).toUpperCase() === kemasan.toUpperCase() &&
+                    txt(x.TRANSPORTASI).toUpperCase() === sheetTrans &&
+                    txt(x.WILAYAH_ID) === entityKey,
+                )
+                items.push({
+                  ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
+                  PERIODE: per,
+                  WILAYAH_ID: entityKey,
+                  SEKTOR_ID: sektorId,
+                  PRODUK_ID: produkId,
+                  KEMASAN: kemasan,
+                  TRANSPORTASI: sheetTrans,
+                  TONASE: val,
+                })
+              } else if (activeTab === 'Harga Global') {
+                const ex = existingRows.find(
+                  (x) =>
+                    txt(x.PERIODE) === per &&
+                    txt(x.PRODUK).toUpperCase() === hargaProduk.toUpperCase() &&
+                    txt(x.WILAYAH_PASAR).toUpperCase() === entityKey,
+                )
+                items.push({
+                  ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
+                  PERIODE: per,
+                  PRODUK: hargaProduk,
+                  WILAYAH_PASAR: entityKey,
+                  HARGA: val,
+                })
+              }
+            })
+          }
+        })
+
+        if (!foundAnyMonthHeader) {
+          throw new Error('Kolom bulan (JAN–DES) tidak ditemukan. Gunakan template Excel resmi.')
+        }
+      }
+
+      if (items.length === 0) {
+        throw new Error('Tidak ada sel angka yang terbaca dari file Excel.')
+      }
+
+      setExcelPreview({ sheet, year: targetYear, items, skippedUnknown })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal membaca file Excel.')
+    }
+  }
+
+  async function handleConfirmExcelSave() {
+    if (!excelPreview || excelPreview.items.length === 0) return
+    setExcelSaving(true)
+    setError('')
+    setSuccess('')
+    try {
+      const chunkSize = 100
+      for (let i = 0; i < excelPreview.items.length; i += chunkSize) {
+        const chunk = excelPreview.items.slice(i, i + chunkSize)
+        const res = await batchSaveClosing(excelPreview.sheet, chunk)
+        if (!res.success) throw new Error(res.message || 'Gagal menyimpan data Excel.')
+      }
+      setSuccess(`${excelPreview.items.length} data dari Excel (tahun ${excelPreview.year}) berhasil disimpan.`)
+      setExcelPreview(null)
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan data Excel.')
+    } finally {
+      setExcelSaving(false)
+    }
+  }
+
   async function handleSaveClosing(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!/^\d{4}-\d{2}$/.test(periode)) {
@@ -806,6 +1132,7 @@ export default function ManajemenData() {
               onClick={() => {
                 setActiveTab(tab)
                 setPage(1)
+                setExcelPreview(null)
                 setEntitySearch('')
                 setPinnedRegionIds([])
                 setError('')
@@ -1144,7 +1471,7 @@ export default function ManajemenData() {
         <div className="mx-auto max-w-4xl space-y-4">
           {/* Kartu Parameter Closing */}
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+            <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div>
                 <h2 className="text-sm font-bold text-slate-800">Parameter Closing · {activeTab}</h2>
                 <p className="mt-0.5 text-xs text-slate-400">
@@ -1155,7 +1482,73 @@ export default function ManajemenData() {
                     : 'Pilih parameter untuk memuat atau memperbarui data closing bulan terpilih.'}
                 </p>
               </div>
+
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
+                <input
+                  ref={excelInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={(e) => void handleUploadExcel(e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={handleDownloadExcelTemplate}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-[#204473] transition hover:bg-slate-100"
+                >
+                  <Download size={14} />
+                  <span>Unduh Template</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => excelInputRef.current?.click()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#25A6D9]/40 bg-[#25A6D9]/10 px-3 py-2 text-xs font-semibold text-[#204473] transition hover:bg-[#25A6D9]/20"
+                >
+                  <Upload size={14} />
+                  <span>Upload Excel</span>
+                </button>
+              </div>
             </div>
+
+            {excelPreview && (
+              <div className="mb-4 flex flex-col justify-between gap-3 rounded-2xl border border-[#55A63F]/40 bg-[#55A63F]/10 p-3.5 sm:flex-row sm:items-center">
+                <div className="flex items-start gap-2.5">
+                  <FileSpreadsheet size={18} className="mt-0.5 shrink-0 text-[#3f832d]" />
+                  <div className="text-xs">
+                    <div className="font-bold text-[#204473]">
+                      Siap simpan {excelPreview.items.length} data dari Excel (Tahun {excelPreview.year})
+                    </div>
+                    <div className="mt-0.5 text-slate-600">
+                      Sel kosong di Excel otomatis dilewati agar data lama tetap aman.
+                    </div>
+                    {excelPreview.skippedUnknown.length > 0 && (
+                      <div className="mt-1 text-[11px] font-medium text-amber-700">
+                        Dilewati (tidak ada di master): {excelPreview.skippedUnknown.join(', ')}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setExcelPreview(null)}
+                    disabled={excelSaving}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmExcelSave()}
+                    disabled={excelSaving}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#55A63F] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[#468b33] disabled:opacity-50"
+                  >
+                    {excelSaving ? <LoaderCircle size={13} className="animate-spin" /> : <Save size={13} />}
+                    {excelSaving ? 'Menyimpan...' : 'Simpan Data Excel'}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div
               className={`grid grid-cols-2 gap-2.5 sm:gap-3.5 ${
