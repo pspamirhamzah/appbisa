@@ -723,6 +723,72 @@ async function loadDashboardData() {
     }
   }, [provinceSalesBySector, productData])
 
+  const stockAllByScope = useMemo(
+    () =>
+      stockData.filter(
+        (row) =>
+          activeYear !== '' &&
+          getYearFromPeriod(getText(row.PERIODE)) === activeYear &&
+          getText(row.SEKTOR_ID) === sector &&
+          activeProduct !== '' &&
+          getText(row.PRODUK_ID) === activeProduct,
+      ),
+    [stockData, activeYear, sector, activeProduct],
+  )
+
+  const buildStockTrendOption = (rows: DataRecord[]) => {
+    const monthly = Array.from({ length: 12 }, () => ({ aktual: 0, safety: 0 }))
+    rows.forEach((row) => {
+      const match = /^(\d{4})-(\d{1,2})$/.exec(getText(row.PERIODE))
+      if (!match || match[1] !== activeYear) return
+      const m = Number(match[2])
+      if (m < 1 || m > 12) return
+      const jenis = getText(row.JENIS_STOK).toUpperCase()
+      if (jenis === 'AKTUAL') monthly[m - 1].aktual += parseNumber(row.TONASE)
+      if (jenis === 'SAFETY') monthly[m - 1].safety += parseNumber(row.TONASE)
+    })
+    return {
+      tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${formatTon(v)} ton` },
+      legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
+      grid: { left: 15, right: 20, top: 20, bottom: 45, containLabel: true },
+      xAxis: { type: 'category', data: MONTH_SHORT_NAMES, axisLabel: { color: '#64748b', fontSize: 10 }, axisLine: { lineStyle: { color: '#e2e8f0' } } },
+      yAxis: {
+        type: 'value',
+        axisLabel: {
+          color: '#64748b',
+          fontSize: 10,
+          formatter: (v: number) => new Intl.NumberFormat('id-ID', { notation: 'compact', maximumFractionDigits: 1 }).format(v),
+        },
+        splitLine: { lineStyle: { color: '#f1f5f9' } },
+      },
+      series: [
+        {
+          name: 'Stok Aktual',
+          type: 'bar',
+          barMaxWidth: 22,
+          data: monthly.map((i) => i.aktual),
+          itemStyle: { color: '#cbd5e1', borderRadius: [4, 4, 0, 0] },
+        },
+        {
+          name: 'Stok Safety',
+          type: 'line',
+          smooth: true,
+          showSymbol: false,
+          lineStyle: { width: 2.5, color: '#fb7185' },
+          itemStyle: { color: '#fb7185' },
+          data: monthly.map((i) => i.safety),
+        },
+      ],
+    }
+  }
+
+  const stockNationalOption = useMemo(() => buildStockTrendOption(stockAllByScope), [stockAllByScope, activeYear])
+  const stockProvinceRows = useMemo(
+    () => stockAllByScope.filter((r) => getText(r.WILAYAH_ID) === activeProvince),
+    [stockAllByScope, activeProvince],
+  )
+  const stockProvinceOption = useMemo(() => buildStockTrendOption(stockProvinceRows), [stockProvinceRows, activeYear])
+
   const sectorChips = useMemo(
     () =>
       sectorData
@@ -735,6 +801,19 @@ async function loadDashboardData() {
         }),
     [sectorData],
   )
+
+  const visibleSectorChips = useMemo(() => {
+    if (activePage !== 'Stok') return sectorChips
+    const stockSectorIds = new Set(stockData.map((r) => getText(r.SEKTOR_ID)).filter(Boolean))
+    const matched = sectorChips.filter((s) => stockSectorIds.has(s.id))
+    return matched.length > 0 ? matched : sectorChips
+  }, [activePage, sectorChips, stockData])
+
+  useEffect(() => {
+    if (activePage === 'Stok' && visibleSectorChips.length > 0 && !visibleSectorChips.some((s) => s.id === sector)) {
+      setSector(visibleSectorChips[0].id)
+    }
+  }, [activePage, visibleSectorChips, sector])
 
   if (authLoading) {
     return (
@@ -904,7 +983,7 @@ async function loadDashboardData() {
   const activeNavGroup = navigation.find((n) => n.label === activePage)?.group ?? 'UTAMA'
   const pageKicker = activeNavGroup === 'UTAMA' ? 'EXECUTIVE OVERVIEW' : activeNavGroup
   const pageTitle = activePage === 'Dashboard' ? 'Dashboard Manajemen' : activePage
-  const showSectorChips = activePage === 'Dashboard' || activePage === 'Penjualan'
+  const showSectorChips = activePage === 'Dashboard' || activePage === 'Penjualan' || activePage === 'Stok'
   const showYearDock = activePage === 'Dashboard' || OPERATIONAL_MODULES.includes(activePage as ModulType)
   const showProductDock = showSectorChips && availableProducts.length > 0
 
@@ -1025,8 +1104,8 @@ async function loadDashboardData() {
           {/* Sticky Floating Pill Sektor (selalu terlihat saat scroll) */}
           {showSectorChips && (
             <div className="sticky top-4 z-20 mb-6 flex justify-center">
-              <div className="grid w-full max-w-sm grid-cols-3 items-center gap-1 rounded-full border border-slate-200/90 bg-white/90 p-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-md sm:inline-flex sm:w-auto sm:max-w-none">
-                {sectorChips.map((s) => (
+              <div className={`grid w-full max-w-sm ${visibleSectorChips.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} items-center gap-1 rounded-full border border-slate-200/90 bg-white/90 p-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-md sm:inline-flex sm:w-auto sm:max-w-none`}>
+                {visibleSectorChips.map((s) => (
                   <button
                     key={s.id}
                     type="button"
@@ -1208,6 +1287,45 @@ async function loadDashboardData() {
                 </section>
               </div>
 
+              <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-2">
+                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div className="mb-5 flex items-center justify-between">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">Tren Stok Nasional</h2>
+                      <p className="mt-1 text-xs text-slate-400">
+                        Stok aktual & safety {activeProduct ? productName(activeProduct) : 'Produk'} {activeYear}
+                      </p>
+                    </div>
+                    <Warehouse className="text-[#25A6D9]" size={21} />
+                  </div>
+                  {stockAllByScope.length > 0 ? (
+                    <ReactECharts option={stockNationalOption} style={{ height: 270, width: '100%' }} notMerge lazyUpdate />
+                  ) : (
+                    <div className="flex min-h-[210px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
+                      Belum ada data stok
+                    </div>
+                  )}
+                </section>
+
+                <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div className="mb-5 flex items-center justify-between">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">Tren Stok per Provinsi</h2>
+                      <p className="mt-1 text-xs text-slate-400">
+                        {activeProvinceName} · {activeProduct ? productName(activeProduct) : 'Produk'} {activeYear}
+                      </p>
+                    </div>
+                    <Warehouse className="text-[#fb7185]" size={21} />
+                  </div>
+                  {stockProvinceRows.length > 0 ? (
+                    <ReactECharts option={stockProvinceOption} style={{ height: 270, width: '100%' }} notMerge lazyUpdate />
+                  ) : (
+                    <div className="flex min-h-[210px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
+                      Belum ada data stok untuk provinsi ini
+                    </div>
+                  )}
+                </section>
+              </div>
             </>
           ) : OPERATIONAL_MODULES.includes(activePage as ModulType) ? (
             <ModulOperasional
