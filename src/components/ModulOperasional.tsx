@@ -632,16 +632,7 @@ export default function ModulOperasional({
             rows.push(['TOTAL', ...totalCells, grandCell])
         } else {
             if (sorted.length === 0) return
-            if (modul === 'Stok') {
-                headers = ['Periode', 'Produk', 'Provinsi', 'Jenis Stok', 'Tonase']
-                rows = sorted.map((r) => [
-                    fmtPeriod(r.PERIODE),
-                    productName(r.PRODUK_ID),
-                    regionName(r.WILAYAH_ID),
-                    txt(r.JENIS_STOK),
-                    num(r.TONASE),
-                ])
-            } else if (modul === 'Distribusi') {
+            if (modul === 'Distribusi') {
                 headers = ['Periode', 'Provinsi', 'Sektor', 'Produk', 'Kemasan', 'Transportasi', 'Tonase']
                 rows = sorted.map((r) => [
                     fmtPeriod(r.PERIODE),
@@ -1572,7 +1563,7 @@ export default function ModulOperasional({
                                     ) : (
                                         <>
                                             <span>{sorted.length.toLocaleString('id-ID')} baris</span>
-                                            {(modul === 'Stok' || modul === 'Distribusi') && (
+                                            {modul === 'Distribusi' && (
                                                 <>
                                                     <span>·</span>
                                                     <span>Total: <strong className="text-slate-700">{fmt(sorted.reduce((s, r) => s + num(r.TONASE), 0))} ton</strong></span>
@@ -2252,12 +2243,6 @@ export default function ModulOperasional({
                                     <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
                                         <tr>
                                             <th className="px-4 py-3"><SortButton colKey="PERIODE" label="Periode" /></th>
-                                            {modul === 'Stok' && <>
-                                                <th className="px-4 py-3"><SortButton colKey="PRODUK" label="Produk" /></th>
-                                                <th className="px-4 py-3"><SortButton colKey="WILAYAH" label="Provinsi" /></th>
-                                                <th className="px-4 py-3"><SortButton colKey="JENIS_STOK" label="Jenis Stok" /></th>
-                                                <th className="px-4 py-3 text-right"><SortButton colKey="TONASE" label="Tonase" align="right" /></th>
-                                            </>}
                                             {modul === 'Distribusi' && <>
                                                 <th className="px-4 py-3"><SortButton colKey="WILAYAH" label="Provinsi" /></th>
                                                 <th className="px-4 py-3"><SortButton colKey="SEKTOR" label="Sektor" /></th>
@@ -2284,12 +2269,6 @@ export default function ModulOperasional({
                                         {visible.map((r, i) => (
                                             <tr key={txt(r.RECORD_ID) || i} className="border-t border-slate-100 hover:bg-slate-50/70">
                                                 <td className="px-4 py-3 font-semibold text-slate-700">{fmtPeriod(r.PERIODE)}</td>
-                                                {modul === 'Stok' && <>
-                                                    <td className="px-4 py-3 font-medium">{productName(r.PRODUK_ID)}</td>
-                                                    <td className="px-4 py-3">{regionName(r.WILAYAH_ID)}</td>
-                                                    <td className="px-4 py-3">{txt(r.JENIS_STOK)}</td>
-                                                    <td className="px-4 py-3 text-right font-semibold tabular-nums">{fmt(num(r.TONASE))}</td>
-                                                </>}
                                                 {modul === 'Distribusi' && <>
                                                     <td className="px-4 py-3">{regionName(r.WILAYAH_ID)}</td>
                                                     <td className="px-4 py-3">{sectorName(r.SEKTOR_ID)}</td>
