@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ArrowRight,
   RotateCcw,
-  BarChart3,
   CalendarDays,
   ChevronDown,
   ClipboardList,
@@ -911,17 +910,7 @@ async function loadDashboardData() {
           </div>
 
           {/* Right Login Form Panel */}
-          <div className="flex flex-col justify-center p-7 sm:p-10 lg:col-span-7">
-            <div className="mb-6 flex items-center gap-3 lg:hidden">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#204473] text-white shadow-sm">
-                <BarChart3 size={22} />
-              </div>
-              <div>
-                <div className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold text-[#204473]">APP Bisa V2</div>
-                <div className="text-[11px] font-medium text-slate-500">Adm Pemasaran & Penjualan</div>
-              </div>
-            </div>
-
+          <div className="flex flex-col justify-center p-7 font-['Plus_Jakarta_Sans'] sm:p-10 lg:col-span-7">
             <div className="mb-7">
               <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-extrabold tracking-tight text-[#204473]">
                 Selamat Datang
@@ -988,7 +977,7 @@ async function loadDashboardData() {
               <button
                 type="submit"
                 disabled={loginLoading || !loginUsername.trim() || !loginPassword}
-                className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#204473] to-[#25A6D9] py-3.5 text-sm font-bold text-white shadow-lg shadow-[#204473]/25 transition hover:opacity-95 disabled:opacity-60"
+                className="group flex w-full items-center justify-center gap-2 rounded-full bg-[#204473] py-3.5 text-sm font-bold text-white shadow-md shadow-[#204473]/20 transition hover:bg-[#18355b] disabled:opacity-60"
               >
                 {loginLoading ? (
                   <>
@@ -1088,15 +1077,13 @@ async function loadDashboardData() {
           })}
         </nav>
 
-        <div className="shrink-0 border-t border-slate-200/80 bg-white/80 px-4 py-3">
-          <div className="flex items-center justify-between gap-2.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#d3e3fd] text-[#041e49]">
-                <ShieldCheck size={16} />
-              </div>
+        <div className="shrink-0 border-t border-slate-200/80 px-3.5 py-3">
+          <div className="flex items-center justify-between gap-2 rounded-full px-3.5 py-2">
+            <div className="flex min-w-0 items-center gap-3">
+              <ShieldCheck size={17} className="shrink-0 text-slate-500" />
               <div className="min-w-0">
-                <div className="truncate text-xs font-bold text-slate-800">{user.display_name}</div>
-                <div className="text-[10px] font-bold tracking-wider text-[#55A63F]">{user.role}</div>
+                <div className="truncate text-[13px] font-semibold text-slate-700">{user.display_name}</div>
+                <div className="text-[11px] font-medium text-slate-500">{user.role}</div>
               </div>
             </div>
             <button
@@ -1108,9 +1095,9 @@ async function loadDashboardData() {
               disabled={logoutLoading}
               aria-label="Logout"
               title="Logout"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-rose-50/70 text-rose-600 transition hover:bg-rose-100 disabled:opacity-60"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-200/70 hover:text-rose-600 disabled:opacity-60"
             >
-              {logoutLoading ? <LoaderCircle size={15} className="animate-spin" /> : <LogOut size={15} />}
+              {logoutLoading ? <LoaderCircle size={17} className="animate-spin" /> : <LogOut size={17} />}
             </button>
           </div>
         </div>
