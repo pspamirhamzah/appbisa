@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { type SyntheticEvent, useMemo, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import {
     Activity,
@@ -783,244 +783,14 @@ export default function ModulOperasional({
     // GRAFIK & KPI PER MODUL
     // =====================================================
 
-    const chartMeta = useMemo(() => {
-        if (modul === 'Distribusi') {
-                headers = ['Periode', 'Provinsi', 'Sektor', 'Produk', 'Kemasan', 'Transportasi', 'Tonase']
-                rows = sorted.map((r) => [
-                    fmtPeriod(r.PERIODE),
-                    regionName(r.WILAYAH_ID),
-                    sectorName(r.SEKTOR_ID),
-                    productName(r.PRODUK_ID),
-                    txt(r.KEMASAN),
-                    txt(r.TRANSPORTASI),
-                    num(r.TONASE),
-                ])
-            } else if (modul === 'Lini 1') {
-                headers = ['Periode', 'Produk', 'Produksi', 'Curah', 'Subsidi', 'Non-Subsidi']
-                rows = sorted.map((r) => [
-                    fmtPeriod(r.PERIODE),
-                    productName(r.PRODUK_ID),
-                    num(r.PRODUKSI),
-                    num(r.CURAH),
-                    num(r.SUBSIDI),
-                    num(r.NON_SUBSIDI),
-                ])
-            } else if (modul === 'Harga Global') {
-                headers = ['Periode', 'Produk', 'Wilayah Pasar', 'Harga (USD)']
-                rows = sorted.map((r) => [
-                    fmtPeriod(r.PERIODE),
-                    txt(r.PRODUK),
-                    txt(r.WILAYAH_PASAR),
-                    num(r.HARGA),
-                ])
-            }
-        }
-
-        const escapeCell = (v: string | number) => {
-            const s = String(v ?? '')
-            return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-        }
-        const csv = [headers, ...rows].map((row) => row.map(escapeCell).join(',')).join('\n')
-        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        const slug = modul.toLowerCase().replace(/\s+/g, '-')
-        const tabSuffix = modul === 'Penjualan' ? `-${salesTab.toLowerCase()}` : modul === 'Stok' ? `-${stockTab.toLowerCase()}` : ''
-        a.href = url
-        a.download = `${slug}${tabSuffix}-${activeYear || 'semua'}.csv`
-        a.click()
-        URL.revokeObjectURL(url)
-    }
-
-    // =====================================================
-    // GRAFIK & KPI PER MODUL
-    // =====================================================
+    const activeMonthlyChartOption =
+        modul === 'Penjualan'
+            ? salesMonthlyChartOption
+            : modul === 'Stok'
+              ? stockMonthlyChartOption
+              : null
 
     const chartMeta = useMemo(() => {
-        if (modul === 'Penjualan') {
-            const map: Record<string, { realisasi: number; alokasi: number }> = {}
-            filtered.forEach((r) => {
-                const label = r.WILAYAH_ID ? regionName(r.WILAYAH_ID) : txt(r.PASAR) || 'KORPORASI'
-                if (!map[label]) map[label] = { realisasi: 0, alokasi: 0 }
-                const jenis = txt(r.JENIS_DATA).toUpperCase()
-                if (jenis === 'REALISASI') map[label].realisasi += num(r.TONASE)
-                else if (jenis === 'ALOKASI') map[label].alokasi += num(r.TONASE)
-            })
-
-            const allEntries = Object.entries(map).sort((a, b) => {
-                const primaryA = a[1].realisasi || a[1].alokasi
-                const primaryB = b[1].realisasi || b[1].alokasi
-                return primaryB - primaryA
-            })
-
-            const ordered = [...allEntries].reverse()
-
-            const option = {
-                tooltip: {
-                    trigger: 'axis',
-                    axisPointer: { type: 'shadow' },
-                    formatter: (params: Array<{ name: string }>) => {
-                        const label = params[0]?.name ?? ''
-                        const item = map[label] ?? { realisasi: 0, alokasi: 0 }
-                        const gap = item.alokasi - item.realisasi
-                        const pct = item.alokasi > 0 ? (item.realisasi / item.alokasi) * 100 : 0
-                        return [
-                            `<div style="font-weight:700;margin-bottom:4px">${label}</div>`,
-                            `Realisasi: <b>${fmt(item.realisasi)} ton</b>`,
-                            `Alokasi: <b>${fmt(item.alokasi)} ton</b>`,
-                            `Sisa Alokasi: <b>${fmt(gap)} ton</b>`,
-                            `Pencapaian: <b>${fmt(pct, 1)}%</b>`,
-                        ].join('<br/>')
-                    },
-                },
-                legend: {
-                    bottom: 0,
-                    textStyle: { color: '#64748b', fontSize: 11 },
-                },
-                grid: { left: 6, right: 78, top: 12, bottom: 38, containLabel: true },
-                xAxis: {
-                    type: 'value',
-                    splitNumber: 3,
-                    axisLabel: {
-                        color: '#64748b',
-                        fontSize: 10,
-                        hideOverlap: true,
-                        formatter: (v: number) => fmtCompact(v),
-                    },
-                    splitLine: { lineStyle: { color: '#f1f5f9' } },
-                },
-                yAxis: {
-                    type: 'category',
-                    data: ordered.map(([name]) => name),
-                    axisLabel: {
-                        color: '#334155',
-                        fontSize: 11,
-                        width: 96,
-                        overflow: 'truncate',
-                    },
-                },
-                series: [
-                    {
-                        name: 'Realisasi',
-                        type: 'bar',
-                        barMaxWidth: 16,
-                        data: ordered.map(([, val]) => val.realisasi),
-                        itemStyle: { color: '#55A63F', borderRadius: [0, 6, 6, 0] },
-                        label: {
-                            show: true,
-                            position: 'right',
-                            color: '#1e293b',
-                            fontSize: 10,
-                            fontWeight: 600,
-                            formatter: (p: { dataIndex: number; value: number }) => {
-                                const alok = ordered[p.dataIndex]?.[1].alokasi ?? 0
-                                const pct = alok > 0 ? ` · ${fmt((p.value / alok) * 100, 0)}%` : ''
-                                return `${fmtCompact(p.value)}${pct}`
-                            },
-                        },
-                    },
-                    {
-                        name: 'Alokasi',
-                        type: 'bar',
-                        barMaxWidth: 14,
-                        data: ordered.map(([, val]) => val.alokasi),
-                        itemStyle: { color: '#cbd5e1', borderRadius: [0, 6, 6, 0] },
-                        label: { show: false },
-                    },
-                ],
-            }
-
-            const chartHeight = Math.max(300, ordered.length * 36 + 70)
-            return { option, totalGroups: allEntries.length, chartHeight }
-        }
-
-        if (modul === 'Stok') {
-            const ordered = [...stockMatrix.rows]
-                .sort((a, b) => (b.lastAktual || b.lastSafety) - (a.lastAktual || a.lastSafety))
-                .reverse()
-            const byLabel: Record<string, { aktual: number; safety: number }> = {}
-            ordered.forEach((r) => {
-                byLabel[r.label] = { aktual: r.lastAktual, safety: r.lastSafety }
-            })
-            const monthText = stockMatrix.lastMonthIdx >= 0 ? MONTHS[stockMatrix.lastMonthIdx] : ''
-            return {
-                option: {
-                    tooltip: {
-                        trigger: 'axis',
-                        axisPointer: { type: 'shadow' },
-                        formatter: (params: Array<{ name: string }>) => {
-                            const label = params[0]?.name ?? ''
-                            const item = byLabel[label] ?? { aktual: 0, safety: 0 }
-                            const gap = item.aktual - item.safety
-                            const pct = item.safety > 0 ? (item.aktual / item.safety) * 100 : 0
-                            return [
-                                `<div style="font-weight:700;margin-bottom:4px">${label}${monthText ? ` (${monthText})` : ''}</div>`,
-                                `Stok Aktual: <b>${fmt(item.aktual)} ton</b>`,
-                                `Stok Safety: <b>${fmt(item.safety)} ton</b>`,
-                                `Selisih: <b>${fmt(gap)} ton</b>`,
-                                `Kecukupan: <b>${fmt(pct, 1)}%</b>`,
-                            ].join('<br/>')
-                        },
-                    },
-                    legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
-                    grid: { left: 6, right: 86, top: 12, bottom: 38, containLabel: true },
-                    xAxis: {
-                        type: 'value',
-                        splitNumber: 3,
-                        axisLabel: {
-                            color: '#64748b',
-                            fontSize: 10,
-                            hideOverlap: true,
-                            formatter: (v: number) => fmtCompact(v),
-                        },
-                        splitLine: { lineStyle: { color: '#f1f5f9' } },
-                    },
-                    yAxis: {
-                        type: 'category',
-                        data: ordered.map((r) => r.label),
-                        axisLabel: { color: '#334155', fontSize: 11, width: 96, overflow: 'truncate' },
-                    },
-                    series: [
-                        {
-                            name: 'Stok Aktual',
-                            type: 'bar',
-                            barMaxWidth: 16,
-                            cursor: 'pointer',
-                            data: ordered.map((r) => ({
-                                value: r.lastAktual,
-                                itemStyle: {
-                                    color: activeStockScope === r.label ? '#204473' : '#cbd5e1',
-                                    borderRadius: [0, 6, 6, 0],
-                                },
-                            })),
-                            label: {
-                                show: true,
-                                position: 'right',
-                                color: '#1e293b',
-                                fontSize: 10,
-                                fontWeight: 600,
-                                formatter: (p: { dataIndex: number; value: number }) => {
-                                    const saf = ordered[p.dataIndex]?.lastSafety ?? 0
-                                    const pct = saf > 0 ? ` · ${fmt((p.value / saf) * 100, 0)}%` : ''
-                                    return `${fmtCompact(p.value)}${pct}`
-                                },
-                            },
-                        },
-                        {
-                            name: 'Stok Safety',
-                            type: 'bar',
-                            barMaxWidth: 14,
-                            data: ordered.map((r) => r.lastSafety),
-                            itemStyle: { color: '#fb7185', borderRadius: [0, 6, 6, 0] },
-                            label: { show: false },
-                        },
-                    ],
-                },
-                totalGroups: ordered.length,
-                chartHeight: Math.max(300, ordered.length * 36 + 70),
-            }
-        }
-
         if (modul === 'Distribusi') {
             const byTransport: Record<string, number> = {}
             filtered.forEach((r) => {
@@ -1433,7 +1203,7 @@ export default function ModulOperasional({
         })
     }
 
-    async function handleSaveCellEdit(e: React.FormEvent) {
+    async function handleSaveCellEdit(e: SyntheticEvent<HTMLFormElement>) {
         e.preventDefault()
         if (!editingCell || !canInlineEdit) return
         const parsed = editTonase.trim() === '' ? 0 : Number(editTonase.replace(',', '.'))
@@ -1606,7 +1376,7 @@ export default function ModulOperasional({
             )}
 
             {/* Grafik Visualisasi */}
-            {(modul === 'Penjualan' && salesMonthlyChartOption) || (modul === 'Stok' && stockMonthlyChartOption) ? (
+            {activeMonthlyChartOption ? (
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div className="mb-4 flex flex-wrap items-start justify-between gap-3 sm:items-center">
                         <div>
@@ -1663,7 +1433,7 @@ export default function ModulOperasional({
 
                     {filtered.length > 0 ? (
                         <ReactECharts
-                            option={modul === 'Penjualan' ? salesMonthlyChartOption : stockMonthlyChartOption}
+                            option={activeMonthlyChartOption}
                             style={{ height: 340, width: '100%' }}
                             notMerge
                             lazyUpdate
