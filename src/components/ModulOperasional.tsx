@@ -16,6 +16,7 @@ import {
     Globe2,
     LoaderCircle,
     Package,
+    RotateCcw,
     Save,
     Scale,
     Search,
@@ -1875,26 +1876,7 @@ export default function ModulOperasional({
                             </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                            {(modul === 'Penjualan'
-                                ? activeSalesScope
-                                : modul === 'Stok'
-                                  ? activeStockScope
-                                  : activeDistScope) !== 'NASIONAL' && (
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        modul === 'Penjualan'
-                                            ? setSalesTrendScope('NASIONAL')
-                                            : modul === 'Stok'
-                                              ? setStockTrendScope('NASIONAL')
-                                              : setDistTrendScope('NASIONAL')
-                                    }
-                                    className="rounded-xl border border-[#25A6D9]/30 bg-[#25A6D9]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#204473] transition hover:bg-[#25A6D9]/20"
-                                >
-                                    Reset Nasional
-                                </button>
-                            )}
+                        <div className="flex w-full items-center gap-2 sm:w-auto">
                             <select
                                 value={
                                     modul === 'Penjualan'
@@ -1911,7 +1893,7 @@ export default function ModulOperasional({
                                           : setDistTrendScope(e.target.value)
                                 }
                                 aria-label="Pilih cakupan wilayah tren bulanan"
-                                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#204473] outline-none transition focus:border-[#25A6D9]"
+                                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#204473] outline-none transition focus:border-[#25A6D9] sm:flex-initial sm:py-1.5"
                             >
                                 <option value="NASIONAL">Nasional</option>
                                 {(modul === 'Penjualan'
@@ -1925,6 +1907,36 @@ export default function ModulOperasional({
                                     </option>
                                 ))}
                             </select>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    modul === 'Penjualan'
+                                        ? setSalesTrendScope('NASIONAL')
+                                        : modul === 'Stok'
+                                          ? setStockTrendScope('NASIONAL')
+                                          : setDistTrendScope('NASIONAL')
+                                }
+                                disabled={
+                                    (modul === 'Penjualan'
+                                        ? activeSalesScope
+                                        : modul === 'Stok'
+                                          ? activeStockScope
+                                          : activeDistScope) === 'NASIONAL'
+                                }
+                                aria-label="Reset ke Nasional"
+                                title="Reset ke Nasional"
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                                    (modul === 'Penjualan'
+                                        ? activeSalesScope
+                                        : modul === 'Stok'
+                                          ? activeStockScope
+                                          : activeDistScope) !== 'NASIONAL'
+                                        ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
+                                        : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
+                                }`}
+                            >
+                                <RotateCcw size={14} />
+                            </button>
                         </div>
                     </div>
 
