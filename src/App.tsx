@@ -1209,7 +1209,7 @@ async function loadDashboardData() {
           {dataLoading && (
             <div className="mb-5 flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700">
               <LoaderCircle size={17} className="animate-spin" />
-              Menyinkronkan seluruh modul data dari Google Sheets V2...
+              Menyinkronkan data pemasaran & penjualan...
             </div>
           )}
 
@@ -1427,7 +1427,7 @@ async function loadDashboardData() {
               <div className="mb-3 flex items-center justify-between">
                 <div>
                   <h2 className="text-sm font-bold text-slate-800">Ringkasan Operasional</h2>
-                  <p className="mt-0.5 text-[11px] text-slate-400">Ketuk kartu untuk melihat rincian per modul</p>
+                  <p className="mt-0.5 text-[11px] text-slate-400">Ketuk kartu untuk melihat rincian data</p>
                 </div>
               </div>
 
