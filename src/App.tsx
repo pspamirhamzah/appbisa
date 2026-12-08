@@ -1039,7 +1039,7 @@ async function loadDashboardData() {
         }`}
       >
         <nav className="flex-1 space-y-3 overflow-y-auto px-3.5 pt-5 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {(['UTAMA', 'OPERASIONAL', 'MANAJEMEN'] as const).map((group) => {
+          {(['UTAMA', 'DATA OPERASIONAL', 'ANALISIS', 'SISTEM'] as const).map((group) => {
             const groupItems = navigation.filter((item) => {
               if (item.group !== group) return false
               if (user.role !== 'ADMIN' && ['Manajemen Data', 'Log Aktivitas', 'Pengaturan'].includes(item.label)) {
