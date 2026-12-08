@@ -569,7 +569,7 @@ export default function ModulOperasional({
                 {
                     name: 'Realisasi',
                     type: 'bar',
-                    barMaxWidth: 22,
+                    barWidth: '48%',
                     data: realisasiSeries,
                     itemStyle: { color: '#55A63F', borderRadius: [6, 6, 0, 0] },
                 },
@@ -579,8 +579,8 @@ export default function ModulOperasional({
                     smooth: true,
                     showSymbol: false,
                     symbolSize: 6,
-                    lineStyle: { width: 2.5, color: '#94a3b8' },
-                    itemStyle: { color: '#94a3b8' },
+                    lineStyle: { width: 2.5, color: '#fb7185' },
+                    itemStyle: { color: '#fb7185' },
                     data: alokasiSeries,
                 },
             ],
@@ -649,9 +649,9 @@ export default function ModulOperasional({
                 {
                     name: 'Stok Aktual',
                     type: 'bar',
-                    barMaxWidth: 22,
+                    barWidth: '48%',
                     data: aktualSeries,
-                    itemStyle: { color: '#cbd5e1', borderRadius: [6, 6, 0, 0] },
+                    itemStyle: { color: '#55A63F', borderRadius: [6, 6, 0, 0] },
                 },
                 {
                     name: 'Stok Safety',
@@ -910,7 +910,7 @@ export default function ModulOperasional({
                         axisLabel: { color: '#64748b', fontSize: 10, formatter: (v: number) => fmtCompact(v) },
                     },
                     series: [
-                        { name: 'Produksi', type: 'bar', data: prod, itemStyle: { color: '#204473' } },
+                        { name: 'Produksi', type: 'bar', barWidth: '48%', data: prod, itemStyle: { color: '#55A63F', borderRadius: [6, 6, 0, 0] } },
                         { name: 'Curah', type: 'line', smooth: true, data: curah },
                         { name: 'Subsidi', type: 'line', smooth: true, data: sub },
                         { name: 'Non-Subsidi', type: 'line', smooth: true, data: nonsub },
