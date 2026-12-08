@@ -346,7 +346,7 @@ export interface StokInput {
   SEKTOR_ID: string;
   PRODUK_ID: string;
   WILAYAH_ID: string;
-  JENIS_STOK: 'AKTUAL';
+  JENIS_STOK: 'AKTUAL' | 'SAFETY';
   TONASE: number;
 }
 
