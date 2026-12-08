@@ -621,7 +621,7 @@ export default function ManajemenData() {
     try {
       const res = await batchSaveClosing(sheetMap[activeTab], items)
       if (!res.success) throw new Error(res.message || 'Gagal menyimpan closing.')
-      setSuccess(res.message || 'Data closing berhasil disimpan ke Google Sheets.')
+      setSuccess(res.message || 'Data closing berhasil disimpan.')
       await loadAll()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan data closing.')
@@ -772,7 +772,7 @@ export default function ManajemenData() {
   }
 
   async function handleDeleteRow(recordId: string) {
-    if (!recordId || !window.confirm('Hapus baris data ini dari Google Sheets?')) return
+    if (!recordId || !window.confirm('Hapus baris data ini?')) return
     setDeletingId(recordId)
     setError('')
     setSuccess('')
@@ -871,7 +871,7 @@ export default function ManajemenData() {
       {loading ? (
         <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500">
           <LoaderCircle size={22} className="mr-2.5 animate-spin text-emerald-700" />
-          Memuat data dari Google Sheets...
+          Memuat data terbaru...
         </div>
       ) : mode === 'DAFTAR' ? (
         /* MODE DAFTAR (DEFAULT) + EDIT & HAPUS */
@@ -1621,7 +1621,7 @@ export default function ManajemenData() {
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#204473] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#19365c] disabled:opacity-50"
               >
                 {saving ? <LoaderCircle size={15} className="animate-spin" /> : <Save size={15} />}
-                {saving ? 'Menyimpan ke Google Sheets...' : `Simpan Closing ${activeTab}`}
+                {saving ? 'Menyimpan data...' : `Simpan Closing ${activeTab}`}
               </button>
             </div>
           </form>
