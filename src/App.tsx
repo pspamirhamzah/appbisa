@@ -483,17 +483,17 @@ async function loadDashboardData() {
         {
           name: 'Stok',
           type: 'bar',
-          barMaxWidth: 22,
+          barWidth: '48%',
           data: monthly.map((i) => i.stok),
-          itemStyle: { color: '#cbd5e1', borderRadius: [4, 4, 0, 0] },
+          itemStyle: { color: '#55A63F', borderRadius: [6, 6, 0, 0] },
         },
         {
           name: 'Alokasi',
           type: 'line',
           smooth: true,
           showSymbol: false,
-          lineStyle: { width: 2.5, color: '#94a3b8' },
-          itemStyle: { color: '#94a3b8' },
+          lineStyle: { width: 2.5, color: '#fb7185' },
+          itemStyle: { color: '#fb7185' },
           data: monthly.map((i) => i.alokasi),
         },
         {
@@ -631,17 +631,17 @@ async function loadDashboardData() {
         {
           name: 'Stok',
           type: 'bar',
-          barMaxWidth: 22,
+          barWidth: '48%',
           data: monthly.map((i) => i.stok),
-          itemStyle: { color: '#cbd5e1', borderRadius: [4, 4, 0, 0] },
+          itemStyle: { color: '#55A63F', borderRadius: [6, 6, 0, 0] },
         },
         {
           name: 'Alokasi',
           type: 'line',
           smooth: true,
           showSymbol: false,
-          lineStyle: { width: 2.5, color: '#94a3b8' },
-          itemStyle: { color: '#94a3b8' },
+          lineStyle: { width: 2.5, color: '#fb7185' },
+          itemStyle: { color: '#fb7185' },
           data: monthly.map((i) => i.alokasi),
         },
         {
