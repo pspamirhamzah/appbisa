@@ -914,15 +914,16 @@ export default function ModulOperasional({
         }
 
         const sum = (arr: number[]) => arr.reduce((s, v) => s + v, 0)
+        const hasCurah = curah.some((v) => v > 0)
         const rows = [
             { key: 'PRODUKSI', label: 'Produksi', months: prod, total: sum(prod) },
-            { key: 'CURAH', label: 'Curah', months: curah, total: sum(curah) },
+            ...(hasCurah ? [{ key: 'CURAH', label: 'Curah', months: curah, total: sum(curah) }] : []),
             { key: 'SUBSIDI', label: 'Subsidi (Inbag)', months: sub, total: sum(sub) },
             { key: 'NON_SUBSIDI', label: 'Non-Subsidi (Inbag)', months: nonsub, total: sum(nonsub) },
         ]
         const totalsPengeluaran = MONTHS.map((_, i) => curah[i] + sub[i] + nonsub[i])
         const grandPengeluaran = sum(totalsPengeluaran)
-        return { rows, prod, totalsPengeluaran, grandPengeluaran, totalProduksi: sum(prod) }
+        return { rows, prod, curah, sub, nonsub, hasCurah, totalsPengeluaran, grandPengeluaran, totalProduksi: sum(prod) }
     }, [modul, filtered])
 
     const hargaMatrix = useMemo(() => {
@@ -1147,11 +1148,7 @@ export default function ModulOperasional({
 
     const lini1Charts = useMemo(() => {
         if (modul !== 'Lini 1') return null
-        const prod = lini1Matrix.rows[0]?.months ?? []
-        const curah = lini1Matrix.rows[1]?.months ?? []
-        const sub = lini1Matrix.rows[2]?.months ?? []
-        const nonsub = lini1Matrix.rows[3]?.months ?? []
-        const totalPengeluaran = lini1Matrix.totalsPengeluaran
+        const { prod, curah, sub, nonsub, hasCurah, totalsPengeluaran: totalPengeluaran } = lini1Matrix
 
         const summaryOption = {
             tooltip: {
@@ -1247,28 +1244,32 @@ export default function ModulOperasional({
                 splitLine: { lineStyle: { color: '#f1f5f9' } },
             },
             series: [
-                {
-                    name: 'Curah',
-                    type: 'line',
-                    smooth: true,
-                    showSymbol: false,
-                    lineStyle: { width: 3, color: '#55A63F' },
-                    itemStyle: { color: '#55A63F' },
-                    areaStyle: {
-                        color: {
-                            type: 'linear',
-                            x: 0,
-                            y: 0,
-                            x2: 0,
-                            y2: 1,
-                            colorStops: [
-                                { offset: 0, color: 'rgba(85, 166, 63, 0.18)' },
-                                { offset: 1, color: 'rgba(85, 166, 63, 0.0)' },
-                            ],
-                        },
-                    },
-                    data: curah,
-                },
+                ...(hasCurah
+                    ? [
+                          {
+                              name: 'Curah',
+                              type: 'line',
+                              smooth: true,
+                              showSymbol: false,
+                              lineStyle: { width: 3, color: '#55A63F' },
+                              itemStyle: { color: '#55A63F' },
+                              areaStyle: {
+                                  color: {
+                                      type: 'linear',
+                                      x: 0,
+                                      y: 0,
+                                      x2: 0,
+                                      y2: 1,
+                                      colorStops: [
+                                          { offset: 0, color: 'rgba(85, 166, 63, 0.18)' },
+                                          { offset: 1, color: 'rgba(85, 166, 63, 0.0)' },
+                                      ],
+                                  },
+                              },
+                              data: curah,
+                          },
+                      ]
+                    : []),
                 {
                     name: 'Subsidi',
                     type: 'line',
@@ -1592,12 +1593,15 @@ export default function ModulOperasional({
         }
         if (modul === 'Lini 1') {
             const prod = lini1Matrix.totalProduksi
-            const curah = lini1Matrix.rows[1]?.total ?? 0
-            const sub = lini1Matrix.rows[2]?.total ?? 0
-            const nonsub = lini1Matrix.rows[3]?.total ?? 0
+            const curah = lini1Matrix.rows.find((r) => r.key === 'CURAH')?.total ?? 0
+            const sub = lini1Matrix.rows.find((r) => r.key === 'SUBSIDI')?.total ?? 0
+            const nonsub = lini1Matrix.rows.find((r) => r.key === 'NON_SUBSIDI')?.total ?? 0
+            const totExp = lini1Matrix.grandPengeluaran
             return [
                 { label: 'Total Produksi', value: fmt(prod, 0), unit: 'ton', sub: periodSubLabel, icon: Factory, tone: 'emerald' },
-                { label: 'Pengeluaran Curah', value: fmt(curah, 0), unit: 'ton', sub: `${prod > 0 ? fmt((curah / prod) * 100, 1) : 0}% produksi`, icon: Warehouse, tone: 'slate' },
+                lini1Matrix.hasCurah
+                    ? { label: 'Pengeluaran Curah', value: fmt(curah, 0), unit: 'ton', sub: `${prod > 0 ? fmt((curah / prod) * 100, 1) : 0}% produksi`, icon: Warehouse, tone: 'slate' }
+                    : { label: 'Total Pengeluaran', value: fmt(totExp, 0), unit: 'ton', sub: `${prod > 0 ? fmt((totExp / prod) * 100, 1) : 0}% produksi`, icon: Warehouse, tone: 'slate' },
                 { label: 'Kantong Subsidi', value: fmt(sub, 0), unit: 'ton', sub: `${prod > 0 ? fmt((sub / prod) * 100, 1) : 0}% produksi`, icon: Package, tone: 'teal' },
                 { label: 'Kantong Non-Subsidi', value: fmt(nonsub, 0), unit: 'ton', sub: `${prod > 0 ? fmt((nonsub / prod) * 100, 1) : 0}% produksi`, icon: Scale, tone: 'amber' },
             ]
@@ -1967,7 +1971,7 @@ export default function ModulOperasional({
                         <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
                             <div>
                                 <h2 className="text-sm font-bold text-slate-800">Rincian Pengeluaran Lini 1</h2>
-                                <p className="mt-0.5 text-xs text-slate-400">Curah, Subsidi & Non-Subsidi · Jan–Des {periodSubLabel}</p>
+                                <p className="mt-0.5 text-xs text-slate-400">{lini1Matrix.hasCurah ? 'Curah, Subsidi & Non-Subsidi' : 'Subsidi & Non-Subsidi'} · Jan–Des {periodSubLabel}</p>
                             </div>
                             <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
                                 <Activity size={18} />
@@ -2120,7 +2124,7 @@ export default function ModulOperasional({
                                         </>
                                     ) : modul === 'Lini 1' ? (
                                         <>
-                                            <span>4 komponen</span>
+                                            <span>{lini1Matrix.rows.length} komponen</span>
                                             <span>·</span>
                                             <span>
                                                 Produksi: <strong className="text-[#204473]">{fmt(lini1Matrix.totalProduksi, 0)} ton</strong>
