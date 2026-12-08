@@ -783,9 +783,9 @@ export default function ManajemenData() {
 
   return (
     <div className="space-y-5">
-      {/* Tab Sheet + Toggle Mode */}
+      {/* Tab Sheet (1-baris geser di HP) + Segmented Toggle ala Android */}
       <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-3 sm:flex-row sm:items-center">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="-mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
           {TABS.map((tab) => (
             <button
               key={tab}
@@ -798,7 +798,7 @@ export default function ManajemenData() {
                 setError('')
                 setSuccess('')
               }}
-              className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
+              className={`shrink-0 snap-start rounded-full px-4 py-2 text-xs font-semibold transition ${
                 activeTab === tab
                   ? 'bg-[#204473] text-white shadow-sm'
                   : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
@@ -809,13 +809,13 @@ export default function ManajemenData() {
           ))}
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="grid flex-1 grid-cols-2 rounded-2xl border border-slate-200 bg-white p-1 sm:inline-flex sm:flex-none">
             <button
               type="button"
               onClick={() => setMode('DAFTAR')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                mode === 'DAFTAR' ? 'bg-[#204473] text-white' : 'text-slate-600 hover:text-slate-900'
+              className={`rounded-xl px-4 py-1.5 text-xs font-semibold transition ${
+                mode === 'DAFTAR' ? 'bg-[#204473] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Data
@@ -823,8 +823,8 @@ export default function ManajemenData() {
             <button
               type="button"
               onClick={() => setMode('CLOSING')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                mode === 'CLOSING' ? 'bg-[#204473] text-white' : 'text-slate-600 hover:text-slate-900'
+              className={`rounded-xl px-4 py-1.5 text-xs font-semibold transition ${
+                mode === 'CLOSING' ? 'bg-[#204473] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Input
@@ -835,7 +835,7 @@ export default function ManajemenData() {
             onClick={() => void loadAll()}
             disabled={loading}
             title="Muat ulang data"
-            className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
           </button>
@@ -894,7 +894,127 @@ export default function ManajemenData() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* TAMPILAN ANDROID (HP): CARD LIST TANPA GESER SAMPING */}
+          <div className="space-y-2.5 p-3 md:hidden">
+            {visibleHistory.map((r, i) => {
+              const id = txt(r.RECORD_ID)
+              const primaryTitle =
+                activeTab === 'Harga Global'
+                  ? txt(r.WILAYAH_PASAR) || 'GLOBAL'
+                  : activeTab === 'Korporasi'
+                    ? txt(r.PASAR) || 'KORPORASI'
+                    : activeTab === 'Lini 1'
+                      ? productName(r.PRODUK_ID)
+                      : regionName(r.WILAYAH_ID)
+              const prodLabel = activeTab === 'Harga Global' ? txt(r.PRODUK) : productName(r.PRODUK_ID)
+              const mainValue =
+                activeTab === 'Lini 1'
+                  ? `${fmt(num(r.PRODUKSI), 0)}`
+                  : activeTab === 'Harga Global'
+                    ? `$${fmt(num(r.HARGA))}`
+                    : `${fmt(num(r.TONASE), 0)}`
+              return (
+                <div
+                  key={id || i}
+                  className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs transition active:scale-[0.995]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-full bg-[#25A6D9]/15 px-2 py-0.5 text-[10px] font-bold text-[#204473]">
+                          {fmtPeriod(r.PERIODE)}
+                        </span>
+                        {activeTab !== 'Lini 1' && (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                            {prodLabel}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1.5 truncate text-sm font-bold text-slate-900">{primaryTitle}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                        {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
+                          <span>{sectorName(r.SEKTOR_ID)}</span>
+                        )}
+                        {['Penjualan', 'Korporasi'].includes(activeTab) && (
+                          <>
+                            {activeTab === 'Penjualan' && <span>·</span>}
+                            <span className="font-medium text-slate-600">{txt(r.JENIS_DATA)}</span>
+                          </>
+                        )}
+                        {activeTab === 'Stok' && (
+                          <>
+                            <span>·</span>
+                            <span className="font-medium text-slate-600">{txt(r.JENIS_STOK)}</span>
+                          </>
+                        )}
+                        {activeTab === 'Distribusi' && (
+                          <>
+                            <span>·</span>
+                            <span className="font-medium text-slate-600">
+                              {txt(r.KEMASAN)} · {txt(r.TRANSPORTASI)}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 flex-col items-end gap-2">
+                      <div className="text-right">
+                        <div className="font-['Plus_Jakarta_Sans'] text-base font-extrabold tabular-nums text-[#204473]">
+                          {mainValue}
+                        </div>
+                        <div className="text-[10px] font-medium text-slate-400">
+                          {activeTab === 'Harga Global' ? 'USD / ton' : activeTab === 'Lini 1' ? 'Produksi (t)' : 'ton'}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(r)}
+                          disabled={!id}
+                          aria-label="Edit data"
+                          className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50/70 text-slate-700 transition hover:bg-slate-100 disabled:opacity-40"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteRow(id)}
+                          disabled={!id || deletingId === id}
+                          aria-label="Hapus data"
+                          className="flex h-9 w-9 items-center justify-center rounded-xl border border-red-200 bg-red-50/70 text-red-600 transition hover:bg-red-100 disabled:opacity-40"
+                        >
+                          {deletingId === id ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {activeTab === 'Lini 1' && (
+                    <div className="mt-2.5 grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2.5 text-center">
+                      <div className="rounded-xl bg-slate-50 px-2 py-1.5">
+                        <div className="text-[10px] text-slate-400">Curah</div>
+                        <div className="text-xs font-bold tabular-nums text-slate-700">{fmt(num(r.CURAH), 0)}</div>
+                      </div>
+                      <div className="rounded-xl bg-slate-50 px-2 py-1.5">
+                        <div className="text-[10px] text-slate-400">Subsidi</div>
+                        <div className="text-xs font-bold tabular-nums text-slate-700">{fmt(num(r.SUBSIDI), 0)}</div>
+                      </div>
+                      <div className="rounded-xl bg-slate-50 px-2 py-1.5">
+                        <div className="text-[10px] text-slate-400">Non-Sub</div>
+                        <div className="text-xs font-bold tabular-nums text-slate-700">{fmt(num(r.NON_SUBSIDI), 0)}</div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+            {visibleHistory.length === 0 && (
+              <div className="py-10 text-center text-sm text-slate-400">Tidak ada data yang cocok.</div>
+            )}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[720px] text-left text-xs">
               <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
                 <tr>
@@ -1025,7 +1145,7 @@ export default function ManajemenData() {
             </div>
 
             <div
-              className={`grid grid-cols-1 gap-3.5 sm:grid-cols-2 ${
+              className={`grid grid-cols-2 gap-2.5 sm:gap-3.5 ${
                 activeTab === 'Penjualan' || activeTab === 'Stok'
                   ? 'lg:grid-cols-4'
                   : activeTab === 'Korporasi'
@@ -1253,9 +1373,108 @@ export default function ManajemenData() {
             </section>
           )}
 
-          {/* Tabel Input Massal Closing yang Proporsional */}
+          {/* Form Input Massal Closing (Card List di HP + Tabel di Desktop) */}
           <form onSubmit={handleSaveClosing} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="overflow-x-auto">
+            {/* TAMPILAN ANDROID (HP): KARTU INPUT RAMAH JEMPOL */}
+            <div className="space-y-2.5 p-3 md:hidden">
+              {activeTab === 'Lini 1' ? (
+                visibleEntityRows.map((ent) => {
+                  const existing = Boolean(existingRecordByKey[ent.key])
+                  const rowVals = lini1Map[ent.key] ?? {
+                    PRODUKSI: '',
+                    CURAH: '',
+                    SUBSIDI: '',
+                    NON_SUBSIDI: '',
+                  }
+                  return (
+                    <div key={ent.key} className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-slate-900">{ent.label}</span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                            existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {existing ? 'Tersimpan' : 'Baru'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {(
+                          [
+                            ['PRODUKSI', 'Produksi (t)'],
+                            ['CURAH', 'Curah (t)'],
+                            ['SUBSIDI', 'Subsidi (t)'],
+                            ['NON_SUBSIDI', 'Non-Sub (t)'],
+                          ] as const
+                        ).map(([field, lbl]) => (
+                          <div key={field}>
+                            <label className="mb-1 block text-[10px] font-semibold text-slate-500">{lbl}</label>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              step="any"
+                              min="0"
+                              placeholder="0"
+                              value={rowVals[field]}
+                              onChange={(e) =>
+                                setLini1Map((prev) => ({
+                                  ...prev,
+                                  [ent.key]: { ...rowVals, [field]: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-right text-sm font-bold tabular-nums text-slate-900 outline-none focus:border-[#25A6D9] focus:bg-white"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })
+              ) : (
+                visibleEntityRows.map((ent, idx) => {
+                  const existing = Boolean(existingRecordByKey[ent.key])
+                  return (
+                    <div
+                      key={ent.key}
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-slate-100 px-1 text-[10px] font-bold tabular-nums text-slate-500">
+                            {idx + 1}
+                          </span>
+                          <span className="truncate text-sm font-bold text-slate-900">{ent.label}</span>
+                        </div>
+                        <span
+                          className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {existing ? 'Tersimpan' : 'Baru'}
+                        </span>
+                      </div>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="any"
+                        min="0"
+                        placeholder="0"
+                        value={valueMap[ent.key] ?? ''}
+                        onChange={(e) =>
+                          setValueMap((prev) => ({ ...prev, [ent.key]: e.target.value }))
+                        }
+                        className="w-32 shrink-0 rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2.5 text-right text-sm font-bold tabular-nums text-slate-900 outline-none focus:border-[#25A6D9] focus:bg-white"
+                      />
+                    </div>
+                  )
+                })
+              )}
+              {visibleEntityRows.length === 0 && (
+                <div className="py-10 text-center text-sm text-slate-400">Tidak ada baris yang sesuai pencarian.</div>
+              )}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
               {activeTab === 'Lini 1' ? (
                 <table className="w-full border-collapse text-left text-xs">
                   <thead className="border-b border-slate-200 bg-slate-50/90 text-[10px] uppercase tracking-wider text-slate-500">
