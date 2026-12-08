@@ -1113,18 +1113,17 @@ async function loadDashboardData() {
           {/* Sticky Top Floating Bar: HP ([Menu][Sektor] di kiri, [Tahun] di kanan) | Desktop ([Menu] kiri, [Sektor] tengah, [Tahun] kanan) */}
           <div className="sticky top-3 z-30 mb-5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              {/* 1. Floating Pill Menu Sidebar (HP: bulat; Desktop: kapsul seragam) */}
+              {/* 1. Floating Pill Menu Sidebar (ikon saja, tinggi seragam h-[46px] dengan pill bawah) */}
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
                 aria-label="Buka menu navigasi"
                 title="Menu Navigasi"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-2 rounded-full border border-slate-200/80 bg-white/95 text-slate-700 shadow-md shadow-slate-900/5 backdrop-blur-md transition hover:bg-white hover:text-[#204473] sm:w-auto sm:px-4"
+                className="inline-flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full border border-slate-200/80 bg-white/95 text-slate-700 shadow-md shadow-slate-900/5 backdrop-blur-md transition hover:bg-white hover:text-[#204473]"
               >
-                <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                   <path d="M3 6.5H15M3 11.5H15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                 </svg>
-                <span className="hidden font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#204473] sm:inline">Menu</span>
               </button>
 
               {/* 2a. Mobile: Floating Pill Sektor berdampingan dengan Menu */}
@@ -1135,7 +1134,7 @@ async function loadDashboardData() {
                     onClick={() => visibleSectorChips.length > 1 && setSectorExpanded((v) => !v)}
                     aria-expanded={sectorExpanded}
                     aria-label="Pilih sektor"
-                    className="inline-flex h-10 items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-4 text-xs font-bold text-[#204473] shadow-md shadow-slate-900/5 backdrop-blur-md transition active:scale-95"
+                    className="inline-flex h-[46px] items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-4 text-xs font-bold text-[#204473] shadow-md shadow-slate-900/5 backdrop-blur-md transition active:scale-95"
                   >
                     <span>{visibleSectorChips.find((s) => s.id === sector)?.label ?? visibleSectorChips[0]?.label ?? 'Sektor'}</span>
                     {visibleSectorChips.length > 1 && (
@@ -1169,15 +1168,15 @@ async function loadDashboardData() {
               )}
             </div>
 
-            {/* 2b. Desktop: Floating Pill Sektor di tengah (tinggi h-10 seragam) */}
+            {/* 2b. Desktop: Floating Pill Sektor di tengah (tinggi & padding p-1.5 seragam dengan pill bawah) */}
             {showSectorChips ? (
-              <div className="hidden h-10 items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-md shadow-slate-900/5 backdrop-blur-md sm:inline-flex">
+              <div className="hidden h-[46px] items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1.5 shadow-md shadow-slate-900/5 backdrop-blur-md sm:inline-flex">
                 {visibleSectorChips.map((s) => (
                   <button
                     key={s.id}
                     type="button"
                     onClick={() => { setSector(s.id); setSelectedProduct('') }}
-                    className={`h-8 rounded-full px-4 text-center text-xs font-bold transition ${
+                    className={`h-8 rounded-full px-4 text-center font-['Plus_Jakarta_Sans'] text-xs font-bold transition ${
                       sector === s.id
                         ? 'bg-[#204473] text-white shadow-sm'
                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -1191,15 +1190,15 @@ async function loadDashboardData() {
               <div className="hidden sm:block" />
             )}
 
-            {/* 3. Kanan: Floating Pill Tahun (tinggi h-10 seragam) */}
+            {/* 3. Kanan: Floating Pill Tahun (tinggi h-[46px] seragam) */}
             {showYearDock ? (
-              <div className="relative flex h-10 shrink-0 items-center rounded-full border border-slate-200/80 bg-white/95 shadow-md shadow-slate-900/5 backdrop-blur-md">
-                <CalendarDays size={14} className="pointer-events-none absolute left-3 text-[#25A6D9]" />
+              <div className="relative flex h-[46px] shrink-0 items-center rounded-full border border-slate-200/80 bg-white/95 shadow-md shadow-slate-900/5 backdrop-blur-md">
+                <CalendarDays size={14} className="pointer-events-none absolute left-3.5 text-[#25A6D9]" />
                 <select
                   aria-label="Filter Tahun Global"
                   value={activeYear}
                   onChange={(e) => setSelectedYear(e.target.value)}
-                  className="h-full cursor-pointer appearance-none rounded-full bg-transparent pl-8 pr-7 text-xs font-bold tabular-nums text-[#204473] outline-none"
+                  className="h-full cursor-pointer appearance-none rounded-full bg-transparent pl-9 pr-8 font-['Plus_Jakarta_Sans'] text-xs font-bold tabular-nums text-[#204473] outline-none"
                 >
                   {availableYears.length === 0 ? (
                     <option value="">—</option>
@@ -1207,10 +1206,10 @@ async function loadDashboardData() {
                     availableYears.map((y) => <option key={y} value={y}>{y}</option>)
                   )}
                 </select>
-                <ChevronDown size={13} className="pointer-events-none absolute right-2.5 text-slate-400" />
+                <ChevronDown size={13} className="pointer-events-none absolute right-3 text-slate-400" />
               </div>
             ) : (
-              <div className="w-10 shrink-0" />
+              <div className="w-[46px] shrink-0" />
             )}
           </div>
 
@@ -1694,7 +1693,7 @@ async function loadDashboardData() {
       {/* 4. Bottom Floating Pill Khusus Produk (Urea | NPK | Amonia) */}
       {showProductDock && (
         <div className="fixed bottom-5 left-1/2 z-30 max-w-[calc(100vw-1.5rem)] -translate-x-1/2">
-          <div className="flex items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1.5 shadow-xl shadow-slate-900/15 backdrop-blur-md">
+          <div className="flex h-[46px] items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1.5 shadow-xl shadow-slate-900/15 backdrop-blur-md">
             {availableProducts.map((product) => {
               const productId = getText(product.PRODUK_ID)
               const isActive = activeProduct === productId
@@ -1703,7 +1702,7 @@ async function loadDashboardData() {
                   key={productId}
                   type="button"
                   onClick={() => setSelectedProduct(productId)}
-                  className={`whitespace-nowrap rounded-full px-4 py-2 font-['Plus_Jakarta_Sans'] text-xs font-bold transition ${
+                  className={`h-8 whitespace-nowrap rounded-full px-4 font-['Plus_Jakarta_Sans'] text-xs font-bold transition ${
                     isActive
                       ? 'bg-[#204473] text-white shadow-sm'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
