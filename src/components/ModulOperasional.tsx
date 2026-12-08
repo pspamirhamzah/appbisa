@@ -2462,11 +2462,7 @@ export default function ModulOperasional({
                                                                 : fmt(stockTab === 'AKTUAL' ? stockMatrix.grandAktual : stockMatrix.grandSafety, 0)}
                                                             {stockTab !== 'RASIO' && <span className="ml-1 text-xs font-medium text-[#7dd3fc]">ton</span>}
                                                         </div>
-                                                        {stockTab !== 'RASIO' && stockMatrix.grandSafety > 0 && (
-                                                            <div className="text-[11px] font-medium text-[#7dd3fc]">
-                                                                Kecukupan {fmt(stockMatrix.grandPct, 1)}%
-                                                            </div>
-                                                        )}
+
                                                     </div>
                                                     <ChevronDown
                                                         size={16}
@@ -2759,11 +2755,7 @@ export default function ModulOperasional({
                                                             )}
                                                             {salesTab !== 'CAPAIAN' && <span className="ml-1 text-xs font-medium text-[#7dd3fc]">ton</span>}
                                                         </div>
-                                                        {salesTab !== 'CAPAIAN' && salesMatrix.grandAlokasi > 0 && (
-                                                            <div className="text-[11px] font-medium text-[#7dd3fc]">
-                                                                Capaian {fmt(salesMatrix.grandPct, 1)}%
-                                                            </div>
-                                                        )}
+
                                                     </div>
                                                     <ChevronDown
                                                         size={16}
