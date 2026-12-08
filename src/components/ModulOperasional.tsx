@@ -1,4 +1,4 @@
-import { type SyntheticEvent, useMemo, useState } from 'react'
+import { type SyntheticEvent, useEffect, useMemo, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import {
     Activity,
@@ -427,6 +427,10 @@ export default function ModulOperasional({
                 grandSafety: 0,
                 grandPct: 0,
                 lastMonthIdx: -1,
+                hasSafety: false,
+                avgAktual: 0,
+                maxAktual: 0,
+                maxAktualIdx: -1,
             }
         }
 
@@ -516,19 +520,56 @@ export default function ModulOperasional({
         const grandAktual = maxMonthIdx >= 0 ? totalsAktual[maxMonthIdx] : 0
         const grandSafety = maxMonthIdx >= 0 ? totalsSafety[maxMonthIdx] : 0
         const grandPct = grandSafety > 0 ? (grandAktual / grandSafety) * 100 : 0
+        const hasSafety = totalsSafety.some((v) => v > 0)
+        const nonZeroAktual = totalsAktual.filter((v) => v > 0)
+        const avgAktual = nonZeroAktual.length > 0 ? nonZeroAktual.reduce((a, b) => a + b, 0) / nonZeroAktual.length : 0
+        let maxAktual = 0
+        let maxAktualIdx = -1
+        totalsAktual.forEach((v, i) => {
+            if (v > maxAktual) {
+                maxAktual = v
+                maxAktualIdx = i
+            }
+        })
 
-        return { rows, totalsAktual, totalsSafety, grandAktual, grandSafety, grandPct, lastMonthIdx: maxMonthIdx }
+        return {
+            rows,
+            totalsAktual,
+            totalsSafety,
+            grandAktual,
+            grandSafety,
+            grandPct,
+            lastMonthIdx: maxMonthIdx,
+            hasSafety,
+            avgAktual,
+            maxAktual,
+            maxAktualIdx,
+        }
     }, [modul, filtered, regions, matrixSortKey, matrixSortDir, stockTab])
 
-    const activeSalesScope =
-        salesTrendScope !== 'NASIONAL' && salesMatrix.rows.some((r) => r.label === salesTrendScope)
-            ? salesTrendScope
-            : 'NASIONAL'
+    const isKorporasiPenjualan =
+        modul === 'Penjualan' &&
+        (activeSector === 'SEC003' || (salesMatrix.rows.length > 0 && salesMatrix.rows.every((r) => r.isKorporasi)))
 
     const salesProvinceOptions = useMemo(
-        () => [...salesMatrix.rows].map((r) => r.label).sort((a, b) => a.localeCompare(b, 'id')),
+        () =>
+            [...salesMatrix.rows]
+                .map((r) => r.label)
+                .sort((a, b) => {
+                    if (a.toUpperCase() === 'DALAM NEGERI') return -1
+                    if (b.toUpperCase() === 'DALAM NEGERI') return 1
+                    return a.localeCompare(b, 'id')
+                }),
         [salesMatrix.rows],
     )
+
+    const activeSalesScope = isKorporasiPenjualan
+        ? salesMatrix.rows.some((r) => r.label === salesTrendScope)
+            ? salesTrendScope
+            : salesProvinceOptions[0] ?? 'DALAM NEGERI'
+        : salesTrendScope !== 'NASIONAL' && salesMatrix.rows.some((r) => r.label === salesTrendScope)
+          ? salesTrendScope
+          : 'NASIONAL'
 
     const salesMonthlyChartOption = useMemo(() => {
         if (modul !== 'Penjualan') return null
@@ -631,7 +672,8 @@ export default function ModulOperasional({
                 : stockMatrix.rows.find((r) => r.label === activeStockScope) ?? null
         const aktualSeries = selectedRow ? selectedRow.aktual : stockMatrix.totalsAktual
         const safetySeries = selectedRow ? selectedRow.safety : stockMatrix.totalsSafety
-        const scopeLabel = activeStockScope === 'NASIONAL' ? 'Nasional' : activeStockScope
+        const scopeLabel = activeStockScope === 'NASIONAL' ? 'Nasional' : toTitleCase(activeStockScope)
+        const hasSafety = stockMatrix.hasSafety
 
         return {
             tooltip: {
@@ -643,13 +685,18 @@ export default function ModulOperasional({
                     const saf = safetySeries[idx] ?? 0
                     const gap = akt - saf
                     const pct = saf > 0 ? (akt / saf) * 100 : 0
-                    return [
+                    const lines = [
                         `<div style="font-weight:700;margin-bottom:4px">${MONTHS[idx]} ${activeYear || ''} · ${scopeLabel}</div>`,
                         `Stok Aktual: <b>${fmt(akt)} ton</b>`,
-                        `Stok Safety: <b>${fmt(saf)} ton</b>`,
-                        `Selisih: <b>${fmt(gap)} ton</b>`,
-                        `Kecukupan: <b>${fmt(pct, 1)}%</b>`,
-                    ].join('<br/>')
+                    ]
+                    if (hasSafety) {
+                        lines.push(
+                            `Stok Safety: <b>${fmt(saf)} ton</b>`,
+                            `Selisih: <b>${fmt(gap)} ton</b>`,
+                            `Kecukupan: <b>${fmt(pct, 1)}%</b>`,
+                        )
+                    }
+                    return lines.join('<br/>')
                 },
             },
             legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
@@ -679,29 +726,33 @@ export default function ModulOperasional({
                     data: aktualSeries,
                     itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
                 },
-                {
-                    name: 'Stok Safety',
-                    type: 'line',
-                    smooth: true,
-                    showSymbol: false,
-                    symbolSize: 6,
-                    lineStyle: { width: 3, color: '#fb7185' },
-                    itemStyle: { color: '#fb7185' },
-                    areaStyle: {
-                        color: {
-                            type: 'linear',
-                            x: 0,
-                            y: 0,
-                            x2: 0,
-                            y2: 1,
-                            colorStops: [
-                                { offset: 0, color: 'rgba(251, 113, 133, 0.22)' },
-                                { offset: 1, color: 'rgba(251, 113, 133, 0.0)' },
-                            ],
-                        },
-                    },
-                    data: safetySeries,
-                },
+                ...(hasSafety
+                    ? [
+                          {
+                              name: 'Stok Safety',
+                              type: 'line',
+                              smooth: true,
+                              showSymbol: false,
+                              symbolSize: 6,
+                              lineStyle: { width: 3, color: '#fb7185' },
+                              itemStyle: { color: '#fb7185' },
+                              areaStyle: {
+                                  color: {
+                                      type: 'linear',
+                                      x: 0,
+                                      y: 0,
+                                      x2: 0,
+                                      y2: 1,
+                                      colorStops: [
+                                          { offset: 0, color: 'rgba(251, 113, 133, 0.22)' },
+                                          { offset: 1, color: 'rgba(251, 113, 133, 0.0)' },
+                                      ],
+                                  },
+                              },
+                              data: safetySeries,
+                          },
+                      ]
+                    : []),
             ],
         }
     }, [modul, activeStockScope, stockMatrix, activeYear])
@@ -982,6 +1033,12 @@ export default function ModulOperasional({
 
         return { rows, avgByMonth, grandAvg }
     }, [modul, filtered, matrixSortKey, matrixSortDir])
+
+    useEffect(() => {
+        if (modul === 'Stok' && !stockMatrix.hasSafety && stockTab !== 'AKTUAL') {
+            setStockTab('AKTUAL')
+        }
+    }, [modul, stockMatrix.hasSafety, stockTab])
 
     function toggleMatrixSort(key: 'LABEL' | 'TOTAL') {
         if (matrixSortKey === key) {
@@ -1368,12 +1425,15 @@ export default function ModulOperasional({
         return null
     }, [modul, hargaMatrix])
 
-    // Ringkasan KPI (selalu dari semua data: Realisasi + Alokasi) + Growth YTD per kartu
+    // Ringkasan KPI (untuk Korporasi mengikuti pasar Dalam Negeri / Ekspor yang dipilih) + Growth YTD per kartu
     const salesTotals = useMemo(() => {
-        const alokasi = filtered
+        const scopedFiltered = isKorporasiPenjualan
+            ? filtered.filter((r) => (txt(r.PASAR) || 'KORPORASI') === activeSalesScope)
+            : filtered
+        const alokasi = scopedFiltered
             .filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'ALOKASI')
             .reduce((s, r) => s + num(r.TONASE), 0)
-        const realisasi = filtered
+        const realisasi = scopedFiltered
             .filter((r) => txt(r.JENIS_DATA).toUpperCase() === 'REALISASI')
             .reduce((s, r) => s + num(r.TONASE), 0)
         const gap = alokasi - realisasi
@@ -1391,6 +1451,7 @@ export default function ModulOperasional({
             const matchesBase = (r: DataRecord) => {
                 if (activeSector && txt(r.SEKTOR_ID) !== activeSector) return false
                 if (activeProduct && txt(r.PRODUK_ID) !== activeProduct) return false
+                if (isKorporasiPenjualan && (txt(r.PASAR) || 'KORPORASI') !== activeSalesScope) return false
                 if (!q) return true
                 return [
                     ...Object.values(r).map(txt),
@@ -1454,7 +1515,7 @@ export default function ModulOperasional({
         }
 
         return { alokasi, realisasi, gap, pct, growthRealisasi, growthAlokasi, growthGap, growthPct, ytdSub }
-    }, [modul, filtered, rawRows, activeYear, activeSector, activeProduct, search, sectors, products, regions])
+    }, [modul, filtered, rawRows, activeYear, activeSector, activeProduct, search, sectors, products, regions, isKorporasiPenjualan, activeSalesScope])
 
     const periodSubLabel = activeYear || 'Semua Tahun'
 
@@ -1541,6 +1602,46 @@ export default function ModulOperasional({
             const growthGap = prevGap !== 0 && (prevAktual > 0 || prevSafety > 0) ? ((gap - prevGap) / Math.abs(prevGap)) * 100 : null
             const prevPct = prevSafety > 0 ? (prevAktual / prevSafety) * 100 : 0
             const growthPct = prevSafety > 0 && stockMatrix.grandSafety > 0 ? stockMatrix.grandPct - prevPct : null
+
+            if (!stockMatrix.hasSafety) {
+                const maxMonthStr =
+                    stockMatrix.maxAktualIdx >= 0 ? `${MONTHS[stockMatrix.maxAktualIdx]} ${activeYear}` : periodSubLabel
+                return [
+                    {
+                        label: 'Stok Aktual',
+                        value: fmt(stockMatrix.grandAktual, 0),
+                        unit: 'ton',
+                        sub: `Posisi ${refMonthLabel}`,
+                        icon: Warehouse,
+                        tone: 'emerald',
+                        ytdGrowth: growthAktual,
+                    },
+                    {
+                        label: 'Rata-rata Bulanan',
+                        value: fmt(stockMatrix.avgAktual, 0),
+                        unit: 'ton',
+                        sub: `Sepanjang ${periodSubLabel}`,
+                        icon: Activity,
+                        tone: 'slate',
+                    },
+                    {
+                        label: 'Stok Tertinggi',
+                        value: fmt(stockMatrix.maxAktual, 0),
+                        unit: 'ton',
+                        sub: maxMonthStr,
+                        icon: TrendingUp,
+                        tone: 'teal',
+                    },
+                    {
+                        label: 'Wilayah Aktif',
+                        value: fmt(stockMatrix.rows.length, 0),
+                        unit: 'Provinsi',
+                        sub: `Posisi ${refMonthLabel}`,
+                        icon: Globe2,
+                        tone: 'amber',
+                    },
+                ]
+            }
 
             return [
                 {
@@ -1901,7 +2002,7 @@ export default function ModulOperasional({
                                 aria-label="Pilih cakupan wilayah tren bulanan"
                                 className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#204473] outline-none transition focus:border-[#25A6D9] sm:flex-initial sm:py-1.5"
                             >
-                                <option value="NASIONAL">Nasional</option>
+                                {!isKorporasiPenjualan && <option value="NASIONAL">Nasional</option>}
                                 {(modul === 'Penjualan'
                                     ? salesProvinceOptions
                                     : modul === 'Stok'
@@ -1913,36 +2014,38 @@ export default function ModulOperasional({
                                     </option>
                                 ))}
                             </select>
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    modul === 'Penjualan'
-                                        ? setSalesTrendScope('NASIONAL')
-                                        : modul === 'Stok'
-                                          ? setStockTrendScope('NASIONAL')
-                                          : setDistTrendScope('NASIONAL')
-                                }
-                                disabled={
-                                    (modul === 'Penjualan'
-                                        ? activeSalesScope
-                                        : modul === 'Stok'
-                                          ? activeStockScope
-                                          : activeDistScope) === 'NASIONAL'
-                                }
-                                aria-label="Reset ke Nasional"
-                                title="Reset ke Nasional"
-                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
-                                    (modul === 'Penjualan'
-                                        ? activeSalesScope
-                                        : modul === 'Stok'
-                                          ? activeStockScope
-                                          : activeDistScope) !== 'NASIONAL'
-                                        ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
-                                        : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
-                                }`}
-                            >
-                                <RotateCcw size={14} />
-                            </button>
+                            {!isKorporasiPenjualan && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        modul === 'Penjualan'
+                                            ? setSalesTrendScope('NASIONAL')
+                                            : modul === 'Stok'
+                                              ? setStockTrendScope('NASIONAL')
+                                              : setDistTrendScope('NASIONAL')
+                                    }
+                                    disabled={
+                                        (modul === 'Penjualan'
+                                            ? activeSalesScope
+                                            : modul === 'Stok'
+                                              ? activeStockScope
+                                              : activeDistScope) === 'NASIONAL'
+                                    }
+                                    aria-label="Reset ke Nasional"
+                                    title="Reset ke Nasional"
+                                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                                        (modul === 'Penjualan'
+                                            ? activeSalesScope
+                                            : modul === 'Stok'
+                                              ? activeStockScope
+                                              : activeDistScope) !== 'NASIONAL'
+                                            ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
+                                            : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
+                                    }`}
+                                >
+                                    <RotateCcw size={14} />
+                                </button>
+                            )}
                         </div>
                     </div>
 
@@ -2172,9 +2275,9 @@ export default function ModulOperasional({
                             </button>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                            {modul === 'Stok' && (
-                                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
+                        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                            {modul === 'Stok' && stockMatrix.hasSafety && (
+                                <div className="grid w-full grid-cols-3 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:inline-flex sm:w-auto">
                                     {(
                                         [
                                             ['AKTUAL', 'Aktual'],
@@ -2186,7 +2289,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setStockTab(key)}
-                                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                                            className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
                                                 stockTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -2199,7 +2302,7 @@ export default function ModulOperasional({
                             )}
 
                             {modul === 'Penjualan' && (
-                                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
+                                <div className="grid w-full grid-cols-3 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:inline-flex sm:w-auto">
                                     {(
                                         [
                                             ['REALISASI', 'Realisasi'],
@@ -2211,7 +2314,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setSalesTab(key)}
-                                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                                            className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
                                                 salesTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -2224,7 +2327,7 @@ export default function ModulOperasional({
                             )}
 
                             {modul === 'Distribusi' && (
-                                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
+                                <div className="grid w-full grid-cols-3 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:inline-flex sm:w-auto">
                                     {(
                                         [
                                             ['ALL', 'Semua'],
@@ -2236,7 +2339,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setDistTab(key)}
-                                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                                            className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
                                                 distTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -2249,7 +2352,7 @@ export default function ModulOperasional({
                             )}
 
                             {modul === 'Lini 1' && (
-                                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
+                                <div className="grid w-full grid-cols-2 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:inline-flex sm:w-auto">
                                     {(
                                         [
                                             ['TONASE', 'Tonase'],
@@ -2260,7 +2363,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setLini1Tab(key)}
-                                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                                            className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
                                                 lini1Tab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -2273,7 +2376,7 @@ export default function ModulOperasional({
                             )}
 
                             {modul === 'Harga Global' && (
-                                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
+                                <div className="grid w-full grid-cols-2 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:inline-flex sm:w-auto">
                                     {(
                                         [
                                             ['HARGA', 'Harga ($/t)'],
@@ -2284,7 +2387,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setHargaTab(key)}
-                                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                                            className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
                                                 hargaTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
