@@ -242,13 +242,31 @@ function applyChartTheme(
                     areaStyle: undefined,
                 }
             }
+            const resolvedLineColor = isDark && baseColor === '#204473' ? '#60A5FA' : baseColor
+            const resolvedAreaStyle =
+                isDark && baseColor === '#204473' && s.areaStyle
+                    ? {
+                          color: {
+                              type: 'linear',
+                              x: 0,
+                              y: 0,
+                              x2: 0,
+                              y2: 1,
+                              colorStops: [
+                                  { offset: 0, color: 'rgba(96, 165, 250, 0.22)' },
+                                  { offset: 1, color: 'rgba(96, 165, 250, 0.0)' },
+                              ],
+                          },
+                      }
+                    : s.areaStyle
             if (chartTheme === 'kapsul') {
                 return {
                     ...s,
                     smooth: true,
                     showSymbol: false,
-                    lineStyle: { ...s.lineStyle, width: s.lineStyle?.width ?? 2.5 },
-                    areaStyle: s.areaStyle,
+                    lineStyle: { ...s.lineStyle, color: resolvedLineColor, width: s.lineStyle?.width ?? 2.5 },
+                    itemStyle: { ...s.itemStyle, color: resolvedLineColor },
+                    areaStyle: resolvedAreaStyle,
                 }
             }
             if (chartTheme === 'minimalis') {
@@ -260,11 +278,19 @@ function applyChartTheme(
                     symbolSize: 5,
                     lineStyle: {
                         ...s.lineStyle,
+                        color: resolvedLineColor,
                         width: isTargetLine ? 2 : 2.5,
                         ...(isTargetLine ? { type: 'dotted' } : {}),
                     },
-                    areaStyle: isTargetLine ? undefined : s.areaStyle,
+                    itemStyle: { ...s.itemStyle, color: resolvedLineColor },
+                    areaStyle: resolvedAreaStyle,
                 }
+            }
+            return {
+                ...s,
+                lineStyle: { ...s.lineStyle, color: resolvedLineColor },
+                itemStyle: { ...s.itemStyle, color: resolvedLineColor },
+                areaStyle: resolvedAreaStyle,
             }
             return s
         }
@@ -829,8 +855,8 @@ export default function ModulOperasional({
                     smooth: true,
                     showSymbol: false,
                     symbolSize: 6,
-                    lineStyle: { width: 3, color: '#fb7185' },
-                    itemStyle: { color: '#fb7185' },
+                    lineStyle: { width: 3, color: '#25A6D9' },
+                    itemStyle: { color: '#25A6D9' },
                     areaStyle: {
                         color: {
                             type: 'linear',
@@ -839,8 +865,8 @@ export default function ModulOperasional({
                             x2: 0,
                             y2: 1,
                             colorStops: [
-                                { offset: 0, color: 'rgba(251, 113, 133, 0.22)' },
-                                { offset: 1, color: 'rgba(251, 113, 133, 0.0)' },
+                                { offset: 0, color: 'rgba(37, 166, 217, 0.20)' },
+                                { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
                             ],
                         },
                     },
@@ -930,8 +956,8 @@ export default function ModulOperasional({
                               smooth: true,
                               showSymbol: false,
                               symbolSize: 6,
-                              lineStyle: { width: 3, color: '#fb7185' },
-                              itemStyle: { color: '#fb7185' },
+                              lineStyle: { width: 3, color: '#25A6D9' },
+                              itemStyle: { color: '#25A6D9' },
                               areaStyle: {
                                   color: {
                                       type: 'linear',
@@ -940,8 +966,8 @@ export default function ModulOperasional({
                                       x2: 0,
                                       y2: 1,
                                       colorStops: [
-                                          { offset: 0, color: 'rgba(251, 113, 133, 0.22)' },
-                                          { offset: 1, color: 'rgba(251, 113, 133, 0.0)' },
+                                          { offset: 0, color: 'rgba(37, 166, 217, 0.20)' },
+                                          { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
                                       ],
                                   },
                               },
@@ -1171,8 +1197,8 @@ export default function ModulOperasional({
                     smooth: true,
                     showSymbol: false,
                     symbolSize: 6,
-                    lineStyle: { width: 3, color: '#fb7185' },
-                    itemStyle: { color: '#fb7185' },
+                    lineStyle: { width: 3, color: '#204473' },
+                    itemStyle: { color: '#204473' },
                     areaStyle: {
                         color: {
                             type: 'linear',
@@ -1181,8 +1207,8 @@ export default function ModulOperasional({
                             x2: 0,
                             y2: 1,
                             colorStops: [
-                                { offset: 0, color: 'rgba(251, 113, 133, 0.18)' },
-                                { offset: 1, color: 'rgba(251, 113, 133, 0.0)' },
+                                { offset: 0, color: 'rgba(32, 68, 115, 0.16)' },
+                                { offset: 1, color: 'rgba(32, 68, 115, 0.0)' },
                             ],
                         },
                     },
@@ -1512,8 +1538,8 @@ export default function ModulOperasional({
                     type: 'line',
                     smooth: true,
                     showSymbol: false,
-                    lineStyle: { width: 3, color: '#55A63F' },
-                    itemStyle: { color: '#55A63F' },
+                    lineStyle: { width: 3, color: '#25A6D9' },
+                    itemStyle: { color: '#25A6D9' },
                     areaStyle: {
                         color: {
                             type: 'linear',
@@ -1522,8 +1548,8 @@ export default function ModulOperasional({
                             x2: 0,
                             y2: 1,
                             colorStops: [
-                                { offset: 0, color: 'rgba(85, 166, 63, 0.18)' },
-                                { offset: 1, color: 'rgba(85, 166, 63, 0.0)' },
+                                { offset: 0, color: 'rgba(37, 166, 217, 0.20)' },
+                                { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
                             ],
                         },
                     },
@@ -1564,8 +1590,8 @@ export default function ModulOperasional({
                               type: 'line',
                               smooth: true,
                               showSymbol: false,
-                              lineStyle: { width: 3, color: '#55A63F' },
-                              itemStyle: { color: '#55A63F' },
+                              lineStyle: { width: 3, color: '#204473' },
+                              itemStyle: { color: '#204473' },
                               areaStyle: {
                                   color: {
                                       type: 'linear',
@@ -1574,8 +1600,8 @@ export default function ModulOperasional({
                                       x2: 0,
                                       y2: 1,
                                       colorStops: [
-                                          { offset: 0, color: 'rgba(85, 166, 63, 0.18)' },
-                                          { offset: 1, color: 'rgba(85, 166, 63, 0.0)' },
+                                          { offset: 0, color: 'rgba(32, 68, 115, 0.16)' },
+                                          { offset: 1, color: 'rgba(32, 68, 115, 0.0)' },
                                       ],
                                   },
                               },
@@ -1610,8 +1636,8 @@ export default function ModulOperasional({
                     type: 'line',
                     smooth: true,
                     showSymbol: false,
-                    lineStyle: { width: 3, color: '#fb7185' },
-                    itemStyle: { color: '#fb7185' },
+                    lineStyle: { width: 3, color: '#14B8A6' },
+                    itemStyle: { color: '#14B8A6' },
                     areaStyle: {
                         color: {
                             type: 'linear',
@@ -1620,8 +1646,8 @@ export default function ModulOperasional({
                             x2: 0,
                             y2: 1,
                             colorStops: [
-                                { offset: 0, color: 'rgba(251, 113, 133, 0.16)' },
-                                { offset: 1, color: 'rgba(251, 113, 133, 0.0)' },
+                                { offset: 0, color: 'rgba(20, 184, 166, 0.16)' },
+                                { offset: 1, color: 'rgba(20, 184, 166, 0.0)' },
                             ],
                         },
                     },
@@ -1636,7 +1662,7 @@ export default function ModulOperasional({
     const chartMeta = useMemo(() => {
 
         if (modul === 'Harga Global') {
-            const palette = ['#55A63F', '#F2A341', '#fb7185', '#204473', '#8b5cf6']
+            const palette = ['#204473', '#14B8A6', '#0284C7', '#64748B', '#38BDF8']
             let otherIdx = 0
             const series = hargaMatrix.rows.map((row) => {
                 const upper = row.label.trim().toUpperCase()
@@ -1769,7 +1795,7 @@ export default function ModulOperasional({
                             type: 'bar',
                             barWidth: 14,
                             data: topRows.map((r) => (salesTab === 'ALOKASI' ? r.totalAlokasi : r.totalRealisasi)),
-                            itemStyle: { color: salesTab === 'ALOKASI' ? '#F2A341' : '#25A6D9', borderRadius: [0, 7, 7, 0] },
+                            itemStyle: { color: '#25A6D9', borderRadius: [0, 7, 7, 0] },
                             label: {
                                 show: true,
                                 position: 'right',
@@ -1834,7 +1860,7 @@ export default function ModulOperasional({
                             type: 'bar',
                             barWidth: 14,
                             data: topRows.map((r) => (stockTab === 'SAFETY' ? r.lastSafety : r.lastAktual)),
-                            itemStyle: { color: stockTab === 'SAFETY' ? '#F2A341' : '#25A6D9', borderRadius: [0, 7, 7, 0] },
+                            itemStyle: { color: '#25A6D9', borderRadius: [0, 7, 7, 0] },
                             label: {
                                 show: stockMatrix.hasSafety,
                                 position: 'right',
@@ -1896,7 +1922,7 @@ export default function ModulOperasional({
                             type: 'bar',
                             barWidth: 14,
                             data: topRows.map((r) => r.totalAll),
-                            itemStyle: { color: '#F2A341', borderRadius: [0, 7, 7, 0] },
+                            itemStyle: { color: '#25A6D9', borderRadius: [0, 7, 7, 0] },
                             label: {
                                 show: true,
                                 position: 'right',
