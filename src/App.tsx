@@ -468,18 +468,6 @@ function applyDashboardChartTheme(
   const trackBg = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.16)'
 
   const isEditorial = chartTheme === 'klasik'
-
-  useLayoutEffect(() => {
-    const activeBtn = sidebarBtnRefs.current[activePage]
-    if (!activeBtn) return
-    const nextTop = activeBtn.offsetTop
-    const nextHeight = activeBtn.offsetHeight
-    setSidebarIndicator((prev) =>
-      prev.top === nextTop && prev.height === nextHeight && prev.ready
-        ? prev
-        : { top: nextTop, height: nextHeight, ready: true },
-    )
-  }, [activePage, sidebarOpen, user?.role])
   const editorialHighlight = isDark
     ? { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#a1a1aa' }] }
     : { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#111111' }, { offset: 1, color: '#3f3f46' }] }
@@ -1677,6 +1665,18 @@ async function loadDashboardData() {
   const showProductDock =
     (showSectorChips || activePage === 'Lini 1' || activePage === 'Harga Global') && availableProducts.length > 0
   const isEditorial = chartTheme === 'klasik'
+
+  useLayoutEffect(() => {
+    const activeBtn = sidebarBtnRefs.current[activePage]
+    if (!activeBtn) return
+    const nextTop = activeBtn.offsetTop
+    const nextHeight = activeBtn.offsetHeight
+    setSidebarIndicator((prev) =>
+      prev.top === nextTop && prev.height === nextHeight && prev.ready
+        ? prev
+        : { top: nextTop, height: nextHeight, ready: true },
+    )
+  }, [activePage, sidebarOpen, user?.role])
 
   return (
     <div
