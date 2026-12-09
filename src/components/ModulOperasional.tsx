@@ -246,8 +246,8 @@ function applyChartTheme(
                     ...s,
                     smooth: true,
                     showSymbol: false,
-                    lineStyle: { ...s.lineStyle, width: 2.5 },
-                    areaStyle: undefined,
+                    lineStyle: { ...s.lineStyle, width: s.lineStyle?.width ?? 2.5 },
+                    areaStyle: s.areaStyle,
                 }
             }
             if (chartTheme === 'minimalis') {
@@ -819,7 +819,7 @@ export default function ModulOperasional({
                     type: 'bar',
                     barWidth: '48%',
                     data: realisasiSeries,
-                    itemStyle: { color: '#55A63F', borderRadius: [6, 6, 0, 0] },
+                    itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
                 },
                 {
                     name: 'Alokasi',
@@ -1138,7 +1138,7 @@ export default function ModulOperasional({
                     type: 'bar',
                     barWidth: '48%',
                     data: allSeries,
-                    itemStyle: { color: '#55A63F', borderRadius: [6, 6, 0, 0] },
+                    itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
                 },
                 {
                     name: 'Via Truk',
@@ -1588,6 +1588,19 @@ export default function ModulOperasional({
                     showSymbol: false,
                     lineStyle: { width: 3, color: '#25A6D9' },
                     itemStyle: { color: '#25A6D9' },
+                    areaStyle: {
+                        color: {
+                            type: 'linear',
+                            x: 0,
+                            y: 0,
+                            x2: 0,
+                            y2: 1,
+                            colorStops: [
+                                { offset: 0, color: 'rgba(37, 166, 217, 0.16)' },
+                                { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
+                            ],
+                        },
+                    },
                     data: sub,
                 },
                 {
@@ -1597,6 +1610,19 @@ export default function ModulOperasional({
                     showSymbol: false,
                     lineStyle: { width: 3, color: '#fb7185' },
                     itemStyle: { color: '#fb7185' },
+                    areaStyle: {
+                        color: {
+                            type: 'linear',
+                            x: 0,
+                            y: 0,
+                            x2: 0,
+                            y2: 1,
+                            colorStops: [
+                                { offset: 0, color: 'rgba(251, 113, 133, 0.16)' },
+                                { offset: 1, color: 'rgba(251, 113, 133, 0.0)' },
+                            ],
+                        },
+                    },
                     data: nonsub,
                 },
             ],
@@ -1608,34 +1634,59 @@ export default function ModulOperasional({
     const chartMeta = useMemo(() => {
 
         if (modul === 'Harga Global') {
-            const palette = ['#204473', '#25A6D9', '#55A63F', '#F2A341', '#fb7185']
-            const series = hargaMatrix.rows.map((row, idx) => {
-                const col = palette[idx % palette.length]
+            const palette = ['#55A63F', '#F2A341', '#fb7185', '#204473', '#8b5cf6']
+            let otherIdx = 0
+            const series = hargaMatrix.rows.map((row) => {
+                const upper = row.label.trim().toUpperCase()
+                if (upper === 'PSP') {
+                    return {
+                        name: row.label,
+                        type: 'bar',
+                        barWidth: '48%',
+                        itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
+                        data: row.months,
+                    }
+                }
+                if (upper === 'SEA') {
+                    return {
+                        name: row.label,
+                        type: 'line',
+                        smooth: true,
+                        showSymbol: false,
+                        connectNulls: true,
+                        z: 5,
+                        lineStyle: { width: 3.5, color: '#25A6D9' },
+                        itemStyle: { color: '#25A6D9' },
+                        areaStyle: {
+                            color: {
+                                type: 'linear',
+                                x: 0,
+                                y: 0,
+                                x2: 0,
+                                y2: 1,
+                                colorStops: [
+                                    { offset: 0, color: 'rgba(37, 166, 217, 0.18)' },
+                                    { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
+                                ],
+                            },
+                        },
+                        data: row.months,
+                    }
+                }
+                const col = palette[otherIdx++ % palette.length]
                 return {
                     name: row.label,
                     type: 'line',
                     smooth: true,
                     showSymbol: false,
                     connectNulls: true,
-                    lineStyle: { width: 3, color: col },
-                    itemStyle: { color: col },
-                    ...(idx === 0
-                        ? {
-                              areaStyle: {
-                                  color: {
-                                      type: 'linear',
-                                      x: 0,
-                                      y: 0,
-                                      x2: 0,
-                                      y2: 1,
-                                      colorStops: [
-                                          { offset: 0, color: 'rgba(32, 68, 115, 0.16)' },
-                                          { offset: 1, color: 'rgba(32, 68, 115, 0.0)' },
-                                      ],
-                                  },
-                              },
-                          }
-                        : {}),
+                    lineStyle: { width: 1.8, color: col, opacity: 0.6 },
+                    itemStyle: { color: col, opacity: 0.6 },
+                    emphasis: {
+                        focus: 'series',
+                        lineStyle: { width: 2.8, opacity: 1 },
+                        itemStyle: { opacity: 1 },
+                    },
                     data: row.months,
                 }
             })
