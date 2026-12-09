@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState, type FormEvent, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, type FormEvent, useRef } from 'react'
 import ReactECharts from 'echarts-for-react'
 import {
   Activity,
@@ -138,6 +138,255 @@ interface CategoryKPI {
   alokasi: number
   achievement: number
   growth: number | null
+  previousRealization: number
+  monthlySeries: number[]
+}
+
+function createDiagonalHatchPattern(strokeColor: string, bgColor = 'transparent') {
+  if (typeof document === 'undefined') return strokeColor
+  const size = 10
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return strokeColor
+  if (bgColor !== 'transparent') {
+    ctx.fillStyle = bgColor
+    ctx.fillRect(0, 0, size, size)
+  }
+  ctx.strokeStyle = strokeColor
+  ctx.lineWidth = 1.35
+  ctx.beginPath()
+  ctx.moveTo(-2, size + 2)
+  ctx.lineTo(size + 2, -2)
+  ctx.moveTo(-2, 2)
+  ctx.lineTo(2, -2)
+  ctx.moveTo(size - 2, size + 2)
+  ctx.lineTo(size + 2, size - 2)
+  ctx.stroke()
+  return { image: canvas, repeat: 'repeat' as const }
+}
+
+interface SlidingPillItem {
+  id: string
+  label: string
+}
+
+function SlidingPill({
+  items,
+  activeId,
+  onSelect,
+  indicatorClass,
+  activeTextClass = 'text-white',
+  inactiveTextClass = 'text-slate-600 hover:text-slate-900',
+  containerClass = '',
+  buttonClass = '',
+}: {
+  items: SlidingPillItem[]
+  activeId: string
+  onSelect: (id: string) => void
+  indicatorClass: string
+  activeTextClass?: string
+  inactiveTextClass?: string
+  containerClass?: string
+  buttonClass?: string
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  })
+
+  const updateIndicator = () => {
+    const activeBtn = btnRefs.current[activeId]
+    if (!activeBtn) return
+    setIndicator({
+      left: activeBtn.offsetLeft,
+      width: activeBtn.offsetWidth,
+      ready: true,
+    })
+  }
+
+  useLayoutEffect(() => {
+    updateIndicator()
+  }, [activeId, items])
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => updateIndicator())
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [activeId, items])
+
+  return (
+    <div ref={containerRef} className={`relative ${containerClass}`}>
+      {indicator.ready && indicator.width > 0 && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-1.5 bottom-1.5 rounded-full transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${indicatorClass}`}
+          style={{
+            transform: `translateX(${indicator.left}px)`,
+            width: `${indicator.width}px`,
+            left: 0,
+          }}
+        />
+      )}
+      {items.map((item) => {
+        const isActive = item.id === activeId
+        return (
+          <button
+            key={item.id}
+            ref={(el) => {
+              btnRefs.current[item.id] = el
+            }}
+            type="button"
+            onClick={() => onSelect(item.id)}
+            className={`relative z-10 transition-colors duration-200 ${buttonClass} ${
+              isActive ? activeTextClass : inactiveTextClass
+            }`}
+          >
+            {item.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function KpiMiniVisual({
+  variant,
+  data,
+  ytdMonth,
+  isEditorial,
+  isHero,
+  isDark,
+}: {
+  variant: 0 | 1 | 2 | 3
+  data: CategoryKPI
+  ytdMonth: number
+  isEditorial: boolean
+  isHero: boolean
+  isDark: boolean
+}) {
+  if (!data.available) return null
+
+  const primary = isHero
+    ? '#ffffff'
+    : isEditorial
+      ? isDark
+        ? '#f4f4f5'
+        : '#111111'
+      : isDark
+        ? '#38bdf8'
+        : '#204473'
+  const secondary = isHero
+    ? 'rgba(255,255,255,0.28)'
+    : isEditorial
+      ? isDark
+        ? 'rgba(244,244,245,0.2)'
+        : 'rgba(17,17,17,0.16)'
+      : isDark
+        ? 'rgba(56,189,248,0.22)'
+        : 'rgba(37,166,217,0.25)'
+  const accent = isHero ? '#e4e4e7' : isEditorial ? (isDark ? '#a1a1aa' : '#52525b') : '#25A6D9'
+
+  // Variant 0: Mini 3-bar comparison (Realisasi vs Alokasi vs Tahun Lalu)
+  if (variant === 0) {
+    const vals = [data.realisasi, data.alokasi, data.previousRealization]
+    const maxVal = Math.max(...vals, 1)
+    const heights = vals.map((v) => Math.max(22, Math.round((v / maxVal) * 100)))
+    return (
+      <div className="hidden h-10 items-end gap-1.5 sm:flex" aria-hidden="true" title="Realisasi · Alokasi · Tahun Lalu">
+        <span className="w-2.5 rounded-sm transition-all duration-300" style={{ height: `${heights[0]}%`, backgroundColor: primary }} />
+        <span className="w-2.5 rounded-sm transition-all duration-300" style={{ height: `${heights[1]}%`, backgroundColor: accent, opacity: 0.72 }} />
+        <span className="w-2.5 rounded-sm transition-all duration-300" style={{ height: `${heights[2]}%`, backgroundColor: secondary }} />
+      </div>
+    )
+  }
+
+  // Variant 1: Mini Area Sparkline (monthly trend)
+  if (variant === 1) {
+    const raw = data.monthlySeries.slice(0, Math.max(ytdMonth, 2))
+    const hasData = raw.some((v) => v > 0)
+    const pts = hasData ? raw : [20, 35, 30, 52, 48, 65]
+    const min = Math.min(...pts)
+    const max = Math.max(...pts)
+    const span = max - min || 1
+    const w = 68
+    const h = 32
+    const coords = pts.map((v, idx) => {
+      const x = pts.length === 1 ? w : (idx / (pts.length - 1)) * (w - 6) + 3
+      const y = h - 5 - ((v - min) / span) * (h - 10)
+      return [x, y] as const
+    })
+    const linePath = coords.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
+    const areaPath = `${linePath} L${coords[coords.length - 1][0].toFixed(1)},${h} L${coords[0][0].toFixed(1)},${h} Z`
+    const lastPt = coords[coords.length - 1]
+    return (
+      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="hidden shrink-0 overflow-visible sm:block" aria-hidden="true">
+        <path d={areaPath} fill={secondary} />
+        <path d={linePath} fill="none" stroke={primary} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx={lastPt[0]} cy={lastPt[1]} r="2.75" fill={accent} stroke={isHero ? '#111111' : isDark ? '#141416' : '#ffffff'} strokeWidth="1.2" />
+      </svg>
+    )
+  }
+
+  // Variant 2: Mini Radial Ring Gauge (% Capaian Alokasi)
+  if (variant === 2) {
+    const pct = Math.max(0, Math.min(data.achievement, 100))
+    const size = 40
+    const stroke = 4
+    const r = (size - stroke) / 2
+    const circ = 2 * Math.PI * r
+    const dashOffset = circ - (pct / 100) * circ
+    return (
+      <div className="relative hidden h-10 w-10 shrink-0 items-center justify-center sm:flex" aria-hidden="true">
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={secondary} strokeWidth={stroke} />
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            stroke={primary}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={circ}
+            strokeDashoffset={dashOffset}
+          />
+        </svg>
+        <span className="absolute text-[9px] font-extrabold tabular-nums" style={{ color: primary }}>
+          {Math.round(data.achievement)}%
+        </span>
+      </div>
+    )
+  }
+
+  // Variant 3: Mini 6-bar capsule spark
+  const activeMonths = data.monthlySeries.slice(0, Math.max(ytdMonth, 1))
+  const recent = (activeMonths.length >= 6 ? activeMonths.slice(-6) : [...Array(6 - activeMonths.length).fill(0), ...activeMonths])
+  const maxB = Math.max(...recent, 1)
+  return (
+    <div className="hidden h-9 items-end gap-1 sm:flex" aria-hidden="true">
+      {recent.map((v, idx) => {
+        const pctH = v > 0 ? Math.max(20, Math.round((v / maxB) * 100)) : 18
+        const isLast = idx === recent.length - 1
+        return (
+          <span
+            key={idx}
+            className="w-1.5 rounded-full transition-all duration-300"
+            style={{
+              height: `${pctH}%`,
+              backgroundColor: isLast ? primary : secondary,
+            }}
+          />
+        )
+      })}
+    </div>
+  )
 }
 
 function createDashboardDotPattern(color: string, radius: number, spacing: number, hollow = false) {
@@ -174,17 +423,57 @@ function applyDashboardChartTheme(
   const splitLineColor = isDark ? 'rgba(148,163,184,0.1)' : '#f1f5f9'
   const trackBg = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.16)'
 
+  const isEditorial = chartTheme === 'klasik'
+  const editorialHighlight = isDark
+    ? { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#a1a1aa' }] }
+    : { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#111111' }, { offset: 1, color: '#3f3f46' }] }
+  const editorialHatch = createDiagonalHatchPattern(isDark ? 'rgba(244,244,245,0.22)' : 'rgba(17,17,17,0.18)', isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)')
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const series = (option.series || []).map((s: any) => {
     if (s.type === 'pie') {
       return {
         ...s,
-        itemStyle: { ...s.itemStyle, borderColor: isDark ? '#111a2e' : '#ffffff' },
+        ...(isEditorial
+          ? { color: isDark ? ['#f4f4f5', '#a1a1aa', '#52525b', '#27272a'] : ['#111111', '#52525b', '#a1a1aa', '#e4e4e7'] }
+          : {}),
+        itemStyle: { ...s.itemStyle, borderColor: isEditorial ? (isDark ? '#141416' : '#ffffff') : (isDark ? '#111a2e' : '#ffffff') },
       }
     }
     const baseColor = s.itemStyle?.color || s.lineStyle?.color || '#25A6D9'
     const isTargetLine = s.name === 'Alokasi'
     if (s.type === 'bar') {
+      if (isEditorial) {
+        const rawData = Array.isArray(s.data) ? s.data : []
+        let highlightIdx = -1
+        for (let i = rawData.length - 1; i >= 0; i--) {
+          const val = typeof rawData[i] === 'object' && rawData[i] !== null ? Number(rawData[i].value ?? 0) : Number(rawData[i] ?? 0)
+          if (val > 0) {
+            highlightIdx = i
+            break
+          }
+        }
+        if (highlightIdx === -1 && rawData.length > 0) highlightIdx = rawData.length - 1
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const styledData = rawData.map((d: any, idx: number) => {
+          const val = typeof d === 'object' && d !== null ? d.value : d
+          const baseObj = typeof d === 'object' && d !== null ? d : { value: val }
+          return {
+            ...baseObj,
+            itemStyle: {
+              ...(baseObj.itemStyle || {}),
+              color: idx === highlightIdx ? editorialHighlight : editorialHatch,
+              borderRadius: [8, 8, 8, 8],
+            },
+          }
+        })
+        return {
+          ...s,
+          barWidth: '52%',
+          data: styledData,
+          itemStyle: { ...s.itemStyle, borderRadius: [8, 8, 8, 8] },
+        }
+      }
       if (chartTheme === 'dot-matrix') {
         const hollowColor = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(100, 116, 139, 0.2)'
         return {
@@ -279,13 +568,41 @@ function applyDashboardChartTheme(
           areaStyle: resolvedAreaStyle,
         }
       }
+      if (isEditorial) {
+        const monoColor = isTargetLine
+          ? (isDark ? '#71717a' : '#71717a')
+          : (isDark ? '#f4f4f5' : '#111111')
+        return {
+          ...s,
+          smooth: 0.25,
+          showSymbol: !isTargetLine,
+          symbol: 'circle',
+          symbolSize: 5,
+          lineStyle: { ...s.lineStyle, color: monoColor, width: isTargetLine ? 1.8 : 2.4, ...(isTargetLine ? { type: 'dashed' } : {}) },
+          itemStyle: { ...s.itemStyle, color: monoColor },
+          areaStyle: isTargetLine
+            ? undefined
+            : {
+                color: {
+                  type: 'linear',
+                  x: 0,
+                  y: 0,
+                  x2: 0,
+                  y2: 1,
+                  colorStops: [
+                    { offset: 0, color: isDark ? 'rgba(244,244,245,0.14)' : 'rgba(17,17,17,0.10)' },
+                    { offset: 1, color: 'rgba(17,17,17,0.0)' },
+                  ],
+                },
+              },
+        }
+      }
       return {
         ...s,
         lineStyle: { ...s.lineStyle, color: resolvedLineColor },
         itemStyle: { ...s.itemStyle, color: resolvedLineColor },
         areaStyle: resolvedAreaStyle,
       }
-      return s
     }
     return s
   })
@@ -295,9 +612,10 @@ function applyDashboardChartTheme(
     animation: chartAnimation,
     tooltip: {
       ...option.tooltip,
-      backgroundColor: isDark ? '#0f172a' : '#ffffff',
-      borderColor: isDark ? 'rgba(148,163,184,0.25)' : '#e2e8f0',
-      textStyle: { color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 12 },
+      backgroundColor: isEditorial ? '#111111' : (isDark ? '#0f172a' : '#ffffff'),
+      borderColor: isEditorial ? '#27272a' : (isDark ? 'rgba(148,163,184,0.25)' : '#e2e8f0'),
+      borderRadius: isEditorial ? 12 : 8,
+      textStyle: { color: isEditorial ? '#ffffff' : (isDark ? '#f1f5f9' : '#0f172a'), fontSize: 12 },
     },
     legend: option.legend
       ? { ...option.legend, textStyle: { ...option.legend.textStyle, color: axisLabelColor } }
@@ -803,11 +1121,15 @@ async function loadDashboardData() {
     let realisasi = 0
     let alokasi = 0
     let previousRealization = 0
+    const monthlySeries = Array.from({ length: 12 }, () => 0)
     currentYearRows.forEach((row) => {
       const jenis = getText(row.JENIS_DATA).toUpperCase()
       const tonase = parseNumber(row.TONASE)
       const month = getMonthFromPeriod(getText(row.PERIODE))
-      if (jenis === 'REALISASI' && month >= 1 && month <= ytdMonth) realisasi += tonase
+      if (jenis === 'REALISASI' && month >= 1 && month <= ytdMonth) {
+        realisasi += tonase
+        monthlySeries[month - 1] += tonase
+      }
       if (jenis === 'ALOKASI' && month >= 1 && month <= 12) alokasi += tonase
     })
     previousRows.forEach((row) => { previousRealization += parseNumber(row.TONASE) })
@@ -819,6 +1141,8 @@ async function loadDashboardData() {
       alokasi,
       achievement: alokasi > 0 ? (realisasi / alokasi) * 100 : 0,
       growth: previousRealization > 0 ? (realisasi / previousRealization - 1) * 100 : null,
+      previousRealization,
+      monthlySeries,
     }
   }
 
@@ -1296,14 +1620,19 @@ async function loadDashboardData() {
   const showYearDock = activePage === 'Dashboard' || OPERATIONAL_MODULES.includes(activePage as ModulType)
   const showProductDock =
     (showSectorChips || activePage === 'Lini 1' || activePage === 'Harga Global') && availableProducts.length > 0
+  const isEditorial = chartTheme === 'klasik'
 
   return (
     <div
       data-theme={colorMode}
       className={`min-h-screen transition-colors duration-200 ${
         colorMode === 'dark'
-          ? 'bg-[#0b1120] text-slate-100'
-          : 'bg-gradient-to-b from-[#f8fafd] via-[#f2f6fc] to-[#e5edfa] text-slate-800'
+          ? isEditorial
+            ? 'bg-[#0c0c0d] text-zinc-100'
+            : 'bg-[#0b1120] text-slate-100'
+          : isEditorial
+            ? 'bg-[#f4f4f2] text-[#111111]'
+            : 'bg-gradient-to-b from-[#f8fafd] via-[#f2f6fc] to-[#e5edfa] text-slate-800'
       }`}
     >
       <style>{`
@@ -1349,6 +1678,10 @@ async function loadDashboardData() {
           background-color: rgba(56, 189, 248, 0.12) !important;
           color: #38bdf8 !important;
           box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.25) !important;
+        }
+        [data-theme="dark"] .appbisa-hero-dark {
+          background-color: #1c1c1f !important;
+          border-color: rgba(255, 255, 255, 0.14) !important;
         }
         @media (prefers-reduced-motion: reduce) {
           .appbisa-shimmer, .appbisa-enter, .appbisa-modal, .appbisa-toast {
@@ -1575,24 +1908,18 @@ async function loadDashboardData() {
               )}
             </div>
 
-            {/* 2b. Desktop: Floating Pill Sektor di tengah (tinggi & padding p-1.5 seragam dengan pill bawah) */}
+            {/* 2b. Desktop: Floating Pill Sektor di tengah dengan animasi geser */}
             {showSectorChips ? (
-              <div className="hidden h-[46px] items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1.5 shadow-md shadow-slate-900/5 backdrop-blur-md sm:inline-flex">
-                {visibleSectorChips.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => { setSector(s.id); setSelectedProduct('') }}
-                    className={`h-8 rounded-full px-4 text-center font-['Plus_Jakarta_Sans'] text-xs font-bold transition ${
-                      sector === s.id
-                        ? 'bg-[#204473] text-white shadow-sm'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                    }`}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
+              <SlidingPill
+                items={visibleSectorChips.map((s) => ({ id: s.id, label: s.label }))}
+                activeId={sector}
+                onSelect={(id) => { setSector(id); setSelectedProduct('') }}
+                containerClass="hidden h-[46px] items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1.5 shadow-md shadow-slate-900/5 backdrop-blur-md sm:inline-flex"
+                indicatorClass={isEditorial ? 'bg-[#111111] shadow-sm' : 'bg-[#204473] shadow-sm'}
+                activeTextClass="text-white"
+                inactiveTextClass="text-slate-600 hover:text-slate-900"
+                buttonClass="h-8 rounded-full px-4 text-center font-['Plus_Jakarta_Sans'] text-xs font-bold"
+              />
             ) : (
               <div className="hidden sm:block" />
             )}
@@ -1676,46 +2003,79 @@ async function loadDashboardData() {
                   const growth = data.growth
                   const positive = growth !== null && growth >= 0
                   const delayClass = `appbisa-delay-${Math.min(kpiIdx + 1, 4)}`
+                  const isHeroDark = isEditorial && kpiIdx === 0
 
                   return (
-                    <section key={item.title} className={`appbisa-enter ${delayClass} relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-6`}>
+                    <section
+                      key={item.title}
+                      className={`appbisa-enter ${delayClass} relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-6 ${
+                        isHeroDark
+                          ? 'appbisa-hero-dark border-[#111111] bg-[#111111] text-white'
+                          : isEditorial
+                            ? 'border-[#e5e5e5] bg-white'
+                            : 'border-slate-200 bg-white'
+                      }`}
+                    >
 
                       <div className="relative z-10 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="truncate text-xs font-bold text-slate-600 sm:text-sm sm:font-semibold sm:text-slate-500">{item.title}</p>
-                          <span className="appbisa-icon-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
+                          <p className={`truncate text-xs font-bold sm:text-sm sm:font-semibold ${isHeroDark ? 'text-zinc-300' : 'text-slate-600 sm:text-slate-500'}`}>
+                            {item.title}
+                          </p>
+                          <span
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 ${
+                              isHeroDark
+                                ? 'bg-white/10 text-white ring-white/15'
+                                : isEditorial
+                                  ? 'bg-zinc-100 text-zinc-900 ring-zinc-200'
+                                  : 'appbisa-icon-badge bg-[#25A6D9]/10 text-[#204473] ring-[#25A6D9]/20'
+                            }`}
+                          >
                             <Icon size={16} strokeWidth={1.85} />
                           </span>
                         </div>
-                        <p className="mt-0.5 text-[10px] text-slate-400 sm:mt-1 sm:text-[11px]">
+                        <p className={`mt-0.5 text-[10px] sm:mt-1 sm:text-[11px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>
                           <span className="sm:hidden">{ytdMobileLabel}</span>
                           <span className="hidden sm:inline">{ytdLabel}</span>
                         </p>
                       </div>
 
-                      <div className="mt-3 sm:mt-5">
-                        <div className="flex flex-wrap items-baseline gap-1 sm:gap-2">
-                          <span className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums text-slate-900 sm:text-4xl">
-                            {dataLoading ? (
-                              <span className="appbisa-shimmer inline-block h-6 w-24 rounded-lg align-middle sm:h-9 sm:w-36" />
-                            ) : data.available ? (
-                              <AnimatedNumber value={data.realisasi} formatter={formatTonRounded} />
-                            ) : (
-                              '—'
-                            )}
-                          </span>
-                          <span className="text-[11px] font-medium text-slate-400 sm:text-sm">ton</span>
+                      <div className="mt-3 flex items-end justify-between gap-2 sm:mt-5">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-baseline gap-1 sm:gap-2">
+                            <span className={`font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums sm:text-4xl ${isHeroDark ? 'text-white' : 'text-slate-900'}`}>
+                              {dataLoading ? (
+                                <span className="appbisa-shimmer inline-block h-6 w-24 rounded-lg align-middle sm:h-9 sm:w-36" />
+                              ) : data.available ? (
+                                <AnimatedNumber value={data.realisasi} formatter={formatTonRounded} />
+                              ) : (
+                                '—'
+                              )}
+                            </span>
+                            <span className={`text-[11px] font-medium sm:text-sm ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
+                          </div>
+                          <p className={`mt-0.5 text-[10px] sm:mt-1 sm:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Total realisasi penjualan</p>
                         </div>
-                        <p className="mt-0.5 text-[10px] text-slate-400 sm:mt-1 sm:text-xs">Total realisasi penjualan</p>
+
+                        {!dataLoading && (
+                          <KpiMiniVisual
+                            variant={(kpiIdx % 4) as 0 | 1 | 2 | 3}
+                            data={data}
+                            ytdMonth={ytdMonth}
+                            isEditorial={isEditorial}
+                            isHero={isHeroDark}
+                            isDark={colorMode === 'dark'}
+                          />
+                        )}
                       </div>
 
                       <div className="mt-3.5 sm:mt-6">
                         <div className="mb-1.5 flex items-center justify-between gap-1.5 sm:mb-2 sm:gap-2">
-                          <span className="text-[10px] font-medium text-slate-500 sm:text-xs">
+                          <span className={`text-[10px] font-medium sm:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-500'}`}>
                             <span className="sm:hidden">Capaian</span>
                             <span className="hidden sm:inline">Pencapaian alokasi</span>
                           </span>
-                          <span className="text-xs font-bold tabular-nums text-[#204473] sm:text-sm">
+                          <span className={`text-xs font-bold tabular-nums sm:text-sm ${isHeroDark ? 'text-white' : isEditorial ? 'text-zinc-900' : 'text-[#204473]'}`}>
                             {dataLoading ? (
                               <span className="appbisa-shimmer inline-block h-4 w-12 rounded-md align-middle" />
                             ) : data.available ? (
@@ -1725,40 +2085,49 @@ async function loadDashboardData() {
                             )}
                           </span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                          <div className="h-full rounded-full bg-gradient-to-r from-[#204473] to-[#25A6D9] transition-all duration-500" style={{ width: `${data.available ? Math.min(Math.max(data.achievement, 0), 100) : 0}%` }} />
+                        <div className={`h-1.5 w-full overflow-hidden rounded-full ${isHeroDark ? 'bg-white/15' : 'bg-slate-100'}`}>
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              isHeroDark
+                                ? 'bg-white'
+                                : isEditorial
+                                  ? 'bg-[#111111]'
+                                  : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'
+                            }`}
+                            style={{ width: `${data.available ? Math.min(Math.max(data.achievement, 0), 100) : 0}%` }}
+                          />
                         </div>
                       </div>
 
                       {/* Mobile (< sm): 2 baris ringkas agar angka tidak berhimpitan */}
-                      <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5 sm:hidden">
+                      <div className={`mt-3 space-y-1.5 border-t pt-2.5 sm:hidden ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
                         <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-medium text-slate-400">Alokasi</span>
-                          <span className="font-bold tabular-nums text-slate-800">
+                          <span className={`font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Alokasi</span>
+                          <span className={`font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>
                             {dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-medium text-slate-400">YoY</span>
-                          <span className={`font-bold tabular-nums ${growth === null ? 'text-slate-400' : positive ? 'text-[#55A63F]' : 'text-rose-600'}`}>
+                          <span className={`font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>YoY</span>
+                          <span className={`font-bold tabular-nums ${growth === null ? (isHeroDark ? 'text-zinc-400' : 'text-slate-400') : positive ? (isHeroDark ? 'text-emerald-400' : 'text-[#55A63F]') : (isHeroDark ? 'text-rose-400' : 'text-rose-600')}`}>
                             {dataLoading ? '...' : !data.available || growth === null ? '—' : `${positive ? '↑' : '↓'} ${growth >= 0 ? '+' : ''}${formatPercent(growth)}`}
                           </span>
                         </div>
                       </div>
 
                       {/* Desktop (sm+): Kiri rata kiri (Alokasi), Kanan rata kanan (Growth YoY) */}
-                      <div className="mt-5 hidden items-start justify-between gap-4 border-t border-slate-100 pt-4 sm:flex">
+                      <div className={`mt-5 hidden items-start justify-between gap-4 border-t pt-4 sm:flex ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
                         <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-slate-400">Alokasi</p>
-                          <p className="mt-1 break-words text-base font-bold tabular-nums text-slate-800">{dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}</p>
-                          <p className="mt-0.5 text-[10px] text-slate-400">Ton</p>
+                          <p className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Alokasi</p>
+                          <p className={`mt-1 break-words text-base font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>{dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}</p>
+                          <p className={`mt-0.5 text-[10px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Ton</p>
                         </div>
                         <div className="flex min-w-0 flex-col items-end text-right">
-                          <p className="text-[11px] font-medium text-slate-400">Growth YoY</p>
-                          <div className={`mt-1 flex items-center justify-end gap-1 text-base font-bold tabular-nums ${growth === null ? 'text-slate-400' : positive ? 'text-[#55A63F]' : 'text-rose-600'}`}>
+                          <p className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Growth YoY</p>
+                          <div className={`mt-1 flex items-center justify-end gap-1 text-base font-bold tabular-nums ${growth === null ? (isHeroDark ? 'text-zinc-400' : 'text-slate-400') : positive ? (isHeroDark ? 'text-emerald-400' : 'text-[#55A63F]') : (isHeroDark ? 'text-rose-400' : 'text-rose-600')}`}>
                             {dataLoading ? <span>...</span> : !data.available || growth === null ? <span>—</span> : <><span>{positive ? '↑' : '↓'}</span><span>{growth >= 0 ? '+' : ''}{formatPercent(growth)}</span></>}
                           </div>
-                          <p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-400">vs Tahun Lalu</p>
+                          <p className={`mt-0.5 whitespace-nowrap text-[10px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>vs Tahun Lalu</p>
                         </div>
                       </div>
                     </section>
@@ -2190,7 +2559,7 @@ async function loadDashboardData() {
                       <div className="grid grid-cols-2 gap-2.5">
                         {(
                           [
-                            { id: 'klasik', title: 'Klasik Korporat', desc: 'Batang tegas & garis area' },
+                            { id: 'klasik', title: 'Editorial Monokrom', desc: 'Gaya Corbel: hero gelap & batang arsir' },
                             { id: 'dot-matrix', title: 'Dot Matrix', desc: 'Tumpukan titik modern' },
                             { id: 'kapsul', title: 'Kapsul Track (Default)', desc: 'Batang pil dengan latar' },
                             { id: 'minimalis', title: 'Area Minimalis', desc: 'Kurva halus & titik puncak' },
@@ -2358,27 +2727,20 @@ async function loadDashboardData() {
             )}
           </div>
 
-          {/* Desktop (sm+): Selalu terbuka */}
-          <div className="hidden h-[46px] items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1.5 shadow-xl shadow-slate-900/15 backdrop-blur-md sm:flex">
-            {availableProducts.map((product) => {
-              const productId = getText(product.PRODUK_ID)
-              const isActive = activeProduct === productId
-              return (
-                <button
-                  key={productId}
-                  type="button"
-                  onClick={() => setSelectedProduct(productId)}
-                  className={`h-8 whitespace-nowrap rounded-full px-4 font-['Plus_Jakarta_Sans'] text-xs font-bold transition ${
-                    isActive
-                      ? 'bg-[#204473] text-white shadow-sm'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  {formatProductLabel(getText(product.NAMA_PRODUK))}
-                </button>
-              )
-            })}
-          </div>
+          {/* Desktop (sm+): Selalu terbuka dengan animasi geser */}
+          <SlidingPill
+            items={availableProducts.map((p) => ({
+              id: getText(p.PRODUK_ID),
+              label: formatProductLabel(getText(p.NAMA_PRODUK)),
+            }))}
+            activeId={activeProduct}
+            onSelect={(id) => setSelectedProduct(id)}
+            containerClass="hidden h-[46px] items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1.5 shadow-xl shadow-slate-900/15 backdrop-blur-md sm:flex"
+            indicatorClass={isEditorial ? 'bg-[#111111] shadow-sm' : 'bg-[#204473] shadow-sm'}
+            activeTextClass="text-white"
+            inactiveTextClass="text-slate-600 hover:text-slate-900"
+            buttonClass="h-8 whitespace-nowrap rounded-full px-4 font-['Plus_Jakarta_Sans'] text-xs font-bold"
+          />
         </div>
       )}
     </div>
