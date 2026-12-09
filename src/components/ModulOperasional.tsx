@@ -2290,11 +2290,14 @@ export default function ModulOperasional({
                     latestIdx = idx
                 })
                 if (min === Infinity) min = 0
+                const prevYear = activeYear && /^\d{4}$/.test(activeYear) ? String(Number(activeYear) - 1) : ''
                 const prevSeaVals =
                     prevYear && latestIdx >= 0
-                        ? prevYearRows
+                        ? rawRows
                               .filter(
                                   (r) =>
+                                      txt(r.PERIODE).startsWith(prevYear) &&
+                                      (!activeProduct || txt(r.PRODUK).toUpperCase() === activeProduct.toUpperCase()) &&
                                       txt(r.WILAYAH_PASAR).trim().toUpperCase() === 'SEA' &&
                                       Number(txt(r.PERIODE).slice(5, 7)) <= latestIdx + 1 &&
                                       num(r.HARGA) > 0,
