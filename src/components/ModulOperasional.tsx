@@ -3388,11 +3388,15 @@ export default function ModulOperasional({
 
                             <button
                                 type="button"
-                                aria-label="Export CSV"
-                                title="Export CSV"
-                                onClick={handleExportCsv}
+                                aria-label="Export Excel"
+                                title="Export Excel (.xlsx)"
+                                onClick={handleExportExcel}
                                 disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : modul === 'Stok' ? stockMatrix.rows.length === 0 : modul === 'Distribusi' ? distMatrix.rows.length === 0 : modul === 'Lini 1' ? lini1Matrix.totalProduksi === 0 && lini1Matrix.grandPengeluaran === 0 : hargaMatrix.rows.length === 0}
-                                className="inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-200 p-2 text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 sm:hidden"
+                                className={`inline-flex shrink-0 items-center justify-center border p-2 transition disabled:opacity-40 sm:hidden ${
+                                    isEditorial
+                                        ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
+                                        : 'rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50'
+                                }`}
                             >
                                 <Download size={15} />
                             </button>
