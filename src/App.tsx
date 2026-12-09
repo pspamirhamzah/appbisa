@@ -1807,27 +1807,13 @@ async function loadDashboardData() {
                     <div className="mt-3.5 space-y-1.5">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="text-slate-400">Safety: {formatTonRounded(operationalSnapshots.stok.safety)} t</span>
-                        <span
-                          className={`font-bold tabular-nums ${
-                            operationalSnapshots.stok.pct >= 100
-                              ? 'text-[#55A63F]'
-                              : operationalSnapshots.stok.pct >= 80
-                                ? 'text-[#F2A341]'
-                                : 'text-rose-600'
-                          }`}
-                        >
+                        <span className="font-bold tabular-nums text-[#204473]">
                           {formatPercent(operationalSnapshots.stok.pct)}
                         </span>
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                         <div
-                          className={`h-full rounded-full ${
-                            operationalSnapshots.stok.pct >= 100
-                              ? 'bg-[#55A63F]'
-                              : operationalSnapshots.stok.pct >= 80
-                                ? 'bg-[#F2A341]'
-                                : 'bg-rose-500'
-                          }`}
+                          className="h-full rounded-full bg-gradient-to-r from-[#204473] to-[#25A6D9] transition-all duration-500"
                           style={{ width: `${Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100)}%` }}
                         />
                       </div>
@@ -1848,7 +1834,7 @@ async function loadDashboardData() {
                   <Package
                     aria-hidden="true"
                     strokeWidth={1.35}
-                    className="pointer-events-none absolute -right-3 -top-3 h-20 w-20 -rotate-12 text-[#55A63F] opacity-[0.09] transition-transform duration-300 group-hover:scale-105"
+                    className="pointer-events-none absolute -right-3 -top-3 h-20 w-20 -rotate-12 text-[#25A6D9] opacity-[0.09] transition-transform duration-300 group-hover:scale-105"
                   />
                   <div className="relative z-10">
                     <div className="flex items-center justify-between gap-2">
@@ -1867,12 +1853,12 @@ async function loadDashboardData() {
 
                   <div className="mt-3.5 space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-medium text-[#204473]">Truk {formatPercent(operationalSnapshots.dist.trukPct)}</span>
-                      <span className="font-medium text-rose-600">Kapal {formatPercent(operationalSnapshots.dist.kapalPct)}</span>
+                      <span className="font-medium text-[#25A6D9]">Truk {formatPercent(operationalSnapshots.dist.trukPct)}</span>
+                      <span className="font-medium text-[#204473]">Kapal {formatPercent(operationalSnapshots.dist.kapalPct)}</span>
                     </div>
                     <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                       <div className="h-full bg-[#25A6D9]" style={{ width: `${operationalSnapshots.dist.trukPct}%` }} />
-                      <div className="h-full bg-[#fb7185]" style={{ width: `${operationalSnapshots.dist.kapalPct}%` }} />
+                      <div className="h-full bg-[#204473]" style={{ width: `${operationalSnapshots.dist.kapalPct}%` }} />
                     </div>
                   </div>
                 </button>
@@ -1906,13 +1892,13 @@ async function loadDashboardData() {
                   <div className="mt-3.5 space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="text-slate-400">Keluar: {formatTonRounded(operationalSnapshots.lini1.exp)} t</span>
-                      <span className="font-bold tabular-nums text-[#55A63F]">
+                      <span className="font-bold tabular-nums text-[#204473]">
                         {operationalSnapshots.lini1.prod > 0 ? formatPercent(operationalSnapshots.lini1.pct) : '—'}
                       </span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                       <div
-                        className="h-full rounded-full bg-[#55A63F]"
+                        className="h-full rounded-full bg-gradient-to-r from-[#204473] to-[#25A6D9] transition-all duration-500"
                         style={{ width: `${Math.min(Math.max(operationalSnapshots.lini1.pct, 0), 100)}%` }}
                       />
                     </div>
@@ -1928,7 +1914,7 @@ async function loadDashboardData() {
                   <Globe2
                     aria-hidden="true"
                     strokeWidth={1.35}
-                    className="pointer-events-none absolute -right-3 -top-3 h-20 w-20 -rotate-12 text-[#F2A341] opacity-[0.10] transition-transform duration-300 group-hover:scale-105"
+                    className="pointer-events-none absolute -right-3 -top-3 h-20 w-20 -rotate-12 text-[#25A6D9] opacity-[0.09] transition-transform duration-300 group-hover:scale-105"
                   />
                   <div className="relative z-10">
                     <div className="flex items-center justify-between gap-2">
