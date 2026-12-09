@@ -747,8 +747,8 @@ export default function ManajemenData() {
         const idxCur = headers.indexOf('CURAH')
         const idxSub = headers.indexOf('SUBSIDI')
         const idxNon = headers.indexOf('NON_SUBSIDI')
-        if (idxPer < 0 || idxPrd < 0) {
-          throw new Error('Format template Lini 1 tidak sesuai (kolom PERIODE dan PRODUK wajib ada).')
+        if (idxPer < 0 || idxPrd < 0 || idxProd < 0) {
+          throw new Error('Upload ditolak: Format file tidak sesuai untuk input Lini 1. Wajib memiliki kolom PERIODE, PRODUK, dan PRODUKSI.')
         }
 
         for (let r = 1; r < rawRows.length; r++) {
@@ -791,6 +791,35 @@ export default function ManajemenData() {
           const headers = (rawRows[0] ?? []).map((h) => txt(h).toUpperCase())
           const monthCols = EXCEL_MONTHS.map((m) => headers.indexOf(m))
           if (monthCols.every((c) => c < 0)) return
+
+          const upperTabCheck = tabSheetName.trim().toUpperCase()
+          const hasProv = headers.includes('PROVINSI')
+          const hasPasar = headers.includes('PASAR')
+          const hasWilPasar = headers.includes('WILAYAH_PASAR')
+          const hasKemasan = headers.includes('KEMASAN')
+
+          if (activeTab === 'Penjualan') {
+            if (!hasProv || hasPasar || hasWilPasar || hasKemasan || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
+              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Penjualan. Gunakan template resmi Penjualan (sheet Realisasi / Alokasi dengan kolom PROVINSI).')
+            }
+          } else if (activeTab === 'Stok') {
+            if (!hasProv || hasPasar || hasWilPasar || hasKemasan || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
+              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Stok. Gunakan template resmi Stok (sheet Aktual / Safety dengan kolom PROVINSI).')
+            }
+          } else if (activeTab === 'Korporasi') {
+            if (!hasPasar || hasProv || hasWilPasar || hasKemasan || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
+              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Korporasi. Gunakan template resmi Korporasi (sheet Realisasi / Alokasi dengan kolom PASAR).')
+            }
+          } else if (activeTab === 'Distribusi') {
+            if (!hasProv || hasPasar || hasWilPasar || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY')) {
+              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Distribusi. Gunakan template resmi Distribusi (sheet Truk / Kapal dengan kolom PROVINSI).')
+            }
+          } else if (activeTab === 'Harga Global') {
+            if (!hasWilPasar || hasProv || hasPasar || hasKemasan || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
+              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Harga Global. Gunakan template resmi Harga Global (kolom WILAYAH_PASAR).')
+            }
+          }
+
           foundAnyMonthHeader = true
 
           const upperTab = tabSheetName.trim().toUpperCase()
@@ -968,7 +997,7 @@ export default function ManajemenData() {
         })
 
         if (!foundAnyMonthHeader) {
-          throw new Error('Kolom bulan (JAN–DES) tidak ditemukan. Gunakan template Excel resmi.')
+          throw new Error(`Upload ditolak: Format file tidak sesuai untuk input ${activeTab}. Gunakan template Excel resmi ${activeTab}.`)
         }
       }
 
@@ -1673,6 +1702,24 @@ export default function ManajemenData() {
                   <span>Upload Excel</span>
                 </button>
               </div>
+            </div>
+
+            <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#25A6D9]/25 bg-[#25A6D9]/10 px-3.5 py-2.5 text-xs text-[#204473]">
+              <AlertCircle size={15} className="mt-0.5 shrink-0 text-[#25A6D9]" />
+              <span>
+                <span className="font-bold">Khusus input {activeTab}:</span>{' '}
+                {activeTab === 'Penjualan'
+                  ? 'Template & upload berisi sheet Realisasi dan Alokasi (kolom TAHUN, SEKTOR, PRODUK, PROVINSI, JAN–DES).'
+                  : activeTab === 'Stok'
+                    ? 'Template & upload berisi sheet Aktual dan Safety (kolom TAHUN, SEKTOR, PRODUK, PROVINSI, JAN–DES).'
+                    : activeTab === 'Korporasi'
+                      ? 'Template & upload berisi sheet Realisasi dan Alokasi (kolom TAHUN, PRODUK, PASAR, JAN–DES).'
+                      : activeTab === 'Distribusi'
+                        ? 'Template & upload berisi sheet Truk dan Kapal (kolom TAHUN, SEKTOR, PRODUK, KEMASAN, PROVINSI, JAN–DES).'
+                        : activeTab === 'Lini 1'
+                          ? 'Template & upload berisi kolom PERIODE, PRODUK, PRODUKSI, CURAH, SUBSIDI, dan NON_SUBSIDI.'
+                          : 'Template & upload berisi kolom TAHUN, PRODUK, WILAYAH_PASAR, JAN–DES.'}
+              </span>
             </div>
 
             {excelPreview && (
