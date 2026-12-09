@@ -1719,7 +1719,7 @@ export default function ManajemenData() {
                         : activeTab === 'Lini 1'
                           ? 'Kolom PERIODE, PRODUK, PRODUKSI, CURAH, SUBSIDI, dan NON_SUBSIDI.'
                           : 'Kolom TAHUN, PRODUK, WILAYAH_PASAR, dan JAN–DES.'}{' '}
-                Sel kosong tidak menimpa data lama (isi 0 jika ingin mengubah ke nol).
+                Sel kosong tidak menimpa data lama.
               </span>
             </div>
 
