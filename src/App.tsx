@@ -199,19 +199,21 @@ function SlidingPill({
     ready: false,
   })
 
+  const itemsKey = items.map((i) => i.id).join('|')
+
   const updateIndicator = () => {
     const activeBtn = btnRefs.current[activeId]
     if (!activeBtn) return
-    setIndicator({
-      left: activeBtn.offsetLeft,
-      width: activeBtn.offsetWidth,
-      ready: true,
-    })
+    setIndicator((prev) =>
+      prev.left === activeBtn.offsetLeft && prev.width === activeBtn.offsetWidth && prev.ready
+        ? prev
+        : { left: activeBtn.offsetLeft, width: activeBtn.offsetWidth, ready: true },
+    )
   }
 
   useLayoutEffect(() => {
     updateIndicator()
-  }, [activeId, items])
+  }, [activeId, itemsKey])
 
   useEffect(() => {
     const el = containerRef.current
@@ -219,16 +221,16 @@ function SlidingPill({
     const ro = new ResizeObserver(() => updateIndicator())
     ro.observe(el)
     return () => ro.disconnect()
-  }, [activeId, items])
+  }, [activeId, itemsKey])
 
   return (
     <div ref={containerRef} className={`relative ${containerClass}`}>
       {indicator.ready && indicator.width > 0 && (
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute top-1.5 bottom-1.5 rounded-full transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${indicatorClass}`}
+          className={`pointer-events-none absolute top-1.5 bottom-1.5 rounded-full transition-[transform,width] duration-250 ease-out will-change-transform ${indicatorClass}`}
           style={{
-            transform: `translateX(${indicator.left}px)`,
+            transform: `translate3d(${indicator.left}px, 0, 0)`,
             width: `${indicator.width}px`,
             left: 0,
           }}
@@ -334,33 +336,27 @@ function KpiMiniVisual({
     )
   }
 
-  // Variant 2: Mini Radial Ring Gauge (% Capaian Alokasi)
+  // Variant 2: Mini 4-quarter bar pace (tanpa circle %)
   if (variant === 2) {
-    const pct = Math.max(0, Math.min(data.achievement, 100))
-    const size = 40
-    const stroke = 4
-    const r = (size - stroke) / 2
-    const circ = 2 * Math.PI * r
-    const dashOffset = circ - (pct / 100) * circ
+    const qVals = [0, 1, 2, 3].map((q) =>
+      data.monthlySeries.slice(q * 3, q * 3 + 3).reduce((sum, v) => sum + v, 0),
+    )
+    const maxQ = Math.max(...qVals, 1)
     return (
-      <div className="relative hidden h-10 w-10 shrink-0 items-center justify-center sm:flex" aria-hidden="true">
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
-          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={secondary} strokeWidth={stroke} />
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            fill="none"
-            stroke={primary}
-            strokeWidth={stroke}
-            strokeLinecap="round"
-            strokeDasharray={circ}
-            strokeDashoffset={dashOffset}
-          />
-        </svg>
-        <span className="absolute text-[9px] font-extrabold tabular-nums" style={{ color: primary }}>
-          {Math.round(data.achievement)}%
-        </span>
+      <div className="hidden h-9 items-end gap-1.5 sm:flex" aria-hidden="true">
+        {qVals.map((v, idx) => {
+          const pctH = v > 0 ? Math.max(22, Math.round((v / maxQ) * 100)) : 20
+          return (
+            <span
+              key={idx}
+              className="w-2 rounded-sm transition-all duration-300"
+              style={{
+                height: `${pctH}%`,
+                backgroundColor: v > 0 && idx === qVals.findLastIndex((x) => x > 0) ? primary : secondary,
+              }}
+            />
+          )
+        })}
       </div>
     )
   }
@@ -1693,31 +1689,35 @@ async function loadDashboardData() {
           background-color: #1f1f1f !important;
           border-color: rgba(255, 255, 255, 0.14) !important;
         }
-        [data-style="editorial"] [class*="text-[#204473]"] {
+        [data-style="editorial"] [class~="text-[#204473]"] {
           color: #121212 !important;
         }
-        [data-style="editorial"][data-theme="dark"] [class*="text-[#204473]"] {
+        [data-style="editorial"][data-theme="dark"] [class~="text-[#204473]"] {
           color: #ededeb !important;
         }
-        [data-style="editorial"] [class*="bg-[#204473]"] {
+        [data-style="editorial"] [class~="bg-[#204473]"] {
           background-color: #121212 !important;
           color: #f6f6f4 !important;
         }
-        [data-style="editorial"][data-theme="dark"] [class*="bg-[#204473]"] {
+        [data-style="editorial"][data-theme="dark"] [class~="bg-[#204473]"] {
           background-color: #ededeb !important;
           color: #0b0b0b !important;
         }
-        [data-style="editorial"] [class*="bg-[#25A6D9]"]:not(.appbisa-keep-color) {
+        [data-style="editorial"] [class~="bg-[#25A6D9]"]:not(.appbisa-keep-color) {
           background-color: #121212 !important;
         }
-        [data-style="editorial"][data-theme="dark"] [class*="bg-[#25A6D9]"]:not(.appbisa-keep-color) {
+        [data-style="editorial"][data-theme="dark"] [class~="bg-[#25A6D9]"]:not(.appbisa-keep-color) {
           background-color: #ededeb !important;
         }
-        [data-style="editorial"] [class*="text-[#25A6D9]"] {
+        [data-style="editorial"] [class~="text-[#25A6D9]"] {
           color: #4f4f4c !important;
         }
-        [data-style="editorial"][data-theme="dark"] [class*="text-[#25A6D9]"] {
+        [data-style="editorial"][data-theme="dark"] [class~="text-[#25A6D9]"] {
           color: #a9a9a5 !important;
+        }
+        [data-style="editorial"] .appbisa-hero-dark,
+        [data-style="editorial"] .appbisa-hero-dark [class~="text-[#204473]"] {
+          color: #ffffff !important;
         }
         [data-style="editorial"] .appbisa-icon-badge {
           background-color: #e4e4e1 !important;
@@ -2092,17 +2092,13 @@ async function loadDashboardData() {
                           <p className={`truncate text-xs font-bold sm:text-sm sm:font-semibold ${isHeroDark ? 'text-zinc-300' : 'text-slate-600 sm:text-slate-500'}`}>
                             {item.title}
                           </p>
-                          <span
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 ${
-                              isHeroDark
-                                ? 'bg-white/10 text-white ring-white/15'
-                                : isEditorial
-                                  ? 'bg-zinc-100 text-zinc-900 ring-zinc-200'
-                                  : 'appbisa-icon-badge bg-[#25A6D9]/10 text-[#204473] ring-[#25A6D9]/20'
+                          <Icon
+                            size={17}
+                            strokeWidth={1.85}
+                            className={`shrink-0 ${
+                              isHeroDark ? 'text-white/85' : isEditorial ? 'text-[#121212]' : 'text-[#204473]'
                             }`}
-                          >
-                            <Icon size={16} strokeWidth={1.85} />
-                          </span>
+                          />
                         </div>
                         <p className={`mt-0.5 text-[10px] sm:mt-1 sm:text-[11px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>
                           <span className="sm:hidden">{ytdMobileLabel}</span>
@@ -2349,10 +2345,8 @@ async function loadDashboardData() {
                 >
                   <div className="relative z-10 w-full">
                     <div className="flex items-center justify-between gap-2">
-                      <span className={`flex items-center gap-2 text-xs font-bold ${isEditorial ? 'text-zinc-200' : 'text-[#204473]'}`}>
-                        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ring-1 ${isEditorial ? 'bg-white/10 text-white ring-white/15' : 'appbisa-icon-badge bg-[#25A6D9]/10 text-[#204473] ring-[#25A6D9]/20'}`}>
-                          <Warehouse size={14} strokeWidth={1.85} />
-                        </span>
+                      <span className={`flex items-center gap-2 text-xs font-bold ${isEditorial ? 'text-white' : 'text-[#204473]'}`}>
+                        <Warehouse size={15} strokeWidth={1.85} className={isEditorial ? 'text-white/85' : 'text-[#204473]'} />
                         <span>Stok Akhir</span>
                       </span>
                       <span className={`inline-flex items-center gap-1 text-[11px] font-semibold transition ${isEditorial ? 'text-zinc-400 group-hover:text-white' : 'text-slate-400 group-hover:text-[#204473]'}`}>
@@ -2366,22 +2360,7 @@ async function loadDashboardData() {
                         </span>
                         <span className={`text-xs font-medium ${isEditorial ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
                       </div>
-                      {operationalSnapshots.stok.safety > 0 && (
-                        <svg width="34" height="34" viewBox="0 0 34 34" className="-rotate-90 shrink-0" aria-hidden="true">
-                          <circle cx="17" cy="17" r="13" fill="none" stroke={isEditorial ? 'rgba(255,255,255,0.2)' : 'rgba(37,166,217,0.22)'} strokeWidth="3.5" />
-                          <circle
-                            cx="17"
-                            cy="17"
-                            r="13"
-                            fill="none"
-                            stroke={isEditorial ? '#ffffff' : '#204473'}
-                            strokeWidth="3.5"
-                            strokeLinecap="round"
-                            strokeDasharray={2 * Math.PI * 13}
-                            strokeDashoffset={2 * Math.PI * 13 * (1 - Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100) / 100)}
-                          />
-                        </svg>
-                      )}
+
                     </div>
                   </div>
 
@@ -2419,10 +2398,8 @@ async function loadDashboardData() {
                 >
                   <div className="relative z-10 w-full">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
-                        <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
-                          <Package size={14} strokeWidth={1.85} />
-                        </span>
+                      <span className={`flex items-center gap-2 text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                        <Package size={15} strokeWidth={1.85} className={isEditorial ? 'text-[#121212]' : 'text-[#204473]'} />
                         <span>Distribusi</span>
                       </span>
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
@@ -2467,10 +2444,8 @@ async function loadDashboardData() {
                 >
                   <div className="relative z-10 w-full">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
-                        <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
-                          <Factory size={14} strokeWidth={1.85} />
-                        </span>
+                      <span className={`flex items-center gap-2 text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                        <Factory size={15} strokeWidth={1.85} className={isEditorial ? 'text-[#121212]' : 'text-[#204473]'} />
                         <span>Produksi Lini 1</span>
                       </span>
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
@@ -2519,10 +2494,8 @@ async function loadDashboardData() {
                 >
                   <div className="relative z-10 w-full">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
-                        <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
-                          <Globe2 size={14} strokeWidth={1.85} />
-                        </span>
+                      <span className={`flex items-center gap-2 text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                        <Globe2 size={15} strokeWidth={1.85} className={isEditorial ? 'text-[#121212]' : 'text-[#204473]'} />
                         <span>Harga Global</span>
                       </span>
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
@@ -2870,4 +2843,3 @@ async function loadDashboardData() {
 }
 
 export default App
-
