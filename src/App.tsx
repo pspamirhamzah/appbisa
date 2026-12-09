@@ -172,7 +172,9 @@ function InteractiveHoverButton({
   loading = false,
   loadingText = 'Memproses...',
   className = '',
-  fillClass = 'bg-[#18355b]',
+  dotClass = 'bg-white',
+  fillClass = 'bg-white',
+  hoverTextClass = 'text-[#204473]',
   icon,
   disabled,
   ...props
@@ -180,7 +182,9 @@ function InteractiveHoverButton({
   text: string
   loading?: boolean
   loadingText?: string
+  dotClass?: string
   fillClass?: string
+  hoverTextClass?: string
   icon?: React.ReactNode
 }) {
   return (
@@ -198,13 +202,14 @@ function InteractiveHoverButton({
         <>
           <span
             aria-hidden="true"
-            className={`pointer-events-none absolute left-4 top-1/2 h-2 w-2 -translate-y-1/2 scale-100 rounded-full opacity-0 transition-[transform,opacity] duration-300 ease-out will-change-transform group-hover:scale-[38] group-hover:opacity-100 ${fillClass}`}
+            className={`pointer-events-none absolute left-1/2 top-1/2 aspect-square w-[145%] -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full opacity-0 transition-[transform,opacity] duration-300 ease-out will-change-transform group-hover:scale-100 group-hover:opacity-100 group-active:scale-100 group-active:opacity-100 ${fillClass}`}
           />
-          <span className="relative z-10 inline-flex items-center gap-1.5 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-6 group-hover:opacity-0">
+          <span className="relative z-10 inline-flex items-center gap-2.5 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-8 group-hover:opacity-0 group-active:translate-x-8 group-active:opacity-0">
+            <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
             {icon}
             <span>{text}</span>
           </span>
-          <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 -translate-x-5 opacity-0 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-0 group-hover:opacity-100">
+          <span className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 -translate-x-6 opacity-0 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-active:translate-x-0 group-active:opacity-100 ${hoverTextClass}`}>
             <span>{text}</span>
             <ArrowRight size={15} />
           </span>
@@ -769,12 +774,13 @@ function App() {
   }, [chartTheme])
 
   useLayoutEffect(() => {
+    const navEl = sidebarNavRef.current
     const activeBtn = sidebarBtnRefs.current[activePage]
-    if (!activeBtn) return
-    const nextTop = activeBtn.offsetTop
+    if (!navEl || !activeBtn) return
+    const nextTop = activeBtn.getBoundingClientRect().top - navEl.getBoundingClientRect().top + navEl.scrollTop
     const nextHeight = activeBtn.offsetHeight
     setSidebarIndicator((prev) =>
-      prev.top === nextTop && prev.height === nextHeight && prev.ready
+      Math.abs(prev.top - nextTop) < 0.5 && prev.height === nextHeight && prev.ready
         ? prev
         : { top: nextTop, height: nextHeight, ready: true },
     )
@@ -1645,8 +1651,10 @@ async function loadDashboardData() {
                 loading={loginLoading}
                 loadingText="Memproses Login..."
                 disabled={!loginUsername.trim() || !loginPassword}
-                fillClass="bg-[#152e4f]"
-                className="w-full bg-[#204473] py-3.5 text-sm text-white shadow-md shadow-[#204473]/20"
+                dotClass="bg-white"
+                fillClass="bg-white"
+                hoverTextClass="text-[#204473]"
+                className="w-full border border-[#204473] bg-[#204473] py-3.5 text-sm text-white shadow-md shadow-[#204473]/20"
               />
             </form>
 
