@@ -461,13 +461,12 @@ function ModulKpiMiniVisual({
         )
     }
     if (idx === 2) {
-        const r = 12
-        const c = 2 * Math.PI * r
         return (
-            <svg width="32" height="32" viewBox="0 0 32 32" className="hidden -rotate-90 shrink-0 sm:block" aria-hidden="true">
-                <circle cx="16" cy="16" r={r} fill="none" stroke={secondary} strokeWidth="3.5" />
-                <circle cx="16" cy="16" r={r} fill="none" stroke={primary} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * 0.28} />
-            </svg>
+            <div className="hidden h-7 items-end gap-1 sm:flex" aria-hidden="true">
+                {[55, 72, 64, 88].map((h, i) => (
+                    <span key={i} className="w-1.5 rounded-sm" style={{ height: `${h}%`, backgroundColor: i === 3 ? primary : secondary }} />
+                ))}
+            </div>
         )
     }
     return (
@@ -2825,17 +2824,13 @@ export default function ModulOperasional({
                         >
                             <div className="flex items-center justify-between gap-2">
                                 <span className={`text-xs font-semibold ${isHeroDark ? 'text-zinc-300' : 'text-slate-500'}`}>{c.label}</span>
-                                <span
-                                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 ${
-                                        isHeroDark
-                                            ? 'bg-white/10 text-white ring-white/15'
-                                            : isEditorial
-                                              ? 'appbisa-icon-badge bg-[#e4e4e1] text-[#121212] ring-black/[0.08]'
-                                              : 'appbisa-icon-badge bg-[#25A6D9]/10 text-[#204473] ring-[#25A6D9]/20'
+                                <CardIcon
+                                    size={17}
+                                    strokeWidth={1.85}
+                                    className={`shrink-0 ${
+                                        isHeroDark ? 'text-white/85' : isEditorial ? 'text-[#121212]' : 'text-[#204473]'
                                     }`}
-                                >
-                                    <CardIcon size={16} strokeWidth={1.85} />
-                                </span>
+                                />
                             </div>
 
                             <div className="mt-2.5 flex items-end justify-between gap-2 sm:mt-3">
@@ -3071,9 +3066,7 @@ export default function ModulOperasional({
                                       : `Total tonase pengiriman · ${periodSubLabel}`}
                             </p>
                         </div>
-                        <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
-                            <BarChart3 size={18} />
-                        </div>
+                        <BarChart3 size={18} className={`shrink-0 ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`} />
                     </div>
                     {horizontalChartOption ? (
                         <ReactECharts
@@ -3097,9 +3090,7 @@ export default function ModulOperasional({
                                 <h2 className="text-sm font-bold text-slate-800">Produksi vs Total Pengeluaran</h2>
                                 <p className="mt-0.5 text-xs text-slate-400">Jan–Des {periodSubLabel}</p>
                             </div>
-                            <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
-                                <BarChart3 size={18} />
-                            </div>
+                            <BarChart3 size={18} className={`shrink-0 ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`} />
                         </div>
                         {filtered.length > 0 ? (
                             <ReactECharts
@@ -3121,9 +3112,7 @@ export default function ModulOperasional({
                                 <h2 className="text-sm font-bold text-slate-800">Rincian Pengeluaran Lini 1</h2>
                                 <p className="mt-0.5 text-xs text-slate-400">{lini1Matrix.hasCurah ? 'Curah, Subsidi & Non-Subsidi' : 'Subsidi & Non-Subsidi'} · Jan–Des {periodSubLabel}</p>
                             </div>
-                            <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
-                                <Activity size={18} />
-                            </div>
+                            <Activity size={18} className={`shrink-0 ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`} />
                         </div>
                         {filtered.length > 0 ? (
                             <ReactECharts
@@ -3149,9 +3138,7 @@ export default function ModulOperasional({
                                     <p className="mt-0.5 text-xs text-slate-400">Jan–Des {periodSubLabel}</p>
                                 </div>
 
-                                <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
-                                    <BarChart3 size={18} />
-                                </div>
+                                <BarChart3 size={18} className={`shrink-0 ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`} />
                             </div>
 
                             {filtered.length > 0 ? (
@@ -3344,7 +3331,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setStockTab(key)}
-                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
+                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition-colors duration-200 sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
                                                 stockTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -3369,7 +3356,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setSalesTab(key)}
-                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
+                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition-colors duration-200 sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
                                                 salesTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -3394,7 +3381,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setDistTab(key)}
-                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
+                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition-colors duration-200 sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
                                                 distTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -3418,7 +3405,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setLini1Tab(key)}
-                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
+                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition-colors duration-200 sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
                                                 lini1Tab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -3442,7 +3429,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setHargaTab(key)}
-                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
+                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition-colors duration-200 sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
                                                 hargaTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
