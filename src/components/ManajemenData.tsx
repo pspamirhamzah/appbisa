@@ -114,6 +114,25 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
   } | null>(null)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  useEffect(() => {
+    if (success) {
+      setToast({ type: 'success', text: success })
+    }
+  }, [success])
+
+  useEffect(() => {
+    if (error) {
+      setToast({ type: 'error', text: error })
+    }
+  }, [error])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 3500)
+    return () => window.clearTimeout(timer)
+  }, [toast])
 
   // Master & Data
   const [sectors, setSectors] = useState<DataRecord[]>([])
@@ -1333,7 +1352,7 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
   }
 
   return (
-    <div className="space-y-5">
+    <div className="appbisa-enter space-y-5">
       {/* Tab Sheet (1-baris geser di HP) + Segmented Toggle ala Android */}
       <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-3 sm:flex-row sm:items-center">
         <div className="-mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
@@ -2278,7 +2297,7 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <form
             onSubmit={handleSaveEdit}
-            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"
+            className="appbisa-modal w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"
           >
             <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-base font-bold text-slate-900">Edit Data {activeTab}</h3>
@@ -2504,7 +2523,30 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
           </form>
         </div>
       )}
+
+      {toast && (
+        <div
+          className={`appbisa-toast fixed bottom-5 right-5 z-[110] flex max-w-sm items-center gap-2.5 rounded-2xl border bg-white px-4 py-3 text-xs font-semibold shadow-xl ${
+            toast.type === 'success'
+              ? 'border-[#55A63F]/30 text-slate-800'
+              : 'border-rose-200 text-rose-700'
+          }`}
+        >
+          {toast.type === 'success' ? (
+            <CheckCircle2 size={17} className="shrink-0 text-[#55A63F]" />
+          ) : (
+            <AlertCircle size={17} className="shrink-0 text-rose-600" />
+          )}
+          <span className="leading-snug">{toast.text}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="ml-1 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
     </div>
   )
 }
-
