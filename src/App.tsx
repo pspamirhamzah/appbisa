@@ -44,8 +44,10 @@ import {
   getLini1,
   getHargaGlobal,
   getInfoAI,
+  ALL_DATA_TABS,
   type AuthUser,
   type DataRecord,
+  type DataTabPermission,
 } from './lib/api'
 import ManajemenData from './components/ManajemenData'
 import ModulOperasional, { type ModulType, type ChartTheme, type ColorMode } from './components/ModulOperasional'
@@ -1295,9 +1297,21 @@ async function loadDashboardData() {
       >
         <nav className="flex-1 space-y-3 overflow-y-auto px-3.5 pt-5 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {(['UTAMA', 'DATA OPERASIONAL', 'ANALISIS', 'SISTEM'] as const).map((group) => {
+            const isSuperAdmin = user.username?.toLowerCase() === 'admin' || user.is_super_admin === true
+            const userAllowedTabs: DataTabPermission[] = isSuperAdmin
+              ? [...ALL_DATA_TABS]
+              : user.role === 'ADMIN'
+                ? Array.isArray(user.allowed_tabs)
+                  ? user.allowed_tabs
+                  : [...ALL_DATA_TABS]
+                : []
             const groupItems = navigation.filter((item) => {
               if (item.group !== group) return false
-              if (user.role !== 'ADMIN' && ['Manajemen Data', 'Log Aktivitas', 'Pengaturan'].includes(item.label)) {
+              if (item.label === 'Log Aktivitas' && !isSuperAdmin) return false
+              if (item.label === 'Manajemen Data' && (user.role !== 'ADMIN' || userAllowedTabs.length === 0)) {
+                return false
+              }
+              if (item.label === 'Pengaturan' && user.role !== 'ADMIN') {
                 return false
               }
               return true
@@ -1929,6 +1943,13 @@ async function loadDashboardData() {
               selectedSector={sector}
               selectedProduct={activeProduct}
               userRole={user.role}
+              allowedTabs={
+                user.username?.toLowerCase() === 'admin' || user.is_super_admin === true
+                  ? ALL_DATA_TABS
+                  : Array.isArray(user.allowed_tabs)
+                    ? user.allowed_tabs
+                    : ALL_DATA_TABS
+              }
               chartTheme={chartTheme}
               colorMode={colorMode}
               chartAnimation={chartAnimation}
@@ -1945,9 +1966,23 @@ async function loadDashboardData() {
               regions={regionData}
             />
           ) : activePage === 'Manajemen Data' ? (
-            <ManajemenData />
+            <ManajemenData
+              allowedTabs={
+                user.username?.toLowerCase() === 'admin' || user.is_super_admin === true
+                  ? ALL_DATA_TABS
+                  : Array.isArray(user.allowed_tabs)
+                    ? user.allowed_tabs
+                    : ALL_DATA_TABS
+              }
+            />
           ) : activePage === 'Log Aktivitas' ? (
-            <LogAktivitas />
+            user.username?.toLowerCase() === 'admin' || user.is_super_admin === true ? (
+              <LogAktivitas />
+            ) : (
+              <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-sm">
+                Menu Log Aktivitas hanya dapat diakses oleh akun <span className="font-bold text-[#204473]">@admin</span>.
+              </div>
+            )
           ) : activePage === 'Pengaturan' ? (
             <div className="space-y-6">
               <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
@@ -2127,7 +2162,9 @@ async function loadDashboardData() {
                 </div>
               </section>
 
-              <Pengaturan currentUserId={user.id} />
+              {(user.username?.toLowerCase() === 'admin' || user.is_super_admin === true) && (
+                <Pengaturan currentUserId={user.id} />
+              )}
             </div>
           ) : null}
 
