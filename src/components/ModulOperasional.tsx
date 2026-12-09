@@ -1667,7 +1667,7 @@ export default function ModulOperasional({
                     series,
                 },
                 totalGroups: hargaMatrix.rows.length,
-                chartHeight: 340,
+                chartHeight: 300,
             }
         }
 
@@ -1716,7 +1716,7 @@ export default function ModulOperasional({
                             type: 'bar',
                             barWidth: 14,
                             data: topRows.map((r) => (salesTab === 'ALOKASI' ? r.totalAlokasi : r.totalRealisasi)),
-                            itemStyle: { color: salesTab === 'ALOKASI' ? '#204473' : '#55A63F', borderRadius: [0, 7, 7, 0] },
+                            itemStyle: { color: salesTab === 'ALOKASI' ? '#F2A341' : '#25A6D9', borderRadius: [0, 7, 7, 0] },
                             label: {
                                 show: true,
                                 position: 'right',
@@ -1781,7 +1781,7 @@ export default function ModulOperasional({
                             type: 'bar',
                             barWidth: 14,
                             data: topRows.map((r) => (stockTab === 'SAFETY' ? r.lastSafety : r.lastAktual)),
-                            itemStyle: { color: stockTab === 'SAFETY' ? '#fb7185' : '#25A6D9', borderRadius: [0, 7, 7, 0] },
+                            itemStyle: { color: stockTab === 'SAFETY' ? '#F2A341' : '#25A6D9', borderRadius: [0, 7, 7, 0] },
                             label: {
                                 show: stockMatrix.hasSafety,
                                 position: 'right',
@@ -1843,7 +1843,7 @@ export default function ModulOperasional({
                             type: 'bar',
                             barWidth: 14,
                             data: topRows.map((r) => r.totalAll),
-                            itemStyle: { color: '#55A63F', borderRadius: [0, 7, 7, 0] },
+                            itemStyle: { color: '#F2A341', borderRadius: [0, 7, 7, 0] },
                             label: {
                                 show: true,
                                 position: 'right',
@@ -1906,7 +1906,7 @@ export default function ModulOperasional({
                             type: 'bar',
                             barWidth: 14,
                             data: ranked.map((r) => r.latest),
-                            itemStyle: { color: '#204473', borderRadius: [0, 7, 7, 0] },
+                            itemStyle: { color: '#25A6D9', borderRadius: [0, 7, 7, 0] },
                             label: {
                                 show: true,
                                 position: 'right',
@@ -2514,8 +2514,8 @@ export default function ModulOperasional({
 
             {/* Grafik Visualisasi */}
             {activeMonthlyChartOption ? (
-                <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
                     <div className="mb-4 flex flex-wrap items-start justify-between gap-3 sm:items-center">
                         <div>
                             <h2 className="text-sm font-bold text-slate-800">
@@ -2616,7 +2616,7 @@ export default function ModulOperasional({
                     {filtered.length > 0 ? (
                         <ReactECharts
                             option={applyChartTheme(activeMonthlyChartOption, chartTheme, colorMode, chartAnimation)}
-                            style={{ height: 340, width: '100%' }}
+                            style={{ height: 300, width: '100%' }}
                             notMerge
                             lazyUpdate
                         />
@@ -2654,7 +2654,7 @@ export default function ModulOperasional({
                     {horizontalChartOption ? (
                         <ReactECharts
                             option={horizontalChartOption}
-                            style={{ height: 340, width: '100%' }}
+                            style={{ height: 300, width: '100%' }}
                             notMerge
                             lazyUpdate
                         />
@@ -2666,8 +2666,8 @@ export default function ModulOperasional({
                 </section>
                 </div>
             ) : lini1Charts ? (
-                <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
                         <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
                             <div>
                                 <h2 className="text-sm font-bold text-slate-800">Produksi vs Total Pengeluaran</h2>
@@ -2680,7 +2680,7 @@ export default function ModulOperasional({
                         {filtered.length > 0 ? (
                             <ReactECharts
                                 option={applyChartTheme(lini1Charts.summaryOption, chartTheme, colorMode, chartAnimation)}
-                                style={{ height: 320, width: '100%' }}
+                                style={{ height: 300, width: '100%' }}
                                 notMerge
                                 lazyUpdate
                             />
@@ -2704,7 +2704,7 @@ export default function ModulOperasional({
                         {filtered.length > 0 ? (
                             <ReactECharts
                                 option={applyChartTheme(lini1Charts.breakdownOption, chartTheme, colorMode, chartAnimation)}
-                                style={{ height: 320, width: '100%' }}
+                                style={{ height: 300, width: '100%' }}
                                 notMerge
                                 lazyUpdate
                             />
@@ -2717,8 +2717,8 @@ export default function ModulOperasional({
                 </div>
             ) : (
                 chartMeta && (
-                    <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-                        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+                        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
                             <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
                                 <div>
                                     <h2 className="text-sm font-bold text-slate-800">Tren Harga Global</h2>
