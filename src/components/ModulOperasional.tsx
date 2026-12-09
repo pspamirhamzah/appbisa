@@ -37,12 +37,18 @@ export type ModulType =
     | 'Harga Global'
     | 'Informasi AI'
 
+export type ChartTheme = 'klasik' | 'dot-matrix' | 'kapsul' | 'minimalis'
+export type ColorMode = 'light' | 'dark'
+
 interface ModulOperasionalProps {
     modul: ModulType
     selectedYear?: string
     selectedSector?: string
     selectedProduct?: string
     userRole?: 'ADMIN' | 'USER'
+    chartTheme?: ChartTheme
+    colorMode?: ColorMode
+    chartAnimation?: boolean
     onDataUpdated?: () => Promise<void> | void
     salesData: DataRecord[]
     stockData: DataRecord[]
@@ -107,12 +113,171 @@ function getCapaianTone(pct: number): string {
     return 'text-rose-700 bg-rose-50'
 }
 
+function applyChartTheme(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    option: any,
+    chartTheme: ChartTheme,
+    colorMode: ColorMode,
+    chartAnimation: boolean,
+) {
+    if (!option) return option
+    const isDark = colorMode === 'dark'
+    const axisLabelColor = isDark ? '#94a3b8' : '#64748b'
+    const axisLineColor = isDark ? 'rgba(148,163,184,0.2)' : '#e2e8f0'
+    const splitLineColor = isDark ? 'rgba(148,163,184,0.1)' : '#f1f5f9'
+    const trackBg = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.16)'
+    const isHorizontal = option.yAxis?.type === 'category'
+
+    const styleAxis = (ax: Record<string, unknown> | undefined) => {
+        if (!ax) return ax
+        return {
+            ...ax,
+            axisLabel: { ...(ax.axisLabel as Record<string, unknown> | undefined), color: axisLabelColor },
+            axisLine: {
+                ...(ax.axisLine as Record<string, unknown> | undefined),
+                lineStyle: { ...((ax.axisLine as Record<string, unknown> | undefined)?.lineStyle as Record<string, unknown> | undefined), color: axisLineColor },
+            },
+            splitLine: ax.splitLine
+                ? {
+                      ...(ax.splitLine as Record<string, unknown>),
+                      lineStyle: { ...((ax.splitLine as Record<string, unknown>).lineStyle as Record<string, unknown> | undefined), color: splitLineColor },
+                  }
+                : undefined,
+        }
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const series = (option.series || []).map((s: any) => {
+        const baseColor = s.itemStyle?.color || s.lineStyle?.color || '#25A6D9'
+        const isTargetLine = ['Alokasi', 'Stok Safety', 'Total Pengeluaran'].includes(s.name)
+
+        if (s.type === 'bar') {
+            if (chartTheme === 'dot-matrix') {
+                return {
+                    ...s,
+                    type: 'pictorialBar',
+                    symbol: 'circle',
+                    symbolRepeat: true,
+                    symbolSize: isHorizontal ? [7, 7] : [8, 8],
+                    symbolMargin: 3,
+                    symbolClip: true,
+                    z: 2,
+                    barWidth: undefined,
+                    showBackground: false,
+                    itemStyle: { color: baseColor },
+                }
+            }
+            if (chartTheme === 'kapsul') {
+                return {
+                    ...s,
+                    barWidth: isHorizontal ? 12 : '44%',
+                    showBackground: true,
+                    backgroundStyle: { color: trackBg, borderRadius: 999 },
+                    itemStyle: { ...s.itemStyle, borderRadius: 999 },
+                }
+            }
+            if (chartTheme === 'minimalis') {
+                if (isHorizontal) {
+                    return {
+                        ...s,
+                        barWidth: 6,
+                        showBackground: true,
+                        backgroundStyle: { color: trackBg, borderRadius: 999 },
+                        itemStyle: { ...s.itemStyle, borderRadius: 999 },
+                    }
+                }
+                return {
+                    name: s.name,
+                    type: 'line',
+                    smooth: true,
+                    showSymbol: true,
+                    symbol: 'circle',
+                    symbolSize: 6,
+                    lineStyle: { width: 2.5, color: baseColor },
+                    itemStyle: { color: baseColor },
+                    areaStyle: { color: baseColor, opacity: isDark ? 0.16 : 0.12 },
+                    data: s.data,
+                }
+            }
+            return s
+        }
+
+        if (s.type === 'line') {
+            if (chartTheme === 'dot-matrix') {
+                return {
+                    ...s,
+                    smooth: 0.2,
+                    showSymbol: true,
+                    symbol: 'circle',
+                    symbolSize: 6,
+                    lineStyle: {
+                        ...s.lineStyle,
+                        width: 2,
+                        ...(isTargetLine ? { type: 'dashed' } : {}),
+                    },
+                    areaStyle: undefined,
+                }
+            }
+            if (chartTheme === 'kapsul') {
+                return {
+                    ...s,
+                    smooth: true,
+                    showSymbol: false,
+                    lineStyle: { ...s.lineStyle, width: 2.5 },
+                    areaStyle: undefined,
+                }
+            }
+            if (chartTheme === 'minimalis') {
+                return {
+                    ...s,
+                    smooth: true,
+                    showSymbol: !isTargetLine,
+                    symbol: 'circle',
+                    symbolSize: 5,
+                    lineStyle: {
+                        ...s.lineStyle,
+                        width: isTargetLine ? 2 : 2.5,
+                        ...(isTargetLine ? { type: 'dotted' } : {}),
+                    },
+                    areaStyle: isTargetLine ? undefined : s.areaStyle,
+                }
+            }
+            return s
+        }
+
+        return s
+    })
+
+    return {
+        ...option,
+        animation: chartAnimation,
+        tooltip: {
+            ...option.tooltip,
+            backgroundColor: isDark ? '#0f172a' : '#ffffff',
+            borderColor: isDark ? 'rgba(148,163,184,0.25)' : '#e2e8f0',
+            textStyle: { color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 12 },
+        },
+        legend: option.legend
+            ? {
+                  ...option.legend,
+                  textStyle: { ...option.legend.textStyle, color: axisLabelColor },
+              }
+            : undefined,
+        xAxis: styleAxis(option.xAxis),
+        yAxis: styleAxis(option.yAxis),
+        series,
+    }
+}
+
 export default function ModulOperasional({
     modul,
     selectedYear,
     selectedSector,
     selectedProduct,
     userRole,
+    chartTheme = 'klasik',
+    colorMode = 'light',
+    chartAnimation = true,
     onDataUpdated,
     salesData,
     stockData,
@@ -1486,6 +1651,259 @@ export default function ModulOperasional({
         return null
     }, [modul, hargaMatrix])
 
+    const horizontalChartOption = useMemo(() => {
+        if (modul === 'Penjualan') {
+            const topRows = [...salesMatrix.rows]
+                .sort((a, b) => (salesTab === 'ALOKASI' ? b.totalAlokasi - a.totalAlokasi : b.totalRealisasi - a.totalRealisasi))
+                .slice(0, 8)
+                .reverse()
+            if (topRows.length === 0) return null
+            return applyChartTheme(
+                {
+                    tooltip: {
+                        trigger: 'axis',
+                        axisPointer: { type: 'shadow' },
+                        formatter: (params: Array<{ dataIndex: number }>) => {
+                            const r = topRows[params[0]?.dataIndex ?? 0]
+                            if (!r) return ''
+                            return [
+                                `<div style="font-weight:700;margin-bottom:4px">${r.label}</div>`,
+                                `Realisasi: <b>${fmt(r.totalRealisasi)} ton</b>`,
+                                `Alokasi: <b>${fmt(r.totalAlokasi)} ton</b>`,
+                                `Capaian: <b>${fmt(r.pct, 1)}%</b>`,
+                            ].join('<br/>')
+                        },
+                    },
+                    grid: { left: 8, right: 48, top: 10, bottom: 16, containLabel: true },
+                    xAxis: {
+                        type: 'value',
+                        splitNumber: 3,
+                        axisLabel: { color: '#64748b', fontSize: 10, formatter: (v: number) => fmtCompact(v) },
+                        splitLine: { lineStyle: { color: '#f1f5f9' } },
+                    },
+                    yAxis: {
+                        type: 'category',
+                        data: topRows.map((r) => r.label),
+                        axisLabel: { color: '#64748b', fontSize: 10, width: 100, overflow: 'truncate' },
+                        axisLine: { lineStyle: { color: '#e2e8f0' } },
+                    },
+                    series: [
+                        {
+                            name: salesTab === 'ALOKASI' ? 'Alokasi' : 'Realisasi',
+                            type: 'bar',
+                            barWidth: 14,
+                            data: topRows.map((r) => (salesTab === 'ALOKASI' ? r.totalAlokasi : r.totalRealisasi)),
+                            itemStyle: { color: salesTab === 'ALOKASI' ? '#204473' : '#55A63F', borderRadius: [0, 7, 7, 0] },
+                            label: {
+                                show: true,
+                                position: 'right',
+                                fontSize: 10,
+                                fontWeight: 700,
+                                color: colorMode === 'dark' ? '#cbd5e1' : '#475569',
+                                formatter: (p: { dataIndex: number }) => {
+                                    const r = topRows[p.dataIndex]
+                                    return r && r.totalAlokasi > 0 ? `${fmt(r.pct, 0)}%` : ''
+                                },
+                            },
+                        },
+                    ],
+                },
+                chartTheme,
+                colorMode,
+                chartAnimation,
+            )
+        }
+
+        if (modul === 'Stok') {
+            const topRows = [...stockMatrix.rows]
+                .sort((a, b) => (stockTab === 'SAFETY' ? b.lastSafety - a.lastSafety : b.lastAktual - a.lastAktual))
+                .slice(0, 8)
+                .reverse()
+            if (topRows.length === 0) return null
+            return applyChartTheme(
+                {
+                    tooltip: {
+                        trigger: 'axis',
+                        axisPointer: { type: 'shadow' },
+                        formatter: (params: Array<{ dataIndex: number }>) => {
+                            const r = topRows[params[0]?.dataIndex ?? 0]
+                            if (!r) return ''
+                            const lines = [
+                                `<div style="font-weight:700;margin-bottom:4px">${r.label}</div>`,
+                                `Stok Aktual: <b>${fmt(r.lastAktual)} ton</b>`,
+                            ]
+                            if (r.lastSafety > 0) {
+                                lines.push(`Stok Safety: <b>${fmt(r.lastSafety)} ton</b>`)
+                                lines.push(`Kecukupan: <b>${fmt(r.pct, 1)}%</b>`)
+                            }
+                            return lines.join('<br/>')
+                        },
+                    },
+                    grid: { left: 8, right: 48, top: 10, bottom: 16, containLabel: true },
+                    xAxis: {
+                        type: 'value',
+                        splitNumber: 3,
+                        axisLabel: { color: '#64748b', fontSize: 10, formatter: (v: number) => fmtCompact(v) },
+                        splitLine: { lineStyle: { color: '#f1f5f9' } },
+                    },
+                    yAxis: {
+                        type: 'category',
+                        data: topRows.map((r) => r.label),
+                        axisLabel: { color: '#64748b', fontSize: 10, width: 100, overflow: 'truncate' },
+                        axisLine: { lineStyle: { color: '#e2e8f0' } },
+                    },
+                    series: [
+                        {
+                            name: stockTab === 'SAFETY' ? 'Stok Safety' : 'Stok Aktual',
+                            type: 'bar',
+                            barWidth: 14,
+                            data: topRows.map((r) => (stockTab === 'SAFETY' ? r.lastSafety : r.lastAktual)),
+                            itemStyle: { color: stockTab === 'SAFETY' ? '#fb7185' : '#25A6D9', borderRadius: [0, 7, 7, 0] },
+                            label: {
+                                show: stockMatrix.hasSafety,
+                                position: 'right',
+                                fontSize: 10,
+                                fontWeight: 700,
+                                color: colorMode === 'dark' ? '#cbd5e1' : '#475569',
+                                formatter: (p: { dataIndex: number }) => {
+                                    const r = topRows[p.dataIndex]
+                                    return r && r.lastSafety > 0 ? `${fmt(r.pct, 0)}%` : ''
+                                },
+                            },
+                        },
+                    ],
+                },
+                chartTheme,
+                colorMode,
+                chartAnimation,
+            )
+        }
+
+        if (modul === 'Distribusi') {
+            const topRows = [...distMatrix.rows]
+                .sort((a, b) => b.totalAll - a.totalAll)
+                .slice(0, 8)
+                .reverse()
+            if (topRows.length === 0) return null
+            return applyChartTheme(
+                {
+                    tooltip: {
+                        trigger: 'axis',
+                        axisPointer: { type: 'shadow' },
+                        formatter: (params: Array<{ dataIndex: number }>) => {
+                            const r = topRows[params[0]?.dataIndex ?? 0]
+                            if (!r) return ''
+                            return [
+                                `<div style="font-weight:700;margin-bottom:4px">${r.label}</div>`,
+                                `Total: <b>${fmt(r.totalAll)} ton</b>`,
+                                `Via Truk: <b>${fmt(r.totalTruk)} ton</b>`,
+                                `Via Kapal: <b>${fmt(r.totalKapal)} ton</b>`,
+                            ].join('<br/>')
+                        },
+                    },
+                    grid: { left: 8, right: 48, top: 10, bottom: 16, containLabel: true },
+                    xAxis: {
+                        type: 'value',
+                        splitNumber: 3,
+                        axisLabel: { color: '#64748b', fontSize: 10, formatter: (v: number) => fmtCompact(v) },
+                        splitLine: { lineStyle: { color: '#f1f5f9' } },
+                    },
+                    yAxis: {
+                        type: 'category',
+                        data: topRows.map((r) => r.label),
+                        axisLabel: { color: '#64748b', fontSize: 10, width: 100, overflow: 'truncate' },
+                        axisLine: { lineStyle: { color: '#e2e8f0' } },
+                    },
+                    series: [
+                        {
+                            name: 'Total Distribusi',
+                            type: 'bar',
+                            barWidth: 14,
+                            data: topRows.map((r) => r.totalAll),
+                            itemStyle: { color: '#55A63F', borderRadius: [0, 7, 7, 0] },
+                            label: {
+                                show: true,
+                                position: 'right',
+                                fontSize: 10,
+                                fontWeight: 700,
+                                color: colorMode === 'dark' ? '#cbd5e1' : '#475569',
+                                formatter: (p: { value: number }) => fmtCompact(p.value),
+                            },
+                        },
+                    ],
+                },
+                chartTheme,
+                colorMode,
+                chartAnimation,
+            )
+        }
+
+        if (modul === 'Harga Global') {
+            const ranked = hargaMatrix.rows
+                .map((r) => {
+                    const valid = r.months.filter((v): v is number => v !== null)
+                    const latest = valid.length > 0 ? valid[valid.length - 1] : 0
+                    return { label: r.label, latest, avg: r.avg }
+                })
+                .filter((r) => r.latest > 0 || r.avg > 0)
+                .sort((a, b) => b.latest - a.latest)
+                .reverse()
+            if (ranked.length === 0) return null
+            return applyChartTheme(
+                {
+                    tooltip: {
+                        trigger: 'axis',
+                        axisPointer: { type: 'shadow' },
+                        formatter: (params: Array<{ dataIndex: number }>) => {
+                            const r = ranked[params[0]?.dataIndex ?? 0]
+                            if (!r) return ''
+                            return [
+                                `<div style="font-weight:700;margin-bottom:4px">${r.label}</div>`,
+                                `Harga Terkini: <b>$${fmt(r.latest, 1)}</b>`,
+                                `Rata-rata: <b>$${fmt(r.avg, 1)}</b>`,
+                            ].join('<br/>')
+                        },
+                    },
+                    grid: { left: 8, right: 48, top: 10, bottom: 16, containLabel: true },
+                    xAxis: {
+                        type: 'value',
+                        splitNumber: 3,
+                        axisLabel: { color: '#64748b', fontSize: 10, formatter: (v: number) => `$${fmt(v, 0)}` },
+                        splitLine: { lineStyle: { color: '#f1f5f9' } },
+                    },
+                    yAxis: {
+                        type: 'category',
+                        data: ranked.map((r) => r.label),
+                        axisLabel: { color: '#64748b', fontSize: 10, width: 100, overflow: 'truncate' },
+                        axisLine: { lineStyle: { color: '#e2e8f0' } },
+                    },
+                    series: [
+                        {
+                            name: 'Harga Terkini',
+                            type: 'bar',
+                            barWidth: 14,
+                            data: ranked.map((r) => r.latest),
+                            itemStyle: { color: '#204473', borderRadius: [0, 7, 7, 0] },
+                            label: {
+                                show: true,
+                                position: 'right',
+                                fontSize: 10,
+                                fontWeight: 700,
+                                color: colorMode === 'dark' ? '#cbd5e1' : '#475569',
+                                formatter: (p: { value: number }) => `$${fmt(p.value, 0)}`,
+                            },
+                        },
+                    ],
+                },
+                chartTheme,
+                colorMode,
+                chartAnimation,
+            )
+        }
+
+        return null
+    }, [modul, salesMatrix, salesTab, stockMatrix, stockTab, distMatrix, hargaMatrix, chartTheme, colorMode, chartAnimation])
+
     // Ringkasan KPI (untuk Korporasi mengikuti pasar Dalam Negeri / Ekspor yang dipilih) + Growth YTD per kartu
     const salesTotals = useMemo(() => {
         const scopedFiltered =
@@ -2073,6 +2491,7 @@ export default function ModulOperasional({
 
             {/* Grafik Visualisasi */}
             {activeMonthlyChartOption ? (
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div className="mb-4 flex flex-wrap items-start justify-between gap-3 sm:items-center">
                         <div>
@@ -2173,7 +2592,7 @@ export default function ModulOperasional({
 
                     {filtered.length > 0 ? (
                         <ReactECharts
-                            option={activeMonthlyChartOption}
+                            option={applyChartTheme(activeMonthlyChartOption, chartTheme, colorMode, chartAnimation)}
                             style={{ height: 340, width: '100%' }}
                             notMerge
                             lazyUpdate
@@ -2184,6 +2603,45 @@ export default function ModulOperasional({
                         </div>
                     )}
                 </section>
+
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
+                        <div>
+                            <h2 className="text-sm font-bold text-slate-800">
+                                {modul === 'Penjualan'
+                                    ? isKorporasiPenjualan
+                                        ? 'Perbandingan Pasar'
+                                        : 'Top Wilayah Penjualan'
+                                    : modul === 'Stok'
+                                      ? 'Posisi Stok per Wilayah'
+                                      : 'Top Wilayah Tujuan Distribusi'}
+                            </h2>
+                            <p className="mt-0.5 text-xs text-slate-400">
+                                {modul === 'Penjualan'
+                                    ? `${salesTab === 'ALOKASI' ? 'Alokasi' : 'Realisasi'} & % capaian · ${periodSubLabel}`
+                                    : modul === 'Stok'
+                                      ? `${stockTab === 'SAFETY' ? 'Stok Safety' : 'Stok Aktual'}${stockMatrix.hasSafety ? ' & kecukupan' : ''} · ${periodSubLabel}`
+                                      : `Total tonase pengiriman · ${periodSubLabel}`}
+                            </p>
+                        </div>
+                        <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
+                            <BarChart3 size={18} />
+                        </div>
+                    </div>
+                    {horizontalChartOption ? (
+                        <ReactECharts
+                            option={horizontalChartOption}
+                            style={{ height: 340, width: '100%' }}
+                            notMerge
+                            lazyUpdate
+                        />
+                    ) : (
+                        <div className="flex h-48 items-center justify-center text-sm text-slate-400">
+                            Tidak ada data untuk filter ini.
+                        </div>
+                    )}
+                </section>
+                </div>
             ) : lini1Charts ? (
                 <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
                     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -2198,7 +2656,7 @@ export default function ModulOperasional({
                         </div>
                         {filtered.length > 0 ? (
                             <ReactECharts
-                                option={lini1Charts.summaryOption}
+                                option={applyChartTheme(lini1Charts.summaryOption, chartTheme, colorMode, chartAnimation)}
                                 style={{ height: 320, width: '100%' }}
                                 notMerge
                                 lazyUpdate
@@ -2222,7 +2680,7 @@ export default function ModulOperasional({
                         </div>
                         {filtered.length > 0 ? (
                             <ReactECharts
-                                option={lini1Charts.breakdownOption}
+                                option={applyChartTheme(lini1Charts.breakdownOption, chartTheme, colorMode, chartAnimation)}
                                 style={{ height: 320, width: '100%' }}
                                 notMerge
                                 lazyUpdate
@@ -2236,31 +2694,59 @@ export default function ModulOperasional({
                 </div>
             ) : (
                 chartMeta && (
-                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
-                            <div>
-                                <h2 className="text-sm font-bold text-slate-800">Tren Harga Global</h2>
-                                <p className="mt-0.5 text-xs text-slate-400">Jan–Des {periodSubLabel}</p>
+                    <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                            <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
+                                <div>
+                                    <h2 className="text-sm font-bold text-slate-800">Tren Harga Global</h2>
+                                    <p className="mt-0.5 text-xs text-slate-400">Jan–Des {periodSubLabel}</p>
+                                </div>
+
+                                <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
+                                    <BarChart3 size={18} />
+                                </div>
                             </div>
 
-                            <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
-                                <BarChart3 size={18} />
-                            </div>
-                        </div>
+                            {filtered.length > 0 ? (
+                                <ReactECharts
+                                    option={applyChartTheme(chartMeta.option, chartTheme, colorMode, chartAnimation)}
+                                    style={{ height: chartMeta.chartHeight, width: '100%' }}
+                                    notMerge
+                                    lazyUpdate
+                                />
+                            ) : (
+                                <div className="flex h-48 items-center justify-center text-sm text-slate-400">
+                                    Tidak ada data untuk filter ini.
+                                </div>
+                            )}
+                        </section>
 
-                        {filtered.length > 0 ? (
-                            <ReactECharts
-                                option={chartMeta.option}
-                                style={{ height: chartMeta.chartHeight, width: '100%' }}
-                                notMerge
-                                lazyUpdate
-                            />
-                        ) : (
-                            <div className="flex h-48 items-center justify-center text-sm text-slate-400">
-                                Tidak ada data untuk filter ini.
+                        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                            <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
+                                <div>
+                                    <h2 className="text-sm font-bold text-slate-800">Perbandingan Harga per Pasar</h2>
+                                    <p className="mt-0.5 text-xs text-slate-400">Posisi harga bulan terakhir (USD/ton) · {periodSubLabel}</p>
+                                </div>
+
+                                <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
+                                    <Activity size={18} />
+                                </div>
                             </div>
-                        )}
-                    </section>
+
+                            {horizontalChartOption ? (
+                                <ReactECharts
+                                    option={horizontalChartOption}
+                                    style={{ height: chartMeta.chartHeight, width: '100%' }}
+                                    notMerge
+                                    lazyUpdate
+                                />
+                            ) : (
+                                <div className="flex h-48 items-center justify-center text-sm text-slate-400">
+                                    Tidak ada data untuk filter ini.
+                                </div>
+                            )}
+                        </section>
+                    </div>
                 )
             )}
 
