@@ -138,6 +138,26 @@ interface CategoryKPI {
   growth: number | null
 }
 
+function createDashboardDotPattern(color: string, radius: number, spacing: number, hollow = false) {
+  if (typeof document === 'undefined') return color
+  const canvas = document.createElement('canvas')
+  canvas.width = spacing
+  canvas.height = spacing
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return color
+  ctx.beginPath()
+  ctx.arc(spacing / 2, spacing / 2, radius, 0, Math.PI * 2)
+  if (hollow) {
+    ctx.strokeStyle = color
+    ctx.lineWidth = 1.1
+    ctx.stroke()
+  } else {
+    ctx.fillStyle = color
+    ctx.fill()
+  }
+  return { image: canvas, repeat: 'repeat' as const }
+}
+
 function applyDashboardChartTheme(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   option: any,
@@ -164,18 +184,21 @@ function applyDashboardChartTheme(
     const isTargetLine = s.name === 'Alokasi'
     if (s.type === 'bar') {
       if (chartTheme === 'dot-matrix') {
+        const hollowColor = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(100, 116, 139, 0.2)'
         return {
           ...s,
-          type: 'pictorialBar',
-          symbol: 'circle',
-          symbolRepeat: true,
-          symbolSize: [8, 8],
-          symbolMargin: 3,
-          symbolClip: true,
-          z: 2,
-          barWidth: undefined,
-          showBackground: false,
-          itemStyle: { color: baseColor },
+          type: 'bar',
+          barWidth: '72%',
+          showBackground: true,
+          backgroundStyle: {
+            color: createDashboardDotPattern(hollowColor, 2.2, 9, true),
+            borderRadius: [6, 6, 0, 0],
+          },
+          itemStyle: {
+            ...s.itemStyle,
+            color: createDashboardDotPattern(baseColor, 3.1, 9, false),
+            borderRadius: [6, 6, 0, 0],
+          },
         }
       }
       if (chartTheme === 'kapsul') {
@@ -1191,46 +1214,50 @@ async function loadDashboardData() {
     >
       {colorMode === 'dark' && (
         <style>{`
-          [data-theme="dark"] .bg-white,
-          [data-theme="dark"] .bg-white\/95,
-          [data-theme="dark"] .bg-white\/90 {
+          [data-theme="dark"] [class~="bg-white"],
+          [data-theme="dark"] [class*="bg-white/9"],
+          [data-theme="dark"] [class*="bg-white/8"] {
             background-color: #111a2e !important;
           }
-          [data-theme="dark"] .bg-slate-50,
-          [data-theme="dark"] .bg-slate-50\/90,
-          [data-theme="dark"] .bg-slate-50\/70,
-          [data-theme="dark"] .bg-slate-100,
-          [data-theme="dark"] .bg-slate-100\/90 {
+          [data-theme="dark"] [class~="bg-slate-50"],
+          [data-theme="dark"] [class*="bg-slate-50/"],
+          [data-theme="dark"] [class~="bg-slate-100"],
+          [data-theme="dark"] [class*="bg-slate-100/"] {
             background-color: #17233b !important;
           }
-          [data-theme="dark"] .even\:bg-\[\#F2F2F2\]\/60:nth-child(even) {
-            background-color: rgba(30, 41, 59, 0.55) !important;
+          [data-theme="dark"] [class*="hover:bg-slate-50"]:hover,
+          [data-theme="dark"] [class*="hover:bg-slate-100"]:hover,
+          [data-theme="dark"] [class*="hover:bg-slate-200"]:hover {
+            background-color: #1e293b !important;
           }
-          [data-theme="dark"] .border-slate-200,
-          [data-theme="dark"] .border-slate-200\/80,
-          [data-theme="dark"] .border-slate-200\/90,
-          [data-theme="dark"] .border-slate-100 {
+          [data-theme="dark"] tbody tr:nth-child(even) {
+            background-color: rgba(30, 41, 59, 0.5) !important;
+          }
+          [data-theme="dark"] [class*="border-slate-200"],
+          [data-theme="dark"] [class*="border-slate-100"] {
             border-color: rgba(148, 163, 184, 0.16) !important;
           }
-          [data-theme="dark"] .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+          [data-theme="dark"] [class*="divide-slate-100"] > * + * {
             border-color: rgba(148, 163, 184, 0.12) !important;
           }
-          [data-theme="dark"] .text-slate-900,
-          [data-theme="dark"] .text-slate-800,
-          [data-theme="dark"] .text-slate-700 {
+          [data-theme="dark"] [class~="text-slate-900"],
+          [data-theme="dark"] [class~="text-slate-800"],
+          [data-theme="dark"] [class~="text-slate-700"] {
             color: #e2e8f0 !important;
           }
-          [data-theme="dark"] .text-slate-600,
-          [data-theme="dark"] .text-slate-500 {
+          [data-theme="dark"] [class~="text-slate-600"],
+          [data-theme="dark"] [class~="text-slate-500"],
+          [data-theme="dark"] [class~="text-slate-400"] {
             color: #94a3b8 !important;
           }
-          [data-theme="dark"] .text-\[\#204473\] {
+          [data-theme="dark"] [class*="text-[#204473]"] {
             color: #7dd3fc !important;
           }
           [data-theme="dark"] select,
           [data-theme="dark"] input {
             color: #f1f5f9 !important;
             background-color: #0f172a !important;
+            border-color: rgba(148, 163, 184, 0.22) !important;
           }
           [data-theme="dark"] aside {
             background-color: #0f172a !important;
