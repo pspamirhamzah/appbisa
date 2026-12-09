@@ -1446,11 +1446,11 @@ async function loadDashboardData() {
                         }}
                         className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-left text-[13px] transition ${
                           active
-                            ? 'bg-[#d3e3fd] font-semibold text-[#041e49]'
+                            ? 'bg-[#204473] font-semibold text-white shadow-sm'
                             : 'font-medium text-slate-700 hover:bg-slate-200/60 hover:text-slate-900'
                         }`}
                       >
-                        <Icon size={17} className={active ? 'text-[#0b57d0]' : 'text-slate-500'} />
+                        <Icon size={17} className={active ? 'text-white' : 'text-slate-500'} />
                         <span>{item.label}</span>
                       </button>
                     )
