@@ -6,6 +6,7 @@ import {
     AlertCircle,
     ArrowDown,
     ArrowDownRight,
+    ArrowRight,
     ArrowUp,
     ArrowUpDown,
     ArrowUpRight,
@@ -481,6 +482,38 @@ function ModulKpiMiniVisual({
                 />
             ))}
         </div>
+    )
+}
+
+function ModulInteractiveButton({
+    text,
+    icon,
+    className = '',
+    fillClass = 'bg-[#204473]',
+    ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+    text: string
+    icon?: React.ReactNode
+    fillClass?: string
+}) {
+    return (
+        <button
+            className={`group relative hidden cursor-pointer items-center justify-center overflow-hidden rounded-full border px-4 py-2 text-xs font-semibold transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40 sm:inline-flex ${className}`}
+            {...props}
+        >
+            <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute left-3 top-1/2 h-2 w-2 -translate-y-1/2 scale-100 rounded-full opacity-0 transition-[transform,opacity] duration-300 ease-out will-change-transform group-hover:scale-[28] group-hover:opacity-100 ${fillClass}`}
+            />
+            <span className="relative z-10 inline-flex items-center gap-1.5 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-5 group-hover:opacity-0">
+                {icon}
+                <span>{text}</span>
+            </span>
+            <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 text-white -translate-x-4 opacity-0 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-0 group-hover:opacity-100">
+                <span>{text}</span>
+                <ArrowRight size={14} />
+            </span>
+        </button>
     )
 }
 
@@ -3466,21 +3499,21 @@ export default function ModulOperasional({
                                 />
                             )}
 
-                            <button
+                            <ModulInteractiveButton
                                 type="button"
                                 aria-label="Export Excel"
                                 title="Export Excel (.xlsx)"
+                                text="Export Excel"
+                                icon={<Download size={14} />}
                                 onClick={handleExportExcel}
                                 disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : modul === 'Stok' ? stockMatrix.rows.length === 0 : modul === 'Distribusi' ? distMatrix.rows.length === 0 : modul === 'Lini 1' ? lini1Matrix.totalProduksi === 0 && lini1Matrix.grandPengeluaran === 0 : hargaMatrix.rows.length === 0}
-                                className={`hidden items-center gap-1.5 border px-3.5 py-2 text-xs font-semibold transition disabled:opacity-40 sm:inline-flex ${
+                                fillClass={isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}
+                                className={
                                     isEditorial
-                                        ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
-                                        : 'rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50'
-                                }`}
-                            >
-                                <Download size={15} />
-                                <span>Export Excel</span>
-                            </button>
+                                        ? 'border-black/[0.12] bg-[#fcfcfb] text-[#121212]'
+                                        : 'border-slate-200 bg-white text-slate-700'
+                                }
+                            />
                         </div>
                     </div>
 
