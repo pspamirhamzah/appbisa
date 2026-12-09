@@ -1604,7 +1604,7 @@ async function loadDashboardData() {
   }
 
   const kpiCards = [
-    { title: 'Total Penjualan', data: kpiTotalPenjualan, icon: ShoppingCart },
+    ...(!isKorporasiSector ? [{ title: 'Total Penjualan', data: kpiTotalPenjualan, icon: ShoppingCart }] : []),
     { title: 'Realisasi Urea', data: kpiUrea, icon: TrendingUp },
     { title: 'Realisasi NPK', data: kpiNpk, icon: Package },
     ...(kpiAmonia.available ? [{ title: 'Realisasi Amonia', data: kpiAmonia, icon: Factory }] : []),
@@ -1625,13 +1625,23 @@ async function loadDashboardData() {
   return (
     <div
       data-theme={colorMode}
+      data-style={isEditorial ? 'editorial' : 'default'}
+      style={
+        isEditorial && colorMode !== 'dark'
+          ? {
+              backgroundColor: '#efefed',
+              backgroundImage:
+                'radial-gradient(at 15% 10%, #f9f9f7 0px, transparent 50%), radial-gradient(at 85% 20%, #e1e1de 0px, transparent 50%), radial-gradient(at 50% 90%, #e6e6e3 0px, transparent 55%)',
+            }
+          : undefined
+      }
       className={`min-h-screen transition-colors duration-200 ${
         colorMode === 'dark'
           ? isEditorial
-            ? 'bg-[#0c0c0d] text-zinc-100'
+            ? 'bg-[#0b0b0b] text-[#ededeb]'
             : 'bg-[#0b1120] text-slate-100'
           : isEditorial
-            ? 'bg-[#f4f4f2] text-[#111111]'
+            ? 'bg-[#efefed] text-[#121212]'
             : 'bg-gradient-to-b from-[#f8fafd] via-[#f2f6fc] to-[#e5edfa] text-slate-800'
       }`}
     >
@@ -1680,8 +1690,60 @@ async function loadDashboardData() {
           box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.25) !important;
         }
         [data-theme="dark"] .appbisa-hero-dark {
-          background-color: #1c1c1f !important;
+          background-color: #1f1f1f !important;
           border-color: rgba(255, 255, 255, 0.14) !important;
+        }
+        [data-style="editorial"] [class*="text-[#204473]"] {
+          color: #121212 !important;
+        }
+        [data-style="editorial"][data-theme="dark"] [class*="text-[#204473]"] {
+          color: #ededeb !important;
+        }
+        [data-style="editorial"] [class*="bg-[#204473]"] {
+          background-color: #121212 !important;
+          color: #f6f6f4 !important;
+        }
+        [data-style="editorial"][data-theme="dark"] [class*="bg-[#204473]"] {
+          background-color: #ededeb !important;
+          color: #0b0b0b !important;
+        }
+        [data-style="editorial"] [class*="bg-[#25A6D9]"]:not(.appbisa-keep-color) {
+          background-color: #121212 !important;
+        }
+        [data-style="editorial"][data-theme="dark"] [class*="bg-[#25A6D9]"]:not(.appbisa-keep-color) {
+          background-color: #ededeb !important;
+        }
+        [data-style="editorial"] [class*="text-[#25A6D9]"] {
+          color: #4f4f4c !important;
+        }
+        [data-style="editorial"][data-theme="dark"] [class*="text-[#25A6D9]"] {
+          color: #a9a9a5 !important;
+        }
+        [data-style="editorial"] .appbisa-icon-badge {
+          background-color: #e4e4e1 !important;
+          color: #121212 !important;
+          box-shadow: inset 0 0 0 1px rgba(18, 18, 18, 0.08) !important;
+        }
+        [data-style="editorial"][data-theme="dark"] .appbisa-icon-badge {
+          background-color: rgba(255, 255, 255, 0.08) !important;
+          color: #ededeb !important;
+          box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
+        }
+        [data-style="editorial"][data-theme="dark"] [class~="bg-white"],
+        [data-style="editorial"][data-theme="dark"] [class*="bg-white/9"] {
+          background-color: #161616 !important;
+        }
+        [data-style="editorial"][data-theme="dark"] aside {
+          background-color: #121212 !important;
+          border-color: rgba(255, 255, 255, 0.08) !important;
+        }
+        [data-style="editorial"][data-theme="dark"] .appbisa-tonal-2 {
+          background-color: #1b1b1a !important;
+          border-color: rgba(255, 255, 255, 0.09) !important;
+        }
+        [data-style="editorial"][data-theme="dark"] .appbisa-tonal-3 {
+          background-color: #20201f !important;
+          border-color: rgba(255, 255, 255, 0.1) !important;
         }
         @media (prefers-reduced-motion: reduce) {
           .appbisa-shimmer, .appbisa-enter, .appbisa-modal, .appbisa-toast {
@@ -1914,8 +1976,12 @@ async function loadDashboardData() {
                 items={visibleSectorChips.map((s) => ({ id: s.id, label: s.label }))}
                 activeId={sector}
                 onSelect={(id) => { setSector(id); setSelectedProduct('') }}
-                containerClass="hidden h-[46px] items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1.5 shadow-md shadow-slate-900/5 backdrop-blur-md sm:inline-flex"
-                indicatorClass={isEditorial ? 'bg-[#111111] shadow-sm' : 'bg-[#204473] shadow-sm'}
+                containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 backdrop-blur-md sm:inline-flex ${
+                  isEditorial
+                    ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-sm'
+                    : 'border-slate-200/80 bg-white/95 shadow-md shadow-slate-900/5'
+                }`}
+                indicatorClass={isEditorial ? 'bg-[#121212] shadow-sm' : 'bg-[#204473] shadow-sm'}
                 activeTextClass="text-white"
                 inactiveTextClass="text-slate-600 hover:text-slate-900"
                 buttonClass="h-8 rounded-full px-4 text-center font-['Plus_Jakarta_Sans'] text-xs font-bold"
@@ -2004,16 +2070,20 @@ async function loadDashboardData() {
                   const positive = growth !== null && growth >= 0
                   const delayClass = `appbisa-delay-${Math.min(kpiIdx + 1, 4)}`
                   const isHeroDark = isEditorial && kpiIdx === 0
+                  const editorialToneClass =
+                    kpiIdx === 0
+                      ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
+                      : kpiIdx === 1
+                        ? 'border-black/[0.07] bg-[#fcfcfb]'
+                        : kpiIdx === 2
+                          ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
+                          : 'appbisa-tonal-3 border-black/[0.08] bg-[#dcdcd7]'
 
                   return (
                     <section
                       key={item.title}
                       className={`appbisa-enter ${delayClass} relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-6 ${
-                        isHeroDark
-                          ? 'appbisa-hero-dark border-[#111111] bg-[#111111] text-white'
-                          : isEditorial
-                            ? 'border-[#e5e5e5] bg-white'
-                            : 'border-slate-200 bg-white'
+                        isEditorial ? editorialToneClass : 'border-slate-200 bg-white'
                       }`}
                     >
 
@@ -2177,7 +2247,7 @@ async function loadDashboardData() {
 
               {/* Baris Grafik Utama: Penjualan & Stok (Filter Nasional / Provinsi) + Komposisi Produk */}
               <div className="mb-6 grid grid-cols-1 gap-5 xl:grid-cols-3">
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
+                <section className={`rounded-2xl border p-5 shadow-sm xl:col-span-2 ${isEditorial ? 'border-black/[0.07] bg-[#fcfcfb]' : 'border-slate-200 bg-white'}`}>
                   <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div>
                       <h2 className="text-sm font-bold text-slate-800">{isKorporasiSector ? 'Tren Penjualan Korporasi' : 'Tren Penjualan & Stok'}</h2>
@@ -2236,7 +2306,7 @@ async function loadDashboardData() {
                   )}
                 </section>
 
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <section className={`rounded-2xl border p-5 shadow-sm ${isEditorial ? 'border-black/[0.07] bg-[#fcfcfb]' : 'border-slate-200 bg-white'}`}>
                   <div className="mb-4 flex items-center justify-between">
                     <div>
                       <h2 className="text-sm font-bold text-slate-800">Komposisi Produk</h2>
@@ -2271,46 +2341,67 @@ async function loadDashboardData() {
                 <button
                   type="button"
                   onClick={() => setActivePage('Stok')}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-md active:scale-[0.985]"
+                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
+                    isEditorial
+                      ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
+                      : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                  }`}
                 >
-
-                  <div className="relative z-10">
+                  <div className="relative z-10 w-full">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
-                        <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
+                      <span className={`flex items-center gap-2 text-xs font-bold ${isEditorial ? 'text-zinc-200' : 'text-[#204473]'}`}>
+                        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ring-1 ${isEditorial ? 'bg-white/10 text-white ring-white/15' : 'appbisa-icon-badge bg-[#25A6D9]/10 text-[#204473] ring-[#25A6D9]/20'}`}>
                           <Warehouse size={14} strokeWidth={1.85} />
                         </span>
                         <span>Stok Akhir</span>
                       </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                      <span className={`inline-flex items-center gap-1 text-[11px] font-semibold transition ${isEditorial ? 'text-zinc-400 group-hover:text-white' : 'text-slate-400 group-hover:text-[#204473]'}`}>
                         {operationalSnapshots.stok.monthLabel} <ArrowRight size={12} />
                       </span>
                     </div>
-                    <div className="mt-3 flex items-baseline gap-1.5">
-                      <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
-                        {formatTonRounded(operationalSnapshots.stok.aktual)}
-                      </span>
-                      <span className="text-xs font-medium text-slate-400">ton</span>
+                    <div className="mt-3 flex items-end justify-between gap-2">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className={`font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums ${isEditorial ? 'text-white' : 'text-slate-900'}`}>
+                          {formatTonRounded(operationalSnapshots.stok.aktual)}
+                        </span>
+                        <span className={`text-xs font-medium ${isEditorial ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
+                      </div>
+                      {operationalSnapshots.stok.safety > 0 && (
+                        <svg width="34" height="34" viewBox="0 0 34 34" className="-rotate-90 shrink-0" aria-hidden="true">
+                          <circle cx="17" cy="17" r="13" fill="none" stroke={isEditorial ? 'rgba(255,255,255,0.2)' : 'rgba(37,166,217,0.22)'} strokeWidth="3.5" />
+                          <circle
+                            cx="17"
+                            cy="17"
+                            r="13"
+                            fill="none"
+                            stroke={isEditorial ? '#ffffff' : '#204473'}
+                            strokeWidth="3.5"
+                            strokeLinecap="round"
+                            strokeDasharray={2 * Math.PI * 13}
+                            strokeDashoffset={2 * Math.PI * 13 * (1 - Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100) / 100)}
+                          />
+                        </svg>
+                      )}
                     </div>
                   </div>
 
                   {operationalSnapshots.stok.safety > 0 ? (
-                    <div className="mt-3.5 space-y-1.5">
+                    <div className="mt-3.5 w-full space-y-1.5">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-400">Safety: {formatTonRounded(operationalSnapshots.stok.safety)} t</span>
-                        <span className="font-bold tabular-nums text-[#204473]">
+                        <span className={isEditorial ? 'text-zinc-400' : 'text-slate-400'}>Safety: {formatTonRounded(operationalSnapshots.stok.safety)} t</span>
+                        <span className={`font-bold tabular-nums ${isEditorial ? 'text-white' : 'text-[#204473]'}`}>
                           {formatPercent(operationalSnapshots.stok.pct)}
                         </span>
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-white/15' : 'bg-slate-100'}`}>
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#204473] to-[#25A6D9] transition-all duration-500"
+                          className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-white' : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'}`}
                           style={{ width: `${Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100)}%` }}
                         />
                       </div>
                     </div>
                   ) : (
-                    <div className="mt-3.5 border-t border-slate-100 pt-2 text-[11px] text-slate-400">
+                    <div className={`mt-3.5 border-t pt-2 text-[11px] ${isEditorial ? 'border-white/15 text-zinc-400' : 'border-slate-100 text-slate-400'}`}>
                       Posisi stok aktual terakhir
                     </div>
                   )}
@@ -2320,10 +2411,13 @@ async function loadDashboardData() {
                 <button
                   type="button"
                   onClick={() => setActivePage('Distribusi')}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-md active:scale-[0.985]"
+                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
+                    isEditorial
+                      ? 'border-black/[0.07] bg-[#fcfcfb]'
+                      : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                  }`}
                 >
-
-                  <div className="relative z-10">
+                  <div className="relative z-10 w-full">
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
                         <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
@@ -2335,22 +2429,28 @@ async function loadDashboardData() {
                         {activeYear || '—'} <ArrowRight size={12} />
                       </span>
                     </div>
-                    <div className="mt-3 flex items-baseline gap-1.5">
-                      <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
-                        {formatTonRounded(operationalSnapshots.dist.total)}
-                      </span>
-                      <span className="text-xs font-medium text-slate-400">ton</span>
+                    <div className="mt-3 flex items-end justify-between gap-2">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                          {formatTonRounded(operationalSnapshots.dist.total)}
+                        </span>
+                        <span className="text-xs font-medium text-slate-400">ton</span>
+                      </div>
+                      <div className="flex h-7 items-end gap-1" aria-hidden="true">
+                        <span className={`w-2 rounded-sm ${isEditorial ? 'bg-[#121212]' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, operationalSnapshots.dist.trukPct)}%` }} />
+                        <span className={`w-2 rounded-sm ${isEditorial ? 'bg-zinc-400' : 'bg-[#204473]'}`} style={{ height: `${Math.max(25, operationalSnapshots.dist.kapalPct)}%` }} />
+                      </div>
                     </div>
                   </div>
 
-                  <div className="mt-3.5 space-y-1.5">
+                  <div className="mt-3.5 w-full space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-medium text-[#25A6D9]">Truk {formatPercent(operationalSnapshots.dist.trukPct)}</span>
+                      <span className={`font-medium ${isEditorial ? 'text-zinc-600' : 'text-[#25A6D9]'}`}>Truk {formatPercent(operationalSnapshots.dist.trukPct)}</span>
                       <span className="font-medium text-[#204473]">Kapal {formatPercent(operationalSnapshots.dist.kapalPct)}</span>
                     </div>
                     <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div className="h-full bg-[#25A6D9]" style={{ width: `${operationalSnapshots.dist.trukPct}%` }} />
-                      <div className="h-full bg-[#204473]" style={{ width: `${operationalSnapshots.dist.kapalPct}%` }} />
+                      <div className={isEditorial ? 'h-full bg-[#121212]' : 'h-full bg-[#25A6D9]'} style={{ width: `${operationalSnapshots.dist.trukPct}%` }} />
+                      <div className={isEditorial ? 'h-full bg-zinc-400' : 'h-full bg-[#204473]'} style={{ width: `${operationalSnapshots.dist.kapalPct}%` }} />
                     </div>
                   </div>
                 </button>
@@ -2359,10 +2459,13 @@ async function loadDashboardData() {
                 <button
                   type="button"
                   onClick={() => setActivePage('Lini 1')}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-md active:scale-[0.985]"
+                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
+                    isEditorial
+                      ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
+                      : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                  }`}
                 >
-
-                  <div className="relative z-10">
+                  <div className="relative z-10 w-full">
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
                         <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
@@ -2374,24 +2477,30 @@ async function loadDashboardData() {
                         {activeYear || '—'} <ArrowRight size={12} />
                       </span>
                     </div>
-                    <div className="mt-3 flex items-baseline gap-1.5">
-                      <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
-                        {formatTonRounded(operationalSnapshots.lini1.prod)}
-                      </span>
-                      <span className="text-xs font-medium text-slate-400">ton</span>
+                    <div className="mt-3 flex items-end justify-between gap-2">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                          {formatTonRounded(operationalSnapshots.lini1.prod)}
+                        </span>
+                        <span className="text-xs font-medium text-slate-400">ton</span>
+                      </div>
+                      <div className="flex h-7 items-end gap-1" aria-hidden="true">
+                        <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}`} style={{ height: '90%' }} />
+                        <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-zinc-500' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, Math.min(operationalSnapshots.lini1.pct, 100))}%` }} />
+                      </div>
                     </div>
                   </div>
 
-                  <div className="mt-3.5 space-y-1.5">
+                  <div className="mt-3.5 w-full space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="text-slate-400">Keluar: {formatTonRounded(operationalSnapshots.lini1.exp)} t</span>
                       <span className="font-bold tabular-nums text-[#204473]">
                         {operationalSnapshots.lini1.prod > 0 ? formatPercent(operationalSnapshots.lini1.pct) : '—'}
                       </span>
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-black/10' : 'bg-slate-100'}`}>
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#204473] to-[#25A6D9] transition-all duration-500"
+                        className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-[#121212]' : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'}`}
                         style={{ width: `${Math.min(Math.max(operationalSnapshots.lini1.pct, 0), 100)}%` }}
                       />
                     </div>
@@ -2402,10 +2511,13 @@ async function loadDashboardData() {
                 <button
                   type="button"
                   onClick={() => setActivePage('Harga Global')}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-md active:scale-[0.985]"
+                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
+                    isEditorial
+                      ? 'appbisa-tonal-3 border-black/[0.08] bg-[#dcdcd7]'
+                      : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                  }`}
                 >
-
-                  <div className="relative z-10">
+                  <div className="relative z-10 w-full">
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
                         <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
@@ -2417,15 +2529,21 @@ async function loadDashboardData() {
                         {operationalSnapshots.harga.totalMarkets} Pasar <ArrowRight size={12} />
                       </span>
                     </div>
-                    <div className="mt-3 flex items-baseline gap-1.5">
-                      <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
-                        ${formatTonRounded(operationalSnapshots.harga.avg)}
-                      </span>
-                      <span className="text-xs font-medium text-slate-400">/ ton</span>
+                    <div className="mt-3 flex items-end justify-between gap-2">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                          ${formatTonRounded(operationalSnapshots.harga.avg)}
+                        </span>
+                        <span className="text-xs font-medium text-slate-400">/ ton</span>
+                      </div>
+                      <svg width="46" height="22" viewBox="0 0 46 22" className="shrink-0 overflow-visible" aria-hidden="true">
+                        <path d="M2,16 L12,11 L22,14 L33,6 L44,8" fill="none" stroke={isEditorial ? '#121212' : '#204473'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        <circle cx="44" cy="8" r="2.5" fill={isEditorial ? '#121212' : '#25A6D9'} />
+                      </svg>
                     </div>
                   </div>
 
-                  <div className="mt-3 space-y-1 border-t border-slate-100 pt-2">
+                  <div className={`mt-3 w-full space-y-1 border-t pt-2 ${isEditorial ? 'border-black/10' : 'border-slate-100'}`}>
                     {operationalSnapshots.harga.markets.length > 0 ? (
                       operationalSnapshots.harga.markets.map((m) => (
                         <div key={m.name} className="flex items-center justify-between text-[11px]">
@@ -2735,8 +2853,12 @@ async function loadDashboardData() {
             }))}
             activeId={activeProduct}
             onSelect={(id) => setSelectedProduct(id)}
-            containerClass="hidden h-[46px] items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1.5 shadow-xl shadow-slate-900/15 backdrop-blur-md sm:flex"
-            indicatorClass={isEditorial ? 'bg-[#111111] shadow-sm' : 'bg-[#204473] shadow-sm'}
+            containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 backdrop-blur-md sm:flex ${
+              isEditorial
+                ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-lg shadow-black/10'
+                : 'border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/15'
+            }`}
+            indicatorClass={isEditorial ? 'bg-[#121212] shadow-sm' : 'bg-[#204473] shadow-sm'}
             activeTextClass="text-white"
             inactiveTextClass="text-slate-600 hover:text-slate-900"
             buttonClass="h-8 whitespace-nowrap rounded-full px-4 font-['Plus_Jakarta_Sans'] text-xs font-bold"
