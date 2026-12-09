@@ -754,14 +754,24 @@ async function loadDashboardData() {
       const inSector = sectorProductIds.size === 0 || sectorProductIds.has(getText(product.PRODUK_ID))
       return inSector && isRowActive(product) && keywords.some((kw) => nameOrCat.includes(kw))
     }
+    const allActiveInSector = productData
+      .filter((p) => {
+        const mappedSectorIds = productSectorData
+          .filter((ps) => getText(ps.PRODUK_ID) === getText(p.PRODUK_ID))
+          .map((ps) => getText(ps.SEKTOR_ID))
+        const inSector = mappedSectorIds.length === 0 || mappedSectorIds.includes(sector)
+        return inSector && isRowActive(p)
+      })
+      .map((p) => getText(p.PRODUK_ID))
     return {
+      ALL: allActiveInSector,
       UREA: productData.filter((p) => matchCategory(p, ['UREA'])).map((p) => getText(p.PRODUK_ID)),
       NPK: productData.filter((p) => matchCategory(p, ['NPK'])).map((p) => getText(p.PRODUK_ID)),
       AMONIA: productData.filter((p) => matchCategory(p, ['AMONIA', 'AMMONIA'])).map((p) => getText(p.PRODUK_ID)),
     }
   }, [productData, productSectorData, sector])
 
-  function calculateCategoryKPI(category: 'UREA' | 'NPK' | 'AMONIA'): CategoryKPI {
+  function calculateCategoryKPI(category: 'ALL' | 'UREA' | 'NPK' | 'AMONIA'): CategoryKPI {
     const productIds = categoryProductIds[category]
     const available = productIds.length > 0
     const matchesMarket = (row: DataRecord) =>
@@ -812,6 +822,7 @@ async function loadDashboardData() {
     }
   }
 
+  const kpiTotalPenjualan = useMemo(() => calculateCategoryKPI('ALL'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
   const kpiUrea = useMemo(() => calculateCategoryKPI('UREA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
   const kpiNpk = useMemo(() => calculateCategoryKPI('NPK'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
   const kpiAmonia = useMemo(() => calculateCategoryKPI('AMONIA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
@@ -1269,6 +1280,7 @@ async function loadDashboardData() {
   }
 
   const kpiCards = [
+    { title: 'Total Penjualan', data: kpiTotalPenjualan, icon: ShoppingCart },
     { title: 'Realisasi Urea', data: kpiUrea, icon: TrendingUp },
     { title: 'Realisasi NPK', data: kpiNpk, icon: Package },
     ...(kpiAmonia.available ? [{ title: 'Realisasi Amonia', data: kpiAmonia, icon: Factory }] : []),
@@ -1332,6 +1344,11 @@ async function loadDashboardData() {
         }
         .appbisa-toast {
           animation: appbisaToastIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        [data-theme="dark"] .appbisa-icon-badge {
+          background-color: rgba(56, 189, 248, 0.12) !important;
+          color: #38bdf8 !important;
+          box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.25) !important;
         }
         @media (prefers-reduced-motion: reduce) {
           .appbisa-shimmer, .appbisa-enter, .appbisa-modal, .appbisa-toast {
@@ -1652,7 +1669,7 @@ async function loadDashboardData() {
               </div>
 
               <div key={`dash-${activePage}`} className="appbisa-enter">
-              <div className={`mb-6 grid grid-cols-2 gap-3 sm:gap-5 ${kpiCards.length === 3 ? 'lg:grid-cols-3' : ''}`}>
+              <div className={`mb-5 grid grid-cols-2 gap-3 sm:gap-4 ${kpiCards.length >= 4 ? 'xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : ''}`}>
                 {kpiCards.map((item, kpiIdx) => {
                   const Icon = item.icon
                   const data = item.data
@@ -1666,7 +1683,9 @@ async function loadDashboardData() {
                       <div className="relative z-10 min-w-0">
                         <div className="flex items-center justify-between gap-2">
                           <p className="truncate text-xs font-bold text-slate-600 sm:text-sm sm:font-semibold sm:text-slate-500">{item.title}</p>
-                          <Icon size={15} strokeWidth={1.8} className="shrink-0 text-[#25A6D9] opacity-75" />
+                          <span className="appbisa-icon-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
+                            <Icon size={16} strokeWidth={1.85} />
+                          </span>
                         </div>
                         <p className="mt-0.5 text-[10px] text-slate-400 sm:mt-1 sm:text-[11px]">
                           <span className="sm:hidden">{ytdMobileLabel}</span>
@@ -1888,7 +1907,12 @@ async function loadDashboardData() {
 
                   <div className="relative z-10">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#204473]">Stok Akhir</span>
+                      <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
+                        <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
+                          <Warehouse size=14 strokeWidth=1.85 />
+                        </span>
+                        <span>Stok Akhir</span>
+                      </span>
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
                         {operationalSnapshots.stok.monthLabel} <ArrowRight size={12} />
                       </span>
@@ -1932,7 +1956,12 @@ async function loadDashboardData() {
 
                   <div className="relative z-10">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#204473]">Distribusi</span>
+                      <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
+                        <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
+                          <Package size=14 strokeWidth=1.85 />
+                        </span>
+                        <span>Distribusi</span>
+                      </span>
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
                         {activeYear || '—'} <ArrowRight size={12} />
                       </span>
@@ -1966,7 +1995,12 @@ async function loadDashboardData() {
 
                   <div className="relative z-10">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#204473]">Produksi Lini 1</span>
+                      <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
+                        <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
+                          <Factory size=14 strokeWidth=1.85 />
+                        </span>
+                        <span>Produksi Lini 1</span>
+                      </span>
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
                         {activeYear || '—'} <ArrowRight size={12} />
                       </span>
@@ -2004,7 +2038,12 @@ async function loadDashboardData() {
 
                   <div className="relative z-10">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#204473]">Harga Global</span>
+                      <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
+                        <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
+                          <Globe2 size=14 strokeWidth=1.85 />
+                        </span>
+                        <span>Harga Global</span>
+                      </span>
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
                         {operationalSnapshots.harga.totalMarkets} Pasar <ArrowRight size={12} />
                       </span>
