@@ -168,7 +168,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
         <div className="appbisa-enter space-y-6">
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div>
-                    <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Khusus @admin · Sistem & Hak Akses</div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-[#204473]">Khusus @admin · Sistem & Hak Akses</div>
                     <h1 className="text-2xl font-bold text-slate-900">Pengaturan & Manajemen Akun</h1>
                     <p className="mt-1 text-sm text-slate-500">
                         Daftarkan akun <strong>USER</strong> (lihat saja) atau <strong>ADMIN</strong> dengan izin input/edit/hapus per bagian data.
@@ -191,7 +191,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                             setCreateTabs([...ALL_DATA_TABS])
                             setModalOpen(true)
                         }}
-                        className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"
+                        className="inline-flex items-center gap-2 rounded-lg bg-[#204473] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#19365c]"
                     >
                         <Plus size={17} /> Buat Akun Baru
                     </button>
@@ -221,7 +221,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                     </p>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <div className="flex items-center gap-2 text-xs font-bold uppercase text-emerald-700">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase text-[#204473]">
                         <SlidersHorizontal size={15} /> ADMIN (PIC Data)
                     </div>
                     <p className="mt-1.5 text-xs leading-5 text-slate-600">
@@ -244,7 +244,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                 </div>
                 {loading ? (
                     <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
-                        <LoaderCircle size={19} className="animate-spin text-emerald-700" /> Memuat daftar akun...
+                        <LoaderCircle size={19} className="animate-spin text-[#204473]" /> Memuat daftar akun...
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
@@ -271,11 +271,11 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                                             <td className="px-4 py-3 text-slate-700">{u.display_name}</td>
                                             <td className="px-4 py-3">
                                                 {isSuper ? (
-                                                    <span className="rounded-full bg-[#204473]/10 px-2.5 py-1 text-[10px] font-bold text-[#204473]">
+                                                    <span className="rounded-md bg-[#204473]/10 px-2.5 py-1 text-[10px] font-bold text-[#204473]">
                                                         SUPER ADMIN
                                                     </span>
                                                 ) : (
-                                                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${u.role === 'ADMIN' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}`}>
+                                                    <span className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${u.role === 'ADMIN' ? 'bg-emerald-50 text-[#204473]' : 'bg-blue-50 text-blue-700'}`}>
                                                         {u.role}
                                                     </span>
                                                 )}
@@ -292,7 +292,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                                                         Belum ada tab aktif
                                                     </span>
                                                 ) : tabs.length === ALL_DATA_TABS.length ? (
-                                                    <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
+                                                    <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-[#204473]">
                                                         Semua ({ALL_DATA_TABS.length} tab)
                                                     </span>
                                                 ) : (
@@ -309,7 +309,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                                                 )}
                                             </td>
                                             <td className="px-4 py-3">
-                                                <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${active ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
+                                                <span className={`rounded-md px-2.5 py-1 text-[10px] font-semibold ${active ? 'bg-emerald-50 text-[#204473]' : 'bg-red-50 text-red-700'}`}>
                                                     {active ? 'Aktif' : 'Nonaktif'}
                                                 </span>
                                             </td>
@@ -340,7 +340,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                                                             type="button"
                                                             onClick={() => void handleToggle(u)}
                                                             disabled={saving}
-                                                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${active ? 'border-red-200 text-red-600 hover:bg-red-50' : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'}`}
+                                                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${active ? 'border-red-200 text-red-600 hover:bg-red-50' : 'border-emerald-200 text-[#204473] hover:bg-emerald-50'}`}
                                                         >
                                                             {active ? <><UserX size={13} /> Nonaktifkan</> : <><UserCheck size={13} /> Aktifkan</>}
                                                         </button>
@@ -361,7 +361,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                     <div className="appbisa-modal w-full max-w-md rounded-2xl bg-white shadow-2xl">
                         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div className="flex items-center gap-2 font-bold text-slate-900">
-                                <UserPlus size={18} className="text-emerald-700" /> Buat Akun Baru
+                                <UserPlus size={18} className="text-[#204473]" /> Buat Akun Baru
                             </div>
                             <button type="button" onClick={() => !saving && setModalOpen(false)} className="rounded-lg p-1 text-slate-400"><X size={18} /></button>
                         </div>
@@ -418,7 +418,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                             )}
                             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
                                 <button type="button" onClick={() => setModalOpen(false)} disabled={saving} className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-600">Batal</button>
-                                <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-5 py-2 text-sm font-semibold text-white">
+                                <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#204473] px-5 py-2 text-sm font-semibold text-white hover:bg-[#19365c]">
                                     {saving && <LoaderCircle size={15} className="animate-spin" />} Simpan Akun
                                 </button>
                             </div>
@@ -493,7 +493,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                             )}
                             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
                                 <button type="button" onClick={() => setAccessTarget(null)} disabled={saving} className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-600">Batal</button>
-                                <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-5 py-2 text-sm font-semibold text-white">
+                                <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#204473] px-5 py-2 text-sm font-semibold text-white hover:bg-[#19365c]">
                                     {saving && <LoaderCircle size={15} className="animate-spin" />} Simpan Akses
                                 </button>
                             </div>
@@ -515,7 +515,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                             </label>
                             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
                                 <button type="button" onClick={() => setResetTarget(null)} className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-600">Batal</button>
-                                <button type="submit" disabled={saving} className="rounded-lg bg-emerald-700 px-5 py-2 text-sm font-semibold text-white">Simpan</button>
+                                <button type="submit" disabled={saving} className="rounded-lg bg-[#204473] px-5 py-2 text-sm font-semibold text-white hover:bg-[#19365c]">Simpan</button>
                             </div>
                         </form>
                     </div>
