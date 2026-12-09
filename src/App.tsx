@@ -1909,7 +1909,7 @@ async function loadDashboardData() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
                         <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
-                          <Warehouse size=14 strokeWidth=1.85 />
+                          <Warehouse size={14} strokeWidth={1.85} />
                         </span>
                         <span>Stok Akhir</span>
                       </span>
@@ -1958,7 +1958,7 @@ async function loadDashboardData() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
                         <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
-                          <Package size=14 strokeWidth=1.85 />
+                          <Package size={14} strokeWidth={1.85} />
                         </span>
                         <span>Distribusi</span>
                       </span>
@@ -1997,7 +1997,7 @@ async function loadDashboardData() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
                         <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
-                          <Factory size=14 strokeWidth=1.85 />
+                          <Factory size={14} strokeWidth={1.85} />
                         </span>
                         <span>Produksi Lini 1</span>
                       </span>
@@ -2040,7 +2040,7 @@ async function loadDashboardData() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 text-xs font-bold text-[#204473]">
                         <span className="appbisa-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
-                          <Globe2 size=14 strokeWidth=1.85 />
+                          <Globe2 size={14} strokeWidth={1.85} />
                         </span>
                         <span>Harga Global</span>
                       </span>
