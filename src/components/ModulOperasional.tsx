@@ -135,6 +135,31 @@ function createDotPattern(color: string, radius: number, spacing: number, hollow
     return { image: canvas, repeat: 'repeat' as const }
 }
 
+function createEditorialHatch(strokeColor: string, bgColor = 'transparent') {
+    if (typeof document === 'undefined') return strokeColor
+    const size = 10
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return strokeColor
+    if (bgColor !== 'transparent') {
+        ctx.fillStyle = bgColor
+        ctx.fillRect(0, 0, size, size)
+    }
+    ctx.strokeStyle = strokeColor
+    ctx.lineWidth = 1.35
+    ctx.beginPath()
+    ctx.moveTo(-2, size + 2)
+    ctx.lineTo(size + 2, -2)
+    ctx.moveTo(-2, 2)
+    ctx.lineTo(2, -2)
+    ctx.moveTo(size - 2, size + 2)
+    ctx.lineTo(size + 2, size - 2)
+    ctx.stroke()
+    return { image: canvas, repeat: 'repeat' as const }
+}
+
 function applyChartTheme(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     option: any,
@@ -144,11 +169,16 @@ function applyChartTheme(
 ) {
     if (!option) return option
     const isDark = colorMode === 'dark'
+    const isEditorial = chartTheme === 'klasik'
     const axisLabelColor = isDark ? '#94a3b8' : '#64748b'
     const axisLineColor = isDark ? 'rgba(148,163,184,0.2)' : '#e2e8f0'
     const splitLineColor = isDark ? 'rgba(148,163,184,0.1)' : '#f1f5f9'
     const trackBg = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.16)'
     const isHorizontal = option.yAxis?.type === 'category'
+    const editorialHighlight = isDark
+        ? { type: 'linear', x: 0, y: 0, x2: isHorizontal ? 1 : 0, y2: isHorizontal ? 0 : 1, colorStops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#a1a1aa' }] }
+        : { type: 'linear', x: 0, y: 0, x2: isHorizontal ? 1 : 0, y2: isHorizontal ? 0 : 1, colorStops: [{ offset: 0, color: '#111111' }, { offset: 1, color: '#3f3f46' }] }
+    const editorialHatch = createEditorialHatch(isDark ? 'rgba(244,244,245,0.22)' : 'rgba(17,17,17,0.18)', isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)')
 
     const styleAxis = (ax: Record<string, unknown> | undefined) => {
         if (!ax) return ax
@@ -175,6 +205,38 @@ function applyChartTheme(
         const isTargetLine = ['Alokasi', 'Stok Safety', 'Total Pengeluaran'].includes(s.name)
 
         if (s.type === 'bar') {
+            if (isEditorial) {
+                const rawData = Array.isArray(s.data) ? s.data : []
+                let highlightIdx = -1
+                for (let i = rawData.length - 1; i >= 0; i--) {
+                    const val = typeof rawData[i] === 'object' && rawData[i] !== null ? Number(rawData[i].value ?? 0) : Number(rawData[i] ?? 0)
+                    if (val > 0) {
+                        highlightIdx = i
+                        break
+                    }
+                }
+                if (highlightIdx === -1 && rawData.length > 0) highlightIdx = rawData.length - 1
+                const barRadius = isHorizontal ? [0, 8, 8, 0] : [8, 8, 8, 8]
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const styledData = rawData.map((d: any, idx: number) => {
+                    const val = typeof d === 'object' && d !== null ? d.value : d
+                    const baseObj = typeof d === 'object' && d !== null ? d : { value: val }
+                    return {
+                        ...baseObj,
+                        itemStyle: {
+                            ...(baseObj.itemStyle || {}),
+                            color: idx === highlightIdx ? editorialHighlight : editorialHatch,
+                            borderRadius: barRadius,
+                        },
+                    }
+                })
+                return {
+                    ...s,
+                    barWidth: isHorizontal ? 14 : '52%',
+                    data: styledData,
+                    itemStyle: { ...s.itemStyle, borderRadius: barRadius },
+                }
+            }
             if (chartTheme === 'dot-matrix') {
                 const hollowColor = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(100, 116, 139, 0.2)'
                 return {
@@ -288,13 +350,41 @@ function applyChartTheme(
                     areaStyle: resolvedAreaStyle,
                 }
             }
+            if (isEditorial) {
+                const monoColor = isTargetLine
+                    ? '#71717a'
+                    : (isDark ? '#f4f4f5' : '#111111')
+                return {
+                    ...s,
+                    smooth: 0.25,
+                    showSymbol: !isTargetLine,
+                    symbol: 'circle',
+                    symbolSize: 5,
+                    lineStyle: { ...s.lineStyle, color: monoColor, width: isTargetLine ? 1.8 : 2.4, ...(isTargetLine ? { type: 'dashed' } : {}) },
+                    itemStyle: { ...s.itemStyle, color: monoColor },
+                    areaStyle: isTargetLine
+                        ? undefined
+                        : {
+                              color: {
+                                  type: 'linear',
+                                  x: 0,
+                                  y: 0,
+                                  x2: 0,
+                                  y2: 1,
+                                  colorStops: [
+                                      { offset: 0, color: isDark ? 'rgba(244,244,245,0.14)' : 'rgba(17,17,17,0.10)' },
+                                      { offset: 1, color: 'rgba(17,17,17,0.0)' },
+                                  ],
+                              },
+                          },
+                }
+            }
             return {
                 ...s,
                 lineStyle: { ...s.lineStyle, color: resolvedLineColor },
                 itemStyle: { ...s.itemStyle, color: resolvedLineColor },
                 areaStyle: resolvedAreaStyle,
             }
-            return s
         }
 
         return s
@@ -305,9 +395,10 @@ function applyChartTheme(
         animation: chartAnimation,
         tooltip: {
             ...option.tooltip,
-            backgroundColor: isDark ? '#0f172a' : '#ffffff',
-            borderColor: isDark ? 'rgba(148,163,184,0.25)' : '#e2e8f0',
-            textStyle: { color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 12 },
+            backgroundColor: isEditorial ? '#111111' : (isDark ? '#0f172a' : '#ffffff'),
+            borderColor: isEditorial ? '#27272a' : (isDark ? 'rgba(148,163,184,0.25)' : '#e2e8f0'),
+            borderRadius: isEditorial ? 12 : 8,
+            textStyle: { color: isEditorial ? '#ffffff' : (isDark ? '#f1f5f9' : '#0f172a'), fontSize: 12 },
         },
         legend: option.legend
             ? {
@@ -4661,4 +4752,3 @@ export default function ModulOperasional({
         </div>
     )
 }
-
