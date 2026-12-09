@@ -10,11 +10,30 @@ const API_BASE_URL = 'https://appbisa-v2-api.pspamirhamzah.workers.dev';
 // 1. TYPE DEFINITIONS
 // =====================================================
 
+export type DataTabPermission =
+  | 'Penjualan'
+  | 'Stok'
+  | 'Korporasi'
+  | 'Distribusi'
+  | 'Lini 1'
+  | 'Harga Global';
+
+export const ALL_DATA_TABS: DataTabPermission[] = [
+  'Penjualan',
+  'Stok',
+  'Korporasi',
+  'Distribusi',
+  'Lini 1',
+  'Harga Global',
+];
+
 export interface AuthUser {
   id: string;
   username: string;
   display_name: string;
   role: 'ADMIN' | 'USER';
+  is_super_admin?: boolean;
+  allowed_tabs?: DataTabPermission[];
 }
 
 export interface AuthResponse {
@@ -605,6 +624,8 @@ export interface ManagedUser {
   username: string;
   display_name: string;
   role: 'ADMIN' | 'USER';
+  is_super_admin?: boolean;
+  allowed_tabs?: DataTabPermission[];
   is_active: number;
   last_login_at?: string | null;
   updated_at?: string | null;
@@ -615,6 +636,7 @@ export interface CreateUserInput {
   display_name: string;
   password: string;
   role: 'ADMIN' | 'USER';
+  allowed_tabs?: DataTabPermission[];
 }
 
 export interface AuditLogItem {
@@ -656,6 +678,22 @@ export async function toggleUserStatus(id: string, is_active: 0 | 1): Promise<Ap
       'X-AppBisa-CSRF': csrfToken,
     },
     body: JSON.stringify({ id, is_active }),
+  });
+}
+
+export async function updateUserPermissions(
+  id: string,
+  role: 'ADMIN' | 'USER',
+  allowed_tabs: DataTabPermission[]
+): Promise<ApiResponse> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse>('/api/admin/users/update-access', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify({ id, role, allowed_tabs }),
   });
 }
 
