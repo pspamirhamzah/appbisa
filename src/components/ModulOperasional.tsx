@@ -170,6 +170,7 @@ function applyChartTheme(
     if (!option) return option
     const isDark = colorMode === 'dark'
     const isEditorial = chartTheme === 'klasik'
+    const isEditorial = chartTheme === 'klasik'
     const axisLabelColor = isDark ? '#94a3b8' : '#64748b'
     const axisLineColor = isDark ? 'rgba(148,163,184,0.2)' : '#e2e8f0'
     const splitLineColor = isDark ? 'rgba(148,163,184,0.1)' : '#f1f5f9'
@@ -410,6 +411,77 @@ function applyChartTheme(
         yAxis: styleAxis(option.yAxis),
         series,
     }
+}
+
+function ModulKpiMiniVisual({
+    idx,
+    isEditorial,
+    isHero,
+    isDark,
+}: {
+    idx: number
+    isEditorial: boolean
+    isHero: boolean
+    isDark: boolean
+}) {
+    const primary = isHero
+        ? '#ffffff'
+        : isEditorial
+          ? isDark
+              ? '#ededeb'
+              : '#121212'
+          : isDark
+            ? '#38bdf8'
+            : '#204473'
+    const secondary = isHero
+        ? 'rgba(255,255,255,0.25)'
+        : isEditorial
+          ? isDark
+              ? 'rgba(237,237,235,0.2)'
+              : 'rgba(18,18,18,0.16)'
+          : isDark
+            ? 'rgba(56,189,248,0.22)'
+            : 'rgba(37,166,217,0.24)'
+
+    if (idx === 0) {
+        return (
+            <div className="hidden h-8 items-end gap-1 sm:flex" aria-hidden="true">
+                <span className="w-2 rounded-sm" style={{ height: '92%', backgroundColor: primary }} />
+                <span className="w-2 rounded-sm" style={{ height: '68%', backgroundColor: secondary }} />
+                <span className="w-2 rounded-sm" style={{ height: '54%', backgroundColor: secondary }} />
+            </div>
+        )
+    }
+    if (idx === 1) {
+        return (
+            <svg width="52" height="26" viewBox="0 0 52 26" className="hidden shrink-0 overflow-visible sm:block" aria-hidden="true">
+                <path d="M2,21 L12,16 L22,18 L32,10 L42,12 L50,5 L50,26 L2,26 Z" fill={secondary} />
+                <path d="M2,21 L12,16 L22,18 L32,10 L42,12 L50,5" fill="none" stroke={primary} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="50" cy="5" r="2.5" fill={primary} />
+            </svg>
+        )
+    }
+    if (idx === 2) {
+        const r = 12
+        const c = 2 * Math.PI * r
+        return (
+            <svg width="32" height="32" viewBox="0 0 32 32" className="hidden -rotate-90 shrink-0 sm:block" aria-hidden="true">
+                <circle cx="16" cy="16" r={r} fill="none" stroke={secondary} strokeWidth="3.5" />
+                <circle cx="16" cy="16" r={r} fill="none" stroke={primary} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * 0.28} />
+            </svg>
+        )
+    }
+    return (
+        <div className="hidden h-7 items-end gap-1 sm:flex" aria-hidden="true">
+            {[42, 65, 52, 80, 68, 94].map((h, i) => (
+                <span
+                    key={i}
+                    className="w-1.5 rounded-full"
+                    style={{ height: `${h}%`, backgroundColor: i === 5 ? primary : secondary }}
+                />
+            ))}
+        </div>
+    )
 }
 
 export default function ModulOperasional({
@@ -2734,23 +2806,45 @@ export default function ModulOperasional({
                     const hasYtd = typeof c.ytdGrowth === 'number'
                     const isUp = (c.ytdGrowth ?? 0) >= 0
                     const TrendIcon = isUp ? ArrowUpRight : ArrowDownRight
+                    const isHeroDark = isEditorial && idx === 0
+                    const editorialTone =
+                        idx === 0
+                            ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
+                            : idx === 1
+                              ? 'border-black/[0.07] bg-[#fcfcfb]'
+                              : idx === 2
+                                ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
+                                : 'appbisa-tonal-3 border-black/[0.08] bg-[#dcdcd7]'
                     return (
                         <div
                             key={c.label}
-                            className={`appbisa-enter appbisa-delay-${Math.min(idx + 1, 4)} group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/40 hover:shadow-md sm:p-5`}
+                            className={`appbisa-enter appbisa-delay-${Math.min(idx + 1, 4)} group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-5 ${
+                                isEditorial ? editorialTone : 'border-slate-200/90 bg-white hover:border-[#25A6D9]/40'
+                            }`}
                         >
                             <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-semibold text-slate-500">{c.label}</span>
-                                <span className="appbisa-icon-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
+                                <span className={`text-xs font-semibold ${isHeroDark ? 'text-zinc-300' : 'text-slate-500'}`}>{c.label}</span>
+                                <span
+                                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 ${
+                                        isHeroDark
+                                            ? 'bg-white/10 text-white ring-white/15'
+                                            : isEditorial
+                                              ? 'appbisa-icon-badge bg-[#e4e4e1] text-[#121212] ring-black/[0.08]'
+                                              : 'appbisa-icon-badge bg-[#25A6D9]/10 text-[#204473] ring-[#25A6D9]/20'
+                                    }`}
+                                >
                                     <CardIcon size={16} strokeWidth={1.85} />
                                 </span>
                             </div>
 
-                            <div className="mt-2.5 font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums text-[#204473] sm:mt-3 sm:text-2xl">
-                                {c.value}
-                                {c.unit && (
-                                    <span className="ml-1.5 text-xs font-semibold text-slate-400">{c.unit}</span>
-                                )}
+                            <div className="mt-2.5 flex items-end justify-between gap-2 sm:mt-3">
+                                <div className={`font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums sm:text-2xl ${isHeroDark ? 'text-white' : 'text-[#204473]'}`}>
+                                    {c.value}
+                                    {c.unit && (
+                                        <span className={`ml-1.5 text-xs font-semibold ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{c.unit}</span>
+                                    )}
+                                </div>
+                                <ModulKpiMiniVisual idx={idx % 4} isEditorial={isEditorial} isHero={isHeroDark} isDark={isDark} />
                             </div>
 
                             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -2758,8 +2852,8 @@ export default function ModulOperasional({
                                     <span
                                         className={`inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-bold ${
                                             c.statusBadge.positive
-                                                ? 'bg-[#55A63F]/15 text-[#3f832d]'
-                                                : 'bg-rose-50 text-rose-600'
+                                                ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
+                                                : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
                                         }`}
                                     >
                                         {c.statusBadge.positive ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
@@ -2768,7 +2862,9 @@ export default function ModulOperasional({
                                 ) : hasYtd ? (
                                     <span
                                         className={`inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                                            isUp ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-rose-50 text-rose-600'
+                                            isUp
+                                                ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
+                                                : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
                                         }`}
                                     >
                                         <TrendIcon size={12} />
@@ -2777,9 +2873,9 @@ export default function ModulOperasional({
                                         {c.ytdSuffix ?? '%'}
                                     </span>
                                 ) : (
-                                    <span className="text-[11px] font-medium text-slate-300">—</span>
+                                    <span className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-500' : 'text-slate-300'}`}>—</span>
                                 )}
-                                <span className="text-[11px] font-medium text-slate-400">{c.sub}</span>
+                                <span className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{c.sub}</span>
                             </div>
                         </div>
                     )
@@ -3235,7 +3331,7 @@ export default function ModulOperasional({
 
                         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                             {modul === 'Stok' && stockMatrix.hasSafety && (
-                                <div className="grid w-full grid-cols-3 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:inline-flex sm:w-auto">
+                                <div className={`grid w-full grid-cols-3 border p-1 sm:inline-flex sm:w-auto ${isEditorial ? 'rounded-full border-black/[0.06] bg-[#e4e4e1]' : 'rounded-xl border-slate-200 bg-slate-50'}`}>
                                     {(
                                         [
                                             ['AKTUAL', 'Aktual'],
@@ -3247,7 +3343,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setStockTab(key)}
-                                            className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
+                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
                                                 stockTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -3260,7 +3356,7 @@ export default function ModulOperasional({
                             )}
 
                             {modul === 'Penjualan' && (
-                                <div className="grid w-full grid-cols-3 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:inline-flex sm:w-auto">
+                                <div className={`grid w-full grid-cols-3 border p-1 sm:inline-flex sm:w-auto ${isEditorial ? 'rounded-full border-black/[0.06] bg-[#e4e4e1]' : 'rounded-xl border-slate-200 bg-slate-50'}`}>
                                     {(
                                         [
                                             ['REALISASI', 'Realisasi'],
@@ -3272,7 +3368,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setSalesTab(key)}
-                                            className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
+                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
                                                 salesTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -3285,7 +3381,7 @@ export default function ModulOperasional({
                             )}
 
                             {modul === 'Distribusi' && (
-                                <div className="grid w-full grid-cols-3 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:inline-flex sm:w-auto">
+                                <div className={`grid w-full grid-cols-3 border p-1 sm:inline-flex sm:w-auto ${isEditorial ? 'rounded-full border-black/[0.06] bg-[#e4e4e1]' : 'rounded-xl border-slate-200 bg-slate-50'}`}>
                                     {(
                                         [
                                             ['ALL', 'Semua'],
@@ -3297,7 +3393,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setDistTab(key)}
-                                            className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
+                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
                                                 distTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -3321,7 +3417,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setLini1Tab(key)}
-                                            className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
+                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
                                                 lini1Tab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
@@ -3345,7 +3441,7 @@ export default function ModulOperasional({
                                             key={key}
                                             type="button"
                                             onClick={() => setHargaTab(key)}
-                                            className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${
+                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
                                                 hargaTab === key
                                                     ? 'bg-[#204473] text-white shadow-sm'
                                                     : 'text-slate-600 hover:text-slate-900'
