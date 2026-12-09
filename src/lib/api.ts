@@ -41,6 +41,7 @@ export interface AuthResponse {
   message?: string;
   user?: AuthUser;
   session?: {
+    token?: string;
     expires_at: string;
     expires_in_hours?: number;
   };
@@ -152,18 +153,48 @@ async function getCsrfToken(): Promise<string> {
 }
 
 // =====================================================
-// 4. REQUEST HANDLER
+// 4. REQUEST HANDLER & SAFARI SESSION FALLBACK
 // =====================================================
+
+const SESSION_TOKEN_KEY = 'appbisa_session_token';
+
+function getStoredSessionToken(): string {
+  try {
+    return window.sessionStorage.getItem(SESSION_TOKEN_KEY) || window.localStorage.getItem(SESSION_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function setStoredSessionToken(token: string) {
+  try {
+    if (token) {
+      window.sessionStorage.setItem(SESSION_TOKEN_KEY, token);
+      window.localStorage.setItem(SESSION_TOKEN_KEY, token);
+    } else {
+      window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      window.localStorage.removeItem(SESSION_TOKEN_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 async function request<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
   let response: Response;
+  const storedToken = getStoredSessionToken();
+  const mergedHeaders = new Headers(options.headers || {});
+  if (storedToken && !mergedHeaders.has('Authorization')) {
+    mergedHeaders.set('Authorization', `Bearer ${storedToken}`);
+  }
 
   try {
     response = await fetch(`${API_BASE_URL}${endpoint}`, {
       ...options,
+      headers: mergedHeaders,
       credentials: 'include',
       cache: 'no-store',
     });
@@ -184,6 +215,10 @@ async function request<T>(
       'Server memberikan respons yang tidak dapat dibaca.',
       response.status
     );
+  }
+
+  if (response.status === 401) {
+    setStoredSessionToken('');
   }
 
   if (!response.ok || result.success === false) {
@@ -207,7 +242,7 @@ export async function login(
 ): Promise<AuthResponse> {
   const csrfToken = await getCsrfToken();
 
-  return request<AuthResponse>('/api/auth/login', {
+  const res = await request<AuthResponse>('/api/auth/login', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -215,6 +250,10 @@ export async function login(
     },
     body: JSON.stringify({ username, password }),
   });
+  if (res.success && res.session?.token) {
+    setStoredSessionToken(res.session.token);
+  }
+  return res;
 }
 
 export async function getCurrentUser(): Promise<CurrentUserResponse> {
@@ -226,14 +265,18 @@ export async function getCurrentUser(): Promise<CurrentUserResponse> {
 export async function logout(): Promise<ApiResponse> {
   const csrfToken = await getCsrfToken();
 
-  return request<ApiResponse>('/api/auth/logout', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-AppBisa-CSRF': csrfToken,
-    },
-    body: JSON.stringify({}),
-  });
+  try {
+    return await request<ApiResponse>('/api/auth/logout', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-AppBisa-CSRF': csrfToken,
+      },
+      body: JSON.stringify({}),
+    });
+  } finally {
+    setStoredSessionToken('');
+  }
 }
 
 // =====================================================
