@@ -240,13 +240,31 @@ function applyDashboardChartTheme(
           areaStyle: undefined,
         }
       }
+      const resolvedLineColor = isDark && baseColor === '#204473' ? '#60A5FA' : baseColor
+      const resolvedAreaStyle =
+        isDark && baseColor === '#204473' && s.areaStyle
+          ? {
+              color: {
+                type: 'linear',
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: 'rgba(96, 165, 250, 0.22)' },
+                  { offset: 1, color: 'rgba(96, 165, 250, 0.0)' },
+                ],
+              },
+            }
+          : s.areaStyle
       if (chartTheme === 'kapsul') {
         return {
           ...s,
           smooth: true,
           showSymbol: false,
-          lineStyle: { ...s.lineStyle, width: s.lineStyle?.width ?? 2.5 },
-          areaStyle: s.areaStyle,
+          lineStyle: { ...s.lineStyle, color: resolvedLineColor, width: s.lineStyle?.width ?? 2.5 },
+          itemStyle: { ...s.itemStyle, color: resolvedLineColor },
+          areaStyle: resolvedAreaStyle,
         }
       }
       if (chartTheme === 'minimalis') {
@@ -256,9 +274,16 @@ function applyDashboardChartTheme(
           showSymbol: !isTargetLine,
           symbol: 'circle',
           symbolSize: 5,
-          lineStyle: { ...s.lineStyle, width: isTargetLine ? 2 : 2.5, ...(isTargetLine ? { type: 'dotted' } : {}) },
-          areaStyle: isTargetLine ? undefined : s.areaStyle,
+          lineStyle: { ...s.lineStyle, color: resolvedLineColor, width: isTargetLine ? 2 : 2.5, ...(isTargetLine ? { type: 'dotted' } : {}) },
+          itemStyle: { ...s.itemStyle, color: resolvedLineColor },
+          areaStyle: resolvedAreaStyle,
         }
+      }
+      return {
+        ...s,
+        lineStyle: { ...s.lineStyle, color: resolvedLineColor },
+        itemStyle: { ...s.itemStyle, color: resolvedLineColor },
+        areaStyle: resolvedAreaStyle,
       }
       return s
     }
@@ -824,8 +849,8 @@ async function loadDashboardData() {
               type: 'line',
               smooth: true,
               showSymbol: false,
-              lineStyle: { width: 3, color: '#fb7185' },
-              itemStyle: { color: '#fb7185' },
+              lineStyle: { width: 3, color: '#25A6D9' },
+              itemStyle: { color: '#25A6D9' },
               areaStyle: {
                 color: {
                   type: 'linear',
@@ -834,8 +859,8 @@ async function loadDashboardData() {
                   x2: 0,
                   y2: 1,
                   colorStops: [
-                    { offset: 0, color: 'rgba(251, 113, 133, 0.22)' },
-                    { offset: 1, color: 'rgba(251, 113, 133, 0.0)' },
+                    { offset: 0, color: 'rgba(37, 166, 217, 0.20)' },
+                    { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
                   ],
                 },
               },
@@ -855,8 +880,8 @@ async function loadDashboardData() {
               type: 'line',
               smooth: true,
               showSymbol: false,
-              lineStyle: { width: 2.5, color: '#fb7185' },
-              itemStyle: { color: '#fb7185' },
+              lineStyle: { width: 2.5, color: '#204473' },
+              itemStyle: { color: '#204473' },
               areaStyle: {
                 color: {
                   type: 'linear',
@@ -865,8 +890,8 @@ async function loadDashboardData() {
                   x2: 0,
                   y2: 1,
                   colorStops: [
-                    { offset: 0, color: 'rgba(251, 113, 133, 0.16)' },
-                    { offset: 1, color: 'rgba(251, 113, 133, 0.0)' },
+                    { offset: 0, color: 'rgba(32, 68, 115, 0.16)' },
+                    { offset: 1, color: 'rgba(32, 68, 115, 0.0)' },
                   ],
                 },
               },
@@ -879,9 +904,9 @@ async function loadDashboardData() {
               showSymbol: false,
               lineStyle: {
                 width: 3,
-                color: '#55A63F',
+                color: '#25A6D9',
               },
-              itemStyle: { color: '#55A63F' },
+              itemStyle: { color: '#25A6D9' },
               areaStyle: {
                 color: {
                   type: 'linear',
@@ -890,8 +915,8 @@ async function loadDashboardData() {
                   x2: 0,
                   y2: 1,
                   colorStops: [
-                    { offset: 0, color: 'rgba(85, 166, 63, 0.24)' },
-                    { offset: 1, color: 'rgba(85, 166, 63, 0.0)' },
+                    { offset: 0, color: 'rgba(37, 166, 217, 0.22)' },
+                    { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
                   ],
                 },
               },
@@ -1554,7 +1579,7 @@ async function loadDashboardData() {
                         aria-hidden="true"
                         strokeWidth={1.35}
                         className={`pointer-events-none absolute -right-3 -top-3 h-20 w-20 -rotate-12 opacity-[0.08] sm:-right-4 sm:-top-4 sm:h-28 sm:w-28 ${
-                          isUrea ? 'text-[#204473]' : item.title.includes('Amonia') ? 'text-[#55A63F]' : 'text-[#25A6D9]'
+                          isUrea ? 'text-[#204473]' : 'text-[#25A6D9]'
                         }`}
                       />
                       <div className="relative z-10 min-w-0">
@@ -1581,12 +1606,12 @@ async function loadDashboardData() {
                             <span className="sm:hidden">Capaian</span>
                             <span className="hidden sm:inline">Pencapaian alokasi</span>
                           </span>
-                          <span className={`text-xs font-bold tabular-nums sm:text-sm ${isUrea ? 'text-[#204473]' : 'text-[#25A6D9]'}`}>
+                          <span className="text-xs font-bold tabular-nums text-[#204473] sm:text-sm">
                             {dataLoading ? '...' : data.available ? formatPercent(data.achievement) : '—'}
                           </span>
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                          <div className={`h-full rounded-full transition-all duration-500 ${isUrea ? 'bg-[#204473]' : 'bg-[#25A6D9]'}`} style={{ width: `${data.available ? Math.min(Math.max(data.achievement, 0), 100) : 0}%` }} />
+                          <div className="h-full rounded-full bg-gradient-to-r from-[#204473] to-[#25A6D9] transition-all duration-500" style={{ width: `${data.available ? Math.min(Math.max(data.achievement, 0), 100) : 0}%` }} />
                         </div>
                       </div>
 
@@ -2246,7 +2271,6 @@ async function loadDashboardData() {
       )}
     </div>
   )
-  
 }
 
 export default App
