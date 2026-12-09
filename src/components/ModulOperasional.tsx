@@ -169,7 +169,8 @@ function applyChartTheme(
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const series = (option.series || []).map((s: any) => {
-        const baseColor = s.itemStyle?.color || s.lineStyle?.color || '#25A6D9'
+        const rawColor = s.itemStyle?.color || s.lineStyle?.color || '#25A6D9'
+        const baseColor = typeof rawColor === 'string' ? rawColor : '#25A6D9'
         const isTargetLine = ['Alokasi', 'Stok Safety', 'Total Pengeluaran'].includes(s.name)
 
         if (s.type === 'bar') {
@@ -1662,7 +1663,7 @@ export default function ModulOperasional({
     const chartMeta = useMemo(() => {
 
         if (modul === 'Harga Global') {
-            const palette = ['#204473', '#14B8A6', '#0284C7', '#64748B', '#38BDF8']
+            const palette = ['#F59E0B', '#10B981', '#8B5CF6', '#EC4899', '#6366F1', '#EF4444']
             let otherIdx = 0
             const series = hargaMatrix.rows.map((row) => {
                 const upper = row.label.trim().toUpperCase()
@@ -1795,7 +1796,20 @@ export default function ModulOperasional({
                             type: 'bar',
                             barWidth: 14,
                             data: topRows.map((r) => (salesTab === 'ALOKASI' ? r.totalAlokasi : r.totalRealisasi)),
-                            itemStyle: { color: '#25A6D9', borderRadius: [0, 7, 7, 0] },
+                            itemStyle: {
+                                color: {
+                                    type: 'linear',
+                                    x: 0,
+                                    y: 0,
+                                    x2: 1,
+                                    y2: 0,
+                                    colorStops: [
+                                        { offset: 0, color: '#204473' },
+                                        { offset: 1, color: '#25A6D9' },
+                                    ],
+                                },
+                                borderRadius: [0, 7, 7, 0],
+                            },
                             label: {
                                 show: true,
                                 position: 'right',
@@ -1860,7 +1874,20 @@ export default function ModulOperasional({
                             type: 'bar',
                             barWidth: 14,
                             data: topRows.map((r) => (stockTab === 'SAFETY' ? r.lastSafety : r.lastAktual)),
-                            itemStyle: { color: '#25A6D9', borderRadius: [0, 7, 7, 0] },
+                            itemStyle: {
+                                color: {
+                                    type: 'linear',
+                                    x: 0,
+                                    y: 0,
+                                    x2: 1,
+                                    y2: 0,
+                                    colorStops: [
+                                        { offset: 0, color: '#204473' },
+                                        { offset: 1, color: '#25A6D9' },
+                                    ],
+                                },
+                                borderRadius: [0, 7, 7, 0],
+                            },
                             label: {
                                 show: stockMatrix.hasSafety,
                                 position: 'right',
@@ -1922,7 +1949,20 @@ export default function ModulOperasional({
                             type: 'bar',
                             barWidth: 14,
                             data: topRows.map((r) => r.totalAll),
-                            itemStyle: { color: '#25A6D9', borderRadius: [0, 7, 7, 0] },
+                            itemStyle: {
+                                color: {
+                                    type: 'linear',
+                                    x: 0,
+                                    y: 0,
+                                    x2: 1,
+                                    y2: 0,
+                                    colorStops: [
+                                        { offset: 0, color: '#204473' },
+                                        { offset: 1, color: '#25A6D9' },
+                                    ],
+                                },
+                                borderRadius: [0, 7, 7, 0],
+                            },
                             label: {
                                 show: true,
                                 position: 'right',
@@ -1985,7 +2025,20 @@ export default function ModulOperasional({
                             type: 'bar',
                             barWidth: 14,
                             data: ranked.map((r) => r.latest),
-                            itemStyle: { color: '#25A6D9', borderRadius: [0, 7, 7, 0] },
+                            itemStyle: {
+                                color: {
+                                    type: 'linear',
+                                    x: 0,
+                                    y: 0,
+                                    x2: 1,
+                                    y2: 0,
+                                    colorStops: [
+                                        { offset: 0, color: '#204473' },
+                                        { offset: 1, color: '#25A6D9' },
+                                    ],
+                                },
+                                borderRadius: [0, 7, 7, 0],
+                            },
                             label: {
                                 show: true,
                                 position: 'right',
