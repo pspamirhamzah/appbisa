@@ -1,4 +1,4 @@
-import { type SyntheticEvent, useEffect, useMemo, useState } from 'react'
+import { type SyntheticEvent, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import {
     Activity,
@@ -461,12 +461,13 @@ function ModulKpiMiniVisual({
         )
     }
     if (idx === 2) {
+        const r = 12
+        const c = 2 * Math.PI * r
         return (
-            <div className="hidden h-7 items-end gap-1 sm:flex" aria-hidden="true">
-                {[55, 72, 64, 88].map((h, i) => (
-                    <span key={i} className="w-1.5 rounded-sm" style={{ height: `${h}%`, backgroundColor: i === 3 ? primary : secondary }} />
-                ))}
-            </div>
+            <svg width="32" height="32" viewBox="0 0 32 32" className="hidden -rotate-90 shrink-0 sm:block" aria-hidden="true">
+                <circle cx="16" cy="16" r={r} fill="none" stroke={secondary} strokeWidth="3.5" />
+                <circle cx="16" cy="16" r={r} fill="none" stroke={primary} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * 0.28} />
+            </svg>
         )
     }
     return (
@@ -478,6 +479,94 @@ function ModulKpiMiniVisual({
                     style={{ height: `${h}%`, backgroundColor: i === 5 ? primary : secondary }}
                 />
             ))}
+        </div>
+    )
+}
+
+function SlidingTabPill<T extends string>({
+    items,
+    activeId,
+    onSelect,
+    isEditorial,
+}: {
+    items: [T, string][]
+    activeId: T
+    onSelect: (id: T) => void
+    isEditorial: boolean
+}) {
+    const containerRef = useRef<HTMLDivElement | null>(null)
+    const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+    const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean }>({
+        left: 0,
+        width: 0,
+        ready: false,
+    })
+    const itemsKey = items.map(([k]) => k).join('|')
+
+    const updateIndicator = () => {
+        const activeBtn = btnRefs.current[activeId]
+        if (!activeBtn) return
+        setIndicator((prev) =>
+            prev.left === activeBtn.offsetLeft && prev.width === activeBtn.offsetWidth && prev.ready
+                ? prev
+                : { left: activeBtn.offsetLeft, width: activeBtn.offsetWidth, ready: true },
+        )
+    }
+
+    useLayoutEffect(() => {
+        updateIndicator()
+    }, [activeId, itemsKey])
+
+    useEffect(() => {
+        const el = containerRef.current
+        if (!el || typeof ResizeObserver === 'undefined') return
+        const ro = new ResizeObserver(() => updateIndicator())
+        ro.observe(el)
+        return () => ro.disconnect()
+    }, [activeId, itemsKey])
+
+    return (
+        <div
+            ref={containerRef}
+            className={`relative grid w-full rounded-full border p-1 sm:inline-flex sm:w-auto ${
+                items.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
+            } ${
+                isEditorial
+                    ? 'border-black/[0.06] bg-[#e4e4e1]'
+                    : 'border-slate-200/80 bg-white/95 shadow-xs'
+            }`}
+        >
+            {indicator.ready && indicator.width > 0 && (
+                <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute top-1 bottom-1 rounded-full shadow-sm transition-[transform,width] duration-250 ease-out will-change-transform ${
+                        isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'
+                    }`}
+                    style={{
+                        transform: `translate3d(${indicator.left}px, 0, 0)`,
+                        width: `${indicator.width}px`,
+                        left: 0,
+                    }}
+                />
+            )}
+            {items.map(([key, label]) => {
+                const isActive = activeId === key
+                return (
+                    <button
+                        key={key}
+                        ref={(el) => {
+                            btnRefs.current[key] = el
+                        }}
+                        type="button"
+                        onClick={() => onSelect(key)}
+                        className={`relative z-10 whitespace-nowrap rounded-full px-3.5 py-1.5 text-center text-xs font-semibold transition-colors duration-200 sm:py-1 ${
+                            isActive ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        {label}
+                    </button>
+                )
+            })}
         </div>
     )
 }
@@ -3319,126 +3408,66 @@ export default function ModulOperasional({
 
                         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                             {modul === 'Stok' && stockMatrix.hasSafety && (
-                                <div className={`grid w-full grid-cols-3 border p-1 sm:inline-flex sm:w-auto ${isEditorial ? 'rounded-full border-black/[0.06] bg-[#e4e4e1]' : 'rounded-xl border-slate-200 bg-slate-50'}`}>
-                                    {(
-                                        [
-                                            ['AKTUAL', 'Aktual'],
-                                            ['SAFETY', 'Safety'],
-                                            ['RASIO', '%'],
-                                        ] as [StockTableTab, string][]
-                                    ).map(([key, label]) => (
-                                        <button
-                                            key={key}
-                                            type="button"
-                                            onClick={() => setStockTab(key)}
-                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition-colors duration-200 sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
-                                                stockTab === key
-                                                    ? 'bg-[#204473] text-white shadow-sm'
-                                                    : 'text-slate-600 hover:text-slate-900'
-                                            }`}
-                                        >
-                                            {label}
-                                        </button>
-                                    ))}
-                                </div>
+                                <SlidingTabPill
+                                    items={[
+                                        ['AKTUAL', 'Aktual'],
+                                        ['SAFETY', 'Safety'],
+                                        ['RASIO', '%'],
+                                    ]}
+                                    activeId={stockTab}
+                                    onSelect={setStockTab}
+                                    isEditorial={isEditorial}
+                                />
                             )}
 
                             {modul === 'Penjualan' && (
-                                <div className={`grid w-full grid-cols-3 border p-1 sm:inline-flex sm:w-auto ${isEditorial ? 'rounded-full border-black/[0.06] bg-[#e4e4e1]' : 'rounded-xl border-slate-200 bg-slate-50'}`}>
-                                    {(
-                                        [
-                                            ['REALISASI', 'Realisasi'],
-                                            ['ALOKASI', 'Alokasi'],
-                                            ['CAPAIAN', '%'],
-                                        ] as [SalesTableTab, string][]
-                                    ).map(([key, label]) => (
-                                        <button
-                                            key={key}
-                                            type="button"
-                                            onClick={() => setSalesTab(key)}
-                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition-colors duration-200 sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
-                                                salesTab === key
-                                                    ? 'bg-[#204473] text-white shadow-sm'
-                                                    : 'text-slate-600 hover:text-slate-900'
-                                            }`}
-                                        >
-                                            {label}
-                                        </button>
-                                    ))}
-                                </div>
+                                <SlidingTabPill
+                                    items={[
+                                        ['REALISASI', 'Realisasi'],
+                                        ['ALOKASI', 'Alokasi'],
+                                        ['CAPAIAN', '%'],
+                                    ]}
+                                    activeId={salesTab}
+                                    onSelect={setSalesTab}
+                                    isEditorial={isEditorial}
+                                />
                             )}
 
                             {modul === 'Distribusi' && (
-                                <div className={`grid w-full grid-cols-3 border p-1 sm:inline-flex sm:w-auto ${isEditorial ? 'rounded-full border-black/[0.06] bg-[#e4e4e1]' : 'rounded-xl border-slate-200 bg-slate-50'}`}>
-                                    {(
-                                        [
-                                            ['ALL', 'Semua'],
-                                            ['TRUK', 'Truk'],
-                                            ['KAPAL', 'Kapal'],
-                                        ] as [DistTableTab, string][]
-                                    ).map(([key, label]) => (
-                                        <button
-                                            key={key}
-                                            type="button"
-                                            onClick={() => setDistTab(key)}
-                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition-colors duration-200 sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
-                                                distTab === key
-                                                    ? 'bg-[#204473] text-white shadow-sm'
-                                                    : 'text-slate-600 hover:text-slate-900'
-                                            }`}
-                                        >
-                                            {label}
-                                        </button>
-                                    ))}
-                                </div>
+                                <SlidingTabPill
+                                    items={[
+                                        ['ALL', 'Semua'],
+                                        ['TRUK', 'Truk'],
+                                        ['KAPAL', 'Kapal'],
+                                    ]}
+                                    activeId={distTab}
+                                    onSelect={setDistTab}
+                                    isEditorial={isEditorial}
+                                />
                             )}
 
                             {modul === 'Lini 1' && (
-                                <div className="grid w-full grid-cols-2 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:inline-flex sm:w-auto">
-                                    {(
-                                        [
-                                            ['TONASE', 'Tonase'],
-                                            ['PCT', '% Produksi'],
-                                        ] as [Lini1TableTab, string][]
-                                    ).map(([key, label]) => (
-                                        <button
-                                            key={key}
-                                            type="button"
-                                            onClick={() => setLini1Tab(key)}
-                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition-colors duration-200 sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
-                                                lini1Tab === key
-                                                    ? 'bg-[#204473] text-white shadow-sm'
-                                                    : 'text-slate-600 hover:text-slate-900'
-                                            }`}
-                                        >
-                                            {label}
-                                        </button>
-                                    ))}
-                                </div>
+                                <SlidingTabPill
+                                    items={[
+                                        ['TONASE', 'Tonase'],
+                                        ['PCT', '% Produksi'],
+                                    ]}
+                                    activeId={lini1Tab}
+                                    onSelect={setLini1Tab}
+                                    isEditorial={isEditorial}
+                                />
                             )}
 
                             {modul === 'Harga Global' && (
-                                <div className="grid w-full grid-cols-2 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:inline-flex sm:w-auto">
-                                    {(
-                                        [
-                                            ['HARGA', 'Harga ($/t)'],
-                                            ['MOM', 'MoM'],
-                                        ] as [HargaTableTab, string][]
-                                    ).map(([key, label]) => (
-                                        <button
-                                            key={key}
-                                            type="button"
-                                            onClick={() => setHargaTab(key)}
-                                            className={`whitespace-nowrap px-3 py-1.5 text-center text-xs font-semibold transition-colors duration-200 sm:py-1 ${isEditorial ? 'rounded-full' : 'rounded-lg'} ${
-                                                hargaTab === key
-                                                    ? 'bg-[#204473] text-white shadow-sm'
-                                                    : 'text-slate-600 hover:text-slate-900'
-                                            }`}
-                                        >
-                                            {label}
-                                        </button>
-                                    ))}
-                                </div>
+                                <SlidingTabPill
+                                    items={[
+                                        ['HARGA', 'Harga ($/t)'],
+                                        ['MOM', 'MoM'],
+                                    ]}
+                                    activeId={hargaTab}
+                                    onSelect={setHargaTab}
+                                    isEditorial={isEditorial}
+                                />
                             )}
 
                             <button
