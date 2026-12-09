@@ -10,6 +10,7 @@ import {
     ArrowUpRight,
     BarChart3,
     CalendarDays,
+    CheckCircle2,
     ChevronDown,
     Download,
     Factory,
@@ -371,6 +372,13 @@ export default function ModulOperasional({
     const [editTonase, setEditTonase] = useState('')
     const [editSaving, setEditSaving] = useState(false)
     const [editError, setEditError] = useState('')
+    const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+    useEffect(() => {
+        if (!toast) return
+        const timer = window.setTimeout(() => setToast(null), 3200)
+        return () => window.clearTimeout(timer)
+    }, [toast])
 
 
     const sectorName = (id: unknown) =>
@@ -2614,6 +2622,10 @@ export default function ModulOperasional({
             const res = await batchSaveClosing(sheet, [item])
             if (!res.success) throw new Error(res.message || 'Gagal menyimpan perubahan.')
             await onDataUpdated?.()
+            setToast({
+                type: 'success',
+                text: `Data ${editingCell.label} (${MONTHS[editingCell.monthIdx]} ${activeYear}) berhasil diperbarui.`,
+            })
             setEditingCell(null)
         } catch (err) {
             setEditError(err instanceof Error ? err.message : 'Gagal menyimpan perubahan.')
@@ -2623,10 +2635,10 @@ export default function ModulOperasional({
     }
 
     return (
-        <div className="space-y-6">
+        <div key={`modul-${modul}`} className="appbisa-enter space-y-6">
             {/* KPI Ringkas (2 kolom di mobile, 4 kolom di desktop) */}
             <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${summaryCards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
-                {summaryCards.map((c) => {
+                {summaryCards.map((c, idx) => {
                     const CardIcon = c.icon
                     const toneColor = {
                         emerald: 'text-[#25A6D9]',
@@ -2641,7 +2653,7 @@ export default function ModulOperasional({
                     return (
                         <div
                             key={c.label}
-                            className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm transition hover:border-[#25A6D9]/40 hover:shadow-md sm:p-5"
+                            className={`appbisa-enter appbisa-delay-${Math.min(idx + 1, 4)} group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/40 hover:shadow-md sm:p-5`}
                         >
                             <CardIcon
                                 aria-hidden="true"
@@ -4549,7 +4561,7 @@ export default function ModulOperasional({
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
                     <form
                         onSubmit={handleSaveCellEdit}
-                        className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
+                        className="appbisa-modal w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
                     >
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <div>
@@ -4639,6 +4651,20 @@ export default function ModulOperasional({
                             </button>
                         </div>
                     </form>
+                </div>
+            )}
+
+            {toast && (
+                <div className="appbisa-toast fixed bottom-5 right-5 z-[110] flex max-w-sm items-center gap-2.5 rounded-2xl border border-[#55A63F]/30 bg-white px-4 py-3 text-xs font-semibold text-slate-800 shadow-xl">
+                    <CheckCircle2 size={17} className="shrink-0 text-[#55A63F]" />
+                    <span className="leading-snug">{toast.text}</span>
+                    <button
+                        type="button"
+                        onClick={() => setToast(null)}
+                        className="ml-1 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                    >
+                        <X size={14} />
+                    </button>
                 </div>
             )}
         </div>
