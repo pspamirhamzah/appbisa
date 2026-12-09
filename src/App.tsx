@@ -336,28 +336,29 @@ function KpiMiniVisual({
     )
   }
 
-  // Variant 2: Mini 4-quarter bar pace (tanpa circle %)
+  // Variant 2: Mini Radial Ring (tanpa angka % di dalam)
   if (variant === 2) {
-    const qVals = [0, 1, 2, 3].map((q) =>
-      data.monthlySeries.slice(q * 3, q * 3 + 3).reduce((sum, v) => sum + v, 0),
-    )
-    const maxQ = Math.max(...qVals, 1)
+    const pct = Math.max(0, Math.min(data.achievement, 100))
+    const size = 38
+    const stroke = 4
+    const r = (size - stroke) / 2
+    const circ = 2 * Math.PI * r
+    const dashOffset = circ - (pct / 100) * circ
     return (
-      <div className="hidden h-9 items-end gap-1.5 sm:flex" aria-hidden="true">
-        {qVals.map((v, idx) => {
-          const pctH = v > 0 ? Math.max(22, Math.round((v / maxQ) * 100)) : 20
-          return (
-            <span
-              key={idx}
-              className="w-2 rounded-sm transition-all duration-300"
-              style={{
-                height: `${pctH}%`,
-                backgroundColor: v > 0 && idx === qVals.findLastIndex((x) => x > 0) ? primary : secondary,
-              }}
-            />
-          )
-        })}
-      </div>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="hidden -rotate-90 shrink-0 sm:block" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={secondary} strokeWidth={stroke} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={primary}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={dashOffset}
+        />
+      </svg>
     )
   }
 
@@ -2359,7 +2360,22 @@ async function loadDashboardData() {
                         </span>
                         <span className={`text-xs font-medium ${isEditorial ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
                       </div>
-
+                      {operationalSnapshots.stok.safety > 0 && (
+                        <svg width="32" height="32" viewBox="0 0 32 32" className="-rotate-90 shrink-0" aria-hidden="true">
+                          <circle cx="16" cy="16" r="12" fill="none" stroke={isEditorial ? 'rgba(255,255,255,0.2)' : 'rgba(37,166,217,0.22)'} strokeWidth="3.5" />
+                          <circle
+                            cx="16"
+                            cy="16"
+                            r="12"
+                            fill="none"
+                            stroke={isEditorial ? '#ffffff' : '#204473'}
+                            strokeWidth="3.5"
+                            strokeLinecap="round"
+                            strokeDasharray={2 * Math.PI * 12}
+                            strokeDashoffset={2 * Math.PI * 12 * (1 - Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100) / 100)}
+                          />
+                        </svg>
+                      )}
                     </div>
                   </div>
 
