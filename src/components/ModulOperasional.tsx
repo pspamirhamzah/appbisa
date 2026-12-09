@@ -489,11 +489,13 @@ function ModulInteractiveButton({
     text,
     icon,
     className = '',
+    dotClass = 'bg-[#204473]',
     fillClass = 'bg-[#204473]',
     ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
     text: string
     icon?: React.ReactNode
+    dotClass?: string
     fillClass?: string
 }) {
     return (
@@ -503,13 +505,14 @@ function ModulInteractiveButton({
         >
             <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute left-3 top-1/2 h-2 w-2 -translate-y-1/2 scale-100 rounded-full opacity-0 transition-[transform,opacity] duration-300 ease-out will-change-transform group-hover:scale-[28] group-hover:opacity-100 ${fillClass}`}
+                className={`pointer-events-none absolute left-1/2 top-1/2 aspect-square w-[145%] -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full opacity-0 transition-[transform,opacity] duration-300 ease-out will-change-transform group-hover:scale-100 group-hover:opacity-100 group-active:scale-100 group-active:opacity-100 ${fillClass}`}
             />
-            <span className="relative z-10 inline-flex items-center gap-1.5 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-5 group-hover:opacity-0">
+            <span className="relative z-10 inline-flex items-center gap-2 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-6 group-hover:opacity-0 group-active:translate-x-6 group-active:opacity-0">
+                <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
                 {icon}
                 <span>{text}</span>
             </span>
-            <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 text-white -translate-x-4 opacity-0 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-0 group-hover:opacity-100">
+            <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 text-white -translate-x-5 opacity-0 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-active:translate-x-0 group-active:opacity-100">
                 <span>{text}</span>
                 <ArrowRight size={14} />
             </span>
@@ -3507,6 +3510,7 @@ export default function ModulOperasional({
                                 icon={<Download size={14} />}
                                 onClick={handleExportExcel}
                                 disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : modul === 'Stok' ? stockMatrix.rows.length === 0 : modul === 'Distribusi' ? distMatrix.rows.length === 0 : modul === 'Lini 1' ? lini1Matrix.totalProduksi === 0 && lini1Matrix.grandPengeluaran === 0 : hargaMatrix.rows.length === 0}
+                                dotClass={isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}
                                 fillClass={isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}
                                 className={
                                     isEditorial
