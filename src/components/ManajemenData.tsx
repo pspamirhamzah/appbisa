@@ -547,17 +547,44 @@ export default function ManajemenData() {
 
   function handleDownloadExcelTemplate() {
     const targetYear = /^\d{4}$/.test(periode.slice(0, 4)) ? periode.slice(0, 4) : String(new Date().getFullYear())
+    const refYear = closingReferenceInfo.refYear
     const wb = XLSX.utils.book_new()
 
-    const appendMatrixSheet = (sheetName: string, entityHeader: string) => {
-      const aoa: (string | number)[][] = [['TAHUN', entityHeader, ...EXCEL_MONTHS]]
-      entityRows.forEach((ent) => {
-        aoa.push([targetYear, ent.label, ...EXCEL_MONTHS.map(() => '')])
-      })
-      const ws = XLSX.utils.aoa_to_sheet(aoa)
-      ws['!cols'] = [{ wch: 9 }, { wch: 26 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
-      XLSX.utils.book_append_sheet(wb, ws, sheetName)
+    const getProductsForSector = (secId: string) => {
+      const mapped = new Set(
+        productSectors
+          .filter((ps) => txt(ps.SEKTOR_ID) === secId)
+          .map((ps) => txt(ps.PRODUK_ID))
+          .filter(Boolean),
+      )
+      const list = mapped.size > 0 ? products.filter((p) => mapped.has(txt(p.PRODUK_ID))) : products
+      return list.length > 0 ? list : products
     }
+
+    const getRegionsForScope = (tab: 'Penjualan' | 'Stok' | 'Distribusi', secId: string, prodId: string) => {
+      const used = new Set(
+        rowsByTab[tab]
+          .filter(
+            (r) =>
+              (!refYear || txt(r.PERIODE).startsWith(refYear)) &&
+              txt(r.SEKTOR_ID) === secId &&
+              txt(r.PRODUK_ID) === prodId,
+          )
+          .map((r) => txt(r.WILAYAH_ID))
+          .filter(Boolean),
+      )
+      const base = used.size > 0 ? regions.filter((r) => used.has(txt(r.WILAYAH_ID))) : regions
+      return [...base]
+        .sort((a, b) => txt(a.NAMA_WILAYAH).localeCompare(txt(b.NAMA_WILAYAH), 'id'))
+        .map((r) => txt(r.NAMA_WILAYAH) || txt(r.WILAYAH_ID))
+    }
+
+    const sectorHasSafety = (secId: string) =>
+      secId === 'SEC001' ||
+      rowsByTab.Stok.some((r) => txt(r.SEKTOR_ID) === secId && txt(r.JENIS_STOK).toUpperCase() === 'SAFETY')
+
+    const nonKorporasiSectors = sectors.filter((s) => txt(s.SEKTOR_ID) !== 'SEC003')
+    const targetSectors = nonKorporasiSectors.length > 0 ? nonKorporasiSectors : sectors
 
     if (activeTab === 'Lini 1') {
       const aoa: (string | number)[][] = [['PERIODE', 'PRODUK', 'PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI']]
@@ -571,21 +598,109 @@ export default function ManajemenData() {
       ws['!cols'] = [{ wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }]
       XLSX.utils.book_append_sheet(wb, ws, 'Lini 1')
     } else if (activeTab === 'Penjualan') {
-      appendMatrixSheet('Realisasi', 'PROVINSI')
-      appendMatrixSheet('Alokasi', 'PROVINSI')
+      const buildSalesSheet = (sheetName: string) => {
+        const aoa: (string | number)[][] = [['TAHUN', 'SEKTOR', 'PRODUK', 'PROVINSI', ...EXCEL_MONTHS]]
+        targetSectors.forEach((sec) => {
+          const secId = txt(sec.SEKTOR_ID)
+          const secLabel = txt(sec.NAMA_SEKTOR) || secId
+          getProductsForSector(secId).forEach((prod) => {
+            const pId = txt(prod.PRODUK_ID)
+            const pLabel = txt(prod.NAMA_PRODUK) || pId
+            getRegionsForScope('Penjualan', secId, pId).forEach((prov) => {
+              aoa.push([targetYear, secLabel, pLabel, prov, ...EXCEL_MONTHS.map(() => '')])
+            })
+          })
+        })
+        const ws = XLSX.utils.aoa_to_sheet(aoa)
+        ws['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 12 }, { wch: 24 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
+        XLSX.utils.book_append_sheet(wb, ws, sheetName)
+      }
+      buildSalesSheet('Realisasi')
+      buildSalesSheet('Alokasi')
     } else if (activeTab === 'Stok') {
-      appendMatrixSheet('Aktual', 'PROVINSI')
-      if (stockHasSafetyForSector) {
-        appendMatrixSheet('Safety', 'PROVINSI')
+      const buildStockSheet = (sheetName: string, onlySafety: boolean) => {
+        const aoa: (string | number)[][] = [['TAHUN', 'SEKTOR', 'PRODUK', 'PROVINSI', ...EXCEL_MONTHS]]
+        targetSectors.forEach((sec) => {
+          const secId = txt(sec.SEKTOR_ID)
+          if (onlySafety && !sectorHasSafety(secId)) return
+          const secLabel = txt(sec.NAMA_SEKTOR) || secId
+          getProductsForSector(secId).forEach((prod) => {
+            const pId = txt(prod.PRODUK_ID)
+            const pLabel = txt(prod.NAMA_PRODUK) || pId
+            getRegionsForScope('Stok', secId, pId).forEach((prov) => {
+              aoa.push([targetYear, secLabel, pLabel, prov, ...EXCEL_MONTHS.map(() => '')])
+            })
+          })
+        })
+        const ws = XLSX.utils.aoa_to_sheet(aoa)
+        ws['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 12 }, { wch: 24 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
+        XLSX.utils.book_append_sheet(wb, ws, sheetName)
+      }
+      buildStockSheet('Aktual', false)
+      if (targetSectors.some((s) => sectorHasSafety(txt(s.SEKTOR_ID)))) {
+        buildStockSheet('Safety', true)
       }
     } else if (activeTab === 'Korporasi') {
-      appendMatrixSheet('Realisasi', 'PASAR')
-      appendMatrixSheet('Alokasi', 'PASAR')
+      const korpProducts = getProductsForSector('SEC003')
+      const buildKorpSheet = (sheetName: string) => {
+        const aoa: (string | number)[][] = [['TAHUN', 'PRODUK', 'PASAR', ...EXCEL_MONTHS]]
+        korpProducts.forEach((prod) => {
+          const pId = txt(prod.PRODUK_ID)
+          const pLabel = txt(prod.NAMA_PRODUK) || pId
+          const fromData = rowsByTab.Korporasi
+            .filter((r) => (!refYear || txt(r.PERIODE).startsWith(refYear)) && txt(r.PRODUK_ID) === pId)
+            .map((r) => txt(r.PASAR).toUpperCase())
+            .filter(Boolean)
+          const markets = [...new Set([...fromData, ...customKorporasiPasar])]
+          ;(markets.length > 0 ? markets : ['DALAM NEGERI', 'EKSPOR'])
+            .sort((a, b) => a.localeCompare(b, 'id'))
+            .forEach((pasar) => {
+              aoa.push([targetYear, pLabel, pasar, ...EXCEL_MONTHS.map(() => '')])
+            })
+        })
+        const ws = XLSX.utils.aoa_to_sheet(aoa)
+        ws['!cols'] = [{ wch: 8 }, { wch: 12 }, { wch: 20 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
+        XLSX.utils.book_append_sheet(wb, ws, sheetName)
+      }
+      buildKorpSheet('Realisasi')
+      buildKorpSheet('Alokasi')
     } else if (activeTab === 'Distribusi') {
-      appendMatrixSheet('Truk', 'PROVINSI')
-      appendMatrixSheet('Kapal', 'PROVINSI')
+      const buildDistSheet = (sheetName: string) => {
+        const aoa: (string | number)[][] = [['TAHUN', 'SEKTOR', 'PRODUK', 'KEMASAN', 'PROVINSI', ...EXCEL_MONTHS]]
+        targetSectors.forEach((sec) => {
+          const secId = txt(sec.SEKTOR_ID)
+          const secLabel = txt(sec.NAMA_SEKTOR) || secId
+          getProductsForSector(secId).forEach((prod) => {
+            const pId = txt(prod.PRODUK_ID)
+            const pLabel = txt(prod.NAMA_PRODUK) || pId
+            getRegionsForScope('Distribusi', secId, pId).forEach((prov) => {
+              aoa.push([targetYear, secLabel, pLabel, 'INBAG', prov, ...EXCEL_MONTHS.map(() => '')])
+            })
+          })
+        })
+        const ws = XLSX.utils.aoa_to_sheet(aoa)
+        ws['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 24 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
+        XLSX.utils.book_append_sheet(wb, ws, sheetName)
+      }
+      buildDistSheet('Truk')
+      buildDistSheet('Kapal')
     } else {
-      appendMatrixSheet('Harga Global', 'WILAYAH_PASAR')
+      const aoa: (string | number)[][] = [['TAHUN', 'PRODUK', 'WILAYAH_PASAR', ...EXCEL_MONTHS]]
+      hargaGlobalProductOptions.forEach((hp) => {
+        const fromData = rowsByTab['Harga Global']
+          .filter((r) => (!refYear || txt(r.PERIODE).startsWith(refYear)) && txt(r.PRODUK).toUpperCase() === hp.toUpperCase())
+          .map((r) => txt(r.WILAYAH_PASAR).toUpperCase())
+          .filter(Boolean)
+        const markets = [...new Set([...fromData, ...customHargaPasar])]
+        markets
+          .sort((a, b) => a.localeCompare(b, 'id'))
+          .forEach((pasar) => {
+            aoa.push([targetYear, hp, pasar, ...EXCEL_MONTHS.map(() => '')])
+          })
+      })
+      const ws = XLSX.utils.aoa_to_sheet(aoa)
+      ws['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 22 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
+      XLSX.utils.book_append_sheet(wb, ws, 'Harga Global')
     }
 
     const slug = activeTab.toLowerCase().replace(/\s+/g, '-')
@@ -687,7 +802,12 @@ export default function ManajemenData() {
             upperTab.includes('KAPAL') ? 'KAPAL' : upperTab.includes('TRUK') ? 'TRUK' : transportasi
 
           const idxYear = headers.indexOf('TAHUN')
-          const idxLabel = idxYear === 0 ? 1 : 0
+          const idxSektor = headers.indexOf('SEKTOR')
+          const idxProduk = headers.indexOf('PRODUK')
+          const idxKemasan = headers.indexOf('KEMASAN')
+          const idxEntityHeader = headers.findIndex((h) => ['PROVINSI', 'PASAR', 'WILAYAH_PASAR', 'WILAYAH'].includes(h))
+          const idxLabel = idxEntityHeader >= 0 ? idxEntityHeader : idxYear === 0 ? 1 : 0
+          const normProd = (s: string) => s.trim().toUpperCase().replace('AMMONIA', 'AMONIA')
 
           for (let r = 1; r < rawRows.length; r++) {
             const row = rawRows[r] ?? []
@@ -695,6 +815,44 @@ export default function ManajemenData() {
             const rowYear = /^\d{4}$/.test(rawYr) ? rawYr : targetYear
             const label = txt(row[idxLabel])
             if (!label || label.toUpperCase() === 'TOTAL') continue
+
+            let rowSektorId = sektorId
+            if (idxSektor >= 0 && txt(row[idxSektor])) {
+              const sRaw = txt(row[idxSektor]).toUpperCase()
+              const sec = sectors.find(
+                (s) => txt(s.NAMA_SEKTOR).toUpperCase() === sRaw || txt(s.SEKTOR_ID).toUpperCase() === sRaw,
+              )
+              if (!sec) {
+                if (!skippedUnknown.includes(txt(row[idxSektor]))) skippedUnknown.push(txt(row[idxSektor]))
+                continue
+              }
+              rowSektorId = txt(sec.SEKTOR_ID)
+            }
+
+            let rowProdukId = produkId
+            let rowHargaProduk = hargaProduk
+            if (idxProduk >= 0 && txt(row[idxProduk])) {
+              const pRaw = txt(row[idxProduk])
+              if (activeTab === 'Harga Global') {
+                rowHargaProduk = pRaw.toUpperCase()
+              } else {
+                const prd = products.find(
+                  (p) => normProd(txt(p.NAMA_PRODUK)) === normProd(pRaw) || txt(p.PRODUK_ID).toUpperCase() === pRaw.toUpperCase(),
+                )
+                if (!prd) {
+                  if (!skippedUnknown.includes(pRaw)) skippedUnknown.push(pRaw)
+                  continue
+                }
+                rowProdukId = txt(prd.PRODUK_ID)
+              }
+            }
+
+            const rowKemasan = idxKemasan >= 0 && txt(row[idxKemasan]) ? txt(row[idxKemasan]).toUpperCase() : kemasan
+            const rowHasSafety =
+              rowSektorId === 'SEC001' ||
+              rowsByTab.Stok.some(
+                (x) => txt(x.SEKTOR_ID) === rowSektorId && txt(x.JENIS_STOK).toUpperCase() === 'SAFETY',
+              )
 
             let entityKey = label.toUpperCase()
             if (activeTab === 'Penjualan' || activeTab === 'Stok' || activeTab === 'Distribusi') {
@@ -720,35 +878,35 @@ export default function ManajemenData() {
                 const ex = existingRows.find(
                   (x) =>
                     txt(x.PERIODE) === per &&
-                    txt(x.SEKTOR_ID) === sektorId &&
-                    txt(x.PRODUK_ID) === produkId &&
+                    txt(x.SEKTOR_ID) === rowSektorId &&
+                    txt(x.PRODUK_ID) === rowProdukId &&
                     txt(x.JENIS_DATA).toUpperCase() === sheetJenisData &&
                     txt(x.WILAYAH_ID) === entityKey,
                 )
                 items.push({
                   ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
                   PERIODE: per,
-                  SEKTOR_ID: sektorId,
-                  PRODUK_ID: produkId,
+                  SEKTOR_ID: rowSektorId,
+                  PRODUK_ID: rowProdukId,
                   WILAYAH_ID: entityKey,
                   JENIS_DATA: sheetJenisData,
                   TONASE: val,
                 })
               } else if (activeTab === 'Stok') {
-                if (sheetJenisStok === 'SAFETY' && !stockHasSafetyForSector) return
+                if (sheetJenisStok === 'SAFETY' && !rowHasSafety) return
                 const ex = existingRows.find(
                   (x) =>
                     txt(x.PERIODE) === per &&
-                    txt(x.SEKTOR_ID) === sektorId &&
-                    txt(x.PRODUK_ID) === produkId &&
+                    txt(x.SEKTOR_ID) === rowSektorId &&
+                    txt(x.PRODUK_ID) === rowProdukId &&
                     txt(x.JENIS_STOK).toUpperCase() === sheetJenisStok &&
                     txt(x.WILAYAH_ID) === entityKey,
                 )
                 items.push({
                   ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
                   PERIODE: per,
-                  SEKTOR_ID: sektorId,
-                  PRODUK_ID: produkId,
+                  SEKTOR_ID: rowSektorId,
+                  PRODUK_ID: rowProdukId,
                   WILAYAH_ID: entityKey,
                   JENIS_STOK: sheetJenisStok,
                   TONASE: val,
@@ -757,7 +915,7 @@ export default function ManajemenData() {
                 const ex = existingRows.find(
                   (x) =>
                     txt(x.PERIODE) === per &&
-                    txt(x.PRODUK_ID) === produkId &&
+                    txt(x.PRODUK_ID) === rowProdukId &&
                     txt(x.JENIS_DATA).toUpperCase() === sheetJenisData &&
                     txt(x.PASAR).toUpperCase() === entityKey,
                 )
@@ -766,7 +924,7 @@ export default function ManajemenData() {
                   PERIODE: per,
                   SEKTOR_ID: 'SEC003',
                   PASAR: entityKey,
-                  PRODUK_ID: produkId,
+                  PRODUK_ID: rowProdukId,
                   JENIS_DATA: sheetJenisData,
                   TONASE: val,
                 })
@@ -774,9 +932,9 @@ export default function ManajemenData() {
                 const ex = existingRows.find(
                   (x) =>
                     txt(x.PERIODE) === per &&
-                    txt(x.SEKTOR_ID) === sektorId &&
-                    txt(x.PRODUK_ID) === produkId &&
-                    txt(x.KEMASAN).toUpperCase() === kemasan.toUpperCase() &&
+                    txt(x.SEKTOR_ID) === rowSektorId &&
+                    txt(x.PRODUK_ID) === rowProdukId &&
+                    txt(x.KEMASAN).toUpperCase() === rowKemasan &&
                     txt(x.TRANSPORTASI).toUpperCase() === sheetTrans &&
                     txt(x.WILAYAH_ID) === entityKey,
                 )
@@ -784,9 +942,9 @@ export default function ManajemenData() {
                   ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
                   PERIODE: per,
                   WILAYAH_ID: entityKey,
-                  SEKTOR_ID: sektorId,
-                  PRODUK_ID: produkId,
-                  KEMASAN: kemasan,
+                  SEKTOR_ID: rowSektorId,
+                  PRODUK_ID: rowProdukId,
+                  KEMASAN: rowKemasan,
                   TRANSPORTASI: sheetTrans,
                   TONASE: val,
                 })
@@ -794,13 +952,13 @@ export default function ManajemenData() {
                 const ex = existingRows.find(
                   (x) =>
                     txt(x.PERIODE) === per &&
-                    txt(x.PRODUK).toUpperCase() === hargaProduk.toUpperCase() &&
+                    txt(x.PRODUK).toUpperCase() === rowHargaProduk.toUpperCase() &&
                     txt(x.WILAYAH_PASAR).toUpperCase() === entityKey,
                 )
                 items.push({
                   ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
                   PERIODE: per,
-                  PRODUK: hargaProduk,
+                  PRODUK: rowHargaProduk,
                   WILAYAH_PASAR: entityKey,
                   HARGA: val,
                 })
