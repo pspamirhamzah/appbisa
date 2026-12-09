@@ -1648,7 +1648,6 @@ async function loadDashboardData() {
               <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
                 <div>
                   <h2 className="text-sm font-bold text-slate-800">Indikator Kinerja Utama</h2>
-                  <p className="mt-1 text-[11px] text-slate-400">Realisasi, alokasi, pencapaian, dan pertumbuhan penjualan</p>
                 </div>
               </div>
 
@@ -1657,22 +1656,18 @@ async function loadDashboardData() {
                 {kpiCards.map((item, kpiIdx) => {
                   const Icon = item.icon
                   const data = item.data
-                  const isUrea = item.title.includes('Urea')
                   const growth = data.growth
                   const positive = growth !== null && growth >= 0
                   const delayClass = `appbisa-delay-${Math.min(kpiIdx + 1, 4)}`
 
                   return (
                     <section key={item.title} className={`appbisa-enter ${delayClass} relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-6`}>
-                      <Icon
-                        aria-hidden="true"
-                        strokeWidth={1.35}
-                        className={`pointer-events-none absolute -right-3 -top-3 h-20 w-20 -rotate-12 opacity-[0.08] sm:-right-4 sm:-top-4 sm:h-28 sm:w-28 ${
-                          isUrea ? 'text-[#204473]' : 'text-[#25A6D9]'
-                        }`}
-                      />
+
                       <div className="relative z-10 min-w-0">
-                        <p className="truncate text-xs font-bold text-slate-600 sm:text-sm sm:font-semibold sm:text-slate-500">{item.title}</p>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-xs font-bold text-slate-600 sm:text-sm sm:font-semibold sm:text-slate-500">{item.title}</p>
+                          <Icon size={15} strokeWidth={1.8} className="shrink-0 text-[#25A6D9] opacity-75" />
+                        </div>
                         <p className="mt-0.5 text-[10px] text-slate-400 sm:mt-1 sm:text-[11px]">
                           <span className="sm:hidden">{ytdMobileLabel}</span>
                           <span className="hidden sm:inline">{ytdLabel}</span>
@@ -1753,11 +1748,7 @@ async function loadDashboardData() {
 
                 {kpiCards.length === 3 && (
                   <section className="relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm lg:hidden">
-                    <Activity
-                      aria-hidden="true"
-                      strokeWidth={1.35}
-                      className="pointer-events-none absolute -right-3 -top-3 h-20 w-20 -rotate-12 text-[#55A63F] opacity-[0.09]"
-                    />
+
                     <div className="relative z-10">
                       <div className="min-w-0">
                         <p className="truncate text-xs font-bold text-slate-600">Komposisi Produk</p>
@@ -1884,7 +1875,6 @@ async function loadDashboardData() {
               <div className="mb-3 flex items-center justify-between">
                 <div>
                   <h2 className="text-sm font-bold text-slate-800">Ringkasan Operasional</h2>
-                  <p className="mt-0.5 text-[11px] text-slate-400">Ketuk kartu untuk melihat rincian data</p>
                 </div>
               </div>
 
@@ -1895,11 +1885,7 @@ async function loadDashboardData() {
                   onClick={() => setActivePage('Stok')}
                   className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-md active:scale-[0.985]"
                 >
-                  <Warehouse
-                    aria-hidden="true"
-                    strokeWidth={1.35}
-                    className="pointer-events-none absolute -right-3 -top-3 h-20 w-20 -rotate-12 text-[#25A6D9] opacity-[0.09] transition-transform duration-300 group-hover:scale-105"
-                  />
+
                   <div className="relative z-10">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-[#204473]">Stok Akhir</span>
@@ -1943,11 +1929,7 @@ async function loadDashboardData() {
                   onClick={() => setActivePage('Distribusi')}
                   className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-md active:scale-[0.985]"
                 >
-                  <Package
-                    aria-hidden="true"
-                    strokeWidth={1.35}
-                    className="pointer-events-none absolute -right-3 -top-3 h-20 w-20 -rotate-12 text-[#25A6D9] opacity-[0.09] transition-transform duration-300 group-hover:scale-105"
-                  />
+
                   <div className="relative z-10">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-[#204473]">Distribusi</span>
@@ -1981,11 +1963,7 @@ async function loadDashboardData() {
                   onClick={() => setActivePage('Lini 1')}
                   className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-md active:scale-[0.985]"
                 >
-                  <Factory
-                    aria-hidden="true"
-                    strokeWidth={1.35}
-                    className="pointer-events-none absolute -right-3 -top-3 h-20 w-20 -rotate-12 text-[#204473] opacity-[0.08] transition-transform duration-300 group-hover:scale-105"
-                  />
+
                   <div className="relative z-10">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-[#204473]">Produksi Lini 1</span>
@@ -2023,11 +2001,7 @@ async function loadDashboardData() {
                   onClick={() => setActivePage('Harga Global')}
                   className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-md active:scale-[0.985]"
                 >
-                  <Globe2
-                    aria-hidden="true"
-                    strokeWidth={1.35}
-                    className="pointer-events-none absolute -right-3 -top-3 h-20 w-20 -rotate-12 text-[#25A6D9] opacity-[0.09] transition-transform duration-300 group-hover:scale-105"
-                  />
+
                   <div className="relative z-10">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-[#204473]">Harga Global</span>
