@@ -167,6 +167,53 @@ function createDiagonalHatchPattern(strokeColor: string, bgColor = 'transparent'
   return { image: canvas, repeat: 'repeat' as const }
 }
 
+function InteractiveHoverButton({
+  text,
+  loading = false,
+  loadingText = 'Memproses...',
+  className = '',
+  fillClass = 'bg-[#18355b]',
+  icon,
+  disabled,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  text: string
+  loading?: boolean
+  loadingText?: string
+  fillClass?: string
+  icon?: React.ReactNode
+}) {
+  return (
+    <button
+      disabled={disabled || loading}
+      className={`group relative inline-flex cursor-pointer items-center justify-center overflow-hidden rounded-full font-bold transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
+      {...props}
+    >
+      {loading ? (
+        <span className="relative z-10 inline-flex items-center gap-2">
+          <LoaderCircle size={16} className="animate-spin" />
+          <span>{loadingText}</span>
+        </span>
+      ) : (
+        <>
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute left-4 top-1/2 h-2 w-2 -translate-y-1/2 scale-100 rounded-full opacity-0 transition-[transform,opacity] duration-300 ease-out will-change-transform group-hover:scale-[38] group-hover:opacity-100 ${fillClass}`}
+          />
+          <span className="relative z-10 inline-flex items-center gap-1.5 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-6 group-hover:opacity-0">
+            {icon}
+            <span>{text}</span>
+          </span>
+          <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 -translate-x-5 opacity-0 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-0 group-hover:opacity-100">
+            <span>{text}</span>
+            <ArrowRight size={15} />
+          </span>
+        </>
+      )}
+    </button>
+  )
+}
+
 interface SlidingPillItem {
   id: string
   label: string
@@ -421,6 +468,18 @@ function applyDashboardChartTheme(
   const trackBg = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.16)'
 
   const isEditorial = chartTheme === 'klasik'
+
+  useLayoutEffect(() => {
+    const activeBtn = sidebarBtnRefs.current[activePage]
+    if (!activeBtn) return
+    const nextTop = activeBtn.offsetTop
+    const nextHeight = activeBtn.offsetHeight
+    setSidebarIndicator((prev) =>
+      prev.top === nextTop && prev.height === nextHeight && prev.ready
+        ? prev
+        : { top: nextTop, height: nextHeight, ready: true },
+    )
+  }, [activePage, sidebarOpen, user?.role])
   const editorialHighlight = isDark
     ? { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#a1a1aa' }] }
     : { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#111111' }, { offset: 1, color: '#3f3f46' }] }
@@ -689,6 +748,13 @@ function App() {
 
   const [activePage, setActivePage] = useState('Dashboard')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const sidebarNavRef = useRef<HTMLElement | null>(null)
+  const sidebarBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const [sidebarIndicator, setSidebarIndicator] = useState<{ top: number; height: number; ready: boolean }>({
+    top: 0,
+    height: 0,
+    ready: false,
+  })
   const [sectorExpanded, setSectorExpanded] = useState(false)
   const [productExpanded, setProductExpanded] = useState(false)
   const sectorPillRef = useRef<HTMLDivElement>(null)
@@ -1573,22 +1639,15 @@ async function loadDashboardData() {
                 </div>
               )}
 
-              <button
+              <InteractiveHoverButton
                 type="submit"
-                disabled={loginLoading || !loginUsername.trim() || !loginPassword}
-                className="group flex w-full items-center justify-center gap-2 rounded-full bg-[#204473] py-3.5 text-sm font-bold text-white shadow-md shadow-[#204473]/20 transition hover:bg-[#18355b] disabled:opacity-60"
-              >
-                {loginLoading ? (
-                  <>
-                    <LoaderCircle size={18} className="animate-spin" /> Memproses Login...
-                  </>
-                ) : (
-                  <>
-                    <span>Masuk ke Dashboard</span>
-                    <ArrowRight size={17} className="transition-transform group-hover:translate-x-0.5" />
-                  </>
-                )}
-              </button>
+                text="Masuk ke Dashboard"
+                loading={loginLoading}
+                loadingText="Memproses Login..."
+                disabled={!loginUsername.trim() || !loginPassword}
+                fillClass="bg-[#152e4f]"
+                className="w-full bg-[#204473] py-3.5 text-sm text-white shadow-md shadow-[#204473]/20"
+              />
             </form>
 
             <div className="mt-8 border-t border-slate-100 pt-5 text-center text-[11px] text-slate-400">
@@ -1820,7 +1879,20 @@ async function loadDashboardData() {
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <nav className="flex-1 space-y-3 overflow-y-auto px-3.5 pt-5 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <nav ref={sidebarNavRef} className="relative flex-1 space-y-3 overflow-y-auto px-3.5 pt-5 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {sidebarIndicator.ready && sidebarIndicator.height > 0 && (
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute left-3.5 right-3.5 rounded-full shadow-sm transition-[transform,height] duration-250 ease-out will-change-transform ${
+                isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'
+              }`}
+              style={{
+                transform: `translate3d(0, ${sidebarIndicator.top}px, 0)`,
+                height: `${sidebarIndicator.height}px`,
+                top: 0,
+              }}
+            />
+          )}
           {(['UTAMA', 'DATA OPERASIONAL', 'ANALISIS', 'SISTEM'] as const).map((group) => {
             const isSuperAdmin = user.username?.toLowerCase() === 'admin' || user.is_super_admin === true
             const userAllowedTabs: DataTabPermission[] = isSuperAdmin
@@ -1852,15 +1924,18 @@ async function loadDashboardData() {
                     return (
                       <button
                         key={item.label}
+                        ref={(el) => {
+                          sidebarBtnRefs.current[item.label] = el
+                        }}
                         type="button"
                         onClick={() => {
                           setActivePage(item.label)
                           setSidebarOpen(false)
                         }}
-                        className={`flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-left text-[13px] transition ${
+                        className={`relative z-10 flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-left text-[13px] transition-colors duration-200 ${
                           active
-                            ? 'bg-[#204473] font-semibold text-white shadow-sm'
-                            : 'font-medium text-slate-700 hover:bg-slate-200/60 hover:text-slate-900'
+                            ? 'font-semibold text-white'
+                            : 'font-medium text-slate-700 hover:bg-slate-200/50 hover:text-slate-900'
                         }`}
                       >
                         <Icon size={17} className={active ? 'text-white' : 'text-slate-500'} />
