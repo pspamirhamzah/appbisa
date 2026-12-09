@@ -1499,14 +1499,14 @@ export default function ModulOperasional({
             },
             series: [
                 {
-                    name: 'Produksi',
+                    name: 'Total Pengeluaran',
                     type: 'bar',
                     barWidth: '48%',
-                    data: prod,
+                    data: totalPengeluaran,
                     itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
                 },
                 {
-                    name: 'Total Pengeluaran',
+                    name: 'Produksi',
                     type: 'line',
                     smooth: true,
                     showSymbol: false,
@@ -1520,12 +1520,12 @@ export default function ModulOperasional({
                             x2: 0,
                             y2: 1,
                             colorStops: [
-                                { offset: 0, color: 'rgba(85, 166, 63, 0.22)' },
+                                { offset: 0, color: 'rgba(85, 166, 63, 0.18)' },
                                 { offset: 1, color: 'rgba(85, 166, 63, 0.0)' },
                             ],
                         },
                     },
-                    data: totalPengeluaran,
+                    data: prod,
                 },
             ],
         }
@@ -2267,11 +2267,82 @@ export default function ModulOperasional({
             ]
         }
         if (modul === 'Harga Global') {
+            const seaRow = hargaMatrix.rows.find((r) => r.label.trim().toUpperCase() === 'SEA')
+            const markets = hargaMatrix.rows.length
+            if (seaRow && seaRow.months.some((v) => v !== null)) {
+                let max = 0
+                let maxIdx = -1
+                let min = Infinity
+                let minIdx = -1
+                let latest = 0
+                let latestIdx = -1
+                seaRow.months.forEach((v, idx) => {
+                    if (v === null || v <= 0) return
+                    if (v > max) {
+                        max = v
+                        maxIdx = idx
+                    }
+                    if (v < min) {
+                        min = v
+                        minIdx = idx
+                    }
+                    latest = v
+                    latestIdx = idx
+                })
+                if (min === Infinity) min = 0
+                const prevSeaVals =
+                    prevYear && latestIdx >= 0
+                        ? prevYearRows
+                              .filter(
+                                  (r) =>
+                                      txt(r.WILAYAH_PASAR).trim().toUpperCase() === 'SEA' &&
+                                      Number(txt(r.PERIODE).slice(5, 7)) <= latestIdx + 1 &&
+                                      num(r.HARGA) > 0,
+                              )
+                              .map((r) => num(r.HARGA))
+                        : []
+                const prevSeaAvg = prevSeaVals.length > 0 ? prevSeaVals.reduce((a, b) => a + b, 0) / prevSeaVals.length : 0
+                const seaGrowth = prevSeaAvg > 0 ? ((seaRow.avg - prevSeaAvg) / prevSeaAvg) * 100 : null
+                return [
+                    {
+                        label: 'Rata-rata SEA',
+                        value: `$${fmt(seaRow.avg, 0)}`,
+                        unit: '/ ton',
+                        sub: periodSubLabel,
+                        icon: Globe2,
+                        tone: 'emerald',
+                        ...(seaGrowth !== null ? { ytdGrowth: seaGrowth } : {}),
+                    },
+                    {
+                        label: 'Tertinggi SEA',
+                        value: `$${fmt(max, 0)}`,
+                        unit: '/ ton',
+                        sub: maxIdx >= 0 ? `${MONTHS[maxIdx]} ${activeYear}` : 'Puncak periode',
+                        icon: TrendingUp,
+                        tone: 'amber',
+                    },
+                    {
+                        label: 'Terendah SEA',
+                        value: `$${fmt(min, 0)}`,
+                        unit: '/ ton',
+                        sub: minIdx >= 0 ? `${MONTHS[minIdx]} ${activeYear}` : 'Terendah periode',
+                        icon: Scale,
+                        tone: 'teal',
+                    },
+                    {
+                        label: 'Wilayah Pasar',
+                        value: fmt(markets, 0),
+                        unit: 'Pasar',
+                        sub: latestIdx >= 0 ? `SEA ${MONTHS[latestIdx]}: $${fmt(latest, 0)}` : `${filtered.length} titik harga`,
+                        icon: BarChart3,
+                        tone: 'slate',
+                    },
+                ]
+            }
             const validPrices = filtered.map((r) => num(r.HARGA)).filter((v) => v > 0)
             const avg = hargaMatrix.grandAvg
             const max = validPrices.length > 0 ? Math.max(...validPrices) : 0
             const min = validPrices.length > 0 ? Math.min(...validPrices) : 0
-            const markets = hargaMatrix.rows.length
             return [
                 { label: 'Rata-rata Harga', value: `$${fmt(avg, 0)}`, unit: '/ ton', sub: periodSubLabel, icon: Globe2, tone: 'emerald' },
                 { label: 'Harga Tertinggi', value: `$${fmt(max, 0)}`, unit: '/ ton', sub: 'Puncak periode', icon: TrendingUp, tone: 'amber' },
