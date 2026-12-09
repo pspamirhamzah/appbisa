@@ -1718,7 +1718,8 @@ export default function ManajemenData() {
                         ? 'Sheet Truk & Kapal (TAHUN, SEKTOR, PRODUK, KEMASAN, PROVINSI, JAN–DES).'
                         : activeTab === 'Lini 1'
                           ? 'Kolom PERIODE, PRODUK, PRODUKSI, CURAH, SUBSIDI, dan NON_SUBSIDI.'
-                          : 'Kolom TAHUN, PRODUK, WILAYAH_PASAR, dan JAN–DES.'}
+                          : 'Kolom TAHUN, PRODUK, WILAYAH_PASAR, dan JAN–DES.'}{' '}
+                Sel kosong tidak menimpa data lama (isi 0 jika ingin mengubah ke nol).
               </span>
             </div>
 
