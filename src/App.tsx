@@ -243,8 +243,8 @@ function applyDashboardChartTheme(
           ...s,
           smooth: true,
           showSymbol: false,
-          lineStyle: { ...s.lineStyle, width: 2.5 },
-          areaStyle: undefined,
+          lineStyle: { ...s.lineStyle, width: s.lineStyle?.width ?? 2.5 },
+          areaStyle: s.areaStyle,
         }
       }
       if (chartTheme === 'minimalis') {
@@ -815,7 +815,7 @@ async function loadDashboardData() {
               type: 'bar',
               barWidth: '48%',
               data: monthly.map((i) => i.realisasi),
-              itemStyle: { color: '#55A63F', borderRadius: [6, 6, 0, 0] },
+              itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
             },
             {
               name: 'Alokasi',
@@ -855,6 +855,19 @@ async function loadDashboardData() {
               showSymbol: false,
               lineStyle: { width: 2.5, color: '#fb7185' },
               itemStyle: { color: '#fb7185' },
+              areaStyle: {
+                color: {
+                  type: 'linear',
+                  x: 0,
+                  y: 0,
+                  x2: 0,
+                  y2: 1,
+                  colorStops: [
+                    { offset: 0, color: 'rgba(251, 113, 133, 0.16)' },
+                    { offset: 1, color: 'rgba(251, 113, 133, 0.0)' },
+                  ],
+                },
+              },
               data: monthly.map((i) => i.alokasi),
             },
             {
