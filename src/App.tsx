@@ -1847,7 +1847,8 @@ async function loadDashboardData() {
                 <div className="mb-1 px-3 text-[10px] font-bold tracking-[1.4px] text-slate-400">{group}</div>
                 <div className="space-y-0.5">
                   {groupItems.map((item) => {
-                      const active = activePage === item.label
+                    const Icon = item.icon
+                    const active = activePage === item.label
                     return (
                       <button
                         key={item.label}
@@ -2064,7 +2065,6 @@ async function loadDashboardData() {
               <div key={`dash-${activePage}`} className="appbisa-enter">
               <div className={`mb-5 grid grid-cols-2 gap-3 sm:gap-4 ${kpiCards.length >= 4 ? 'xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : ''}`}>
                 {kpiCards.map((item, kpiIdx) => {
-                  const Icon = item.icon
                   const data = item.data
                   const growth = data.growth
                   const positive = growth !== null && growth >= 0
