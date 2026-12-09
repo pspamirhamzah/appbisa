@@ -2507,3 +2507,4 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
     </div>
   )
 }
+
