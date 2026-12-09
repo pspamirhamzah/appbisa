@@ -2391,7 +2391,7 @@ export default function ModulOperasional({
     }
 
     const requiredEditTab: DataTabPermission | null =
-        modul === 'Penjualan' && isKorporasiMode
+        modul === 'Penjualan' && isKorporasiPenjualan
             ? 'Korporasi'
             : modul === 'Penjualan' ||
                 modul === 'Stok' ||
