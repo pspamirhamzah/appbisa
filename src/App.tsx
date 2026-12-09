@@ -320,6 +320,48 @@ function applyDashboardChartTheme(
   }
 }
 
+function AnimatedNumber({
+  value,
+  formatter,
+  duration = 420,
+}: {
+  value: number
+  formatter: (n: number) => string
+  duration?: number
+}) {
+  const [display, setDisplay] = useState(value)
+  const prevRef = useRef(value)
+
+  useEffect(() => {
+    const from = prevRef.current
+    const to = Number.isFinite(value) ? value : 0
+    if (Math.abs(to - from) < 0.001) {
+      setDisplay(to)
+      prevRef.current = to
+      return
+    }
+    let raf = 0
+    const start = performance.now()
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration)
+      const eased = 1 - Math.pow(1 - progress, 3)
+      setDisplay(from + (to - from) * eased)
+      if (progress < 1) {
+        raf = requestAnimationFrame(tick)
+      } else {
+        prevRef.current = to
+      }
+    }
+    raf = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(raf)
+      prevRef.current = to
+    }
+  }, [value, duration])
+
+  return <>{formatter(display)}</>
+}
+
 function App() {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
@@ -1252,6 +1294,51 @@ async function loadDashboardData() {
           : 'bg-gradient-to-b from-[#f8fafd] via-[#f2f6fc] to-[#e5edfa] text-slate-800'
       }`}
     >
+      <style>{`
+        @keyframes appbisaShimmer {
+          0% { background-position: 200% 0; }
+          100% { background-position: -200% 0; }
+        }
+        @keyframes appbisaFadeUp {
+          from { opacity: 0; transform: translateY(8px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes appbisaModalIn {
+          from { opacity: 0; transform: scale(0.96) translateY(6px); }
+          to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        @keyframes appbisaToastIn {
+          from { opacity: 0; transform: translateY(14px) scale(0.96); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .appbisa-shimmer {
+          background: linear-gradient(90deg, #e2e8f0 25%, #f8fafc 50%, #e2e8f0 75%);
+          background-size: 200% 100%;
+          animation: appbisaShimmer 1.4s ease-in-out infinite;
+        }
+        [data-theme="dark"] .appbisa-shimmer {
+          background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
+          background-size: 200% 100%;
+        }
+        .appbisa-enter {
+          animation: appbisaFadeUp 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .appbisa-delay-1 { animation-delay: 40ms; }
+        .appbisa-delay-2 { animation-delay: 80ms; }
+        .appbisa-delay-3 { animation-delay: 120ms; }
+        .appbisa-delay-4 { animation-delay: 160ms; }
+        .appbisa-modal {
+          animation: appbisaModalIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .appbisa-toast {
+          animation: appbisaToastIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .appbisa-shimmer, .appbisa-enter, .appbisa-modal, .appbisa-toast {
+            animation: none !important;
+          }
+        }
+      `}</style>
       {colorMode === 'dark' && (
         <style>{`
           [data-theme="dark"] [class~="bg-white"],
@@ -1565,16 +1652,18 @@ async function loadDashboardData() {
                 </div>
               </div>
 
+              <div key={`dash-${activePage}`} className="appbisa-enter">
               <div className={`mb-6 grid grid-cols-2 gap-3 sm:gap-5 ${kpiCards.length === 3 ? 'lg:grid-cols-3' : ''}`}>
-                {kpiCards.map((item) => {
+                {kpiCards.map((item, kpiIdx) => {
                   const Icon = item.icon
                   const data = item.data
                   const isUrea = item.title.includes('Urea')
                   const growth = data.growth
                   const positive = growth !== null && growth >= 0
+                  const delayClass = `appbisa-delay-${Math.min(kpiIdx + 1, 4)}`
 
                   return (
-                    <section key={item.title} className="relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm transition-shadow hover:shadow-md sm:p-6">
+                    <section key={item.title} className={`appbisa-enter ${delayClass} relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-6`}>
                       <Icon
                         aria-hidden="true"
                         strokeWidth={1.35}
@@ -1593,7 +1682,13 @@ async function loadDashboardData() {
                       <div className="mt-3 sm:mt-5">
                         <div className="flex flex-wrap items-baseline gap-1 sm:gap-2">
                           <span className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums text-slate-900 sm:text-4xl">
-                            {dataLoading ? '...' : data.available ? formatTonRounded(data.realisasi) : '—'}
+                            {dataLoading ? (
+                              <span className="appbisa-shimmer inline-block h-6 w-24 rounded-lg align-middle sm:h-9 sm:w-36" />
+                            ) : data.available ? (
+                              <AnimatedNumber value={data.realisasi} formatter={formatTonRounded} />
+                            ) : (
+                              '—'
+                            )}
                           </span>
                           <span className="text-[11px] font-medium text-slate-400 sm:text-sm">ton</span>
                         </div>
@@ -1607,7 +1702,13 @@ async function loadDashboardData() {
                             <span className="hidden sm:inline">Pencapaian alokasi</span>
                           </span>
                           <span className="text-xs font-bold tabular-nums text-[#204473] sm:text-sm">
-                            {dataLoading ? '...' : data.available ? formatPercent(data.achievement) : '—'}
+                            {dataLoading ? (
+                              <span className="appbisa-shimmer inline-block h-4 w-12 rounded-md align-middle" />
+                            ) : data.available ? (
+                              <AnimatedNumber value={data.achievement} formatter={formatPercent} />
+                            ) : (
+                              '—'
+                            )}
                           </span>
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
@@ -1741,7 +1842,13 @@ async function loadDashboardData() {
                     </div>
                   </div>
 
-                  {scopedSales.length > 0 || scopedStock.length > 0 ? (
+                  {dataLoading && scopedSales.length === 0 && scopedStock.length === 0 ? (
+                    <div className="flex h-[300px] items-end gap-3 rounded-xl border border-slate-100 bg-slate-50/40 p-5">
+                      {[42, 68, 55, 82, 64, 74, 90, 62, 78, 85, 70, 88].map((h, i) => (
+                        <div key={i} className="appbisa-shimmer flex-1 rounded-t-lg" style={{ height: `${h}%` }} />
+                      ))}
+                    </div>
+                  ) : scopedSales.length > 0 || scopedStock.length > 0 ? (
                     <ReactECharts option={applyDashboardChartTheme(dashboardTrendOption, chartTheme, colorMode, chartAnimation)} style={{ height: 300, width: '100%' }} notMerge lazyUpdate />
                   ) : (
                     <div className="flex min-h-[240px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
@@ -1758,7 +1865,12 @@ async function loadDashboardData() {
                     </div>
                     <Activity className="text-[#25A6D9]" size={21} />
                   </div>
-                  {scopedSalesBySector.some((r) => getText(r.JENIS_DATA).toUpperCase() === 'REALISASI') ? (
+                  {dataLoading && scopedSalesBySector.length === 0 ? (
+                    <div className="flex h-[300px] flex-col items-center justify-center gap-4">
+                      <div className="appbisa-shimmer h-40 w-40 rounded-full" />
+                      <div className="appbisa-shimmer h-3 w-36 rounded-full" />
+                    </div>
+                  ) : scopedSalesBySector.some((r) => getText(r.JENIS_DATA).toUpperCase() === 'REALISASI') ? (
                     <ReactECharts option={applyDashboardChartTheme(dashboardProductOption, chartTheme, colorMode, chartAnimation)} style={{ height: 300, width: '100%' }} notMerge lazyUpdate />
                   ) : (
                     <div className="flex min-h-[240px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
@@ -1781,7 +1893,7 @@ async function loadDashboardData() {
                 <button
                   type="button"
                   onClick={() => setActivePage('Stok')}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#25A6D9]/50 hover:shadow-md"
+                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-md active:scale-[0.985]"
                 >
                   <Warehouse
                     aria-hidden="true"
@@ -1829,7 +1941,7 @@ async function loadDashboardData() {
                 <button
                   type="button"
                   onClick={() => setActivePage('Distribusi')}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#25A6D9]/50 hover:shadow-md"
+                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-md active:scale-[0.985]"
                 >
                   <Package
                     aria-hidden="true"
@@ -1867,7 +1979,7 @@ async function loadDashboardData() {
                 <button
                   type="button"
                   onClick={() => setActivePage('Lini 1')}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#25A6D9]/50 hover:shadow-md"
+                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-md active:scale-[0.985]"
                 >
                   <Factory
                     aria-hidden="true"
@@ -1909,7 +2021,7 @@ async function loadDashboardData() {
                 <button
                   type="button"
                   onClick={() => setActivePage('Harga Global')}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#25A6D9]/50 hover:shadow-md"
+                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-md active:scale-[0.985]"
                 >
                   <Globe2
                     aria-hidden="true"
@@ -1946,6 +2058,7 @@ async function loadDashboardData() {
                 </button>
               </div>
 
+              </div>
             </>
           ) : OPERATIONAL_MODULES.includes(activePage as ModulType) ? (
             <ModulOperasional
