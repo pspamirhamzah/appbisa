@@ -2163,6 +2163,7 @@ export default function ModulOperasional({
         tone: 'emerald' | 'slate' | 'amber' | 'teal' | 'rose'
         ytdGrowth?: number | null
         ytdSuffix?: string
+        statusBadge?: { text: string; positive: boolean }
     }
 
     const summaryCards: SummaryCard[] = useMemo(() => {
@@ -2231,10 +2232,8 @@ export default function ModulOperasional({
             }
 
             const gap = stockMatrix.grandAktual - stockMatrix.grandSafety
-            const prevGap = prevAktual - prevSafety
             const growthAktual = prevAktual > 0 ? ((stockMatrix.grandAktual - prevAktual) / prevAktual) * 100 : null
             const growthSafety = prevSafety > 0 ? ((stockMatrix.grandSafety - prevSafety) / prevSafety) * 100 : null
-            const growthGap = prevGap !== 0 && (prevAktual > 0 || prevSafety > 0) ? ((gap - prevGap) / Math.abs(prevGap)) * 100 : null
             const prevPct = prevSafety > 0 ? (prevAktual / prevSafety) * 100 : 0
             const growthPct = prevSafety > 0 && stockMatrix.grandSafety > 0 ? stockMatrix.grandPct - prevPct : null
 
@@ -2299,12 +2298,15 @@ export default function ModulOperasional({
                 },
                 {
                     label: 'Selisih vs Safety',
-                    value: fmt(gap, 0),
+                    value: `${gap > 0 ? '+' : ''}${fmt(gap, 0)}`,
                     unit: 'ton',
-                    sub: 'Aktual - Safety',
+                    sub: gap >= 0 ? 'Di atas batas safety' : 'Di bawah batas safety',
                     icon: Scale,
-                    tone: gap >= 0 ? 'teal' : 'amber',
-                    ytdGrowth: growthGap,
+                    tone: gap >= 0 ? 'teal' : 'rose',
+                    statusBadge: {
+                        text: gap >= 0 ? 'Surplus' : 'Defisit',
+                        positive: gap >= 0,
+                    },
                 },
                 {
                     label: 'Rasio Kecukupan',
@@ -2658,7 +2660,18 @@ export default function ModulOperasional({
                             </div>
 
                             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                                {hasYtd ? (
+                                {c.statusBadge ? (
+                                    <span
+                                        className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                            c.statusBadge.positive
+                                                ? 'bg-[#55A63F]/15 text-[#3f832d]'
+                                                : 'bg-rose-50 text-rose-600'
+                                        }`}
+                                    >
+                                        {c.statusBadge.positive ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
+                                        {c.statusBadge.text}
+                                    </span>
+                                ) : hasYtd ? (
                                     <span
                                         className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
                                             isUp ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-rose-50 text-rose-600'
