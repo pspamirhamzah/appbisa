@@ -2640,13 +2640,6 @@ export default function ModulOperasional({
             <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${summaryCards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                 {summaryCards.map((c, idx) => {
                     const CardIcon = c.icon
-                    const toneColor = {
-                        emerald: 'text-[#25A6D9]',
-                        slate: 'text-[#204473]',
-                        amber: 'text-[#F2A341]',
-                        teal: 'text-[#55A63F]',
-                        rose: 'text-rose-500',
-                    }[c.tone]
                     const hasYtd = typeof c.ytdGrowth === 'number'
                     const isUp = (c.ytdGrowth ?? 0) >= 0
                     const TrendIcon = isUp ? ArrowUpRight : ArrowDownRight
@@ -2657,7 +2650,9 @@ export default function ModulOperasional({
                         >
                             <div className="flex items-center justify-between gap-2">
                                 <span className="text-xs font-semibold text-slate-500">{c.label}</span>
-                                <CardIcon size={15} strokeWidth={1.8} className={`shrink-0 opacity-75 ${toneColor}`} />
+                                <span className="appbisa-icon-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/10 text-[#204473] ring-1 ring-[#25A6D9]/20">
+                                    <CardIcon size={16} strokeWidth={1.85} />
+                                </span>
                             </div>
 
                             <div className="mt-2.5 font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums text-[#204473] sm:mt-3 sm:text-2xl">
