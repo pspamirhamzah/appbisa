@@ -165,7 +165,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
     }
 
     return (
-        <div className="space-y-6">
+        <div className="appbisa-enter space-y-6">
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div>
                     <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Khusus @admin · Sistem & Hak Akses</div>
@@ -358,7 +358,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
 
             {modalOpen && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4">
-                    <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl">
+                    <div className="appbisa-modal w-full max-w-md rounded-2xl bg-white shadow-2xl">
                         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div className="flex items-center gap-2 font-bold text-slate-900">
                                 <UserPlus size={18} className="text-emerald-700" /> Buat Akun Baru
@@ -429,7 +429,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
 
             {accessTarget && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4">
-                    <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl">
+                    <div className="appbisa-modal w-full max-w-md rounded-2xl bg-white shadow-2xl">
                         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div className="flex items-center gap-2 font-bold text-slate-900">
                                 <SlidersHorizontal size={18} className="text-[#204473]" /> Atur Akses @{accessTarget.username}
@@ -504,7 +504,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
 
             {resetTarget && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4">
-                    <div className="w-full max-w-sm rounded-2xl bg-white shadow-2xl">
+                    <div className="appbisa-modal w-full max-w-sm rounded-2xl bg-white shadow-2xl">
                         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div className="font-bold text-slate-900">Reset Password @{resetTarget.username}</div>
                             <button type="button" onClick={() => setResetTarget(null)} className="rounded-lg p-1 text-slate-400"><X size={18} /></button>
