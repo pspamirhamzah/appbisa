@@ -113,6 +113,26 @@ function getCapaianTone(pct: number): string {
     return 'text-rose-700 bg-rose-50'
 }
 
+function createDotPattern(color: string, radius: number, spacing: number, hollow = false) {
+    if (typeof document === 'undefined') return color
+    const canvas = document.createElement('canvas')
+    canvas.width = spacing
+    canvas.height = spacing
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return color
+    ctx.beginPath()
+    ctx.arc(spacing / 2, spacing / 2, radius, 0, Math.PI * 2)
+    if (hollow) {
+        ctx.strokeStyle = color
+        ctx.lineWidth = 1.1
+        ctx.stroke()
+    } else {
+        ctx.fillStyle = color
+        ctx.fill()
+    }
+    return { image: canvas, repeat: 'repeat' as const }
+}
+
 function applyChartTheme(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     option: any,
@@ -153,18 +173,21 @@ function applyChartTheme(
 
         if (s.type === 'bar') {
             if (chartTheme === 'dot-matrix') {
+                const hollowColor = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(100, 116, 139, 0.2)'
                 return {
                     ...s,
-                    type: 'pictorialBar',
-                    symbol: 'circle',
-                    symbolRepeat: true,
-                    symbolSize: isHorizontal ? [7, 7] : [8, 8],
-                    symbolMargin: 3,
-                    symbolClip: true,
-                    z: 2,
-                    barWidth: undefined,
-                    showBackground: false,
-                    itemStyle: { color: baseColor },
+                    type: 'bar',
+                    barWidth: isHorizontal ? 18 : '72%',
+                    showBackground: true,
+                    backgroundStyle: {
+                        color: createDotPattern(hollowColor, 2.2, 9, true),
+                        borderRadius: isHorizontal ? [0, 6, 6, 0] : [6, 6, 0, 0],
+                    },
+                    itemStyle: {
+                        ...s.itemStyle,
+                        color: createDotPattern(baseColor, 3.1, 9, false),
+                        borderRadius: isHorizontal ? [0, 6, 6, 0] : [6, 6, 0, 0],
+                    },
                 }
             }
             if (chartTheme === 'kapsul') {
