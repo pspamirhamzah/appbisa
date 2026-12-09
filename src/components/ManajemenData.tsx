@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react'
 import * as XLSX from 'xlsx'
 import {
   AlertCircle,
@@ -85,6 +85,85 @@ function fmtPeriod(p: unknown): string {
 function getMasterRows(masters: Record<string, DataRecord[]>, key: string): DataRecord[] {
   const found = Object.keys(masters).find((k) => k.trim().toUpperCase() === key.toUpperCase())
   return found ? masters[found] ?? [] : []
+}
+
+function SlidingMgmtPill<T extends string>({
+  items,
+  activeId,
+  onSelect,
+  containerClass = '',
+  buttonClass = '',
+}: {
+  items: { id: T; label: string }[]
+  activeId: T
+  onSelect: (id: T) => void
+  containerClass?: string
+  buttonClass?: string
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  })
+  const itemsKey = items.map((i) => i.id).join('|')
+
+  const updateIndicator = () => {
+    const activeBtn = btnRefs.current[activeId]
+    if (!activeBtn) return
+    setIndicator((prev) =>
+      prev.left === activeBtn.offsetLeft && prev.width === activeBtn.offsetWidth && prev.ready
+        ? prev
+        : { left: activeBtn.offsetLeft, width: activeBtn.offsetWidth, ready: true },
+    )
+  }
+
+  useLayoutEffect(() => {
+    updateIndicator()
+  }, [activeId, itemsKey])
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => updateIndicator())
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [activeId, itemsKey])
+
+  return (
+    <div ref={containerRef} className={`relative ${containerClass}`}>
+      {indicator.ready && indicator.width > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1 bottom-1 rounded-full bg-[#204473] shadow-sm transition-[transform,width] duration-250 ease-out will-change-transform"
+          style={{
+            transform: `translate3d(${indicator.left}px, 0, 0)`,
+            width: `${indicator.width}px`,
+            left: 0,
+          }}
+        />
+      )}
+      {items.map((item) => {
+        const isActive = item.id === activeId
+        return (
+          <button
+            key={item.id}
+            ref={(el) => {
+              btnRefs.current[item.id] = el
+            }}
+            type="button"
+            onClick={() => onSelect(item.id)}
+            className={`relative z-10 rounded-full transition-colors duration-200 ${buttonClass} ${
+              isActive ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {item.label}
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[] }) {
@@ -1355,52 +1434,35 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
     <div className="appbisa-enter space-y-5">
       {/* Tab Sheet (1-baris geser di HP) + Segmented Toggle ala Android */}
       <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-3 sm:flex-row sm:items-center">
-        <div className="-mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-          {visibleTabs.map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => {
-                setActiveTab(tab)
-                setPage(1)
-                setExcelPreview(null)
-                setEntitySearch('')
-                setPinnedRegionIds([])
-                setError('')
-                setSuccess('')
-              }}
-              className={`shrink-0 snap-start rounded-full px-4 py-2 text-xs font-semibold transition ${
-                activeTab === tab
-                  ? 'bg-[#204473] text-white shadow-sm'
-                  : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
+        <div className="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:overflow-visible sm:px-0 sm:pb-0">
+          <SlidingMgmtPill
+            items={visibleTabs.map((t) => ({ id: t, label: t }))}
+            activeId={activeTab}
+            onSelect={(tab) => {
+              setActiveTab(tab)
+              setPage(1)
+              setExcelPreview(null)
+              setEntitySearch('')
+              setPinnedRegionIds([])
+              setError('')
+              setSuccess('')
+            }}
+            containerClass="inline-flex items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-xs"
+            buttonClass="shrink-0 snap-start px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap"
+          />
         </div>
 
         <div className="flex w-full items-center gap-2 sm:w-auto">
-          <div className="grid flex-1 grid-cols-2 rounded-2xl border border-slate-200 bg-white p-1 sm:inline-flex sm:flex-none">
-            <button
-              type="button"
-              onClick={() => setMode('DAFTAR')}
-              className={`rounded-xl px-4 py-1.5 text-xs font-semibold transition ${
-                mode === 'DAFTAR' ? 'bg-[#204473] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Data
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('CLOSING')}
-              className={`rounded-xl px-4 py-1.5 text-xs font-semibold transition ${
-                mode === 'CLOSING' ? 'bg-[#204473] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Input
-            </button>
-          </div>
+          <SlidingMgmtPill
+            items={[
+              { id: 'DAFTAR', label: 'Data' },
+              { id: 'CLOSING', label: 'Input' },
+            ]}
+            activeId={mode}
+            onSelect={setMode}
+            containerClass="grid flex-1 grid-cols-2 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-xs sm:inline-flex sm:flex-none"
+            buttonClass="px-4 py-1.5 text-center text-xs font-semibold"
+          />
           <button
             type="button"
             onClick={() => void loadAll()}
