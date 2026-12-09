@@ -1847,8 +1847,7 @@ async function loadDashboardData() {
                 <div className="mb-1 px-3 text-[10px] font-bold tracking-[1.4px] text-slate-400">{group}</div>
                 <div className="space-y-0.5">
                   {groupItems.map((item) => {
-                    const Icon = item.icon
-                    const active = activePage === item.label
+                      const active = activePage === item.label
                     return (
                       <button
                         key={item.label}
@@ -2087,42 +2086,16 @@ async function loadDashboardData() {
                       }`}
                     >
 
-                      <div className="relative z-10 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
+                      <div className="relative z-10 flex min-w-0 items-start justify-between gap-2">
+                        <div className="min-w-0">
                           <p className={`truncate text-xs font-bold sm:text-sm sm:font-semibold ${isHeroDark ? 'text-zinc-300' : 'text-slate-600 sm:text-slate-500'}`}>
                             {item.title}
                           </p>
-                          <Icon
-                            size={17}
-                            strokeWidth={1.85}
-                            className={`shrink-0 ${
-                              isHeroDark ? 'text-white/85' : isEditorial ? 'text-[#121212]' : 'text-[#204473]'
-                            }`}
-                          />
+                          <p className={`mt-0.5 text-[10px] sm:mt-1 sm:text-[11px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>
+                            <span className="sm:hidden">{ytdMobileLabel}</span>
+                            <span className="hidden sm:inline">{ytdLabel}</span>
+                          </p>
                         </div>
-                        <p className={`mt-0.5 text-[10px] sm:mt-1 sm:text-[11px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>
-                          <span className="sm:hidden">{ytdMobileLabel}</span>
-                          <span className="hidden sm:inline">{ytdLabel}</span>
-                        </p>
-                      </div>
-
-                      <div className="mt-3 flex items-end justify-between gap-2 sm:mt-5">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-baseline gap-1 sm:gap-2">
-                            <span className={`font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums sm:text-4xl ${isHeroDark ? 'text-white' : 'text-slate-900'}`}>
-                              {dataLoading ? (
-                                <span className="appbisa-shimmer inline-block h-6 w-24 rounded-lg align-middle sm:h-9 sm:w-36" />
-                              ) : data.available ? (
-                                <AnimatedNumber value={data.realisasi} formatter={formatTonRounded} />
-                              ) : (
-                                '—'
-                              )}
-                            </span>
-                            <span className={`text-[11px] font-medium sm:text-sm ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
-                          </div>
-                          <p className={`mt-0.5 text-[10px] sm:mt-1 sm:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Total realisasi penjualan</p>
-                        </div>
-
                         {!dataLoading && (
                           <KpiMiniVisual
                             variant={(kpiIdx % 4) as 0 | 1 | 2 | 3}
@@ -2133,6 +2106,22 @@ async function loadDashboardData() {
                             isDark={colorMode === 'dark'}
                           />
                         )}
+                      </div>
+
+                      <div className="mt-3 sm:mt-5">
+                        <div className="flex flex-wrap items-baseline gap-1 sm:gap-2">
+                          <span className={`font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums sm:text-4xl ${isHeroDark ? 'text-white' : 'text-slate-900'}`}>
+                            {dataLoading ? (
+                              <span className="appbisa-shimmer inline-block h-6 w-24 rounded-lg align-middle sm:h-9 sm:w-36" />
+                            ) : data.available ? (
+                              <AnimatedNumber value={data.realisasi} formatter={formatTonRounded} />
+                            ) : (
+                              '—'
+                            )}
+                          </span>
+                          <span className={`text-[11px] font-medium sm:text-sm ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
+                        </div>
+                        <p className={`mt-0.5 text-[10px] sm:mt-1 sm:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Total realisasi penjualan</p>
                       </div>
 
                       <div className="mt-3.5 sm:mt-6">
@@ -2345,9 +2334,8 @@ async function loadDashboardData() {
                 >
                   <div className="relative z-10 w-full">
                     <div className="flex items-center justify-between gap-2">
-                      <span className={`flex items-center gap-2 text-xs font-bold ${isEditorial ? 'text-white' : 'text-[#204473]'}`}>
-                        <Warehouse size={15} strokeWidth={1.85} className={isEditorial ? 'text-white/85' : 'text-[#204473]'} />
-                        <span>Stok Akhir</span>
+                      <span className={`text-xs font-bold ${isEditorial ? 'text-white' : 'text-[#204473]'}`}>
+                        Stok Akhir
                       </span>
                       <span className={`inline-flex items-center gap-1 text-[11px] font-semibold transition ${isEditorial ? 'text-zinc-400 group-hover:text-white' : 'text-slate-400 group-hover:text-[#204473]'}`}>
                         {operationalSnapshots.stok.monthLabel} <ArrowRight size={12} />
@@ -2413,9 +2401,8 @@ async function loadDashboardData() {
                 >
                   <div className="relative z-10 w-full">
                     <div className="flex items-center justify-between gap-2">
-                      <span className={`flex items-center gap-2 text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
-                        <Package size={15} strokeWidth={1.85} className={isEditorial ? 'text-[#121212]' : 'text-[#204473]'} />
-                        <span>Distribusi</span>
+                      <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                        Distribusi
                       </span>
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
                         {activeYear || '—'} <ArrowRight size={12} />
@@ -2459,9 +2446,8 @@ async function loadDashboardData() {
                 >
                   <div className="relative z-10 w-full">
                     <div className="flex items-center justify-between gap-2">
-                      <span className={`flex items-center gap-2 text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
-                        <Factory size={15} strokeWidth={1.85} className={isEditorial ? 'text-[#121212]' : 'text-[#204473]'} />
-                        <span>Produksi Lini 1</span>
+                      <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                        Produksi Lini 1
                       </span>
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
                         {activeYear || '—'} <ArrowRight size={12} />
@@ -2509,9 +2495,8 @@ async function loadDashboardData() {
                 >
                   <div className="relative z-10 w-full">
                     <div className="flex items-center justify-between gap-2">
-                      <span className={`flex items-center gap-2 text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
-                        <Globe2 size={15} strokeWidth={1.85} className={isEditorial ? 'text-[#121212]' : 'text-[#204473]'} />
-                        <span>Harga Global</span>
+                      <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                        Harga Global
                       </span>
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
                         {operationalSnapshots.harga.totalMarkets} Pasar <ArrowRight size={12} />
@@ -2858,4 +2843,3 @@ async function loadDashboardData() {
 }
 
 export default App
-
