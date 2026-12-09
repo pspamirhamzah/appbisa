@@ -1,5 +1,6 @@
 import { type SyntheticEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
+import * as XLSX from 'xlsx'
 import {
     Activity,
     AlertCircle,
@@ -1592,7 +1593,7 @@ export default function ModulOperasional({
     // =====================================================
     // EXPORT CSV (MENGIKUTI MODE TABEL & FILTER AKTIF)
     // =====================================================
-    function handleExportCsv() {
+    function handleExportExcel() {
         let headers: string[] = []
         let rows: (string | number)[][] = []
 
@@ -1717,20 +1718,21 @@ export default function ModulOperasional({
             ])
         }
 
-        const escapeCell = (v: string | number) => {
-            const s = String(v ?? '')
-            return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-        }
-        const csv = [headers, ...rows].map((row) => row.map(escapeCell).join(',')).join('\n')
-        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
+        const aoa = [headers, ...rows]
+        const ws = XLSX.utils.aoa_to_sheet(aoa)
+        ws['!cols'] = headers.map((h, colIdx) => {
+            const maxLen = Math.max(
+                String(h).length,
+                ...rows.map((r) => String(r[colIdx] ?? '').length),
+            )
+            return { wch: Math.min(Math.max(maxLen + 3, 10), 34) }
+        })
+        const wb = XLSX.utils.book_new()
+        const sheetName = modul.slice(0, 31)
+        XLSX.utils.book_append_sheet(wb, ws, sheetName)
         const slug = modul.toLowerCase().replace(/\s+/g, '-')
         const tabSuffix = modul === 'Penjualan' ? `-${salesTab.toLowerCase()}` : modul === 'Stok' ? `-${stockTab.toLowerCase()}` : ''
-        a.href = url
-        a.download = `${slug}${tabSuffix}-${activeYear || 'semua'}.csv`
-        a.click()
-        URL.revokeObjectURL(url)
+        XLSX.writeFile(wb, `${slug}${tabSuffix}-${activeYear || 'semua'}.xlsx`)
     }
 
     // =====================================================
@@ -3462,14 +3464,18 @@ export default function ModulOperasional({
 
                             <button
                                 type="button"
-                                aria-label="Export CSV"
-                                title="Export CSV"
-                                onClick={handleExportCsv}
+                                aria-label="Export Excel"
+                                title="Export Excel (.xlsx)"
+                                onClick={handleExportExcel}
                                 disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : modul === 'Stok' ? stockMatrix.rows.length === 0 : modul === 'Distribusi' ? distMatrix.rows.length === 0 : modul === 'Lini 1' ? lini1Matrix.totalProduksi === 0 && lini1Matrix.grandPengeluaran === 0 : hargaMatrix.rows.length === 0}
-                                className="hidden items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 sm:inline-flex"
+                                className={`hidden items-center gap-1.5 border px-3.5 py-2 text-xs font-semibold transition disabled:opacity-40 sm:inline-flex ${
+                                    isEditorial
+                                        ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
+                                        : 'rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50'
+                                }`}
                             >
                                 <Download size={15} />
-                                <span>Export CSV</span>
+                                <span>Export Excel</span>
                             </button>
                         </div>
                     </div>
