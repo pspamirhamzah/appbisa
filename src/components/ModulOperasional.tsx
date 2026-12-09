@@ -298,7 +298,7 @@ export default function ModulOperasional({
     selectedSector,
     selectedProduct,
     userRole,
-    chartTheme = 'klasik',
+    chartTheme = 'kapsul',
     colorMode = 'light',
     chartAnimation = true,
     onDataUpdated,
