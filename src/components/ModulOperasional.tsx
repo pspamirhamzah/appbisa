@@ -148,6 +148,8 @@ export default function ModulOperasional({
         isKorporasi: boolean
         monthIdx: number
         recordId: string
+        kemasan?: string
+        lini1Field?: 'PRODUKSI' | 'CURAH' | 'SUBSIDI' | 'NON_SUBSIDI'
     } | null>(null)
     const [editTonase, setEditTonase] = useState('')
     const [editSaving, setEditSaving] = useState(false)
@@ -770,9 +772,14 @@ export default function ModulOperasional({
             return {
                 rows: [] as Array<{
                     label: string
+                    wilayahId: string
                     all: number[]
                     truk: number[]
                     kapal: number[]
+                    trukIds: string[]
+                    kapalIds: string[]
+                    trukKemasan: string[]
+                    kapalKemasan: string[]
                     totalAll: number
                     totalTruk: number
                     totalKapal: number
@@ -785,23 +792,49 @@ export default function ModulOperasional({
                 grandKapal: 0,
             }
         }
-        const byProv: Record<string, { all: number[]; truk: number[]; kapal: number[] }> = {}
+        const byProv: Record<
+            string,
+            {
+                wilayahId: string
+                all: number[]
+                truk: number[]
+                kapal: number[]
+                trukIds: string[]
+                kapalIds: string[]
+                trukKemasan: string[]
+                kapalKemasan: string[]
+            }
+        > = {}
         filtered.forEach((r) => {
             const m = Number(txt(r.PERIODE).slice(5, 7))
             if (m < 1 || m > 12) return
             const label = r.WILAYAH_ID ? regionName(r.WILAYAH_ID) : 'LAINNYA'
             if (!byProv[label]) {
                 byProv[label] = {
+                    wilayahId: txt(r.WILAYAH_ID),
                     all: Array.from({ length: 12 }, () => 0),
                     truk: Array.from({ length: 12 }, () => 0),
                     kapal: Array.from({ length: 12 }, () => 0),
+                    trukIds: Array.from({ length: 12 }, () => ''),
+                    kapalIds: Array.from({ length: 12 }, () => ''),
+                    trukKemasan: Array.from({ length: 12 }, () => 'INBAG'),
+                    kapalKemasan: Array.from({ length: 12 }, () => 'INBAG'),
                 }
             }
             const val = num(r.TONASE)
             const tr = txt(r.TRANSPORTASI).toUpperCase()
+            const recId = txt(r.RECORD_ID)
+            const kem = txt(r.KEMASAN).toUpperCase() || 'INBAG'
             byProv[label].all[m - 1] += val
-            if (tr === 'TRUK') byProv[label].truk[m - 1] += val
-            else if (tr === 'KAPAL') byProv[label].kapal[m - 1] += val
+            if (tr === 'TRUK') {
+                byProv[label].truk[m - 1] += val
+                if (recId) byProv[label].trukIds[m - 1] = recId
+                byProv[label].trukKemasan[m - 1] = kem
+            } else if (tr === 'KAPAL') {
+                byProv[label].kapal[m - 1] += val
+                if (recId) byProv[label].kapalIds[m - 1] = recId
+                byProv[label].kapalKemasan[m - 1] = kem
+            }
         })
 
         const totalsAll = Array.from({ length: 12 }, () => 0)
@@ -820,7 +853,20 @@ export default function ModulOperasional({
                 totalsTruk[i] += d.truk[i]
                 totalsKapal[i] += d.kapal[i]
             }
-            return { label, all: d.all, truk: d.truk, kapal: d.kapal, totalAll, totalTruk, totalKapal }
+            return {
+                label,
+                wilayahId: d.wilayahId,
+                all: d.all,
+                truk: d.truk,
+                kapal: d.kapal,
+                trukIds: d.trukIds,
+                kapalIds: d.kapalIds,
+                trukKemasan: d.trukKemasan,
+                kapalKemasan: d.kapalKemasan,
+                totalAll,
+                totalTruk,
+                totalKapal,
+            }
         })
 
         rows.sort((a, b) => {
@@ -961,6 +1007,7 @@ export default function ModulOperasional({
         const curah = Array.from({ length: 12 }, () => 0)
         const sub = Array.from({ length: 12 }, () => 0)
         const nonsub = Array.from({ length: 12 }, () => 0)
+        const recordIds = Array.from({ length: 12 }, () => '')
 
         if (modul === 'Lini 1') {
             filtered.forEach((r) => {
@@ -970,31 +1017,38 @@ export default function ModulOperasional({
                 curah[m - 1] += num(r.CURAH)
                 sub[m - 1] += num(r.SUBSIDI)
                 nonsub[m - 1] += num(r.NON_SUBSIDI)
+                const recId = txt(r.RECORD_ID)
+                if (recId) recordIds[m - 1] = recId
             })
         }
 
         const sum = (arr: number[]) => arr.reduce((s, v) => s + v, 0)
         const hasCurah = curah.some((v) => v > 0)
-        const rows = [
+        const rows: Array<{
+            key: 'PRODUKSI' | 'CURAH' | 'SUBSIDI' | 'NON_SUBSIDI'
+            label: string
+            months: number[]
+            total: number
+        }> = [
             { key: 'PRODUKSI', label: 'Produksi', months: prod, total: sum(prod) },
-            ...(hasCurah ? [{ key: 'CURAH', label: 'Curah', months: curah, total: sum(curah) }] : []),
+            ...(hasCurah ? [{ key: 'CURAH' as const, label: 'Curah', months: curah, total: sum(curah) }] : []),
             { key: 'SUBSIDI', label: 'Subsidi (Inbag)', months: sub, total: sum(sub) },
             { key: 'NON_SUBSIDI', label: 'Non-Subsidi (Inbag)', months: nonsub, total: sum(nonsub) },
         ]
         const totalsPengeluaran = MONTHS.map((_, i) => curah[i] + sub[i] + nonsub[i])
         const grandPengeluaran = sum(totalsPengeluaran)
-        return { rows, prod, curah, sub, nonsub, hasCurah, totalsPengeluaran, grandPengeluaran, totalProduksi: sum(prod) }
+        return { rows, prod, curah, sub, nonsub, recordIds, hasCurah, totalsPengeluaran, grandPengeluaran, totalProduksi: sum(prod) }
     }, [modul, filtered])
 
     const hargaMatrix = useMemo(() => {
         if (modul !== 'Harga Global') {
             return {
-                rows: [] as Array<{ label: string; months: (number | null)[]; avg: number }>,
+                rows: [] as Array<{ label: string; months: (number | null)[]; recordIds: string[]; avg: number }>,
                 avgByMonth: Array.from({ length: 12 }, () => null as number | null),
                 grandAvg: 0,
             }
         }
-        const byMarket: Record<string, { sums: number[]; counts: number[] }> = {}
+        const byMarket: Record<string, { sums: number[]; counts: number[]; recordIds: string[] }> = {}
         filtered.forEach((r) => {
             const m = Number(txt(r.PERIODE).slice(5, 7))
             if (m < 1 || m > 12) return
@@ -1003,9 +1057,12 @@ export default function ModulOperasional({
                 byMarket[label] = {
                     sums: Array.from({ length: 12 }, () => 0),
                     counts: Array.from({ length: 12 }, () => 0),
+                    recordIds: Array.from({ length: 12 }, () => ''),
                 }
             }
             const val = num(r.HARGA)
+            const recId = txt(r.RECORD_ID)
+            if (recId) byMarket[label].recordIds[m - 1] = recId
             if (val > 0) {
                 byMarket[label].sums[m - 1] += val
                 byMarket[label].counts[m - 1] += 1
@@ -1016,7 +1073,7 @@ export default function ModulOperasional({
             const months = d.sums.map((s, i) => (d.counts[i] > 0 ? s / d.counts[i] : null))
             const valid = months.filter((v): v is number => v !== null)
             const avg = valid.length > 0 ? valid.reduce((a, b) => a + b, 0) / valid.length : 0
-            return { label, months, avg }
+            return { label, months, recordIds: d.recordIds, avg }
         })
 
         rows.sort((a, b) => {
@@ -1770,10 +1827,20 @@ export default function ModulOperasional({
         /^\d{4}$/.test(activeYear) &&
         Boolean(activeProduct) &&
         ((modul === 'Penjualan' && (salesTab === 'REALISASI' || salesTab === 'ALOKASI')) ||
-            (modul === 'Stok' && (stockTab === 'AKTUAL' || stockTab === 'SAFETY')))
+            (modul === 'Stok' && (stockTab === 'AKTUAL' || stockTab === 'SAFETY')) ||
+            (modul === 'Distribusi' && (distTab === 'TRUK' || distTab === 'KAPAL')) ||
+            (modul === 'Lini 1' && lini1Tab === 'TONASE') ||
+            (modul === 'Harga Global' && hargaTab === 'HARGA'))
 
     function openCellEdit(
-        row: { label: string; wilayahId: string; pasar?: string; isKorporasi?: boolean },
+        row: {
+            label: string
+            wilayahId: string
+            pasar?: string
+            isKorporasi?: boolean
+            kemasan?: string
+            lini1Field?: 'PRODUKSI' | 'CURAH' | 'SUBSIDI' | 'NON_SUBSIDI'
+        },
         monthIdx: number,
         currentVal: number,
         recordId: string,
@@ -1788,6 +1855,8 @@ export default function ModulOperasional({
             isKorporasi: Boolean(row.isKorporasi),
             monthIdx,
             recordId,
+            kemasan: row.kemasan,
+            lini1Field: row.lini1Field,
         })
     }
 
@@ -1796,12 +1865,16 @@ export default function ModulOperasional({
         if (!editingCell || !canInlineEdit) return
         const parsed = editTonase.trim() === '' ? 0 : Number(editTonase.replace(',', '.'))
         if (!Number.isFinite(parsed) || parsed < 0) {
-            setEditError('Masukkan angka tonase yang valid (>= 0).')
+            setEditError(
+                modul === 'Harga Global'
+                    ? 'Masukkan angka harga yang valid (>= 0).'
+                    : 'Masukkan angka tonase yang valid (>= 0).',
+            )
             return
         }
 
         const periodeStr = `${activeYear}-${String(editingCell.monthIdx + 1).padStart(2, '0')}`
-        let sheet: 'PENJUALAN' | 'KORPORASI' | 'STOK' = 'PENJUALAN'
+        let sheet: 'PENJUALAN' | 'KORPORASI' | 'STOK' | 'DISTRIBUSI' | 'LINI_1' | 'HARGA_GLOBAL' = 'PENJUALAN'
         let item: DataRecord
 
         if (modul === 'Stok') {
@@ -1814,6 +1887,39 @@ export default function ModulOperasional({
                 WILAYAH_ID: editingCell.wilayahId,
                 JENIS_STOK: stockTab === 'SAFETY' ? 'SAFETY' : 'AKTUAL',
                 TONASE: parsed,
+            }
+        } else if (modul === 'Distribusi') {
+            sheet = 'DISTRIBUSI'
+            item = {
+                ...(editingCell.recordId ? { RECORD_ID: editingCell.recordId } : {}),
+                PERIODE: periodeStr,
+                WILAYAH_ID: editingCell.wilayahId,
+                SEKTOR_ID: activeSector,
+                PRODUK_ID: activeProduct,
+                KEMASAN: editingCell.kemasan || 'INBAG',
+                TRANSPORTASI: distTab === 'KAPAL' ? 'KAPAL' : 'TRUK',
+                TONASE: parsed,
+            }
+        } else if (modul === 'Lini 1') {
+            sheet = 'LINI_1'
+            const mIdx = editingCell.monthIdx
+            item = {
+                ...(editingCell.recordId ? { RECORD_ID: editingCell.recordId } : {}),
+                PERIODE: periodeStr,
+                PRODUK_ID: activeProduct,
+                PRODUKSI: editingCell.lini1Field === 'PRODUKSI' ? parsed : lini1Matrix.prod[mIdx],
+                CURAH: editingCell.lini1Field === 'CURAH' ? parsed : lini1Matrix.curah[mIdx],
+                SUBSIDI: editingCell.lini1Field === 'SUBSIDI' ? parsed : lini1Matrix.sub[mIdx],
+                NON_SUBSIDI: editingCell.lini1Field === 'NON_SUBSIDI' ? parsed : lini1Matrix.nonsub[mIdx],
+            }
+        } else if (modul === 'Harga Global') {
+            sheet = 'HARGA_GLOBAL'
+            item = {
+                ...(editingCell.recordId ? { RECORD_ID: editingCell.recordId } : {}),
+                PERIODE: periodeStr,
+                PRODUK: activeProduct,
+                WILAYAH_PASAR: editingCell.pasar,
+                HARGA: parsed,
             }
         } else if (editingCell.isKorporasi) {
             sheet = 'KORPORASI'
@@ -3110,14 +3216,35 @@ export default function ModulOperasional({
                                                     </button>
                                                     {isOpen && (
                                                         <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
-                                                            {MONTHS_UPPER.map((m, idx) => (
-                                                                <div key={m} className="rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center">
-                                                                    <div className="text-[10px] font-semibold text-slate-400">{m}</div>
-                                                                    <div className="mt-0.5 text-xs font-bold tabular-nums text-slate-800">
-                                                                        {arr[idx] > 0 ? fmt(arr[idx], 0) : '-'}
-                                                                    </div>
-                                                                </div>
-                                                            ))}
+                                                            {MONTHS_UPPER.map((m, idx) => {
+                                                                const recId = distTab === 'TRUK' ? row.trukIds[idx] : distTab === 'KAPAL' ? row.kapalIds[idx] : ''
+                                                                const kem = distTab === 'TRUK' ? row.trukKemasan[idx] : distTab === 'KAPAL' ? row.kapalKemasan[idx] : 'INBAG'
+                                                                return (
+                                                                    <button
+                                                                        key={m}
+                                                                        type="button"
+                                                                        disabled={!canInlineEdit}
+                                                                        onClick={() =>
+                                                                            openCellEdit(
+                                                                                { label: row.label, wilayahId: row.wilayahId, kemasan: kem },
+                                                                                idx,
+                                                                                arr[idx],
+                                                                                recId,
+                                                                            )
+                                                                        }
+                                                                        className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${
+                                                                            canInlineEdit
+                                                                                ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                                : 'cursor-default'
+                                                                        }`}
+                                                                    >
+                                                                        <div className="text-[10px] font-semibold text-slate-400">{m}</div>
+                                                                        <div className="mt-0.5 text-xs font-bold tabular-nums text-slate-800">
+                                                                            {arr[idx] > 0 ? fmt(arr[idx], 0) : '-'}
+                                                                        </div>
+                                                                    </button>
+                                                                )
+                                                            })}
                                                         </div>
                                                     )}
                                                 </div>
@@ -3185,16 +3312,34 @@ export default function ModulOperasional({
                                                             <span className="font-semibold text-slate-800">{row.label}</span>
                                                         </div>
                                                     </td>
-                                                    {MONTHS_UPPER.map((m, idx) => (
-                                                        <td
-                                                            key={m}
-                                                            className={`px-2.5 py-3 text-right tabular-nums ${
-                                                                arr[idx] === 0 ? 'text-slate-300' : 'font-medium text-slate-700'
-                                                            }`}
-                                                        >
-                                                            {arr[idx] > 0 ? fmt(arr[idx], 0) : '-'}
-                                                        </td>
-                                                    ))}
+                                                    {MONTHS_UPPER.map((m, idx) => {
+                                                        const recId = distTab === 'TRUK' ? row.trukIds[idx] : distTab === 'KAPAL' ? row.kapalIds[idx] : ''
+                                                        const kem = distTab === 'TRUK' ? row.trukKemasan[idx] : distTab === 'KAPAL' ? row.kapalKemasan[idx] : 'INBAG'
+                                                        return (
+                                                            <td
+                                                                key={m}
+                                                                onClick={() =>
+                                                                    canInlineEdit &&
+                                                                    openCellEdit(
+                                                                        { label: row.label, wilayahId: row.wilayahId, kemasan: kem },
+                                                                        idx,
+                                                                        arr[idx],
+                                                                        recId,
+                                                                    )
+                                                                }
+                                                                title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
+                                                                className={`px-2.5 py-3 text-right tabular-nums transition ${
+                                                                    arr[idx] === 0 ? 'text-slate-300' : 'font-medium text-slate-700'
+                                                                } ${
+                                                                    canInlineEdit
+                                                                        ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:font-bold hover:text-[#204473]'
+                                                                        : ''
+                                                                }`}
+                                                            >
+                                                                {arr[idx] > 0 ? fmt(arr[idx], 0) : '-'}
+                                                            </td>
+                                                        )
+                                                    })}
                                                     <td className="border-l border-slate-200/70 bg-[#204473]/[0.03] px-4 py-3 text-right font-bold tabular-nums text-slate-900">
                                                         {tot > 0 ? fmt(tot, 0) : '-'}
                                                     </td>
@@ -3298,14 +3443,31 @@ export default function ModulOperasional({
                                                             const v = row.months[idx]
                                                             const p = lini1Matrix.prod[idx]
                                                             return (
-                                                                <div key={m} className="rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center">
+                                                                <button
+                                                                    key={m}
+                                                                    type="button"
+                                                                    disabled={!canInlineEdit}
+                                                                    onClick={() =>
+                                                                        openCellEdit(
+                                                                            { label: row.label, wilayahId: '', lini1Field: row.key },
+                                                                            idx,
+                                                                            v,
+                                                                            lini1Matrix.recordIds[idx],
+                                                                        )
+                                                                    }
+                                                                    className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${
+                                                                        canInlineEdit
+                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                            : 'cursor-default'
+                                                                    }`}
+                                                                >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
                                                                     <div className="mt-0.5 text-xs font-bold tabular-nums text-slate-800">
                                                                         {lini1Tab === 'PCT'
                                                                             ? p > 0 ? `${fmt((v / p) * 100, 0)}%` : '-'
                                                                             : v > 0 ? fmt(v, 0) : '-'}
                                                                     </div>
-                                                                </div>
+                                                                </button>
                                                             )
                                                         })}
                                                     </div>
@@ -3353,8 +3515,22 @@ export default function ModulOperasional({
                                                         return (
                                                             <td
                                                                 key={m}
-                                                                className={`px-2.5 py-3 text-right tabular-nums ${
+                                                                onClick={() =>
+                                                                    canInlineEdit &&
+                                                                    openCellEdit(
+                                                                        { label: row.label, wilayahId: '', lini1Field: row.key },
+                                                                        idx,
+                                                                        v,
+                                                                        lini1Matrix.recordIds[idx],
+                                                                    )
+                                                                }
+                                                                title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
+                                                                className={`px-2.5 py-3 text-right tabular-nums transition ${
                                                                     isEmpty ? 'text-slate-300' : 'font-medium text-slate-700'
+                                                                } ${
+                                                                    canInlineEdit
+                                                                        ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:font-bold hover:text-[#204473]'
+                                                                        : ''
                                                                 }`}
                                                             >
                                                                 {isEmpty ? '-' : lini1Tab === 'PCT' ? `${fmt((v / p) * 100, 0)}%` : fmt(v, 0)}
@@ -3447,7 +3623,24 @@ export default function ModulOperasional({
                                                             const prev = idx > 0 ? row.months[idx - 1] : null
                                                             const diff = curr !== null && prev !== null ? curr - prev : null
                                                             return (
-                                                                <div key={m} className="rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center">
+                                                                <button
+                                                                    key={m}
+                                                                    type="button"
+                                                                    disabled={!canInlineEdit}
+                                                                    onClick={() =>
+                                                                        openCellEdit(
+                                                                            { label: row.label, wilayahId: '', pasar: row.label },
+                                                                            idx,
+                                                                            curr ?? 0,
+                                                                            row.recordIds[idx],
+                                                                        )
+                                                                    }
+                                                                    className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${
+                                                                        canInlineEdit
+                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                            : 'cursor-default'
+                                                                    }`}
+                                                                >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
                                                                     <div className="mt-0.5 text-xs font-bold tabular-nums text-slate-800">
                                                                         {hargaTab === 'MOM'
@@ -3456,7 +3649,7 @@ export default function ModulOperasional({
                                                                                 : `${diff >= 0 ? '+' : '-'}$${fmt(Math.abs(diff), 0)}`
                                                                             : curr !== null ? `$${fmt(curr, 0)}` : '-'}
                                                                     </div>
-                                                                </div>
+                                                                </button>
                                                             )
                                                         })}
                                                     </div>
@@ -3530,7 +3723,17 @@ export default function ModulOperasional({
                                                     return (
                                                         <td
                                                             key={m}
-                                                            className={`px-2.5 py-3 text-right tabular-nums ${
+                                                            onClick={() =>
+                                                                canInlineEdit &&
+                                                                openCellEdit(
+                                                                    { label: row.label, wilayahId: '', pasar: row.label },
+                                                                    idx,
+                                                                    curr ?? 0,
+                                                                    row.recordIds[idx],
+                                                                )
+                                                            }
+                                                            title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
+                                                            className={`px-2.5 py-3 text-right tabular-nums transition ${
                                                                 isEmpty
                                                                     ? 'text-slate-300'
                                                                     : hargaTab === 'MOM' && diff !== null
@@ -3538,6 +3741,10 @@ export default function ModulOperasional({
                                                                           ? 'font-semibold text-[#3f832d]'
                                                                           : 'font-semibold text-rose-600'
                                                                       : 'font-medium text-slate-700'
+                                                            } ${
+                                                                canInlineEdit
+                                                                    ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:font-bold hover:text-[#204473]'
+                                                                    : ''
                                                             }`}
                                                         >
                                                             {isEmpty
@@ -3605,7 +3812,22 @@ export default function ModulOperasional({
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <div>
                                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#25A6D9]">
-                                    Edit Cepat {modul === 'Stok' ? (stockTab === 'SAFETY' ? 'Stok Safety' : 'Stok Aktual') : salesTab === 'REALISASI' ? 'Realisasi' : 'Alokasi'}
+                                    Edit Cepat{' '}
+                                    {modul === 'Stok'
+                                        ? stockTab === 'SAFETY'
+                                            ? 'Stok Safety'
+                                            : 'Stok Aktual'
+                                        : modul === 'Distribusi'
+                                          ? distTab === 'KAPAL'
+                                              ? 'Distribusi Kapal'
+                                              : 'Distribusi Truk'
+                                          : modul === 'Lini 1'
+                                            ? 'Lini 1'
+                                            : modul === 'Harga Global'
+                                              ? 'Harga Global'
+                                              : salesTab === 'REALISASI'
+                                                ? 'Realisasi'
+                                                : 'Alokasi'}
                                 </div>
                                 <h3 className="text-base font-bold text-slate-900">{editingCell.label}</h3>
                             </div>
@@ -3622,9 +3844,11 @@ export default function ModulOperasional({
                             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
                                 {MONTHS[editingCell.monthIdx]} {activeYear}
                             </span>
-                            <span className="rounded-full bg-[#25A6D9]/15 px-2.5 py-1 text-[#204473]">
-                                {sectorName(activeSector)}
-                            </span>
+                            {activeSector && (
+                                <span className="rounded-full bg-[#25A6D9]/15 px-2.5 py-1 text-[#204473]">
+                                    {sectorName(activeSector)}
+                                </span>
+                            )}
                             <span className="rounded-full bg-[#25A6D9]/15 px-2.5 py-1 text-[#204473]">
                                 {productName(activeProduct)}
                             </span>
@@ -3632,15 +3856,17 @@ export default function ModulOperasional({
 
                         <div className="mt-4">
                             <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-                                Tonase (ton)
+                                {modul === 'Harga Global' ? 'Harga (USD / ton)' : 'Tonase (ton)'}
                             </label>
                             <input
-                                type="number"
-                                step="any"
-                                min="0"
+                                type="text"
+                                inputMode="decimal"
                                 autoFocus
                                 value={editTonase}
-                                onChange={(e) => setEditTonase(e.target.value)}
+                                onChange={(e) => {
+                                    const v = e.target.value.replace(/[^0-9.,]/g, '')
+                                    setEditTonase(v)
+                                }}
                                 placeholder="0"
                                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-right text-base font-bold tabular-nums text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
                             />
