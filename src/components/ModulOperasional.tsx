@@ -27,7 +27,7 @@ import {
     Warehouse,
     X,
 } from 'lucide-react'
-import { batchSaveClosing, type DataRecord } from '../lib/api'
+import { batchSaveClosing, type DataRecord, type DataTabPermission } from '../lib/api'
 
 export type ModulType =
     | 'Penjualan'
@@ -46,6 +46,7 @@ interface ModulOperasionalProps {
     selectedSector?: string
     selectedProduct?: string
     userRole?: 'ADMIN' | 'USER'
+    allowedTabs?: DataTabPermission[]
     chartTheme?: ChartTheme
     colorMode?: ColorMode
     chartAnimation?: boolean
@@ -298,6 +299,7 @@ export default function ModulOperasional({
     selectedSector,
     selectedProduct,
     userRole,
+    allowedTabs,
     chartTheme = 'kapsul',
     colorMode = 'light',
     chartAnimation = true,
@@ -2388,8 +2390,22 @@ export default function ModulOperasional({
         return alok > 0 ? `${fmt(pct, 1)}%` : '-'
     }
 
+    const requiredEditTab: DataTabPermission | null =
+        modul === 'Penjualan' && isKorporasiMode
+            ? 'Korporasi'
+            : modul === 'Penjualan' ||
+                modul === 'Stok' ||
+                modul === 'Distribusi' ||
+                modul === 'Lini 1' ||
+                modul === 'Harga Global'
+              ? modul
+              : null
+    const hasModuleEditAccess =
+        requiredEditTab !== null && (!allowedTabs || allowedTabs.includes(requiredEditTab))
+
     const canInlineEdit =
         userRole === 'ADMIN' &&
+        hasModuleEditAccess &&
         /^\d{4}$/.test(activeYear) &&
         Boolean(activeProduct) &&
         ((modul === 'Penjualan' && (salesTab === 'REALISASI' || salesTab === 'ALOKASI')) ||
