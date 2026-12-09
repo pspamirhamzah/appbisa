@@ -2645,7 +2645,7 @@ export default function ModulOperasional({
                         slate: 'text-[#204473]',
                         amber: 'text-[#F2A341]',
                         teal: 'text-[#55A63F]',
-                        rose: 'text-[#fb7185]',
+                        rose: 'text-rose-500',
                     }[c.tone]
                     const hasYtd = typeof c.ytdGrowth === 'number'
                     const isUp = (c.ytdGrowth ?? 0) >= 0
@@ -2655,13 +2655,9 @@ export default function ModulOperasional({
                             key={c.label}
                             className={`appbisa-enter appbisa-delay-${Math.min(idx + 1, 4)} group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#25A6D9]/40 hover:shadow-md sm:p-5`}
                         >
-                            <CardIcon
-                                aria-hidden="true"
-                                strokeWidth={1.35}
-                                className={`pointer-events-none absolute -right-3 -top-3 h-20 w-20 -rotate-12 opacity-[0.09] transition-transform duration-300 group-hover:scale-105 sm:-right-3.5 sm:-top-3.5 sm:h-24 sm:w-24 ${toneColor}`}
-                            />
-                            <div className="relative z-10">
+                            <div className="flex items-center justify-between gap-2">
                                 <span className="text-xs font-semibold text-slate-500">{c.label}</span>
+                                <CardIcon size={15} strokeWidth={1.8} className={`shrink-0 opacity-75 ${toneColor}`} />
                             </div>
 
                             <div className="mt-2.5 font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums text-[#204473] sm:mt-3 sm:text-2xl">
@@ -2674,7 +2670,7 @@ export default function ModulOperasional({
                             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                                 {c.statusBadge ? (
                                     <span
-                                        className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                        className={`inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-bold ${
                                             c.statusBadge.positive
                                                 ? 'bg-[#55A63F]/15 text-[#3f832d]'
                                                 : 'bg-rose-50 text-rose-600'
@@ -2685,7 +2681,7 @@ export default function ModulOperasional({
                                     </span>
                                 ) : hasYtd ? (
                                     <span
-                                        className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                                        className={`inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums ${
                                             isUp ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-rose-50 text-rose-600'
                                         }`}
                                     >
