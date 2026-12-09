@@ -170,7 +170,6 @@ function applyChartTheme(
     if (!option) return option
     const isDark = colorMode === 'dark'
     const isEditorial = chartTheme === 'klasik'
-    const isEditorial = chartTheme === 'klasik'
     const axisLabelColor = isDark ? '#94a3b8' : '#64748b'
     const axisLineColor = isDark ? 'rgba(148,163,184,0.2)' : '#e2e8f0'
     const splitLineColor = isDark ? 'rgba(148,163,184,0.1)' : '#f1f5f9'
@@ -506,6 +505,8 @@ export default function ModulOperasional({
     products,
     regions,
 }: ModulOperasionalProps) {
+    const isDark = colorMode === 'dark'
+    const isEditorial = chartTheme === 'klasik'
     const [filterSector, setFilterSector] = useState('')
     const [filterProduct, setFilterProduct] = useState('')
     const [salesTab, setSalesTab] = useState<SalesTableTab>('REALISASI')
