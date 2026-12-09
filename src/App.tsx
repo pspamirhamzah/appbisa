@@ -315,7 +315,7 @@ function App() {
   const [selectedProvince, setSelectedProvince] = useState('NASIONAL')
   const [chartTheme, setChartTheme] = useState<ChartTheme>(() => {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('appbisa_chart_theme') : null
-    return saved === 'dot-matrix' || saved === 'kapsul' || saved === 'minimalis' ? saved : 'klasik'
+    return saved === 'klasik' || saved === 'dot-matrix' || saved === 'minimalis' ? saved : 'kapsul'
   })
   const [colorMode, setColorMode] = useState<ColorMode>(() => {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('appbisa_color_mode') : null
@@ -1951,7 +1951,7 @@ async function loadDashboardData() {
                   <button
                     type="button"
                     onClick={() => {
-                      setChartTheme('klasik')
+                      setChartTheme('kapsul')
                       setColorMode('light')
                       setChartAnimation(true)
                     }}
@@ -2007,7 +2007,7 @@ async function loadDashboardData() {
                           [
                             { id: 'klasik', title: 'Klasik Korporat', desc: 'Batang tegas & garis area' },
                             { id: 'dot-matrix', title: 'Dot Matrix', desc: 'Tumpukan titik modern' },
-                            { id: 'kapsul', title: 'Kapsul Track', desc: 'Batang pil dengan latar' },
+                            { id: 'kapsul', title: 'Kapsul Track (Default)', desc: 'Batang pil dengan latar' },
                             { id: 'minimalis', title: 'Area Minimalis', desc: 'Kurva halus & titik puncak' },
                           ] as const
                         ).map((t) => {
