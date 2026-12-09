@@ -95,6 +95,7 @@ function MgmtInteractiveButton({
   loading = false,
   loadingText = 'Menyimpan...',
   className = '',
+  dotClass = 'bg-[#204473]',
   fillClass = 'bg-[#204473]',
   hoverTextClass = 'text-white',
   disabled,
@@ -104,6 +105,7 @@ function MgmtInteractiveButton({
   icon?: React.ReactNode
   loading?: boolean
   loadingText?: string
+  dotClass?: string
   fillClass?: string
   hoverTextClass?: string
 }) {
@@ -122,13 +124,14 @@ function MgmtInteractiveButton({
         <>
           <span
             aria-hidden="true"
-            className={`pointer-events-none absolute left-3 top-1/2 h-2 w-2 -translate-y-1/2 scale-100 rounded-full opacity-0 transition-[transform,opacity] duration-300 ease-out will-change-transform group-hover:scale-[28] group-hover:opacity-100 ${fillClass}`}
+            className={`pointer-events-none absolute left-1/2 top-1/2 aspect-square w-[145%] -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full opacity-0 transition-[transform,opacity] duration-300 ease-out will-change-transform group-hover:scale-100 group-hover:opacity-100 group-active:scale-100 group-active:opacity-100 ${fillClass}`}
           />
-          <span className="relative z-10 inline-flex items-center gap-1.5 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-5 group-hover:opacity-0">
+          <span className="relative z-10 inline-flex items-center gap-2 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-6 group-hover:opacity-0 group-active:translate-x-6 group-active:opacity-0">
+            <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
             {icon}
             <span>{text}</span>
           </span>
-          <span className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 -translate-x-4 opacity-0 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-0 group-hover:opacity-100 ${hoverTextClass}`}>
+          <span className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 -translate-x-5 opacity-0 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-active:translate-x-0 group-active:opacity-100 ${hoverTextClass}`}>
             <span>{text}</span>
             <ArrowRight size={14} />
           </span>
@@ -1907,8 +1910,10 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
                     loadingText="Menyimpan..."
                     icon={<Save size={13} />}
                     onClick={() => void handleConfirmExcelSave()}
-                    fillClass="bg-[#468b33]"
-                    className="bg-[#55A63F] px-4 py-1.5 text-xs font-bold text-white shadow-xs"
+                    dotClass="bg-white"
+                    fillClass="bg-white"
+                    hoverTextClass="text-[#3f832d]"
+                    className="border border-[#55A63F] bg-[#55A63F] px-4 py-1.5 text-xs font-bold text-white shadow-xs"
                   />
                 </div>
               </div>
