@@ -1707,18 +1707,18 @@ export default function ManajemenData() {
             <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#25A6D9]/25 bg-[#25A6D9]/10 px-3.5 py-2.5 text-xs text-[#204473]">
               <AlertCircle size={15} className="mt-0.5 shrink-0 text-[#25A6D9]" />
               <span>
-                <span className="font-bold">Khusus input {activeTab}:</span>{' '}
+                <span className="font-bold">Khusus {activeTab}:</span>{' '}
                 {activeTab === 'Penjualan'
-                  ? 'Template & upload berisi sheet Realisasi dan Alokasi (kolom TAHUN, SEKTOR, PRODUK, PROVINSI, JAN–DES).'
+                  ? 'Sheet Realisasi & Alokasi (TAHUN, SEKTOR, PRODUK, PROVINSI, JAN–DES).'
                   : activeTab === 'Stok'
-                    ? 'Template & upload berisi sheet Aktual dan Safety (kolom TAHUN, SEKTOR, PRODUK, PROVINSI, JAN–DES).'
+                    ? 'Sheet Aktual & Safety (TAHUN, SEKTOR, PRODUK, PROVINSI, JAN–DES).'
                     : activeTab === 'Korporasi'
-                      ? 'Template & upload berisi sheet Realisasi dan Alokasi (kolom TAHUN, PRODUK, PASAR, JAN–DES).'
+                      ? 'Sheet Realisasi & Alokasi (TAHUN, PRODUK, PASAR, JAN–DES).'
                       : activeTab === 'Distribusi'
-                        ? 'Template & upload berisi sheet Truk dan Kapal (kolom TAHUN, SEKTOR, PRODUK, KEMASAN, PROVINSI, JAN–DES).'
+                        ? 'Sheet Truk & Kapal (TAHUN, SEKTOR, PRODUK, KEMASAN, PROVINSI, JAN–DES).'
                         : activeTab === 'Lini 1'
-                          ? 'Template & upload berisi kolom PERIODE, PRODUK, PRODUKSI, CURAH, SUBSIDI, dan NON_SUBSIDI.'
-                          : 'Template & upload berisi kolom TAHUN, PRODUK, WILAYAH_PASAR, JAN–DES.'}
+                          ? 'Kolom PERIODE, PRODUK, PRODUKSI, CURAH, SUBSIDI, dan NON_SUBSIDI.'
+                          : 'Kolom TAHUN, PRODUK, WILAYAH_PASAR, dan JAN–DES.'}
               </span>
             </div>
 
