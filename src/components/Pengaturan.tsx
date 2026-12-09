@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import {
     AlertCircle, CheckCircle2, KeyRound, LoaderCircle, Plus,
-    RefreshCw, Shield, UserCheck, UserPlus, UserX, X,
+    RefreshCw, Shield, SlidersHorizontal, UserCheck, UserPlus, UserX, X,
 } from 'lucide-react'
 import {
-    getUsers, createUserAccount, toggleUserStatus, resetUserPassword,
+    ALL_DATA_TABS,
+    getUsers, createUserAccount, toggleUserStatus, resetUserPassword, updateUserPermissions,
+    type DataTabPermission,
     type ManagedUser,
 } from '../lib/api'
 
@@ -20,6 +22,11 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
     const [displayName, setDisplayName] = useState('')
     const [password, setPassword] = useState('')
     const [role, setRole] = useState<'USER' | 'ADMIN'>('USER')
+    const [createTabs, setCreateTabs] = useState<DataTabPermission[]>([...ALL_DATA_TABS])
+
+    const [accessTarget, setAccessTarget] = useState<ManagedUser | null>(null)
+    const [editRole, setEditRole] = useState<'USER' | 'ADMIN'>('ADMIN')
+    const [editTabs, setEditTabs] = useState<DataTabPermission[]>([])
 
     const [resetTarget, setResetTarget] = useState<ManagedUser | null>(null)
     const [newPassword, setNewPassword] = useState('')
@@ -42,6 +49,18 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
         void loadUsers()
     }, [])
 
+    function toggleTabSelection(
+        tab: DataTabPermission,
+        list: DataTabPermission[],
+        setter: (next: DataTabPermission[]) => void
+    ) {
+        if (list.includes(tab)) {
+            setter(list.filter((item) => item !== tab))
+        } else {
+            setter([...list, tab])
+        }
+    }
+
     async function handleCreateUser(e: FormEvent<HTMLFormElement>) {
         e.preventDefault()
         setError('')
@@ -53,6 +72,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                 display_name: displayName.trim(),
                 password,
                 role,
+                allowed_tabs: role === 'ADMIN' ? createTabs : [],
             })
             if (!res.success) throw new Error(res.message || 'Gagal membuat akun.')
             setNotice(res.message || 'Akun berhasil dibuat.')
@@ -61,9 +81,46 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
             setDisplayName('')
             setPassword('')
             setRole('USER')
+            setCreateTabs([...ALL_DATA_TABS])
             await loadUsers()
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Gagal membuat akun.')
+        } finally {
+            setSaving(false)
+        }
+    }
+
+    function openAccessModal(u: ManagedUser) {
+        setError('')
+        setAccessTarget(u)
+        setEditRole(u.role)
+        setEditTabs(
+            Array.isArray(u.allowed_tabs)
+                ? u.allowed_tabs
+                : u.role === 'ADMIN'
+                    ? [...ALL_DATA_TABS]
+                    : []
+        )
+    }
+
+    async function handleSaveAccess(e: FormEvent<HTMLFormElement>) {
+        e.preventDefault()
+        if (!accessTarget) return
+        setSaving(true)
+        setError('')
+        setNotice('')
+        try {
+            const res = await updateUserPermissions(
+                accessTarget.id,
+                editRole,
+                editRole === 'ADMIN' ? editTabs : []
+            )
+            if (!res.success) throw new Error(res.message || 'Gagal memperbarui hak akses.')
+            setNotice(res.message || `Hak akses @${accessTarget.username} diperbarui.`)
+            setAccessTarget(null)
+            await loadUsers()
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Gagal memperbarui hak akses.')
         } finally {
             setSaving(false)
         }
@@ -111,10 +168,10 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
         <div className="space-y-6">
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div>
-                    <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Sistem & Hak Akses</div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Khusus @admin · Sistem & Hak Akses</div>
                     <h1 className="text-2xl font-bold text-slate-900">Pengaturan & Manajemen Akun</h1>
                     <p className="mt-1 text-sm text-slate-500">
-                        Buat akun <strong>USER</strong> (hanya lihat dashboard & data operasional) atau <strong>ADMIN</strong>.
+                        Daftarkan akun <strong>USER</strong> (lihat saja) atau <strong>ADMIN</strong> dengan izin input/edit/hapus per bagian data.
                     </p>
                 </div>
                 <div className="flex gap-2">
@@ -128,7 +185,12 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                     </button>
                     <button
                         type="button"
-                        onClick={() => { setError(''); setModalOpen(true) }}
+                        onClick={() => {
+                            setError('')
+                            setRole('USER')
+                            setCreateTabs([...ALL_DATA_TABS])
+                            setModalOpen(true)
+                        }}
                         className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"
                     >
                         <Plus size={17} /> Buat Akun Baru
@@ -149,21 +211,29 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                 </div>
             )}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <div className="flex items-center gap-2 text-xs font-bold uppercase text-emerald-700">
-                        <Shield size={15} /> Hak Akses ADMIN
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase text-[#204473]">
+                        <Shield size={15} /> Super Admin (@admin)
                     </div>
                     <p className="mt-1.5 text-xs leading-5 text-slate-600">
-                        Akses penuh ke Dashboard, Modul Operasional, Tambah/Edit/Hapus data, Log Aktivitas, dan Manajemen Akun.
+                        Akses penuh ke seluruh data, Manajemen Akun, pengaturan izin PIC, dan menu Log Aktivitas.
+                    </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase text-emerald-700">
+                        <SlidersHorizontal size={15} /> ADMIN (PIC Data)
+                    </div>
+                    <p className="mt-1.5 text-xs leading-5 text-slate-600">
+                        Dapat input, edit, dan hapus hanya pada bagian data yang diizinkan oleh @admin.
                     </p>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                     <div className="flex items-center gap-2 text-xs font-bold uppercase text-blue-700">
-                        <UserCheck size={15} /> Hak Akses USER (Lihat Saja)
+                        <UserCheck size={15} /> USER (Lihat Saja)
                     </div>
                     <p className="mt-1.5 text-xs leading-5 text-slate-600">
-                        Hanya dapat melihat Dashboard dan Modul Operasional. Tidak dapat menambah, mengedit, atau menghapus data.
+                        Hanya dapat melihat Dashboard dan Data Operasional tanpa akses ubah data.
                     </p>
                 </div>
             </div>
@@ -178,12 +248,13 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[700px] text-left text-xs">
+                        <table className="w-full min-w-[820px] text-left text-xs">
                             <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
                                 <tr>
                                     <th className="px-4 py-3">Username</th>
                                     <th className="px-4 py-3">Nama Tampilan</th>
                                     <th className="px-4 py-3">Role</th>
+                                    <th className="px-4 py-3">Izin Input / Edit / Hapus</th>
                                     <th className="px-4 py-3">Status</th>
                                     <th className="px-4 py-3 text-center">Aksi</th>
                                 </tr>
@@ -192,14 +263,50 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                                 {users.map((u) => {
                                     const active = Number(u.is_active) === 1
                                     const isSelf = u.id === currentUserId
+                                    const isSuper = u.username.toLowerCase() === 'admin' || u.is_super_admin === true
+                                    const tabs = Array.isArray(u.allowed_tabs) ? u.allowed_tabs : []
                                     return (
                                         <tr key={u.id} className="border-t border-slate-100 hover:bg-slate-50/70">
                                             <td className="px-4 py-3 font-semibold text-slate-800">@{u.username}</td>
                                             <td className="px-4 py-3 text-slate-700">{u.display_name}</td>
                                             <td className="px-4 py-3">
-                                                <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${u.role === 'ADMIN' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}`}>
-                                                    {u.role}
-                                                </span>
+                                                {isSuper ? (
+                                                    <span className="rounded-full bg-[#204473]/10 px-2.5 py-1 text-[10px] font-bold text-[#204473]">
+                                                        SUPER ADMIN
+                                                    </span>
+                                                ) : (
+                                                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${u.role === 'ADMIN' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}`}>
+                                                        {u.role}
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                {isSuper ? (
+                                                    <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-700">
+                                                        Semua Data + Log + Akun
+                                                    </span>
+                                                ) : u.role !== 'ADMIN' ? (
+                                                    <span className="text-[11px] text-slate-400">Lihat saja</span>
+                                                ) : tabs.length === 0 ? (
+                                                    <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">
+                                                        Belum ada tab aktif
+                                                    </span>
+                                                ) : tabs.length === ALL_DATA_TABS.length ? (
+                                                    <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
+                                                        Semua ({ALL_DATA_TABS.length} tab)
+                                                    </span>
+                                                ) : (
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {tabs.map((tab) => (
+                                                            <span
+                                                                key={tab}
+                                                                className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700"
+                                                            >
+                                                                {tab}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </td>
                                             <td className="px-4 py-3">
                                                 <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${active ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
@@ -208,6 +315,17 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                                             </td>
                                             <td className="px-4 py-3">
                                                 <div className="flex justify-center gap-2">
+                                                    {!isSuper && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openAccessModal(u)}
+                                                            disabled={saving}
+                                                            title="Atur Hak Akses"
+                                                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-[#204473] hover:bg-slate-50"
+                                                        >
+                                                            <SlidersHorizontal size={13} /> Akses
+                                                        </button>
+                                                    )}
                                                     <button
                                                         type="button"
                                                         onClick={() => { setResetTarget(u); setNewPassword('') }}
@@ -217,7 +335,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                                                     >
                                                         <KeyRound size={13} /> Password
                                                     </button>
-                                                    {!isSelf && (
+                                                    {!isSelf && !isSuper && (
                                                         <button
                                                             type="button"
                                                             onClick={() => void handleToggle(u)}
@@ -260,13 +378,123 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                             <label className="block text-xs font-semibold text-slate-600">Role Akun
                                 <select value={role} onChange={(e) => setRole(e.target.value as 'USER' | 'ADMIN')} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal">
                                     <option value="USER">USER (Lihat saja — tanpa edit/tambah/hapus)</option>
-                                    <option value="ADMIN">ADMIN (Akses penuh)</option>
+                                    <option value="ADMIN">ADMIN (PIC Manajemen Data)</option>
                                 </select>
                             </label>
+                            {role === 'ADMIN' && (
+                                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                                    <div className="mb-2.5 flex items-center justify-between">
+                                        <span className="text-xs font-bold text-slate-700">Izin Input / Edit / Hapus Data</span>
+                                        <div className="flex gap-2 text-[11px] font-semibold">
+                                            <button type="button" onClick={() => setCreateTabs([...ALL_DATA_TABS])} className="text-[#25A6D9] hover:underline">Pilih Semua</button>
+                                            <span className="text-slate-300">|</span>
+                                            <button type="button" onClick={() => setCreateTabs([])} className="text-slate-500 hover:underline">Kosongkan</button>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {ALL_DATA_TABS.map((tab) => {
+                                            const checked = createTabs.includes(tab)
+                                            return (
+                                                <label
+                                                    key={tab}
+                                                    className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${
+                                                        checked
+                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                    }`}
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={checked}
+                                                        onChange={() => toggleTabSelection(tab, createTabs, setCreateTabs)}
+                                                        className="h-3.5 w-3.5 accent-[#204473]"
+                                                    />
+                                                    <span>{tab}</span>
+                                                </label>
+                                            )
+                                        })}
+                                    </div>
+                                </div>
+                            )}
                             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
                                 <button type="button" onClick={() => setModalOpen(false)} disabled={saving} className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-600">Batal</button>
                                 <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-5 py-2 text-sm font-semibold text-white">
                                     {saving && <LoaderCircle size={15} className="animate-spin" />} Simpan Akun
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {accessTarget && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4">
+                    <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl">
+                        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+                            <div className="flex items-center gap-2 font-bold text-slate-900">
+                                <SlidersHorizontal size={18} className="text-[#204473]" /> Atur Akses @{accessTarget.username}
+                            </div>
+                            <button type="button" onClick={() => !saving && setAccessTarget(null)} className="rounded-lg p-1 text-slate-400"><X size={18} /></button>
+                        </div>
+                        <form onSubmit={handleSaveAccess} className="space-y-4 p-5">
+                            <label className="block text-xs font-semibold text-slate-600">Role Akun
+                                <select
+                                    value={editRole}
+                                    onChange={(e) => {
+                                        const nextRole = e.target.value as 'USER' | 'ADMIN'
+                                        setEditRole(nextRole)
+                                        if (nextRole === 'ADMIN' && editTabs.length === 0) {
+                                            setEditTabs([...ALL_DATA_TABS])
+                                        }
+                                    }}
+                                    className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
+                                >
+                                    <option value="USER">USER (Lihat saja)</option>
+                                    <option value="ADMIN">ADMIN (PIC Manajemen Data)</option>
+                                </select>
+                            </label>
+                            {editRole === 'ADMIN' && (
+                                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                                    <div className="mb-2.5 flex items-center justify-between">
+                                        <span className="text-xs font-bold text-slate-700">Izin Input / Edit / Hapus Data</span>
+                                        <div className="flex gap-2 text-[11px] font-semibold">
+                                            <button type="button" onClick={() => setEditTabs([...ALL_DATA_TABS])} className="text-[#25A6D9] hover:underline">Pilih Semua</button>
+                                            <span className="text-slate-300">|</span>
+                                            <button type="button" onClick={() => setEditTabs([])} className="text-slate-500 hover:underline">Kosongkan</button>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {ALL_DATA_TABS.map((tab) => {
+                                            const checked = editTabs.includes(tab)
+                                            return (
+                                                <label
+                                                    key={tab}
+                                                    className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${
+                                                        checked
+                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                    }`}
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={checked}
+                                                        onChange={() => toggleTabSelection(tab, editTabs, setEditTabs)}
+                                                        className="h-3.5 w-3.5 accent-[#204473]"
+                                                    />
+                                                    <span>{tab}</span>
+                                                </label>
+                                            )
+                                        })}
+                                    </div>
+                                    <p className="mt-2.5 text-[11px] text-slate-500">
+                                        Tab yang tidak dicentang akan disembunyikan dari halaman Manajemen Data & Edit Cepat akun ini.
+                                    </p>
+                                </div>
+                            )}
+                            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                                <button type="button" onClick={() => setAccessTarget(null)} disabled={saving} className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-600">Batal</button>
+                                <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-5 py-2 text-sm font-semibold text-white">
+                                    {saving && <LoaderCircle size={15} className="animate-spin" />} Simpan Akses
                                 </button>
                             </div>
                         </form>
