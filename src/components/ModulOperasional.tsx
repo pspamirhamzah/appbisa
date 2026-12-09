@@ -2891,7 +2891,6 @@ export default function ModulOperasional({
             {/* KPI Ringkas (2 kolom di mobile, 4 kolom di desktop) */}
             <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${summaryCards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                 {summaryCards.map((c, idx) => {
-                    const CardIcon = c.icon
                     const hasYtd = typeof c.ytdGrowth === 'number'
                     const isUp = (c.ytdGrowth ?? 0) >= 0
                     const TrendIcon = isUp ? ArrowUpRight : ArrowDownRight
@@ -2911,25 +2910,16 @@ export default function ModulOperasional({
                                 isEditorial ? editorialTone : 'border-slate-200/90 bg-white hover:border-[#25A6D9]/40'
                             }`}
                         >
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-start justify-between gap-2">
                                 <span className={`text-xs font-semibold ${isHeroDark ? 'text-zinc-300' : 'text-slate-500'}`}>{c.label}</span>
-                                <CardIcon
-                                    size={17}
-                                    strokeWidth={1.85}
-                                    className={`shrink-0 ${
-                                        isHeroDark ? 'text-white/85' : isEditorial ? 'text-[#121212]' : 'text-[#204473]'
-                                    }`}
-                                />
+                                <ModulKpiMiniVisual idx={idx % 4} isEditorial={isEditorial} isHero={isHeroDark} isDark={isDark} />
                             </div>
 
-                            <div className="mt-2.5 flex items-end justify-between gap-2 sm:mt-3">
-                                <div className={`font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums sm:text-2xl ${isHeroDark ? 'text-white' : 'text-[#204473]'}`}>
-                                    {c.value}
-                                    {c.unit && (
-                                        <span className={`ml-1.5 text-xs font-semibold ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{c.unit}</span>
-                                    )}
-                                </div>
-                                <ModulKpiMiniVisual idx={idx % 4} isEditorial={isEditorial} isHero={isHeroDark} isDark={isDark} />
+                            <div className={`mt-2.5 font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums sm:mt-3 sm:text-2xl ${isHeroDark ? 'text-white' : 'text-[#204473]'}`}>
+                                {c.value}
+                                {c.unit && (
+                                    <span className={`ml-1.5 text-xs font-semibold ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{c.unit}</span>
+                                )}
                             </div>
 
                             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
