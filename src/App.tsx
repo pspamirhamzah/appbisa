@@ -768,6 +768,18 @@ function App() {
     window.localStorage.setItem('appbisa_chart_theme', chartTheme)
   }, [chartTheme])
 
+  useLayoutEffect(() => {
+    const activeBtn = sidebarBtnRefs.current[activePage]
+    if (!activeBtn) return
+    const nextTop = activeBtn.offsetTop
+    const nextHeight = activeBtn.offsetHeight
+    setSidebarIndicator((prev) =>
+      prev.top === nextTop && prev.height === nextHeight && prev.ready
+        ? prev
+        : { top: nextTop, height: nextHeight, ready: true },
+    )
+  }, [activePage, sidebarOpen, user?.role])
+
   useEffect(() => {
     window.localStorage.setItem('appbisa_color_mode', colorMode)
     document.documentElement.dataset.theme = colorMode
@@ -1665,18 +1677,6 @@ async function loadDashboardData() {
   const showProductDock =
     (showSectorChips || activePage === 'Lini 1' || activePage === 'Harga Global') && availableProducts.length > 0
   const isEditorial = chartTheme === 'klasik'
-
-  useLayoutEffect(() => {
-    const activeBtn = sidebarBtnRefs.current[activePage]
-    if (!activeBtn) return
-    const nextTop = activeBtn.offsetTop
-    const nextHeight = activeBtn.offsetHeight
-    setSidebarIndicator((prev) =>
-      prev.top === nextTop && prev.height === nextHeight && prev.ready
-        ? prev
-        : { top: nextTop, height: nextHeight, ready: true },
-    )
-  }, [activePage, sidebarOpen, user?.role])
 
   return (
     <div
