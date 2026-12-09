@@ -637,7 +637,7 @@ function applyDashboardChartTheme(
 function AnimatedNumber({
   value,
   formatter,
-  duration = 420,
+  duration = 180,
 }: {
   value: number
   formatter: (n: number) => string
@@ -2068,7 +2068,6 @@ async function loadDashboardData() {
                   const data = item.data
                   const growth = data.growth
                   const positive = growth !== null && growth >= 0
-                  const delayClass = `appbisa-delay-${Math.min(kpiIdx + 1, 4)}`
                   const isHeroDark = isEditorial && kpiIdx === 0
                   const editorialToneClass =
                     kpiIdx === 0
@@ -2082,7 +2081,7 @@ async function loadDashboardData() {
                   return (
                     <section
                       key={item.title}
-                      className={`appbisa-enter ${delayClass} relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-6 ${
+                      className={`relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-6 ${
                         isEditorial ? editorialToneClass : 'border-slate-200 bg-white'
                       }`}
                     >
