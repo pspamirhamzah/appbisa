@@ -2818,7 +2818,7 @@ export default function ModulOperasional({
                     return (
                         <div
                             key={c.label}
-                            className={`appbisa-enter appbisa-delay-${Math.min(idx + 1, 4)} group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-5 ${
+                            className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-5 ${
                                 isEditorial ? editorialTone : 'border-slate-200/90 bg-white hover:border-[#25A6D9]/40'
                             }`}
                         >
