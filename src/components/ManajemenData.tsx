@@ -1,3 +1,4 @@
+import type React from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react'
 import * as XLSX from 'xlsx'
 import {
@@ -16,6 +17,7 @@ import {
   Save,
   Search,
   Trash2,
+  ArrowRight,
   Upload,
   X,
 } from 'lucide-react'
@@ -85,6 +87,55 @@ function fmtPeriod(p: unknown): string {
 function getMasterRows(masters: Record<string, DataRecord[]>, key: string): DataRecord[] {
   const found = Object.keys(masters).find((k) => k.trim().toUpperCase() === key.toUpperCase())
   return found ? masters[found] ?? [] : []
+}
+
+function MgmtInteractiveButton({
+  text,
+  icon,
+  loading = false,
+  loadingText = 'Menyimpan...',
+  className = '',
+  fillClass = 'bg-[#204473]',
+  hoverTextClass = 'text-white',
+  disabled,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  text: string
+  icon?: React.ReactNode
+  loading?: boolean
+  loadingText?: string
+  fillClass?: string
+  hoverTextClass?: string
+}) {
+  return (
+    <button
+      disabled={disabled || loading}
+      className={`group relative inline-flex cursor-pointer items-center justify-center overflow-hidden rounded-full font-semibold transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      {...props}
+    >
+      {loading ? (
+        <span className="relative z-10 inline-flex items-center gap-1.5">
+          <LoaderCircle size={14} className="animate-spin" />
+          <span>{loadingText}</span>
+        </span>
+      ) : (
+        <>
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute left-3 top-1/2 h-2 w-2 -translate-y-1/2 scale-100 rounded-full opacity-0 transition-[transform,opacity] duration-300 ease-out will-change-transform group-hover:scale-[28] group-hover:opacity-100 ${fillClass}`}
+          />
+          <span className="relative z-10 inline-flex items-center gap-1.5 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-5 group-hover:opacity-0">
+            {icon}
+            <span>{text}</span>
+          </span>
+          <span className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 -translate-x-4 opacity-0 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-0 group-hover:opacity-100 ${hoverTextClass}`}>
+            <span>{text}</span>
+            <ArrowRight size={14} />
+          </span>
+        </>
+      )}
+    </button>
+  )
 }
 
 function SlidingMgmtPill<T extends string>({
@@ -1792,14 +1843,14 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
                   <Download size={14} />
                   <span>Unduh Template</span>
                 </button>
-                <button
+                <MgmtInteractiveButton
                   type="button"
+                  text="Upload Excel"
+                  icon={<Upload size={14} />}
                   onClick={() => excelInputRef.current?.click()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#25A6D9]/40 bg-[#25A6D9]/10 px-3 py-2 text-xs font-semibold text-[#204473] transition hover:bg-[#25A6D9]/20"
-                >
-                  <Upload size={14} />
-                  <span>Upload Excel</span>
-                </button>
+                  fillClass="bg-[#204473]"
+                  className="border border-[#25A6D9]/40 bg-[#25A6D9]/10 px-4 py-2 text-xs text-[#204473]"
+                />
               </div>
             </div>
 
@@ -1849,15 +1900,16 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
                   >
                     Batal
                   </button>
-                  <button
+                  <MgmtInteractiveButton
                     type="button"
+                    text="Simpan Data Excel"
+                    loading={excelSaving}
+                    loadingText="Menyimpan..."
+                    icon={<Save size={13} />}
                     onClick={() => void handleConfirmExcelSave()}
-                    disabled={excelSaving}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#55A63F] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[#468b33] disabled:opacity-50"
-                  >
-                    {excelSaving ? <LoaderCircle size={13} className="animate-spin" /> : <Save size={13} />}
-                    {excelSaving ? 'Menyimpan...' : 'Simpan Data Excel'}
-                  </button>
+                    fillClass="bg-[#468b33]"
+                    className="bg-[#55A63F] px-4 py-1.5 text-xs font-bold text-white shadow-xs"
+                  />
                 </div>
               </div>
             )}
