@@ -2246,6 +2246,7 @@ async function loadDashboardData() {
       )}
     </div>
   )
+  
 }
 
 export default App
