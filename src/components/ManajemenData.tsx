@@ -87,8 +87,18 @@ function getMasterRows(masters: Record<string, DataRecord[]>, key: string): Data
   return found ? masters[found] ?? [] : []
 }
 
-export default function ManajemenData() {
-  const [activeTab, setActiveTab] = useState<TabName>('Penjualan')
+export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[] }) {
+  const visibleTabs = useMemo(
+    () => (allowedTabs ? TABS.filter((t) => allowedTabs.includes(t)) : TABS),
+    [allowedTabs]
+  )
+  const [activeTab, setActiveTab] = useState<TabName>(() => visibleTabs[0] ?? 'Penjualan')
+
+  useEffect(() => {
+    if (visibleTabs.length > 0 && !visibleTabs.includes(activeTab)) {
+      setActiveTab(visibleTabs[0])
+    }
+  }, [visibleTabs, activeTab])
   const [mode, setMode] = useState<ModeName>('DAFTAR')
 
   const [loading, setLoading] = useState(true)
@@ -1314,12 +1324,20 @@ export default function ManajemenData() {
 
   const nonCorporateSectors = sectors.filter((s) => txt(s.SEKTOR_ID) !== 'SEC003')
 
+  if (visibleTabs.length === 0) {
+    return (
+      <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-sm">
+        Akun Anda belum memiliki akses input atau edit data. Hubungi <span className="font-bold text-[#204473]">@admin</span> untuk mengatur hak akses.
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-5">
       {/* Tab Sheet (1-baris geser di HP) + Segmented Toggle ala Android */}
       <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-3 sm:flex-row sm:items-center">
         <div className="-mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-          {TABS.map((tab) => (
+          {visibleTabs.map((tab) => (
             <button
               key={tab}
               type="button"
