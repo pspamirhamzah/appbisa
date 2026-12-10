@@ -172,9 +172,8 @@ function InteractiveHoverButton({
   loading = false,
   loadingText = 'Memproses...',
   className = '',
-  dotClass = 'bg-white',
-  fillClass = 'bg-white',
-  hoverTextClass = 'text-[#204473]',
+  fillClass = 'bg-[#204473]',
+  hoverTextClass = 'text-white',
   icon,
   disabled,
   ...props
@@ -200,19 +199,20 @@ function InteractiveHoverButton({
         </span>
       ) : (
         <>
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute left-1/2 top-1/2 aspect-square w-[145%] -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full opacity-0 transition-[transform,opacity] duration-300 ease-out will-change-transform group-hover:scale-100 group-hover:opacity-100 group-active:scale-100 group-active:opacity-100 ${fillClass}`}
-          />
-          <span className="relative z-10 inline-flex items-center gap-2.5 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-8 group-hover:opacity-0 group-active:translate-x-8 group-active:opacity-0">
-            <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+          <span className="relative z-10 inline-flex items-center gap-2.5 pl-4 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-10 group-hover:opacity-0 group-active:translate-x-10 group-active:opacity-0">
             {icon}
             <span>{text}</span>
           </span>
-          <span className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 -translate-x-6 opacity-0 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-active:translate-x-0 group-active:opacity-100 ${hoverTextClass}`}>
+          <span
+            className={`pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-2 -translate-x-10 opacity-0 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-0 group-hover:opacity-100 group-active:translate-x-0 group-active:opacity-100 ${hoverTextClass}`}
+          >
             <span>{text}</span>
             <ArrowRight size={15} />
           </span>
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute left-[36%] top-1/2 h-2 w-2 -translate-y-1/2 scale-100 rounded-full transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform group-hover:scale-[75] group-active:scale-[75] ${fillClass}`}
+          />
         </>
       )}
     </button>
@@ -1647,14 +1647,13 @@ async function loadDashboardData() {
 
               <InteractiveHoverButton
                 type="submit"
-                text="Masuk ke Dashboard"
+                text="Masuk"
                 loading={loginLoading}
                 loadingText="Memproses Login..."
                 disabled={!loginUsername.trim() || !loginPassword}
-                dotClass="bg-white"
-                fillClass="bg-white"
-                hoverTextClass="text-[#204473]"
-                className="w-full border border-[#204473] bg-[#204473] py-3.5 text-sm text-white shadow-md shadow-[#204473]/20"
+                fillClass="bg-[#204473]"
+                hoverTextClass="text-white"
+                className="w-full border border-[#25A6D9]/40 bg-[#25A6D9]/10 py-3.5 text-sm text-[#204473] shadow-xs hover:border-[#204473]"
               />
             </form>
 
