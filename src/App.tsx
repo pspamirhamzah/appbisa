@@ -2031,42 +2031,26 @@ async function loadDashboardData() {
                 onClick={() => setSidebarOpen(true)}
                 aria-label="Buka menu navigasi"
                 title="Menu Navigasi"
-                className={`group relative isolate inline-flex h-[46px] w-[46px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200/80 bg-white/95 text-slate-700 shadow-md shadow-slate-900/5 sm:backdrop-blur-md transition-all duration-500 active:scale-95 ${
-                  sidebarOpen ? 'sm:w-[116px] border-transparent shadow-none' : 'sm:hover:w-[116px] sm:hover:border-transparent sm:hover:shadow-none'
+                className={`group inline-flex h-[46px] w-[46px] shrink-0 cursor-pointer items-center justify-center rounded-full border shadow-md sm:backdrop-blur-md transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-95 ${
+                  sidebarOpen
+                    ? isEditorial
+                      ? 'scale-105 border-[#121212] bg-[#121212] text-white shadow-lg shadow-black/20'
+                      : 'scale-105 border-[#204473] bg-[#204473] text-white shadow-lg shadow-[#204473]/25'
+                    : isEditorial
+                      ? 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#121212] hover:bg-[#121212] hover:text-white hover:shadow-lg hover:shadow-black/20'
+                      : 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#204473] hover:bg-[#204473] hover:text-white hover:shadow-lg hover:shadow-[#204473]/25'
                 }`}
               >
-                {/* Solid sidebar color background on hover / open */}
-                <span
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 18 18"
+                  fill="none"
                   aria-hidden="true"
-                  className={`pointer-events-none absolute inset-0 rounded-full transition-opacity duration-500 ${
-                    isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'
-                  } ${sidebarOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
-                />
-                {/* Soft glow underneath */}
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute top-[6px] inset-x-0 -z-10 h-full rounded-full blur-[12px] transition-opacity duration-500 ${
-                    isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'
-                  } ${sidebarOpen ? 'opacity-35' : 'opacity-0 group-hover:opacity-35'}`}
-                />
-                {/* Icon (=) */}
-                <span
-                  className={`relative z-10 transition-all duration-500 delay-0 ${
-                    sidebarOpen ? 'text-white sm:scale-0' : 'group-hover:text-white sm:group-hover:scale-0'
-                  }`}
+                  className="transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:scale-110"
                 >
-                  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                    <path d="M3 6.5H15M3 11.5H15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                  </svg>
-                </span>
-                {/* Label (Menu) */}
-                <span
-                  className={`pointer-events-none absolute z-10 hidden font-['Plus_Jakarta_Sans'] text-sm font-bold text-white transition-all duration-500 sm:inline-block ${
-                    sidebarOpen ? 'scale-100 delay-150' : 'scale-0 group-hover:scale-100 group-hover:delay-150'
-                  }`}
-                >
-                  Menu
-                </span>
+                  <path d="M3 6.5H15M3 11.5H15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
               </button>
 
               {/* 2a. Mobile: Floating Pill Sektor berdampingan dengan Menu */}
