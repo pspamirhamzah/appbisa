@@ -1543,10 +1543,62 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500">
-          <LoaderCircle size={22} className="mr-2.5 animate-spin text-emerald-700" />
-          Memuat data terbaru...
-        </div>
+        <section
+          aria-busy="true"
+          aria-label="Memuat data manajemen"
+          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+        >
+          <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center">
+            <div className="appbisa-shimmer h-5 w-48 rounded-lg" />
+            <div className="appbisa-shimmer h-9 w-full rounded-xl sm:w-64" />
+          </div>
+
+          <div className="space-y-2.5 p-3 md:hidden">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="appbisa-shimmer h-4 w-36 rounded-md" />
+                    <div className="appbisa-shimmer h-3 w-24 rounded-md" />
+                  </div>
+                  <div className="appbisa-shimmer h-6 w-16 rounded-full" />
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t border-slate-200/70 pt-2.5">
+                  <div className="appbisa-shimmer h-5 w-24 rounded-md" />
+                  <div className="flex gap-1.5">
+                    <div className="appbisa-shimmer h-7 w-14 rounded-lg" />
+                    <div className="appbisa-shimmer h-7 w-14 rounded-lg" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
+            <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-3">
+              <div className="grid grid-cols-6 gap-4">
+                {[0, 1, 2, 3, 4, 5].map((c) => (
+                  <div key={c} className="appbisa-shimmer h-3.5 w-20 rounded-md" />
+                ))}
+              </div>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {[0, 1, 2, 3, 4, 5, 6].map((r) => (
+                <div key={r} className="grid grid-cols-6 items-center gap-4 px-4 py-3.5">
+                  <div className="appbisa-shimmer h-4 w-20 rounded-md" />
+                  <div className="appbisa-shimmer h-4 w-28 rounded-md" />
+                  <div className="appbisa-shimmer h-4 w-24 rounded-md" />
+                  <div className="appbisa-shimmer h-4 w-20 rounded-md" />
+                  <div className="appbisa-shimmer h-4 w-16 rounded-md" />
+                  <div className="flex justify-end gap-1.5">
+                    <div className="appbisa-shimmer h-7 w-14 rounded-lg" />
+                    <div className="appbisa-shimmer h-7 w-14 rounded-lg" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
       ) : mode === 'DAFTAR' ? (
         /* MODE DAFTAR (DEFAULT) + EDIT & HAPUS */
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
