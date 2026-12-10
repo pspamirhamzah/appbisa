@@ -209,7 +209,7 @@ function InteractiveHoverButton({
           </div>
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute left-[20%] top-[40%] h-2 w-2 scale-[1] rounded-lg transition-all duration-300 group-hover:left-[0%] group-hover:top-[0%] group-hover:h-full group-hover:w-full group-hover:scale-[1.8] group-active:left-[0%] group-active:top-[0%] group-active:h-full group-active:w-full group-active:scale-[1.8] ${fillClass}`}
+            className={`pointer-events-none absolute left-[26%] top-[40%] h-2 w-2 scale-[1] rounded-lg transition-all duration-300 group-hover:left-[0%] group-hover:top-[0%] group-hover:h-full group-hover:w-full group-hover:scale-[1.8] group-active:left-[0%] group-active:top-[0%] group-active:h-full group-active:w-full group-active:scale-[1.8] ${fillClass}`}
           />
         </>
       )}
@@ -1652,7 +1652,7 @@ async function loadDashboardData() {
                   disabled={!loginUsername.trim() || !loginPassword}
                   fillClass="bg-[#204473]"
                   hoverTextClass="text-white"
-                  className="w-36 border border-[#25A6D9]/40 bg-[#25A6D9]/10 p-2.5 text-sm text-[#204473] shadow-xs hover:border-[#204473]"
+                  className="w-44 border border-[#25A6D9]/40 bg-[#25A6D9]/10 px-5 py-2.5 text-sm text-[#204473] shadow-xs hover:border-[#204473]"
                 />
               </div>
             </form>
