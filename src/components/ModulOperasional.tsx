@@ -1437,6 +1437,8 @@ export default function ModulOperasional({
         const allSeries = selectedRow ? selectedRow.all : distMatrix.totalsAll
         const trukSeries = selectedRow ? selectedRow.truk : distMatrix.totalsTruk
         const kapalSeries = selectedRow ? selectedRow.kapal : distMatrix.totalsKapal
+        const inbagSeries = selectedRow ? selectedRow.inbag : distMatrix.totalsInbag
+        const curahSeries = selectedRow ? selectedRow.curah : distMatrix.totalsCurah
         const scopeLabel = activeDistScope === 'NASIONAL' ? 'Nasional' : activeDistScope
 
         return {
@@ -1448,11 +1450,15 @@ export default function ModulOperasional({
                     const tot = allSeries[idx] ?? 0
                     const trk = trukSeries[idx] ?? 0
                     const kpl = kapalSeries[idx] ?? 0
+                    const inb = inbagSeries[idx] ?? 0
+                    const crh = curahSeries[idx] ?? 0
                     return [
                         `<div style="font-weight:700;margin-bottom:4px">${MONTHS[idx]} ${activeYear || ''} · ${scopeLabel}</div>`,
                         `Total Distribusi: <b>${fmt(tot)} ton</b>`,
                         `Via Truk: <b>${fmt(trk)} ton</b>`,
                         `Via Kapal: <b>${fmt(kpl)} ton</b>`,
+                        `Kemasan Inbag: <b>${fmt(inb)} ton</b>`,
+                        `Kemasan Curah: <b>${fmt(crh)} ton</b>`,
                     ].join('<br/>')
                 },
             },
@@ -2680,7 +2686,7 @@ export default function ModulOperasional({
                 { label: 'Total Distribusi', value: fmt(total, 0), unit: 'ton', sub: `${distMatrix.rows.length} wilayah`, icon: Package, tone: 'emerald' },
                 { label: 'Via Truk', value: fmt(truk, 0), unit: 'ton', sub: `${total > 0 ? fmt((truk / total) * 100, 1) : 0}% porsi`, icon: TrendingUp, tone: 'slate' },
                 { label: 'Via Kapal', value: fmt(kapal, 0), unit: 'ton', sub: `${total > 0 ? fmt((kapal / total) * 100, 1) : 0}% porsi`, icon: Globe2, tone: 'teal' },
-                { label: 'Inbag / Curah', value: fmt(inbag, 0), unit: 'ton', sub: `Curah ${fmt(curah, 0)} ton (${total > 0 ? fmt((curah / total) * 100, 1) : 0}%)`, icon: Warehouse, tone: 'amber' },
+                { label: 'Inbag / Curah', value: fmt(inbag, 0), unit: 'ton', sub: `Curah ${fmt(curah, 0)} ton`, icon: Warehouse, tone: 'amber' },
             ]
         }
         if (modul === 'Lini 1') {
@@ -2995,7 +3001,7 @@ export default function ModulOperasional({
                     return (
                         <div
                             key={c.label}
-                            className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-5 ${
+                            className={`group relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-5 ${
                                 isEditorial ? editorialTone : 'border-slate-200/90 bg-white hover:border-[#25A6D9]/40'
                             }`}
                         >
@@ -3036,10 +3042,10 @@ export default function ModulOperasional({
                                         {fmt(c.ytdGrowth!, 1)}
                                         {c.ytdSuffix ?? '%'}
                                     </span>
-                                ) : (
+                                ) : !c.sub ? (
                                     <span className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-500' : 'text-slate-300'}`}>—</span>
-                                )}
-                                <span className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{c.sub}</span>
+                                ) : null}
+                                <span className={`truncate text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{c.sub}</span>
                             </div>
                         </div>
                     )
