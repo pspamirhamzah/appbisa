@@ -1846,14 +1846,14 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
                   <Download size={14} />
                   <span>Unduh Template</span>
                 </button>
-                <MgmtInteractiveButton
+                <button
                   type="button"
-                  text="Upload Excel"
-                  icon={<Upload size={14} />}
                   onClick={() => excelInputRef.current?.click()}
-                  fillClass="bg-[#204473]"
-                  className="border border-[#25A6D9]/40 bg-[#25A6D9]/10 px-4 py-2 text-xs text-[#204473]"
-                />
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#25A6D9]/40 bg-[#25A6D9]/10 px-3 py-2 text-xs font-semibold text-[#204473] transition hover:bg-[#25A6D9]/20"
+                >
+                  <Upload size={14} />
+                  <span>Upload Excel</span>
+                </button>
               </div>
             </div>
 
