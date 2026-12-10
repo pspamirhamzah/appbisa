@@ -68,7 +68,7 @@ interface ModulOperasionalProps {
 type SortDir = 'asc' | 'desc'
 type SalesTableTab = 'REALISASI' | 'ALOKASI' | 'CAPAIAN'
 type StockTableTab = 'AKTUAL' | 'SAFETY' | 'RASIO'
-type DistTableTab = 'ALL' | 'TRUK' | 'KAPAL'
+type DistTableTab = 'ALL' | 'TRUK' | 'KAPAL' | 'INBAG' | 'CURAH'
 type Lini1TableTab = 'TONASE' | 'PCT'
 type HargaTableTab = 'HARGA' | 'MOM'
 
@@ -1254,6 +1254,8 @@ export default function ModulOperasional({
                     all: number[]
                     truk: number[]
                     kapal: number[]
+                    inbag: number[]
+                    curah: number[]
                     trukIds: string[]
                     kapalIds: string[]
                     trukKemasan: string[]
@@ -1261,13 +1263,19 @@ export default function ModulOperasional({
                     totalAll: number
                     totalTruk: number
                     totalKapal: number
+                    totalInbag: number
+                    totalCurah: number
                 }>,
                 totalsAll: Array.from({ length: 12 }, () => 0),
                 totalsTruk: Array.from({ length: 12 }, () => 0),
                 totalsKapal: Array.from({ length: 12 }, () => 0),
+                totalsInbag: Array.from({ length: 12 }, () => 0),
+                totalsCurah: Array.from({ length: 12 }, () => 0),
                 grandAll: 0,
                 grandTruk: 0,
                 grandKapal: 0,
+                grandInbag: 0,
+                grandCurah: 0,
             }
         }
         const byProv: Record<
@@ -1277,6 +1285,8 @@ export default function ModulOperasional({
                 all: number[]
                 truk: number[]
                 kapal: number[]
+                inbag: number[]
+                curah: number[]
                 trukIds: string[]
                 kapalIds: string[]
                 trukKemasan: string[]
@@ -1293,6 +1303,8 @@ export default function ModulOperasional({
                     all: Array.from({ length: 12 }, () => 0),
                     truk: Array.from({ length: 12 }, () => 0),
                     kapal: Array.from({ length: 12 }, () => 0),
+                    inbag: Array.from({ length: 12 }, () => 0),
+                    curah: Array.from({ length: 12 }, () => 0),
                     trukIds: Array.from({ length: 12 }, () => ''),
                     kapalIds: Array.from({ length: 12 }, () => ''),
                     trukKemasan: Array.from({ length: 12 }, () => 'INBAG'),
@@ -1302,8 +1314,13 @@ export default function ModulOperasional({
             const val = num(r.TONASE)
             const tr = txt(r.TRANSPORTASI).toUpperCase()
             const recId = txt(r.RECORD_ID)
-            const kem = txt(r.KEMASAN).toUpperCase() || 'INBAG'
+            const kem = txt(r.KEMASAN).toUpperCase() === 'CURAH' ? 'CURAH' : 'INBAG'
             byProv[label].all[m - 1] += val
+            if (kem === 'CURAH') {
+                byProv[label].curah[m - 1] += val
+            } else {
+                byProv[label].inbag[m - 1] += val
+            }
             if (tr === 'TRUK') {
                 byProv[label].truk[m - 1] += val
                 if (recId) byProv[label].trukIds[m - 1] = recId
@@ -1318,18 +1335,26 @@ export default function ModulOperasional({
         const totalsAll = Array.from({ length: 12 }, () => 0)
         const totalsTruk = Array.from({ length: 12 }, () => 0)
         const totalsKapal = Array.from({ length: 12 }, () => 0)
+        const totalsInbag = Array.from({ length: 12 }, () => 0)
+        const totalsCurah = Array.from({ length: 12 }, () => 0)
 
         const rows = Object.entries(byProv).map(([label, d]) => {
             let totalAll = 0
             let totalTruk = 0
             let totalKapal = 0
+            let totalInbag = 0
+            let totalCurah = 0
             for (let i = 0; i < 12; i++) {
                 totalAll += d.all[i]
                 totalTruk += d.truk[i]
                 totalKapal += d.kapal[i]
+                totalInbag += d.inbag[i]
+                totalCurah += d.curah[i]
                 totalsAll[i] += d.all[i]
                 totalsTruk[i] += d.truk[i]
                 totalsKapal[i] += d.kapal[i]
+                totalsInbag[i] += d.inbag[i]
+                totalsCurah[i] += d.curah[i]
             }
             return {
                 label,
@@ -1337,6 +1362,8 @@ export default function ModulOperasional({
                 all: d.all,
                 truk: d.truk,
                 kapal: d.kapal,
+                inbag: d.inbag,
+                curah: d.curah,
                 trukIds: d.trukIds,
                 kapalIds: d.kapalIds,
                 trukKemasan: d.trukKemasan,
@@ -1344,6 +1371,8 @@ export default function ModulOperasional({
                 totalAll,
                 totalTruk,
                 totalKapal,
+                totalInbag,
+                totalCurah,
             }
         })
 
@@ -1353,16 +1382,40 @@ export default function ModulOperasional({
                     ? a.label.localeCompare(b.label, 'id')
                     : b.label.localeCompare(a.label, 'id')
             }
-            const va = distTab === 'TRUK' ? a.totalTruk : distTab === 'KAPAL' ? a.totalKapal : a.totalAll
-            const vb = distTab === 'TRUK' ? b.totalTruk : distTab === 'KAPAL' ? b.totalKapal : b.totalAll
+            const pick = (row: typeof a) =>
+                distTab === 'TRUK'
+                    ? row.totalTruk
+                    : distTab === 'KAPAL'
+                      ? row.totalKapal
+                      : distTab === 'INBAG'
+                        ? row.totalInbag
+                        : distTab === 'CURAH'
+                          ? row.totalCurah
+                          : row.totalAll
+            const va = pick(a)
+            const vb = pick(b)
             return matrixSortDir === 'asc' ? va - vb : vb - va
         })
 
         const grandAll = totalsAll.reduce((s, v) => s + v, 0)
         const grandTruk = totalsTruk.reduce((s, v) => s + v, 0)
         const grandKapal = totalsKapal.reduce((s, v) => s + v, 0)
+        const grandInbag = totalsInbag.reduce((s, v) => s + v, 0)
+        const grandCurah = totalsCurah.reduce((s, v) => s + v, 0)
 
-        return { rows, totalsAll, totalsTruk, totalsKapal, grandAll, grandTruk, grandKapal }
+        return {
+            rows,
+            totalsAll,
+            totalsTruk,
+            totalsKapal,
+            totalsInbag,
+            totalsCurah,
+            grandAll,
+            grandTruk,
+            grandKapal,
+            grandInbag,
+            grandCurah,
+        }
     }, [modul, filtered, regions, matrixSortKey, matrixSortDir, distTab])
 
     const activeDistScope =
@@ -1663,12 +1716,48 @@ export default function ModulOperasional({
             if (distMatrix.rows.length === 0) return
             headers = ['PROVINSI', ...MONTHS_UPPER, 'TOTAL']
             rows = distMatrix.rows.map((r) => {
-                const src = distTab === 'TRUK' ? r.truk : distTab === 'KAPAL' ? r.kapal : r.all
-                const tot = distTab === 'TRUK' ? r.totalTruk : distTab === 'KAPAL' ? r.totalKapal : r.totalAll
+                const src =
+                    distTab === 'TRUK'
+                        ? r.truk
+                        : distTab === 'KAPAL'
+                          ? r.kapal
+                          : distTab === 'INBAG'
+                            ? r.inbag
+                            : distTab === 'CURAH'
+                              ? r.curah
+                              : r.all
+                const tot =
+                    distTab === 'TRUK'
+                        ? r.totalTruk
+                        : distTab === 'KAPAL'
+                          ? r.totalKapal
+                          : distTab === 'INBAG'
+                            ? r.totalInbag
+                            : distTab === 'CURAH'
+                              ? r.totalCurah
+                              : r.totalAll
                 return [r.label, ...src.map((v) => Math.round(v)), Math.round(tot)]
             })
-            const totSrc = distTab === 'TRUK' ? distMatrix.totalsTruk : distTab === 'KAPAL' ? distMatrix.totalsKapal : distMatrix.totalsAll
-            const grandTot = distTab === 'TRUK' ? distMatrix.grandTruk : distTab === 'KAPAL' ? distMatrix.grandKapal : distMatrix.grandAll
+            const totSrc =
+                distTab === 'TRUK'
+                    ? distMatrix.totalsTruk
+                    : distTab === 'KAPAL'
+                      ? distMatrix.totalsKapal
+                      : distTab === 'INBAG'
+                        ? distMatrix.totalsInbag
+                        : distTab === 'CURAH'
+                          ? distMatrix.totalsCurah
+                          : distMatrix.totalsAll
+            const grandTot =
+                distTab === 'TRUK'
+                    ? distMatrix.grandTruk
+                    : distTab === 'KAPAL'
+                      ? distMatrix.grandKapal
+                      : distTab === 'INBAG'
+                        ? distMatrix.grandInbag
+                        : distTab === 'CURAH'
+                          ? distMatrix.grandCurah
+                          : distMatrix.grandAll
             rows.push(['TOTAL', ...totSrc.map((v) => Math.round(v)), Math.round(grandTot)])
         } else if (modul === 'Lini 1') {
             if (lini1Matrix.totalProduksi === 0 && lini1Matrix.grandPengeluaran === 0) return
@@ -2585,15 +2674,13 @@ export default function ModulOperasional({
             const total = distMatrix.grandAll
             const truk = distMatrix.grandTruk
             const kapal = distMatrix.grandKapal
-            const inbag = filtered
-                .filter((r) => txt(r.KEMASAN).toUpperCase() !== 'CURAH')
-                .reduce((s, r) => s + num(r.TONASE), 0)
-            const curah = total - inbag
+            const inbag = distMatrix.grandInbag
+            const curah = distMatrix.grandCurah
             return [
                 { label: 'Total Distribusi', value: fmt(total, 0), unit: 'ton', sub: `${distMatrix.rows.length} wilayah`, icon: Package, tone: 'emerald' },
                 { label: 'Via Truk', value: fmt(truk, 0), unit: 'ton', sub: `${total > 0 ? fmt((truk / total) * 100, 1) : 0}% porsi`, icon: TrendingUp, tone: 'slate' },
                 { label: 'Via Kapal', value: fmt(kapal, 0), unit: 'ton', sub: `${total > 0 ? fmt((kapal / total) * 100, 1) : 0}% porsi`, icon: Globe2, tone: 'teal' },
-                { label: 'Kemasan Inbag', value: fmt(inbag, 0), unit: 'ton', sub: `Curah ${fmt(curah, 0)} ton`, icon: Warehouse, tone: 'amber' },
+                { label: 'Inbag / Curah', value: fmt(inbag, 0), unit: 'ton', sub: `Curah ${fmt(curah, 0)} ton (${total > 0 ? fmt((curah / total) * 100, 1) : 0}%)`, icon: Warehouse, tone: 'amber' },
             ]
         }
         if (modul === 'Lini 1') {
@@ -3352,14 +3439,26 @@ export default function ModulOperasional({
                                             <span>{distMatrix.rows.length} wilayah</span>
                                             <span>·</span>
                                             <span>
-                                                {distTab === 'TRUK' ? 'Via Truk' : distTab === 'KAPAL' ? 'Via Kapal' : 'Total'}:{' '}
+                                                {distTab === 'TRUK'
+                                                    ? 'Via Truk'
+                                                    : distTab === 'KAPAL'
+                                                      ? 'Via Kapal'
+                                                      : distTab === 'INBAG'
+                                                        ? 'Kemasan Inbag'
+                                                        : distTab === 'CURAH'
+                                                          ? 'Kemasan Curah'
+                                                          : 'Total'}:{' '}
                                                 <strong className="text-[#204473]">
                                                     {fmt(
                                                         distTab === 'TRUK'
                                                             ? distMatrix.grandTruk
                                                             : distTab === 'KAPAL'
                                                               ? distMatrix.grandKapal
-                                                              : distMatrix.grandAll,
+                                                              : distTab === 'INBAG'
+                                                                ? distMatrix.grandInbag
+                                                                : distTab === 'CURAH'
+                                                                  ? distMatrix.grandCurah
+                                                                  : distMatrix.grandAll,
                                                         0,
                                                     )}{' '}
                                                     ton
@@ -3435,6 +3534,8 @@ export default function ModulOperasional({
                                         ['ALL', 'Semua'],
                                         ['TRUK', 'Truk'],
                                         ['KAPAL', 'Kapal'],
+                                        ['INBAG', 'Inbag'],
+                                        ['CURAH', 'Curah'],
                                     ]}
                                     activeId={distTab}
                                     onSelect={setDistTab}
@@ -4092,7 +4193,11 @@ export default function ModulOperasional({
                                                                     ? distMatrix.grandTruk
                                                                     : distTab === 'KAPAL'
                                                                       ? distMatrix.grandKapal
-                                                                      : distMatrix.grandAll,
+                                                                      : distTab === 'INBAG'
+                                                                        ? distMatrix.grandInbag
+                                                                        : distTab === 'CURAH'
+                                                                          ? distMatrix.grandCurah
+                                                                          : distMatrix.grandAll,
                                                                 0,
                                                             )}
                                                             <span className="ml-1 text-xs font-medium text-[#7dd3fc]">ton</span>
@@ -4114,7 +4219,11 @@ export default function ModulOperasional({
                                                                 ? distMatrix.totalsTruk[idx]
                                                                 : distTab === 'KAPAL'
                                                                   ? distMatrix.totalsKapal[idx]
-                                                                  : distMatrix.totalsAll[idx]
+                                                                  : distTab === 'INBAG'
+                                                                    ? distMatrix.totalsInbag[idx]
+                                                                    : distTab === 'CURAH'
+                                                                      ? distMatrix.totalsCurah[idx]
+                                                                      : distMatrix.totalsAll[idx]
                                                         return (
                                                             <div key={m} className="rounded-xl bg-white/10 px-2.5 py-2 text-center">
                                                                 <div className="text-[10px] font-semibold text-[#7dd3fc]">{m}</div>
@@ -4130,8 +4239,26 @@ export default function ModulOperasional({
 
                                         {distMatrix.rows.map((row, rIdx) => {
                                             const isOpen = Boolean(expandedCards[`dist_${row.label}`])
-                                            const arr = distTab === 'TRUK' ? row.truk : distTab === 'KAPAL' ? row.kapal : row.all
-                                            const tot = distTab === 'TRUK' ? row.totalTruk : distTab === 'KAPAL' ? row.totalKapal : row.totalAll
+                                            const arr =
+                                                distTab === 'TRUK'
+                                                    ? row.truk
+                                                    : distTab === 'KAPAL'
+                                                      ? row.kapal
+                                                      : distTab === 'INBAG'
+                                                        ? row.inbag
+                                                        : distTab === 'CURAH'
+                                                          ? row.curah
+                                                          : row.all
+                                            const tot =
+                                                distTab === 'TRUK'
+                                                    ? row.totalTruk
+                                                    : distTab === 'KAPAL'
+                                                      ? row.totalKapal
+                                                      : distTab === 'INBAG'
+                                                        ? row.totalInbag
+                                                        : distTab === 'CURAH'
+                                                          ? row.totalCurah
+                                                          : row.totalAll
                                             return (
                                                 <div
                                                     key={row.label}
@@ -4249,8 +4376,26 @@ export default function ModulOperasional({
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         {distMatrix.rows.map((row, rIdx) => {
-                                            const arr = distTab === 'TRUK' ? row.truk : distTab === 'KAPAL' ? row.kapal : row.all
-                                            const tot = distTab === 'TRUK' ? row.totalTruk : distTab === 'KAPAL' ? row.totalKapal : row.totalAll
+                                            const arr =
+                                                distTab === 'TRUK'
+                                                    ? row.truk
+                                                    : distTab === 'KAPAL'
+                                                      ? row.kapal
+                                                      : distTab === 'INBAG'
+                                                        ? row.inbag
+                                                        : distTab === 'CURAH'
+                                                          ? row.curah
+                                                          : row.all
+                                            const tot =
+                                                distTab === 'TRUK'
+                                                    ? row.totalTruk
+                                                    : distTab === 'KAPAL'
+                                                      ? row.totalKapal
+                                                      : distTab === 'INBAG'
+                                                        ? row.totalInbag
+                                                        : distTab === 'CURAH'
+                                                          ? row.totalCurah
+                                                          : row.totalAll
                                             return (
                                                 <tr key={row.label} className="transition-colors even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
                                                     <td className="px-4 py-3">
@@ -4316,7 +4461,11 @@ export default function ModulOperasional({
                                                             ? distMatrix.totalsTruk[idx]
                                                             : distTab === 'KAPAL'
                                                               ? distMatrix.totalsKapal[idx]
-                                                              : distMatrix.totalsAll[idx]
+                                                              : distTab === 'INBAG'
+                                                                ? distMatrix.totalsInbag[idx]
+                                                                : distTab === 'CURAH'
+                                                                  ? distMatrix.totalsCurah[idx]
+                                                                  : distMatrix.totalsAll[idx]
                                                     return (
                                                         <td key={m} className="px-2.5 py-3.5 text-right tabular-nums text-slate-800">
                                                             {v > 0 ? fmt(v, 0) : '-'}
@@ -4329,7 +4478,11 @@ export default function ModulOperasional({
                                                             ? distMatrix.grandTruk
                                                             : distTab === 'KAPAL'
                                                               ? distMatrix.grandKapal
-                                                              : distMatrix.grandAll,
+                                                              : distTab === 'INBAG'
+                                                                ? distMatrix.grandInbag
+                                                                : distTab === 'CURAH'
+                                                                  ? distMatrix.grandCurah
+                                                                  : distMatrix.grandAll,
                                                         0,
                                                     )}
                                                 </td>
@@ -4864,5 +5017,4 @@ export default function ModulOperasional({
             )}
         </div>
     )
-    
 }
