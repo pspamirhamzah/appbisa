@@ -1935,14 +1935,33 @@ async function loadDashboardData() {
                           setActivePage(item.label)
                           setSidebarOpen(false)
                         }}
-                        className={`relative z-10 flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-left text-[13px] transition-colors duration-200 ${
+                        className={`group relative z-10 flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-left text-[13px] transition-[transform,background-color,color,box-shadow] duration-200 ease-out ${
                           active
                             ? 'font-semibold text-white'
-                            : 'font-medium text-slate-700 hover:bg-slate-200/50 hover:text-slate-900'
+                            : colorMode === 'dark'
+                              ? isEditorial
+                                ? 'font-medium text-slate-300 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-[#242422] hover:text-white hover:shadow-sm'
+                                : 'font-medium text-slate-300 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-slate-800/90 hover:text-white hover:shadow-sm'
+                              : isEditorial
+                                ? 'font-medium text-slate-700 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-[#fcfcfb] hover:text-[#121212] hover:shadow-xs'
+                                : 'font-medium text-slate-700 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-white hover:text-[#204473] hover:shadow-xs'
                         }`}
                       >
-                        <Icon size={17} className={active ? 'text-white' : 'text-slate-500'} />
-                        <span>{item.label}</span>
+                        <Icon
+                          size={17}
+                          className={`transition-transform duration-200 ease-out ${
+                            active
+                              ? 'text-white'
+                              : colorMode === 'dark'
+                                ? 'text-slate-400 group-hover:scale-110 group-hover:text-white'
+                                : isEditorial
+                                  ? 'text-slate-500 group-hover:scale-110 group-hover:text-[#121212]'
+                                  : 'text-slate-500 group-hover:scale-110 group-hover:text-[#25A6D9]'
+                          }`}
+                        />
+                        <span className={`transition-transform duration-200 ease-out ${active ? '' : 'group-hover:translate-x-0.5'}`}>
+                          {item.label}
+                        </span>
                       </button>
                     )
                   })}
