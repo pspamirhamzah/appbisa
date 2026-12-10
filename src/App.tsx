@@ -1525,8 +1525,8 @@ async function loadDashboardData() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50">
         <div className="text-center">
-          <LoaderCircle size={38} className="mx-auto animate-spin text-emerald-700" />
-          <p className="mt-4 text-sm font-medium text-slate-600">Memeriksa sesi APP Bisa V2...</p>
+          <LoaderCircle size={38} className="mx-auto animate-spin text-[#204473]" />
+          <p className="mt-4 text-sm font-medium text-slate-600">Menyiapkan data Adm Pemasaran dan Penjualan</p>
         </div>
       </div>
     )
@@ -2174,7 +2174,7 @@ async function loadDashboardData() {
           {dataLoading && (
             <div className="mb-5 flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700">
               <LoaderCircle size={17} className="animate-spin" />
-              Menyinkronkan data pemasaran & penjualan...
+              Menyinkronkan data Adm Pemasaran dan Penjualan...
             </div>
           )}
 
