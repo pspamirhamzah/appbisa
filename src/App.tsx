@@ -351,7 +351,7 @@ function KpiMiniVisual({
     const maxVal = Math.max(...vals, 1)
     const heights = vals.map((v) => Math.max(22, Math.round((v / maxVal) * 100)))
     return (
-      <div className="hidden h-10 items-end gap-1.5 sm:flex" aria-hidden="true" title="Realisasi · Alokasi · Tahun Lalu">
+      <div className="flex h-9 items-end gap-1.5 sm:h-10" aria-hidden="true" title="Realisasi · Alokasi · Tahun Lalu">
         <span className="w-2.5 rounded-sm transition-all duration-300" style={{ height: `${heights[0]}%`, backgroundColor: primary }} />
         <span className="w-2.5 rounded-sm transition-all duration-300" style={{ height: `${heights[1]}%`, backgroundColor: accent, opacity: 0.72 }} />
         <span className="w-2.5 rounded-sm transition-all duration-300" style={{ height: `${heights[2]}%`, backgroundColor: secondary }} />
@@ -378,7 +378,7 @@ function KpiMiniVisual({
     const areaPath = `${linePath} L${coords[coords.length - 1][0].toFixed(1)},${h} L${coords[0][0].toFixed(1)},${h} Z`
     const lastPt = coords[coords.length - 1]
     return (
-      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="hidden shrink-0 overflow-visible sm:block" aria-hidden="true">
+      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="block shrink-0 overflow-visible" aria-hidden="true">
         <path d={areaPath} fill={secondary} />
         <path d={linePath} fill="none" stroke={primary} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         <circle cx={lastPt[0]} cy={lastPt[1]} r="2.75" fill={accent} stroke={isHero ? '#111111' : isDark ? '#141416' : '#ffffff'} strokeWidth="1.2" />
@@ -395,7 +395,7 @@ function KpiMiniVisual({
     const circ = 2 * Math.PI * r
     const dashOffset = circ - (pct / 100) * circ
     return (
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="hidden -rotate-90 shrink-0 sm:block" aria-hidden="true">
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="block -rotate-90 shrink-0" aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={secondary} strokeWidth={stroke} />
         <circle
           cx={size / 2}
@@ -417,7 +417,7 @@ function KpiMiniVisual({
   const recent = (activeMonths.length >= 6 ? activeMonths.slice(-6) : [...Array(6 - activeMonths.length).fill(0), ...activeMonths])
   const maxB = Math.max(...recent, 1)
   return (
-    <div className="hidden h-9 items-end gap-1 sm:flex" aria-hidden="true">
+    <div className="flex h-8 items-end gap-1 sm:h-9" aria-hidden="true">
       {recent.map((v, idx) => {
         const pctH = v > 0 ? Math.max(20, Math.round((v / maxB) * 100)) : 18
         const isLast = idx === recent.length - 1
