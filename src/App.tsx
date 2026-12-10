@@ -174,7 +174,6 @@ function InteractiveHoverButton({
   className = '',
   fillClass = 'bg-[#204473]',
   hoverTextClass = 'text-white',
-  icon,
   disabled,
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -189,32 +188,29 @@ function InteractiveHoverButton({
   return (
     <button
       disabled={disabled || loading}
-      className={`group relative isolate inline-flex cursor-pointer items-center justify-center overflow-hidden rounded-full font-bold transition-colors duration-300 disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
+      className={`group relative cursor-pointer overflow-hidden rounded-full text-center font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
       {...props}
     >
       {loading ? (
-        <span className="relative z-10 inline-flex items-center gap-2">
+        <span className="relative z-10 inline-flex items-center justify-center gap-2">
           <LoaderCircle size={16} className="animate-spin" />
           <span>{loadingText}</span>
         </span>
       ) : (
         <>
-          <span className="relative z-10 flex items-center justify-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className={`pointer-events-none h-2 w-2 rounded-full transition-transform duration-[420ms] ease-[cubic-bezier(0.25,1,0.5,1)] will-change-transform group-hover:scale-[30] group-active:scale-[30] ${fillClass}`}
-            />
-            <span className="relative z-10 inline-flex items-center gap-2 transition-[transform,opacity] duration-300 ease-out group-hover:translate-x-8 group-hover:opacity-0 group-active:translate-x-8 group-active:opacity-0">
-              {icon}
-              <span>{text}</span>
-            </span>
+          <span className="inline-block translate-x-1 transition-all duration-300 group-hover:translate-x-12 group-hover:opacity-0 group-active:translate-x-12 group-active:opacity-0">
+            {text}
           </span>
-          <span
-            className={`pointer-events-none absolute inset-0 z-20 flex translate-x-8 items-center justify-center gap-2 opacity-0 transition-[transform,opacity] duration-300 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-hover:delay-75 group-active:translate-x-0 group-active:opacity-100 ${hoverTextClass}`}
+          <div
+            className={`absolute left-0 top-0 z-10 flex h-full w-full translate-x-12 items-center justify-center gap-2 opacity-0 transition-all duration-300 group-hover:-translate-x-1 group-hover:opacity-100 group-active:-translate-x-1 group-active:opacity-100 ${hoverTextClass}`}
           >
             <span>{text}</span>
-            <ArrowRight size={15} />
-          </span>
+            <ArrowRight size={16} />
+          </div>
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute left-[20%] top-[40%] h-2 w-2 scale-[1] rounded-lg transition-all duration-300 group-hover:left-[0%] group-hover:top-[0%] group-hover:h-full group-hover:w-full group-hover:scale-[1.8] group-active:left-[0%] group-active:top-[0%] group-active:h-full group-active:w-full group-active:scale-[1.8] ${fillClass}`}
+          />
         </>
       )}
     </button>
@@ -1656,7 +1652,7 @@ async function loadDashboardData() {
                   disabled={!loginUsername.trim() || !loginPassword}
                   fillClass="bg-[#204473]"
                   hoverTextClass="text-white"
-                  className="w-40 border border-[#25A6D9]/40 bg-[#25A6D9]/10 py-3 text-sm text-[#204473] shadow-xs hover:border-[#204473]"
+                  className="w-36 border border-[#25A6D9]/40 bg-[#25A6D9]/10 p-2.5 text-sm text-[#204473] shadow-xs hover:border-[#204473]"
                 />
               </div>
             </form>
