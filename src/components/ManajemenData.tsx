@@ -748,19 +748,44 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
     const nonKorporasiSectors = sectors.filter((s) => txt(s.SEKTOR_ID) !== 'SEC003')
     const targetSectors = nonKorporasiSectors.length > 0 ? nonKorporasiSectors : sectors
 
+    const decorateSheet = (ws: XLSX.WorkSheet, colCount: number, rowCount: number) => {
+      const lastCol = XLSX.utils.encode_col(Math.max(0, colCount - 1))
+      ws['!autofilter'] = { ref: `A1:${lastCol}${Math.max(1, rowCount)}` }
+      ws['!views'] = [{ state: 'frozen', ySplit: 1 }]
+    }
+
+    const regionIdByName = new Map(
+      regions.map((r) => [(txt(r.NAMA_WILAYAH) || txt(r.WILAYAH_ID)).toUpperCase(), txt(r.WILAYAH_ID)]),
+    )
+    const prefillCell = (val: unknown): string | number => {
+      const s = txt(val)
+      if (!s || s === '-') return ''
+      const n = num(val)
+      return Number.isFinite(n) && (n > 0 || s === '0') ? n : ''
+    }
+
     if (activeTab === 'Lini 1') {
       const aoa: (string | number)[][] = [['PERIODE', 'PRODUK', 'PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI']]
       for (let m = 1; m <= 12; m++) {
         const p = `${targetYear}-${String(m).padStart(2, '0')}`
         entityRows.forEach((ent) => {
-          aoa.push([p, ent.label, '', '', '', ''])
+          const ex = rowsByTab['Lini 1'].find((r) => txt(r.PERIODE) === p && txt(r.PRODUK_ID) === ent.key)
+          aoa.push([
+            p,
+            ent.label,
+            ex ? prefillCell(ex.PRODUKSI) : '',
+            ex ? prefillCell(ex.CURAH) : '',
+            ex ? prefillCell(ex.SUBSIDI) : '',
+            ex ? prefillCell(ex.NON_SUBSIDI) : '',
+          ])
         })
       }
       const ws = XLSX.utils.aoa_to_sheet(aoa)
       ws['!cols'] = [{ wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }]
+      decorateSheet(ws, 6, aoa.length)
       XLSX.utils.book_append_sheet(wb, ws, 'Lini 1')
     } else if (activeTab === 'Penjualan') {
-      const buildSalesSheet = (sheetName: string) => {
+      const buildSalesSheet = (sheetName: string, jenis: 'REALISASI' | 'ALOKASI') => {
         const aoa: (string | number)[][] = [['TAHUN', 'SEKTOR', 'PRODUK', 'PROVINSI', ...EXCEL_MONTHS]]
         targetSectors.forEach((sec) => {
           const secId = txt(sec.SEKTOR_ID)
@@ -769,18 +794,32 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
             const pId = txt(prod.PRODUK_ID)
             const pLabel = txt(prod.NAMA_PRODUK) || pId
             getRegionsForScope('Penjualan', secId, pId).forEach((prov) => {
-              aoa.push([targetYear, secLabel, pLabel, prov, ...EXCEL_MONTHS.map(() => '')])
+              const wId = regionIdByName.get(prov.toUpperCase()) || ''
+              const months = EXCEL_MONTHS.map((_, mIdx) => {
+                const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
+                const ex = rowsByTab.Penjualan.find(
+                  (r) =>
+                    txt(r.PERIODE) === per &&
+                    txt(r.SEKTOR_ID) === secId &&
+                    txt(r.PRODUK_ID) === pId &&
+                    txt(r.WILAYAH_ID) === wId &&
+                    txt(r.JENIS_DATA).toUpperCase() === jenis,
+                )
+                return ex ? prefillCell(ex.TONASE) : ''
+              })
+              aoa.push([targetYear, secLabel, pLabel, prov, ...months])
             })
           })
         })
         const ws = XLSX.utils.aoa_to_sheet(aoa)
         ws['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 12 }, { wch: 24 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
+        decorateSheet(ws, 16, aoa.length)
         XLSX.utils.book_append_sheet(wb, ws, sheetName)
       }
-      buildSalesSheet('Realisasi')
-      buildSalesSheet('Alokasi')
+      buildSalesSheet('Realisasi', 'REALISASI')
+      buildSalesSheet('Alokasi', 'ALOKASI')
     } else if (activeTab === 'Stok') {
-      const buildStockSheet = (sheetName: string, onlySafety: boolean) => {
+      const buildStockSheet = (sheetName: string, onlySafety: boolean, jenis: 'AKTUAL' | 'SAFETY') => {
         const aoa: (string | number)[][] = [['TAHUN', 'SEKTOR', 'PRODUK', 'PROVINSI', ...EXCEL_MONTHS]]
         targetSectors.forEach((sec) => {
           const secId = txt(sec.SEKTOR_ID)
@@ -790,21 +829,35 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
             const pId = txt(prod.PRODUK_ID)
             const pLabel = txt(prod.NAMA_PRODUK) || pId
             getRegionsForScope('Stok', secId, pId).forEach((prov) => {
-              aoa.push([targetYear, secLabel, pLabel, prov, ...EXCEL_MONTHS.map(() => '')])
+              const wId = regionIdByName.get(prov.toUpperCase()) || ''
+              const months = EXCEL_MONTHS.map((_, mIdx) => {
+                const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
+                const ex = rowsByTab.Stok.find(
+                  (r) =>
+                    txt(r.PERIODE) === per &&
+                    txt(r.SEKTOR_ID) === secId &&
+                    txt(r.PRODUK_ID) === pId &&
+                    txt(r.WILAYAH_ID) === wId &&
+                    txt(r.JENIS_STOK).toUpperCase() === jenis,
+                )
+                return ex ? prefillCell(ex.TONASE) : ''
+              })
+              aoa.push([targetYear, secLabel, pLabel, prov, ...months])
             })
           })
         })
         const ws = XLSX.utils.aoa_to_sheet(aoa)
         ws['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 12 }, { wch: 24 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
+        decorateSheet(ws, 16, aoa.length)
         XLSX.utils.book_append_sheet(wb, ws, sheetName)
       }
-      buildStockSheet('Aktual', false)
+      buildStockSheet('Aktual', false, 'AKTUAL')
       if (targetSectors.some((s) => sectorHasSafety(txt(s.SEKTOR_ID)))) {
-        buildStockSheet('Safety', true)
+        buildStockSheet('Safety', true, 'SAFETY')
       }
     } else if (activeTab === 'Korporasi') {
       const korpProducts = getProductsForSector('SEC003')
-      const buildKorpSheet = (sheetName: string) => {
+      const buildKorpSheet = (sheetName: string, jenis: 'REALISASI' | 'ALOKASI') => {
         const aoa: (string | number)[][] = [['TAHUN', 'PRODUK', 'PASAR', ...EXCEL_MONTHS]]
         korpProducts.forEach((prod) => {
           const pId = txt(prod.PRODUK_ID)
@@ -817,17 +870,29 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
           ;(markets.length > 0 ? markets : ['DALAM NEGERI', 'EKSPOR'])
             .sort((a, b) => a.localeCompare(b, 'id'))
             .forEach((pasar) => {
-              aoa.push([targetYear, pLabel, pasar, ...EXCEL_MONTHS.map(() => '')])
+              const months = EXCEL_MONTHS.map((_, mIdx) => {
+                const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
+                const ex = rowsByTab.Korporasi.find(
+                  (r) =>
+                    txt(r.PERIODE) === per &&
+                    txt(r.PRODUK_ID) === pId &&
+                    txt(r.PASAR).toUpperCase() === pasar.toUpperCase() &&
+                    txt(r.JENIS_DATA).toUpperCase() === jenis,
+                )
+                return ex ? prefillCell(ex.TONASE) : ''
+              })
+              aoa.push([targetYear, pLabel, pasar, ...months])
             })
         })
         const ws = XLSX.utils.aoa_to_sheet(aoa)
         ws['!cols'] = [{ wch: 8 }, { wch: 12 }, { wch: 20 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
+        decorateSheet(ws, 15, aoa.length)
         XLSX.utils.book_append_sheet(wb, ws, sheetName)
       }
-      buildKorpSheet('Realisasi')
-      buildKorpSheet('Alokasi')
+      buildKorpSheet('Realisasi', 'REALISASI')
+      buildKorpSheet('Alokasi', 'ALOKASI')
     } else if (activeTab === 'Distribusi') {
-      const buildDistSheet = (sheetName: string) => {
+      const buildDistSheet = (sheetName: string, trans: 'TRUK' | 'KAPAL') => {
         const aoa: (string | number)[][] = [['TAHUN', 'SEKTOR', 'PRODUK', 'KEMASAN', 'PROVINSI', ...EXCEL_MONTHS]]
         targetSectors.forEach((sec) => {
           const secId = txt(sec.SEKTOR_ID)
@@ -838,17 +903,32 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
             const distProvs = getRegionsForScope('Distribusi', secId, pId)
             ;['INBAG', 'CURAH'].forEach((kemOpt) => {
               distProvs.forEach((prov) => {
-                aoa.push([targetYear, secLabel, pLabel, kemOpt, prov, ...EXCEL_MONTHS.map(() => '')])
+                const wId = regionIdByName.get(prov.toUpperCase()) || ''
+                const months = EXCEL_MONTHS.map((_, mIdx) => {
+                  const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
+                  const ex = rowsByTab.Distribusi.find(
+                    (r) =>
+                      txt(r.PERIODE) === per &&
+                      txt(r.SEKTOR_ID) === secId &&
+                      txt(r.PRODUK_ID) === pId &&
+                      txt(r.WILAYAH_ID) === wId &&
+                      txt(r.TRANSPORTASI).toUpperCase() === trans &&
+                      (txt(r.KEMASAN).toUpperCase() === 'CURAH' ? 'CURAH' : 'INBAG') === kemOpt,
+                  )
+                  return ex ? prefillCell(ex.TONASE) : ''
+                })
+                aoa.push([targetYear, secLabel, pLabel, kemOpt, prov, ...months])
               })
             })
           })
         })
         const ws = XLSX.utils.aoa_to_sheet(aoa)
         ws['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 24 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
+        decorateSheet(ws, 17, aoa.length)
         XLSX.utils.book_append_sheet(wb, ws, sheetName)
       }
-      buildDistSheet('Truk')
-      buildDistSheet('Kapal')
+      buildDistSheet('Truk', 'TRUK')
+      buildDistSheet('Kapal', 'KAPAL')
     } else {
       const aoa: (string | number)[][] = [['TAHUN', 'PRODUK', 'WILAYAH_PASAR', ...EXCEL_MONTHS]]
       hargaGlobalProductOptions.forEach((hp) => {
@@ -860,13 +940,39 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
         markets
           .sort((a, b) => a.localeCompare(b, 'id'))
           .forEach((pasar) => {
-            aoa.push([targetYear, hp, pasar, ...EXCEL_MONTHS.map(() => '')])
+            const months = EXCEL_MONTHS.map((_, mIdx) => {
+              const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
+              const ex = rowsByTab['Harga Global'].find(
+                (r) =>
+                  txt(r.PERIODE) === per &&
+                  txt(r.PRODUK).toUpperCase() === hp.toUpperCase() &&
+                  txt(r.WILAYAH_PASAR).toUpperCase() === pasar.toUpperCase(),
+              )
+              return ex ? prefillCell(ex.HARGA) : ''
+            })
+            aoa.push([targetYear, hp, pasar, ...months])
           })
       })
       const ws = XLSX.utils.aoa_to_sheet(aoa)
       ws['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 22 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
+      decorateSheet(ws, 15, aoa.length)
       XLSX.utils.book_append_sheet(wb, ws, 'Harga Global')
     }
+
+    const guideAoa: (string | number)[][] = [
+      ['PANDUAN PENGISIAN TEMPLATE EXCEL - APP BISA V2'],
+      [''],
+      ['1. Data Existing Otomatis Terisi', `Sel bulan untuk tahun ${targetYear} yang sudah ada di database otomatis terisi. Cukup isi bulan yang kosong atau ubah angka yang ingin direvisi.`],
+      ['2. Jangan Ubah Nama Sheet & Header', 'Biarkan nama sheet (misalnya Realisasi, Alokasi, Truk, Kapal) dan baris judul kolom tetap seperti aslinya.'],
+      ['3. Aturan Angka (Titik & Koma)', 'Isi sel sebagai format Number murni tanpa satuan "ton" dan tanpa mengetik pemisah ribuan secara manual.'],
+      ['   - Format Number Excel', 'Aman 100% baik regional Indonesia (4.631,06) maupun Inggris (4,631.06) selama tipe sel di Excel adalah Number.'],
+      ['   - Hindari Format Text', 'Jangan mengetik/paste pemisah ribuan sebagai Text tanpa desimal seperti "1.500" atau "1,500" karena dapat terbaca 1.5. Untuk desimal aman, ketik angka polos misal 4631.06.'],
+      ['4. Sel Kosong', 'Biarkan kosong (atau "-") untuk bulan yang belum ada datanya; sel kosong tidak akan menimpa data yang sudah tersimpan.'],
+      ['5. Huruf Besar / Kecil & Bulan', 'Penulisan Sektor, Produk, Kemasan (INBAG/CURAH), dan Provinsi bebas huruf kecil/kapital selama ejaannya sesuai Master. Header bulan mendukung format Indonesia (MEI/AGU/OKT/DES) maupun Inggris (MAY/AUG/OCT/DEC).'],
+    ]
+    const guideWs = XLSX.utils.aoa_to_sheet(guideAoa)
+    guideWs['!cols'] = [{ wch: 34 }, { wch: 95 }]
+    XLSX.utils.book_append_sheet(wb, guideWs, 'Panduan')
 
     const slug = activeTab.toLowerCase().replace(/\s+/g, '-')
     XLSX.writeFile(wb, `template-${slug}-${targetYear}.xlsx`)
@@ -949,12 +1055,27 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
       } else {
         let foundAnyMonthHeader = false
 
+        const monthAliases: string[][] = [
+          ['JAN'],
+          ['FEB'],
+          ['MAR'],
+          ['APR'],
+          ['MEI', 'MAY'],
+          ['JUN'],
+          ['JUL'],
+          ['AGU', 'AUG'],
+          ['SEP'],
+          ['OKT', 'OCT'],
+          ['NOV'],
+          ['DES', 'DEC'],
+        ]
         wb.SheetNames.forEach((tabSheetName) => {
+          if (tabSheetName.trim().toUpperCase() === 'PANDUAN') return
           const ws = wb.Sheets[tabSheetName]
           const rawRows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' })
           if (rawRows.length < 2) return
           const headers = (rawRows[0] ?? []).map((h) => txt(h).toUpperCase())
-          const monthCols = EXCEL_MONTHS.map((m) => headers.indexOf(m))
+          const monthCols = monthAliases.map((aliases) => headers.findIndex((h) => aliases.includes(h)))
           if (monthCols.every((c) => c < 0)) return
 
           const upperTabCheck = tabSheetName.trim().toUpperCase()
