@@ -2706,15 +2706,20 @@ async function loadDashboardData() {
             )
           ) : activePage === 'Pengaturan' ? (
             <div className="space-y-6">
-              <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+              <section className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6">
+                <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#25A6D9]/15 text-[#204473]">
+                    <div className="appbisa-icon-badge flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#25A6D9]/15 text-[#204473]">
                       <Palette size={20} />
                     </div>
                     <div>
-                      <h2 className="text-base font-bold text-slate-900">Tampilan & Tema Grafik</h2>
-                      <p className="text-xs text-slate-500">Sesuaikan gaya grafik seluruh dashboard serta mode terang atau gelap</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-base font-bold text-slate-900">Tampilan & Tema Grafik</h2>
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          Tersimpan otomatis
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500">Sesuaikan gaya visual dashboard, grafik, serta mode terang atau gelap</p>
                     </div>
                   </div>
                   <button
@@ -2724,60 +2729,60 @@ async function loadDashboardData() {
                       setColorMode('light')
                       setChartAnimation(true)
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 active:scale-[0.99] sm:w-auto"
                   >
                     <RotateCcw size={13} />
                     Kembalikan ke Default
                   </button>
                 </div>
 
-                <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
                   <div className="space-y-5 lg:col-span-7">
                     <div>
-                      <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Mode Tampilan</div>
+                      <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Mode Tampilan</div>
                       <div className="grid grid-cols-2 gap-2.5">
                         <button
                           type="button"
                           onClick={() => setColorMode('light')}
-                          className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-left transition ${
+                          className={`flex items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition sm:px-4 ${
                             colorMode === 'light'
-                              ? 'border-[#204473] bg-[#204473]/5 text-[#204473] shadow-xs'
+                              ? 'border-[#204473] bg-[#204473]/8 text-[#204473] shadow-xs'
                               : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                           }`}
                         >
-                          <span className="flex items-center gap-2.5 text-sm font-bold">
-                            <Sun size={16} />
-                            Terang (Default)
+                          <span className="flex items-center gap-2 text-xs font-bold sm:text-sm">
+                            <Sun size={16} className="shrink-0" />
+                            <span>Terang</span>
                           </span>
-                          {colorMode === 'light' && <Check size={15} />}
+                          {colorMode === 'light' && <Check size={15} className="shrink-0" />}
                         </button>
                         <button
                           type="button"
                           onClick={() => setColorMode('dark')}
-                          className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-left transition ${
+                          className={`flex items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition sm:px-4 ${
                             colorMode === 'dark'
-                              ? 'border-[#25A6D9] bg-[#25A6D9]/15 text-[#204473] shadow-xs'
+                              ? 'border-[#25A6D9] bg-[#25A6D9]/20 text-[#38bdf8] shadow-xs'
                               : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                           }`}
                         >
-                          <span className="flex items-center gap-2.5 text-sm font-bold">
-                            <Moon size={16} />
-                            Mode Gelap
+                          <span className="flex items-center gap-2 text-xs font-bold sm:text-sm">
+                            <Moon size={16} className="shrink-0" />
+                            <span>Mode Gelap</span>
                           </span>
-                          {colorMode === 'dark' && <Check size={15} />}
+                          {colorMode === 'dark' && <Check size={15} className="shrink-0" />}
                         </button>
                       </div>
                     </div>
 
                     <div>
-                      <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Gaya Grafik (Chart)</div>
-                      <div className="grid grid-cols-2 gap-2.5">
+                      <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Gaya Grafik & Tema</div>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         {(
                           [
-                            { id: 'klasik', title: 'Editorial Monokrom', desc: 'Gaya Corbel: hero gelap & batang arsir' },
-                            { id: 'dot-matrix', title: 'Dot Matrix', desc: 'Tumpukan titik modern' },
-                            { id: 'kapsul', title: 'Kapsul Track (Default)', desc: 'Batang pil dengan latar' },
-                            { id: 'minimalis', title: 'Area Minimalis', desc: 'Kurva halus & titik puncak' },
+                            { id: 'kapsul', title: 'Kapsul Track (Default)', desc: 'Batang pil modern dengan latar biru-kuning' },
+                            { id: 'klasik', title: 'Editorial Monokrom', desc: 'Nuansa monokrom Corbel: hero gelap & batang arsir' },
+                            { id: 'dot-matrix', title: 'Dot Matrix', desc: 'Tumpukan titik modern & bersih' },
+                            { id: 'minimalis', title: 'Area Minimalis', desc: 'Kurva halus dengan titik puncak' },
                           ] as const
                         ).map((t) => {
                           const active = chartTheme === t.id
@@ -2786,28 +2791,87 @@ async function loadDashboardData() {
                               key={t.id}
                               type="button"
                               onClick={() => setChartTheme(t.id)}
-                              className={`flex flex-col justify-between rounded-2xl border p-3.5 text-left transition ${
+                              className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition ${
                                 active
                                   ? 'border-[#25A6D9] bg-[#25A6D9]/10 shadow-xs'
                                   : 'border-slate-200 hover:bg-slate-50'
                               }`}
                             >
-                              <div className="flex w-full items-center justify-between gap-2">
-                                <span className="text-xs font-bold text-slate-900">{t.title}</span>
-                                {active && (
-                                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#25A6D9] text-white">
-                                    <Check size={10} />
-                                  </span>
+                              <div
+                                className={`flex h-10 w-11 shrink-0 items-end justify-center rounded-xl border p-1.5 ${
+                                  t.id === 'klasik'
+                                    ? 'border-neutral-300 bg-neutral-900'
+                                    : colorMode === 'dark'
+                                      ? 'border-slate-700 bg-slate-800/80'
+                                      : 'border-slate-200/80 bg-slate-50'
+                                }`}
+                                aria-hidden="true"
+                              >
+                                {t.id === 'kapsul' && (
+                                  <svg viewBox="0 0 36 24" className="h-full w-full">
+                                    <rect x="2" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
+                                    <rect x="2" y="10" width="6" height="12" rx="3" fill="#204473" />
+                                    <rect x="11" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
+                                    <rect x="11" y="6" width="6" height="16" rx="3" fill="#25A6D9" />
+                                    <rect x="20" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
+                                    <rect x="20" y="12" width="6" height="10" rx="3" fill="#55A63F" />
+                                    <rect x="29" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
+                                    <rect x="29" y="4" width="6" height="18" rx="3" fill="#F2CE16" />
+                                  </svg>
+                                )}
+                                {t.id === 'klasik' && (
+                                  <svg viewBox="0 0 36 24" className="h-full w-full">
+                                    <rect x="2" y="11" width="6" height="11" rx="1.5" fill="#737373" />
+                                    <rect x="11" y="7" width="6" height="15" rx="1.5" fill="#a3a3a3" />
+                                    <rect x="20" y="13" width="6" height="9" rx="1.5" fill="#737373" />
+                                    <rect x="29" y="3" width="6" height="19" rx="1.5" fill="#ffffff" />
+                                  </svg>
+                                )}
+                                {t.id === 'dot-matrix' && (
+                                  <svg viewBox="0 0 36 24" className="h-full w-full">
+                                    {[5, 14, 23, 32].map((cx, colIdx) =>
+                                      [19, 14, 9, 4].map((cy, rowIdx) => {
+                                        const filled = (colIdx === 0 && rowIdx < 2) || (colIdx === 1 && rowIdx < 3) || (colIdx === 2 && rowIdx < 2) || colIdx === 3
+                                        return (
+                                          <circle
+                                            key={`${colIdx}-${rowIdx}`}
+                                            cx={cx}
+                                            cy={cy}
+                                            r="2.1"
+                                            fill={filled ? (colIdx === 3 ? '#25A6D9' : '#55A63F') : '#94a3b8'}
+                                            opacity={filled ? 1 : 0.3}
+                                          />
+                                        )
+                                      }),
+                                    )}
+                                  </svg>
+                                )}
+                                {t.id === 'minimalis' && (
+                                  <svg viewBox="0 0 36 24" className="h-full w-full" fill="none">
+                                    <path d="M2 18 C8 16, 12 9, 18 11 C24 13, 28 5, 34 6 L34 22 L2 22 Z" fill="#25A6D9" opacity="0.22" />
+                                    <path d="M2 18 C8 16, 12 9, 18 11 C24 13, 28 5, 34 6" stroke="#25A6D9" strokeWidth="2.2" strokeLinecap="round" />
+                                    <circle cx="34" cy="6" r="2.5" fill="#204473" stroke="#ffffff" strokeWidth="1" />
+                                  </svg>
                                 )}
                               </div>
-                              <span className="mt-1 text-[11px] text-slate-500">{t.desc}</span>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="truncate text-xs font-bold text-slate-900">{t.title}</span>
+                                  {active && (
+                                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#25A6D9] text-white">
+                                      <Check size={10} />
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="mt-0.5 block text-[11px] leading-snug text-slate-500">{t.desc}</span>
+                              </div>
                             </button>
                           )
                         })}
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between rounded-2xl border border-slate-200 px-4 py-3">
+                    <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 px-4 py-3">
                       <div>
                         <div className="text-xs font-bold text-slate-800">Animasi Transisi Grafik</div>
                         <div className="text-[11px] text-slate-500">Matikan jika ingin tampilan lebih instan di HP</div>
@@ -2815,7 +2879,8 @@ async function loadDashboardData() {
                       <button
                         type="button"
                         onClick={() => setChartAnimation((v) => !v)}
-                        className={`relative h-6 w-11 rounded-full transition ${
+                        aria-label="Toggle animasi transisi grafik"
+                        className={`relative h-6 w-11 shrink-0 rounded-full transition ${
                           chartAnimation ? 'bg-[#55A63F]' : 'bg-slate-300'
                         }`}
                       >
@@ -2828,57 +2893,165 @@ async function loadDashboardData() {
                     </div>
                   </div>
 
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 lg:col-span-5">
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-800">Preview Langsung</span>
-                      <span className="rounded-full bg-[#25A6D9]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#204473]">
-                        {chartTheme.toUpperCase()}
+                  {/* Mini Dashboard Preview (ikut berubah sesuai mode gelap/terang & tema) */}
+                  <div
+                    className={`rounded-2xl border p-4 transition-colors lg:col-span-5 ${
+                      colorMode === 'dark'
+                        ? isEditorial
+                          ? 'border-white/10 bg-[#141414]'
+                          : 'border-slate-800 bg-slate-950'
+                        : isEditorial
+                          ? 'border-black/10 bg-[#f6f6f4]'
+                          : 'border-slate-200 bg-gradient-to-br from-[#f8fafc] via-white to-[#fefce8]/70'
+                    }`}
+                  >
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <span className={`text-xs font-bold ${colorMode === 'dark' ? 'text-slate-100' : 'text-slate-800'}`}>
+                        Preview Langsung
                       </span>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            colorMode === 'dark'
+                              ? 'bg-white/10 text-slate-200'
+                              : 'bg-slate-200/70 text-slate-700'
+                          }`}
+                        >
+                          {colorMode === 'dark' ? 'Gelap' : 'Terang'}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                            isEditorial
+                              ? colorMode === 'dark'
+                                ? 'bg-white text-neutral-900'
+                                : 'bg-neutral-900 text-white'
+                              : 'bg-[#25A6D9]/15 text-[#204473]'
+                          }`}
+                        >
+                          {chartTheme === 'klasik' ? 'EDITORIAL' : chartTheme.toUpperCase()}
+                        </span>
+                      </div>
                     </div>
-                    <ReactECharts
-                      option={applyDashboardChartTheme(
-                        {
-                          tooltip: { trigger: 'axis' },
-                          grid: { left: 8, right: 8, top: 14, bottom: 24, containLabel: true },
-                          xAxis: {
-                            type: 'category',
-                            data: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun'],
-                            axisLabel: { color: '#64748b', fontSize: 10 },
-                            axisLine: { lineStyle: { color: '#e2e8f0' } },
-                          },
-                          yAxis: {
-                            type: 'value',
-                            splitNumber: 3,
-                            axisLabel: { color: '#64748b', fontSize: 10 },
-                            splitLine: { lineStyle: { color: '#f1f5f9' } },
-                          },
-                          series: [
-                            {
-                              name: 'Realisasi',
-                              type: 'bar',
-                              barWidth: '48%',
-                              data: [42, 58, 51, 74, 68, 86],
-                              itemStyle: { color: '#55A63F', borderRadius: [6, 6, 0, 0] },
+
+                    {/* 2 Mini KPI Preview Cards */}
+                    <div className="mb-3 grid grid-cols-2 gap-2">
+                      <div
+                        className={`rounded-xl border p-2.5 ${
+                          isEditorial
+                            ? 'border-neutral-800 bg-[#181818] text-white'
+                            : colorMode === 'dark'
+                              ? 'border-slate-800 bg-slate-900 text-slate-100'
+                              : 'border-slate-200/80 bg-white text-slate-900 shadow-xs'
+                        }`}
+                      >
+                        <div className={`text-[10px] font-semibold ${isEditorial || colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                          Realisasi
+                        </div>
+                        <div className="mt-0.5 flex items-baseline justify-between gap-1">
+                          <span className="text-sm font-extrabold tabular-nums">142,8 rb</span>
+                          <span className={`text-[10px] font-bold ${isEditorial ? 'text-neutral-300' : 'text-[#55A63F]'}`}>
+                            +12,4%
+                          </span>
+                        </div>
+                      </div>
+                      <div
+                        className={`rounded-xl border p-2.5 ${
+                          colorMode === 'dark'
+                            ? isEditorial
+                              ? 'border-white/10 bg-[#1f1f1f] text-white'
+                              : 'border-slate-800 bg-slate-900 text-slate-100'
+                            : 'border-slate-200/80 bg-white text-slate-900 shadow-xs'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[10px] font-semibold">
+                          <span className={colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}>Capaian</span>
+                          <span className={colorMode === 'dark' ? 'text-slate-200' : 'text-slate-700'}>94,2%</span>
+                        </div>
+                        <div className={`mt-2 h-1.5 w-full overflow-hidden rounded-full ${colorMode === 'dark' ? 'bg-white/10' : 'bg-slate-100'}`}>
+                          <div
+                            className={`h-full rounded-full ${
+                              isEditorial
+                                ? colorMode === 'dark'
+                                  ? 'bg-white'
+                                  : 'bg-neutral-900'
+                                : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'
+                            }`}
+                            style={{ width: '94%' }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Mini Chart Container */}
+                    <div
+                      className={`rounded-xl border p-2.5 ${
+                        colorMode === 'dark'
+                          ? isEditorial
+                            ? 'border-white/10 bg-[#1a1a1a]'
+                            : 'border-slate-800 bg-slate-900/90'
+                          : 'border-slate-200/80 bg-white'
+                      }`}
+                    >
+                      <div className="mb-1 flex items-center justify-between px-1 text-[10px]">
+                        <span className={`font-semibold ${colorMode === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>
+                          Tren 6 Bulan
+                        </span>
+                        <div className="flex items-center gap-2.5">
+                          <span className={`inline-flex items-center gap-1 ${colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${isEditorial ? (colorMode === 'dark' ? 'bg-white' : 'bg-neutral-900') : 'bg-[#55A63F]'}`} />
+                            Realisasi
+                          </span>
+                          <span className={`inline-flex items-center gap-1 ${colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                            <span className={`h-0.5 w-2.5 rounded-full ${isEditorial ? 'bg-neutral-400' : 'bg-[#fb7185]'}`} />
+                            Alokasi
+                          </span>
+                        </div>
+                      </div>
+                      <ReactECharts
+                        option={applyDashboardChartTheme(
+                          {
+                            tooltip: { trigger: 'axis' },
+                            grid: { left: 6, right: 6, top: 10, bottom: 20, containLabel: true },
+                            xAxis: {
+                              type: 'category',
+                              data: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun'],
+                              axisLabel: { color: '#64748b', fontSize: 10 },
+                              axisLine: { lineStyle: { color: '#e2e8f0' } },
                             },
-                            {
-                              name: 'Alokasi',
-                              type: 'line',
-                              smooth: true,
-                              showSymbol: false,
-                              lineStyle: { width: 2.5, color: '#fb7185' },
-                              itemStyle: { color: '#fb7185' },
-                              data: [50, 55, 60, 70, 72, 80],
+                            yAxis: {
+                              type: 'value',
+                              splitNumber: 3,
+                              axisLabel: { color: '#64748b', fontSize: 10 },
+                              splitLine: { lineStyle: { color: '#f1f5f9' } },
                             },
-                          ],
-                        },
-                        chartTheme,
-                        colorMode,
-                        chartAnimation,
-                      )}
-                      style={{ height: 210, width: '100%' }}
-                      notMerge
-                      lazyUpdate
-                    />
+                            series: [
+                              {
+                                name: 'Realisasi',
+                                type: 'bar',
+                                barWidth: '48%',
+                                data: [42, 58, 51, 74, 68, 86],
+                                itemStyle: { color: '#55A63F', borderRadius: [6, 6, 0, 0] },
+                              },
+                              {
+                                name: 'Alokasi',
+                                type: 'line',
+                                smooth: true,
+                                showSymbol: false,
+                                lineStyle: { width: 2.5, color: '#fb7185' },
+                                itemStyle: { color: '#fb7185' },
+                                data: [50, 55, 60, 70, 72, 80],
+                              },
+                            ],
+                          },
+                          chartTheme,
+                          colorMode,
+                          chartAnimation,
+                        )}
+                        style={{ height: 185, width: '100%' }}
+                        notMerge
+                        lazyUpdate
+                      />
+                    </div>
                   </div>
                 </div>
               </section>
