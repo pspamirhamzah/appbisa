@@ -1700,6 +1700,12 @@ async function loadDashboardData() {
       }`}
     >
       <style>{`
+        .appbisa-default-bg {
+          background-image: linear-gradient(180deg, #f9fbfe 0%, #f4f7fc 42%, rgba(242, 206, 22, 0.20) 100%);
+        }
+        .appbisa-default-dark-bg {
+          background-image: linear-gradient(180deg, #0b1120 0%, #101726 60%, rgba(242, 206, 22, 0.10) 100%);
+        }
         @media (min-width: 640px) {
           .appbisa-editorial-bg {
             background-image: radial-gradient(at 15% 10%, #f9f9f7 0px, transparent 50%), radial-gradient(at 85% 20%, #e1e1de 0px, transparent 50%), radial-gradient(at 50% 90%, #e6e6e3 0px, transparent 55%);
