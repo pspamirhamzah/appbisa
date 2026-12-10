@@ -2061,7 +2061,7 @@ async function loadDashboardData() {
                 </span>
                 {/* Label (Menu) */}
                 <span
-                  className={`pointer-events-none absolute z-10 hidden font-['Plus_Jakarta_Sans'] text-xs font-medium text-white transition-all duration-500 sm:inline-block ${
+                  className={`pointer-events-none absolute z-10 hidden font-['Plus_Jakarta_Sans'] text-xs font-bold text-white transition-all duration-500 sm:inline-block ${
                     sidebarOpen ? 'scale-100 delay-150' : 'scale-0 group-hover:scale-100 group-hover:delay-150'
                   }`}
                 >
