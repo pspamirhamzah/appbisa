@@ -1693,16 +1693,22 @@ async function loadDashboardData() {
         colorMode === 'dark'
           ? isEditorial
             ? 'bg-[#0b0b0b] text-[#ededeb]'
-            : 'bg-[#0b1120] text-slate-100'
+            : 'appbisa-default-dark-bg bg-[#0b1120] text-slate-100'
           : isEditorial
             ? 'appbisa-editorial-bg bg-[#efefed] text-[#121212]'
-            : 'bg-[#f4f7fb] text-slate-800 sm:bg-gradient-to-b sm:from-[#f8fafd] sm:via-[#f2f6fc] sm:to-[#e5edfa]'
+            : 'appbisa-default-bg bg-[#f8fafd] text-slate-800'
       }`}
     >
       <style>{`
         @media (min-width: 640px) {
           .appbisa-editorial-bg {
             background-image: radial-gradient(at 15% 10%, #f9f9f7 0px, transparent 50%), radial-gradient(at 85% 20%, #e1e1de 0px, transparent 50%), radial-gradient(at 50% 90%, #e6e6e3 0px, transparent 55%);
+          }
+          .appbisa-default-bg {
+            background-image: radial-gradient(at 88% 12%, rgba(242, 206, 22, 0.22) 0px, transparent 52%), radial-gradient(at 12% 85%, rgba(37, 166, 217, 0.12) 0px, transparent 50%), linear-gradient(180deg, #f9fbfe 0%, #f2f6fc 55%, #fef9e2 100%);
+          }
+          .appbisa-default-dark-bg {
+            background-image: radial-gradient(at 88% 12%, rgba(242, 206, 22, 0.09) 0px, transparent 50%), radial-gradient(at 15% 85%, rgba(37, 166, 217, 0.10) 0px, transparent 52%);
           }
         }
         @keyframes appbisaShimmer {
