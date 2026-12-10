@@ -1,27 +1,41 @@
-import type React from 'react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react'
-import * as XLSX from 'xlsx'
+import { useEffect, useLayoutEffect, useMemo, useState, type FormEvent, useRef } from 'react'
+import ReactECharts from 'echarts-for-react'
 import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  FileSpreadsheet,
-  LoaderCircle,
-  MapPinPlus,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Save,
-  Search,
-  Trash2,
+  Activity,
+  ArrowLeft,
   ArrowRight,
-  Upload,
-  X,
+  RotateCcw,
+  CalendarDays,
+  ChevronDown,
+  ClipboardList,
+  Database,
+  Eye,
+  EyeOff,
+  Factory,
+  Globe2,
+  LayoutDashboard,
+  LoaderCircle,
+  LockKeyhole,
+  LogOut,
+  Package,
+  MapPin,
+  Settings,
+  ShieldCheck,
+  ShoppingCart,
+  Sparkles,
+  Warehouse,
+  UserCircle,
+  TrendingUp,
+  AlertCircle,
+  Check,
+  Moon,
+  Palette,
+  Sun,
 } from 'lucide-react'
 import {
+  login,
+  logout,
+  getCurrentUser,
   getMasters,
   getPenjualan,
   getStok,
@@ -29,128 +43,201 @@ import {
   getDistribusi,
   getLini1,
   getHargaGlobal,
-  updatePenjualan,
-  updateStok,
-  updateKorporasi,
-  updateDistribusi,
-  updateLini1,
-  updateHargaGlobal,
-  deletePenjualan,
-  deleteStok,
-  deleteKorporasi,
-  deleteDistribusi,
-  deleteLini1,
-  deleteHargaGlobal,
-  createMasterWilayah,
-  batchSaveClosing,
+  getInfoAI,
+  ALL_DATA_TABS,
+  type AuthUser,
   type DataRecord,
-} from '../lib/api'
+  type DataTabPermission,
+} from './lib/api'
+import ManajemenData from './components/ManajemenData'
+import ModulOperasional, { type ModulType, type ChartTheme, type ColorMode } from './components/ModulOperasional'
+import LogAktivitas from './components/LogAktivitas'
+import Pengaturan from './components/Pengaturan'
 
-type TabName = 'Penjualan' | 'Stok' | 'Korporasi' | 'Distribusi' | 'Lini 1' | 'Harga Global'
-type ModeName = 'DAFTAR' | 'CLOSING'
+const navigation = [
+  { label: 'Dashboard', icon: LayoutDashboard, group: 'UTAMA' },
+  { label: 'Penjualan', icon: ShoppingCart, group: 'DATA OPERASIONAL' },
+  { label: 'Stok', icon: Warehouse, group: 'DATA OPERASIONAL' },
+  { label: 'Distribusi', icon: Package, group: 'DATA OPERASIONAL' },
+  { label: 'Lini 1', icon: Factory, group: 'DATA OPERASIONAL' },
+  { label: 'Harga Global', icon: Globe2, group: 'DATA OPERASIONAL' },
+  { label: 'Informasi AI', icon: Sparkles, group: 'ANALISIS' },
+  { label: 'Manajemen Data', icon: Database, group: 'SISTEM' },
+  { label: 'Log Aktivitas', icon: ClipboardList, group: 'SISTEM' },
+  { label: 'Pengaturan', icon: Settings, group: 'SISTEM' },
+]
 
-const TABS: TabName[] = ['Penjualan', 'Stok', 'Korporasi', 'Distribusi', 'Lini 1', 'Harga Global']
-const PAGE_SIZE = 20
-const EXCEL_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES']
+const MONTH_SHORT_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+const OPERATIONAL_MODULES: ModulType[] = ['Penjualan', 'Stok', 'Distribusi', 'Lini 1', 'Harga Global', 'Informasi AI']
 
-const txt = (v: unknown) => String(v ?? '').trim()
-
-function num(v: unknown): number {
-  if (typeof v === 'number') return Number.isFinite(v) ? v : 0
-  let s = txt(v)
-  if (!s || s === '-') return 0
-  if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.')
-  else if (s.includes(',')) s = s.replace(',', '.')
-  const n = Number(s)
-  return Number.isFinite(n) ? n : 0
+function parseNumber(value: unknown): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0
+  if (value === null || value === undefined || value === '') return 0
+  let text = String(value).trim()
+  if (text.includes(',') && text.includes('.')) text = text.replace(/\./g, '').replace(',', '.')
+  else if (text.includes(',')) text = text.replace(',', '.')
+  const result = Number(text)
+  return Number.isFinite(result) ? result : 0
 }
 
-function toInputStr(v: unknown): string {
-  const s = txt(v)
-  if (!s || s === '-') return ''
-  const n = num(s)
-  return n === 0 && s !== '0' ? '' : String(n)
+function formatTon(value: number): string {
+  return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 3 }).format(value)
 }
 
-const fmt = (n: number, max = 2) =>
-  new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: max }).format(n)
-
-function fmtPeriod(p: unknown): string {
-  const s = txt(p)
-  if (!/^\d{4}-\d{2}$/.test(s)) return s || '—'
-  const [y, m] = s.split('-')
-  return new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(
-    new Date(Number(y), Number(m) - 1, 1),
-  )
+function formatTonRounded(value: number): string {
+  return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(value)
 }
 
-function getMasterRows(masters: Record<string, DataRecord[]>, key: string): DataRecord[] {
-  const found = Object.keys(masters).find((k) => k.trim().toUpperCase() === key.toUpperCase())
-  return found ? masters[found] ?? [] : []
+function formatPercent(value: number): string {
+  return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value) + '%'
 }
 
-function MgmtInteractiveButton({
+function toTitleCase(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
+function formatProductLabel(s: string): string {
+  return s
+    .trim()
+    .split(/\s+/)
+    .map((w) => (w.toUpperCase() === 'NPK' ? 'NPK' : toTitleCase(w)))
+    .join(' ')
+}
+
+function getText(value: unknown): string {
+  return String(value ?? '').trim()
+}
+
+function isRowActive(row: DataRecord): boolean {
+  const status = getText(row.STATUS).toUpperCase()
+  return !status || status === 'AKTIF'
+}
+
+function getMasterRows(masters: Record<string, DataRecord[]>, keyword: string): DataRecord[] {
+  const normalizedKeyword = keyword.trim().toUpperCase()
+  const key = Object.keys(masters).find((name) => name.trim().toUpperCase() === normalizedKeyword)
+  return key ? masters[key] ?? [] : []
+}
+
+function getYearFromPeriod(period: string): string {
+  const match = /^(\d{4})-(\d{1,2})$/.exec(period)
+  return match ? match[1] : ''
+}
+
+function getMonthFromPeriod(period: string): number {
+  const match = /^(\d{4})-(\d{1,2})$/.exec(period)
+  return match ? Number(match[2]) : 0
+}
+
+interface CategoryKPI {
+  category: string
+  available: boolean
+  realisasi: number
+  alokasi: number
+  achievement: number
+  growth: number | null
+  previousRealization: number
+  monthlySeries: number[]
+}
+
+function createDiagonalHatchPattern(strokeColor: string, bgColor = 'transparent') {
+  if (typeof document === 'undefined') return strokeColor
+  const size = 10
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return strokeColor
+  if (bgColor !== 'transparent') {
+    ctx.fillStyle = bgColor
+    ctx.fillRect(0, 0, size, size)
+  }
+  ctx.strokeStyle = strokeColor
+  ctx.lineWidth = 1.35
+  ctx.beginPath()
+  ctx.moveTo(-2, size + 2)
+  ctx.lineTo(size + 2, -2)
+  ctx.moveTo(-2, 2)
+  ctx.lineTo(2, -2)
+  ctx.moveTo(size - 2, size + 2)
+  ctx.lineTo(size + 2, size - 2)
+  ctx.stroke()
+  return { image: canvas, repeat: 'repeat' as const }
+}
+
+function InteractiveHoverButton({
   text,
-  icon,
   loading = false,
-  loadingText = 'Menyimpan...',
+  loadingText = 'Memproses...',
   className = '',
-  dotClass = 'bg-[#204473]',
   fillClass = 'bg-[#204473]',
   hoverTextClass = 'text-white',
   disabled,
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
   text: string
-  icon?: React.ReactNode
   loading?: boolean
   loadingText?: string
   dotClass?: string
   fillClass?: string
   hoverTextClass?: string
+  icon?: React.ReactNode
 }) {
   return (
     <button
       disabled={disabled || loading}
-      className={`group relative inline-flex cursor-pointer items-center justify-center overflow-hidden rounded-full font-semibold transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      className={`group relative cursor-pointer overflow-hidden rounded-full text-center font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
       {...props}
     >
       {loading ? (
-        <span className="relative z-10 inline-flex items-center gap-1.5">
-          <LoaderCircle size={14} className="animate-spin" />
+        <span className="relative z-10 inline-flex items-center justify-center gap-2">
+          <LoaderCircle size={16} className="animate-spin" />
           <span>{loadingText}</span>
         </span>
       ) : (
         <>
-          <span
+          <span className="inline-block translate-x-1 transition-all duration-300 group-hover:translate-x-12 group-hover:opacity-0 group-active:translate-x-12 group-active:opacity-0">
+            {text}
+          </span>
+          <div
+            className={`absolute left-0 top-0 z-10 flex h-full w-full translate-x-12 items-center justify-center gap-2 opacity-0 transition-all duration-300 group-hover:-translate-x-1 group-hover:opacity-100 group-active:-translate-x-1 group-active:opacity-100 ${hoverTextClass}`}
+          >
+            <span>{text}</span>
+            <ArrowRight size={16} />
+          </div>
+          <div
             aria-hidden="true"
-            className={`pointer-events-none absolute left-1/2 top-1/2 aspect-square w-[145%] -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full opacity-0 transition-[transform,opacity] duration-300 ease-out will-change-transform group-hover:scale-100 group-hover:opacity-100 group-active:scale-100 group-active:opacity-100 ${fillClass}`}
+            className={`pointer-events-none absolute left-[26%] top-[40%] h-2 w-2 scale-[1] rounded-lg transition-all duration-300 group-hover:left-[0%] group-hover:top-[0%] group-hover:h-full group-hover:w-full group-hover:scale-[1.8] group-active:left-[0%] group-active:top-[0%] group-active:h-full group-active:w-full group-active:scale-[1.8] ${fillClass}`}
           />
-          <span className="relative z-10 inline-flex items-center gap-2 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-6 group-hover:opacity-0 group-active:translate-x-6 group-active:opacity-0">
-            <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
-            {icon}
-            <span>{text}</span>
-          </span>
-          <span className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 -translate-x-5 opacity-0 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-active:translate-x-0 group-active:opacity-100 ${hoverTextClass}`}>
-            <span>{text}</span>
-            <ArrowRight size={14} />
-          </span>
         </>
       )}
     </button>
   )
 }
 
-function SlidingMgmtPill<T extends string>({
+interface SlidingPillItem {
+  id: string
+  label: string
+}
+
+function SlidingPill({
   items,
   activeId,
   onSelect,
+  indicatorClass,
+  activeTextClass = 'text-white',
+  inactiveTextClass = 'text-slate-600 hover:text-slate-900',
   containerClass = '',
   buttonClass = '',
 }: {
-  items: { id: T; label: string }[]
-  activeId: T
-  onSelect: (id: T) => void
+  items: SlidingPillItem[]
+  activeId: string
+  onSelect: (id: string) => void
+  indicatorClass: string
+  activeTextClass?: string
+  inactiveTextClass?: string
   containerClass?: string
   buttonClass?: string
 }) {
@@ -161,6 +248,7 @@ function SlidingMgmtPill<T extends string>({
     width: 0,
     ready: false,
   })
+
   const itemsKey = items.map((i) => i.id).join('|')
 
   const updateIndicator = () => {
@@ -190,7 +278,7 @@ function SlidingMgmtPill<T extends string>({
       {indicator.ready && indicator.width > 0 && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1 bottom-1 rounded-full bg-[#204473] shadow-sm transition-[transform,width] duration-250 ease-out will-change-transform"
+          className={`pointer-events-none absolute top-1.5 bottom-1.5 rounded-full transition-[transform,width] duration-250 ease-out will-change-transform ${indicatorClass}`}
           style={{
             transform: `translate3d(${indicator.left}px, 0, 0)`,
             width: `${indicator.width}px`,
@@ -208,8 +296,8 @@ function SlidingMgmtPill<T extends string>({
             }}
             type="button"
             onClick={() => onSelect(item.id)}
-            className={`relative z-10 rounded-full transition-colors duration-200 ${buttonClass} ${
-              isActive ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+            className={`relative z-10 transition-colors duration-200 ${buttonClass} ${
+              isActive ? activeTextClass : inactiveTextClass
             }`}
           >
             {item.label}
@@ -220,2613 +308,2662 @@ function SlidingMgmtPill<T extends string>({
   )
 }
 
-export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[] }) {
-  const visibleTabs = useMemo(
-    () => (allowedTabs ? TABS.filter((t) => allowedTabs.includes(t)) : TABS),
-    [allowedTabs]
+function KpiMiniVisual({
+  variant,
+  data,
+  ytdMonth,
+  isEditorial,
+  isHero,
+  isDark,
+}: {
+  variant: 0 | 1 | 2 | 3
+  data: CategoryKPI
+  ytdMonth: number
+  isEditorial: boolean
+  isHero: boolean
+  isDark: boolean
+}) {
+  if (!data.available) return null
+
+  const primary = isHero
+    ? '#ffffff'
+    : isEditorial
+      ? isDark
+        ? '#f4f4f5'
+        : '#111111'
+      : isDark
+        ? '#38bdf8'
+        : '#204473'
+  const secondary = isHero
+    ? 'rgba(255,255,255,0.28)'
+    : isEditorial
+      ? isDark
+        ? 'rgba(244,244,245,0.2)'
+        : 'rgba(17,17,17,0.16)'
+      : isDark
+        ? 'rgba(56,189,248,0.22)'
+        : 'rgba(37,166,217,0.25)'
+  const accent = isHero ? '#e4e4e7' : isEditorial ? (isDark ? '#a1a1aa' : '#52525b') : '#25A6D9'
+
+  // Variant 0: Mini 3-bar comparison (Realisasi vs Alokasi vs Tahun Lalu)
+  if (variant === 0) {
+    const vals = [data.realisasi, data.alokasi, data.previousRealization]
+    const maxVal = Math.max(...vals, 1)
+    const heights = vals.map((v) => Math.max(22, Math.round((v / maxVal) * 100)))
+    return (
+      <div className="flex h-9 items-end gap-1.5 sm:h-10" aria-hidden="true" title="Realisasi · Alokasi · Tahun Lalu">
+        <span className="w-2.5 rounded-sm transition-all duration-300" style={{ height: `${heights[0]}%`, backgroundColor: primary }} />
+        <span className="w-2.5 rounded-sm transition-all duration-300" style={{ height: `${heights[1]}%`, backgroundColor: accent, opacity: 0.72 }} />
+        <span className="w-2.5 rounded-sm transition-all duration-300" style={{ height: `${heights[2]}%`, backgroundColor: secondary }} />
+      </div>
+    )
+  }
+
+  // Variant 1: Mini Area Sparkline (monthly trend)
+  if (variant === 1) {
+    const raw = data.monthlySeries.slice(0, Math.max(ytdMonth, 2))
+    const hasData = raw.some((v) => v > 0)
+    const pts = hasData ? raw : [20, 35, 30, 52, 48, 65]
+    const min = Math.min(...pts)
+    const max = Math.max(...pts)
+    const span = max - min || 1
+    const w = 68
+    const h = 32
+    const coords = pts.map((v, idx) => {
+      const x = pts.length === 1 ? w : (idx / (pts.length - 1)) * (w - 6) + 3
+      const y = h - 5 - ((v - min) / span) * (h - 10)
+      return [x, y] as const
+    })
+    const linePath = coords.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
+    const areaPath = `${linePath} L${coords[coords.length - 1][0].toFixed(1)},${h} L${coords[0][0].toFixed(1)},${h} Z`
+    const lastPt = coords[coords.length - 1]
+    return (
+      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="block shrink-0 overflow-visible" aria-hidden="true">
+        <path d={areaPath} fill={secondary} />
+        <path d={linePath} fill="none" stroke={primary} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx={lastPt[0]} cy={lastPt[1]} r="2.75" fill={accent} stroke={isHero ? '#111111' : isDark ? '#141416' : '#ffffff'} strokeWidth="1.2" />
+      </svg>
+    )
+  }
+
+  // Variant 2: Mini Radial Ring (tanpa angka % di dalam)
+  if (variant === 2) {
+    const pct = Math.max(0, Math.min(data.achievement, 100))
+    const size = 38
+    const stroke = 4
+    const r = (size - stroke) / 2
+    const circ = 2 * Math.PI * r
+    const dashOffset = circ - (pct / 100) * circ
+    return (
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="block -rotate-90 shrink-0" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={secondary} strokeWidth={stroke} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={primary}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={dashOffset}
+        />
+      </svg>
+    )
+  }
+
+  // Variant 3: Mini 6-bar capsule spark
+  const activeMonths = data.monthlySeries.slice(0, Math.max(ytdMonth, 1))
+  const recent = (activeMonths.length >= 6 ? activeMonths.slice(-6) : [...Array(6 - activeMonths.length).fill(0), ...activeMonths])
+  const maxB = Math.max(...recent, 1)
+  return (
+    <div className="flex h-8 items-end gap-1 sm:h-9" aria-hidden="true">
+      {recent.map((v, idx) => {
+        const pctH = v > 0 ? Math.max(20, Math.round((v / maxB) * 100)) : 18
+        const isLast = idx === recent.length - 1
+        return (
+          <span
+            key={idx}
+            className="w-1.5 rounded-full transition-all duration-300"
+            style={{
+              height: `${pctH}%`,
+              backgroundColor: isLast ? primary : secondary,
+            }}
+          />
+        )
+      })}
+    </div>
   )
-  const [activeTab, setActiveTab] = useState<TabName>(() => visibleTabs[0] ?? 'Penjualan')
+}
 
-  useEffect(() => {
-    if (visibleTabs.length > 0 && !visibleTabs.includes(activeTab)) {
-      setActiveTab(visibleTabs[0])
+function createDashboardDotPattern(color: string, radius: number, spacing: number, hollow = false) {
+  if (typeof document === 'undefined') return color
+  const canvas = document.createElement('canvas')
+  canvas.width = spacing
+  canvas.height = spacing
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return color
+  ctx.beginPath()
+  ctx.arc(spacing / 2, spacing / 2, radius, 0, Math.PI * 2)
+  if (hollow) {
+    ctx.strokeStyle = color
+    ctx.lineWidth = 1.1
+    ctx.stroke()
+  } else {
+    ctx.fillStyle = color
+    ctx.fill()
+  }
+  return { image: canvas, repeat: 'repeat' as const }
+}
+
+function applyDashboardChartTheme(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  option: any,
+  chartTheme: ChartTheme,
+  colorMode: ColorMode,
+  chartAnimation: boolean,
+) {
+  if (!option) return option
+  const isDark = colorMode === 'dark'
+  const axisLabelColor = isDark ? '#94a3b8' : '#64748b'
+  const axisLineColor = isDark ? 'rgba(148,163,184,0.2)' : '#e2e8f0'
+  const splitLineColor = isDark ? 'rgba(148,163,184,0.1)' : '#f1f5f9'
+  const trackBg = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.16)'
+
+  const isEditorial = chartTheme === 'klasik'
+  const editorialHighlight = isDark
+    ? { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#a1a1aa' }] }
+    : { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#111111' }, { offset: 1, color: '#3f3f46' }] }
+  const editorialHatch = createDiagonalHatchPattern(isDark ? 'rgba(244,244,245,0.22)' : 'rgba(17,17,17,0.18)', isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)')
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const series = (option.series || []).map((s: any) => {
+    if (s.type === 'pie') {
+      return {
+        ...s,
+        ...(isEditorial
+          ? { color: isDark ? ['#f4f4f5', '#a1a1aa', '#52525b', '#27272a'] : ['#111111', '#52525b', '#a1a1aa', '#e4e4e7'] }
+          : {}),
+        itemStyle: { ...s.itemStyle, borderColor: isEditorial ? (isDark ? '#141416' : '#ffffff') : (isDark ? '#111a2e' : '#ffffff') },
+      }
     }
-  }, [visibleTabs, activeTab])
-  const [mode, setMode] = useState<ModeName>('DAFTAR')
-
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [addingMaster, setAddingMaster] = useState(false)
-  const excelInputRef = useRef<HTMLInputElement>(null)
-  const [excelSaving, setExcelSaving] = useState(false)
-  const [excelPreview, setExcelPreview] = useState<{
-    sheet: 'PENJUALAN' | 'STOK' | 'KORPORASI' | 'DISTRIBUSI' | 'LINI_1' | 'HARGA_GLOBAL'
-    year: string
-    items: DataRecord[]
-    skippedUnknown: string[]
-  } | null>(null)
-  const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
-  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
-
-  useEffect(() => {
-    if (success) {
-      setToast({ type: 'success', text: success })
+    const baseColor = s.itemStyle?.color || s.lineStyle?.color || '#25A6D9'
+    const isTargetLine = s.name === 'Alokasi'
+    if (s.type === 'bar') {
+      if (isEditorial) {
+        const rawData = Array.isArray(s.data) ? s.data : []
+        let highlightIdx = -1
+        for (let i = rawData.length - 1; i >= 0; i--) {
+          const val = typeof rawData[i] === 'object' && rawData[i] !== null ? Number(rawData[i].value ?? 0) : Number(rawData[i] ?? 0)
+          if (val > 0) {
+            highlightIdx = i
+            break
+          }
+        }
+        if (highlightIdx === -1 && rawData.length > 0) highlightIdx = rawData.length - 1
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const styledData = rawData.map((d: any, idx: number) => {
+          const val = typeof d === 'object' && d !== null ? d.value : d
+          const baseObj = typeof d === 'object' && d !== null ? d : { value: val }
+          return {
+            ...baseObj,
+            itemStyle: {
+              ...(baseObj.itemStyle || {}),
+              color: idx === highlightIdx ? editorialHighlight : editorialHatch,
+              borderRadius: [8, 8, 8, 8],
+            },
+          }
+        })
+        return {
+          ...s,
+          barWidth: '52%',
+          data: styledData,
+          itemStyle: { ...s.itemStyle, borderRadius: [8, 8, 8, 8] },
+        }
+      }
+      if (chartTheme === 'dot-matrix') {
+        const hollowColor = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(100, 116, 139, 0.2)'
+        return {
+          ...s,
+          type: 'bar',
+          barWidth: '72%',
+          showBackground: true,
+          backgroundStyle: {
+            color: createDashboardDotPattern(hollowColor, 2.2, 9, true),
+            borderRadius: [6, 6, 0, 0],
+          },
+          itemStyle: {
+            ...s.itemStyle,
+            color: createDashboardDotPattern(baseColor, 3.1, 9, false),
+            borderRadius: [6, 6, 0, 0],
+          },
+        }
+      }
+      if (chartTheme === 'kapsul') {
+        return {
+          ...s,
+          barWidth: '44%',
+          showBackground: true,
+          backgroundStyle: { color: trackBg, borderRadius: 999 },
+          itemStyle: { ...s.itemStyle, borderRadius: 999 },
+        }
+      }
+      if (chartTheme === 'minimalis') {
+        return {
+          name: s.name,
+          type: 'line',
+          smooth: true,
+          showSymbol: true,
+          symbol: 'circle',
+          symbolSize: 6,
+          lineStyle: { width: 2.5, color: baseColor },
+          itemStyle: { color: baseColor },
+          areaStyle: { color: baseColor, opacity: isDark ? 0.16 : 0.12 },
+          data: s.data,
+        }
+      }
+      return s
     }
-  }, [success])
-
-  useEffect(() => {
-    if (error) {
-      setToast({ type: 'error', text: error })
+    if (s.type === 'line') {
+      if (chartTheme === 'dot-matrix') {
+        return {
+          ...s,
+          smooth: 0.2,
+          showSymbol: true,
+          symbol: 'circle',
+          symbolSize: 6,
+          lineStyle: { ...s.lineStyle, width: 2, ...(isTargetLine ? { type: 'dashed' } : {}) },
+          areaStyle: undefined,
+        }
+      }
+      const resolvedLineColor = isDark && baseColor === '#204473' ? '#60A5FA' : baseColor
+      const resolvedAreaStyle =
+        isDark && baseColor === '#204473' && s.areaStyle
+          ? {
+              color: {
+                type: 'linear',
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: 'rgba(96, 165, 250, 0.22)' },
+                  { offset: 1, color: 'rgba(96, 165, 250, 0.0)' },
+                ],
+              },
+            }
+          : s.areaStyle
+      if (chartTheme === 'kapsul') {
+        return {
+          ...s,
+          smooth: true,
+          showSymbol: false,
+          lineStyle: { ...s.lineStyle, color: resolvedLineColor, width: s.lineStyle?.width ?? 2.5 },
+          itemStyle: { ...s.itemStyle, color: resolvedLineColor },
+          areaStyle: resolvedAreaStyle,
+        }
+      }
+      if (chartTheme === 'minimalis') {
+        return {
+          ...s,
+          smooth: true,
+          showSymbol: !isTargetLine,
+          symbol: 'circle',
+          symbolSize: 5,
+          lineStyle: { ...s.lineStyle, color: resolvedLineColor, width: isTargetLine ? 2 : 2.5, ...(isTargetLine ? { type: 'dotted' } : {}) },
+          itemStyle: { ...s.itemStyle, color: resolvedLineColor },
+          areaStyle: resolvedAreaStyle,
+        }
+      }
+      if (isEditorial) {
+        const monoColor = isTargetLine
+          ? (isDark ? '#71717a' : '#71717a')
+          : (isDark ? '#f4f4f5' : '#111111')
+        return {
+          ...s,
+          smooth: 0.25,
+          showSymbol: !isTargetLine,
+          symbol: 'circle',
+          symbolSize: 5,
+          lineStyle: { ...s.lineStyle, color: monoColor, width: isTargetLine ? 1.8 : 2.4, ...(isTargetLine ? { type: 'dashed' } : {}) },
+          itemStyle: { ...s.itemStyle, color: monoColor },
+          areaStyle: isTargetLine
+            ? undefined
+            : {
+                color: {
+                  type: 'linear',
+                  x: 0,
+                  y: 0,
+                  x2: 0,
+                  y2: 1,
+                  colorStops: [
+                    { offset: 0, color: isDark ? 'rgba(244,244,245,0.14)' : 'rgba(17,17,17,0.10)' },
+                    { offset: 1, color: 'rgba(17,17,17,0.0)' },
+                  ],
+                },
+              },
+        }
+      }
+      return {
+        ...s,
+        lineStyle: { ...s.lineStyle, color: resolvedLineColor },
+        itemStyle: { ...s.itemStyle, color: resolvedLineColor },
+        areaStyle: resolvedAreaStyle,
+      }
     }
-  }, [error])
-
-  useEffect(() => {
-    if (!toast) return
-    const timer = window.setTimeout(() => setToast(null), 3500)
-    return () => window.clearTimeout(timer)
-  }, [toast])
-
-  // Master & Data
-  const [sectors, setSectors] = useState<DataRecord[]>([])
-  const [products, setProducts] = useState<DataRecord[]>([])
-  const [productSectors, setProductSectors] = useState<DataRecord[]>([])
-  const [regions, setRegions] = useState<DataRecord[]>([])
-  const [rowsByTab, setRowsByTab] = useState<Record<TabName, DataRecord[]>>({
-    Penjualan: [],
-    Stok: [],
-    Korporasi: [],
-    Distribusi: [],
-    'Lini 1': [],
-    'Harga Global': [],
+    return s
   })
 
-  // Header Closing Controls
-  const [periode, setPeriode] = useState(new Date().toISOString().slice(0, 7))
-  const [sektorId, setSektorId] = useState('SEC001')
-  const [produkId, setProdukId] = useState('PRD001')
-  const [jenisData, setJenisData] = useState<'REALISASI' | 'ALOKASI'>('REALISASI')
-  const [jenisStok, setJenisStok] = useState('AKTUAL')
-  const [kemasan, setKemasan] = useState('INBAG')
-  const [transportasi, setTransportasi] = useState('TRUK')
-  const [hargaProduk, setHargaProduk] = useState('UREA')
+  return {
+    ...option,
+    animation: chartAnimation,
+    tooltip: {
+      ...option.tooltip,
+      backgroundColor: isEditorial ? '#111111' : (isDark ? '#0f172a' : '#ffffff'),
+      borderColor: isEditorial ? '#27272a' : (isDark ? 'rgba(148,163,184,0.25)' : '#e2e8f0'),
+      borderRadius: isEditorial ? 12 : 8,
+      textStyle: { color: isEditorial ? '#ffffff' : (isDark ? '#f1f5f9' : '#0f172a'), fontSize: 12 },
+    },
+    legend: option.legend
+      ? { ...option.legend, textStyle: { ...option.legend.textStyle, color: axisLabelColor } }
+      : undefined,
+    xAxis: option.xAxis
+      ? {
+          ...option.xAxis,
+          axisLabel: { ...option.xAxis.axisLabel, color: axisLabelColor },
+          axisLine: { ...option.xAxis.axisLine, lineStyle: { ...option.xAxis.axisLine?.lineStyle, color: axisLineColor } },
+        }
+      : undefined,
+    yAxis: option.yAxis
+      ? {
+          ...option.yAxis,
+          axisLabel: { ...option.yAxis.axisLabel, color: axisLabelColor },
+          splitLine: { ...option.yAxis.splitLine, lineStyle: { ...option.yAxis.splitLine?.lineStyle, color: splitLineColor } },
+        }
+      : undefined,
+    series,
+  }
+}
 
-  // Input Grid States
-  const [valueMap, setValueMap] = useState<Record<string, string>>({})
-  const [lini1Map, setLini1Map] = useState<
-    Record<string, { PRODUKSI: string; CURAH: string; SUBSIDI: string; NON_SUBSIDI: string }>
-  >({})
+function AnimatedNumber({
+  value,
+  formatter,
+  duration = 180,
+}: {
+  value: number
+  formatter: (n: number) => string
+  duration?: number
+}) {
+  const [display, setDisplay] = useState(value)
+  const prevRef = useRef(value)
 
-  // Cari / Tambah Provinsi / Pasar di Input Closing
-  const [entitySearch, setEntitySearch] = useState('')
-  const [pinnedRegionIds, setPinnedRegionIds] = useState<string[]>([])
-  const [customKorporasiPasar, setCustomKorporasiPasar] = useState<string[]>([])
-  const [customHargaPasar, setCustomHargaPasar] = useState<string[]>([])
+  useEffect(() => {
+    const from = prevRef.current
+    const to = Number.isFinite(value) ? value : 0
+    if (Math.abs(to - from) < 0.001) {
+      setDisplay(to)
+      prevRef.current = to
+      return
+    }
+    let raf = 0
+    const start = performance.now()
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration)
+      const eased = 1 - Math.pow(1 - progress, 3)
+      setDisplay(from + (to - from) * eased)
+      if (progress < 1) {
+        raf = requestAnimationFrame(tick)
+      } else {
+        prevRef.current = to
+      }
+    }
+    raf = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(raf)
+      prevRef.current = to
+    }
+  }, [value, duration])
 
-  // Daftar (Tabel + Search + Edit Modal + Hapus)
-  const [search, setSearch] = useState('')
-  const [page, setPage] = useState(1)
-  const [deletingId, setDeletingId] = useState('')
-  const [editingRow, setEditingRow] = useState<DataRecord | null>(null)
-  const [editForm, setEditForm] = useState<Record<string, string>>({})
-  const [editSaving, setEditSaving] = useState(false)
+  return <>{formatter(display)}</>
+}
 
-  async function loadAll() {
-    setLoading(true)
-    setError('')
+function App() {
+  const [user, setUser] = useState<AuthUser | null>(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [loginUsername, setLoginUsername] = useState('')
+  const [loginPassword, setLoginPassword] = useState('')
+  const [loginError, setLoginError] = useState('')
+  const [loginLoading, setLoginLoading] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [logoutLoading, setLogoutLoading] = useState(false)
+
+  const [activePage, setActivePage] = useState('Dashboard')
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const sidebarNavRef = useRef<HTMLElement | null>(null)
+  const sidebarBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const [sidebarIndicator, setSidebarIndicator] = useState<{ top: number; height: number; ready: boolean }>({
+    top: 0,
+    height: 0,
+    ready: false,
+  })
+  const [sectorExpanded, setSectorExpanded] = useState(false)
+  const [productExpanded, setProductExpanded] = useState(false)
+  const sectorPillRef = useRef<HTMLDivElement>(null)
+  const productDockRef = useRef<HTMLDivElement>(null)
+  const [selectedYear, setSelectedYear] = useState('')
+  const [sector, setSector] = useState('SEC001')
+  const [selectedProduct, setSelectedProduct] = useState('')
+  const [selectedProvince, setSelectedProvince] = useState('NASIONAL')
+  const [chartTheme, setChartTheme] = useState<ChartTheme>(() => {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('appbisa_chart_theme') : null
+    return saved === 'klasik' || saved === 'dot-matrix' || saved === 'minimalis' ? saved : 'kapsul'
+  })
+  const [colorMode, setColorMode] = useState<ColorMode>(() => {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('appbisa_color_mode') : null
+    return saved === 'dark' ? 'dark' : 'light'
+  })
+  const [chartAnimation, setChartAnimation] = useState<boolean>(() => {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('appbisa_chart_animation') : null
+    return saved !== 'false'
+  })
+
+  useEffect(() => {
+    window.localStorage.setItem('appbisa_chart_theme', chartTheme)
+  }, [chartTheme])
+
+  useLayoutEffect(() => {
+    const navEl = sidebarNavRef.current
+    const activeBtn = sidebarBtnRefs.current[activePage]
+    if (!navEl || !activeBtn) return
+    const nextTop = activeBtn.getBoundingClientRect().top - navEl.getBoundingClientRect().top + navEl.scrollTop
+    const nextHeight = activeBtn.offsetHeight
+    setSidebarIndicator((prev) =>
+      Math.abs(prev.top - nextTop) < 0.5 && prev.height === nextHeight && prev.ready
+        ? prev
+        : { top: nextTop, height: nextHeight, ready: true },
+    )
+  }, [activePage, sidebarOpen, user?.role])
+
+  useEffect(() => {
+    window.localStorage.setItem('appbisa_color_mode', colorMode)
+    document.documentElement.dataset.theme = colorMode
+    document.documentElement.classList.toggle('dark', colorMode === 'dark')
+  }, [colorMode])
+
+  useEffect(() => {
+    window.localStorage.setItem('appbisa_chart_animation', String(chartAnimation))
+  }, [chartAnimation])
+
+  const [salesData, setSalesData] = useState<DataRecord[]>([])
+  const [stockData, setStockData] = useState<DataRecord[]>([])
+  const [korporasiData, setKorporasiData] = useState<DataRecord[]>([])
+  const [distribusiData, setDistribusiData] = useState<DataRecord[]>([])
+  const [lini1Data, setLini1Data] = useState<DataRecord[]>([])
+  const [hargaGlobalData, setHargaGlobalData] = useState<DataRecord[]>([])
+  const [infoAiData, setInfoAiData] = useState<DataRecord[]>([])
+
+  const [sectorData, setSectorData] = useState<DataRecord[]>([])
+  const [productData, setProductData] = useState<DataRecord[]>([])
+  const [regionData, setRegionData] = useState<DataRecord[]>([])
+  const [productSectorData, setProductSectorData] = useState<DataRecord[]>([])
+
+  const [dataLoading, setDataLoading] = useState(false)
+  const [dataError, setDataError] = useState('')
+
+async function loadDashboardData() {
+    setDataLoading(true)
+    setDataError('')
+
     try {
-      const [mRes, pRes, sRes, kRes, dRes, lRes, hRes] = await Promise.all([
+      const [
+        masterResponse,
+        salesResponse,
+        stockResponse,
+        korporasiResponse,
+        distribusiResponse,
+        lini1Response,
+        hargaGlobalResponse,
+        infoAiResponse,
+      ] = await Promise.all([
         getMasters(),
         getPenjualan(),
         getStok(),
-        getKorporasi(),
-        getDistribusi(),
-        getLini1(),
-        getHargaGlobal(),
+        getKorporasi().catch(() => ({ success: false, data: [] as DataRecord[] })),
+        getDistribusi().catch(() => ({ success: false, data: [] as DataRecord[] })),
+        getLini1().catch(() => ({ success: false, data: [] as DataRecord[] })),
+        getHargaGlobal().catch(() => ({ success: false, data: [] as DataRecord[] })),
+        getInfoAI().catch(() => ({ success: false, data: [] as DataRecord[] })),
       ])
-      const masters = (mRes.data ?? {}) as Record<string, DataRecord[]>
-      const sec = getMasterRows(masters, 'MASTER_SEKTOR')
-      const prd = getMasterRows(masters, 'MASTER_PRODUK')
-      const prdSec = getMasterRows(masters, 'MASTER_PRODUK_SEKTOR')
-      const reg = getMasterRows(masters, 'MASTER_WILAYAH')
 
-      setSectors(sec)
-      setProducts(prd)
-      setProductSectors(prdSec)
-      setRegions(reg)
-      setRowsByTab({
-        Penjualan: pRes.data ?? [],
-        Stok: sRes.data ?? [],
-        Korporasi: kRes.data ?? [],
-        Distribusi: dRes.data ?? [],
-        'Lini 1': lRes.data ?? [],
-        'Harga Global': hRes.data ?? [],
-      })
+      if (!masterResponse.success) throw new Error('Gagal mengambil master data.')
+      if (!salesResponse.success) throw new Error('Gagal mengambil data penjualan.')
+      if (!stockResponse.success) throw new Error('Gagal mengambil data stok.')
 
-      if (sec.length > 0 && !sec.some((i) => txt(i.SEKTOR_ID) === sektorId)) {
-        setSektorId(txt(sec[0].SEKTOR_ID))
+      const masters = (masterResponse.data ?? {}) as Record<string, DataRecord[]>
+      const sectors = getMasterRows(masters, 'MASTER_SEKTOR')
+      const products = getMasterRows(masters, 'MASTER_PRODUK')
+      const regions = getMasterRows(masters, 'MASTER_WILAYAH')
+      const productSectors = getMasterRows(masters, 'MASTER_PRODUK_SEKTOR')
+
+      const sales = salesResponse.data ?? []
+      const stocks = stockResponse.data ?? []
+      const korporasi = korporasiResponse.success ? korporasiResponse.data ?? [] : []
+      const distribusi = distribusiResponse.success ? distribusiResponse.data ?? [] : []
+      const lini1 = lini1Response.success ? lini1Response.data ?? [] : []
+      const hargaGlobal = hargaGlobalResponse.success ? hargaGlobalResponse.data ?? [] : []
+      const infoAi = infoAiResponse.success ? infoAiResponse.data ?? [] : []
+
+      setSectorData(sectors)
+      setProductData(products)
+      setRegionData(regions)
+      setProductSectorData(productSectors)
+      setSalesData(sales)
+      setStockData(stocks)
+      setKorporasiData(korporasi)
+      setDistribusiData(distribusi)
+      setLini1Data(lini1)
+      setHargaGlobalData(hargaGlobal)
+      setInfoAiData(infoAi)
+
+      if (sectors.length > 0 && !sectors.some((s) => getText(s.SEKTOR_ID) === sector)) {
+        setSector(getText(sectors[0].SEKTOR_ID))
       }
-      if (prd.length > 0 && !prd.some((i) => txt(i.PRODUK_ID) === produkId)) {
-        setProdukId(txt(prd[0].PRODUK_ID))
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat data manajemen.')
+
+
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Terjadi kesalahan saat mengambil data API.'
+      setDataError(message)
     } finally {
-      setLoading(false)
+      setDataLoading(false)
     }
   }
 
   useEffect(() => {
-    void loadAll()
+    let mounted = true
+    async function checkSession() {
+      try {
+        const response = await getCurrentUser()
+        if (mounted && response.authenticated) setUser(response.user)
+      } catch {
+        if (mounted) setUser(null)
+      } finally {
+        if (mounted) setAuthLoading(false)
+      }
+    }
+    void checkSession()
+    return () => { mounted = false }
   }, [])
 
-  const sectorName = (id: unknown) =>
-    txt(sectors.find((i) => txt(i.SEKTOR_ID) === txt(id))?.NAMA_SEKTOR) || txt(id) || '—'
-  const productName = (id: unknown) =>
-    txt(products.find((i) => txt(i.PRODUK_ID) === txt(id))?.NAMA_PRODUK) || txt(id) || '—'
-  const regionName = (id: unknown) =>
-    txt(regions.find((i) => txt(i.WILAYAH_ID) === txt(id))?.NAMA_WILAYAH) || txt(id) || '—'
-
-  // Filter bertingkat Produk berdasarkan Sektor (untuk Penjualan, Stok, Distribusi, Korporasi)
-  const closingProducts = useMemo(() => {
-    const targetSector = activeTab === 'Korporasi' ? 'SEC003' : sektorId
-    const mappedIds = new Set(
-      productSectors
-        .filter((ps) => txt(ps.SEKTOR_ID) === targetSector)
-        .map((ps) => txt(ps.PRODUK_ID))
-        .filter(Boolean),
-    )
-    const filtered = mappedIds.size > 0 ? products.filter((p) => mappedIds.has(txt(p.PRODUK_ID))) : products
-    return filtered.length > 0 ? filtered : products
-  }, [activeTab, sektorId, products, productSectors])
-
   useEffect(() => {
-    if (
-      ['Penjualan', 'Stok', 'Korporasi', 'Distribusi'].includes(activeTab) &&
-      closingProducts.length > 0 &&
-      !closingProducts.some((p) => txt(p.PRODUK_ID) === produkId)
-    ) {
-      setProdukId(txt(closingProducts[0].PRODUK_ID))
-    }
-  }, [activeTab, closingProducts, produkId])
+    if (user) void loadDashboardData()
+  }, [user])
 
-  const stockHasSafetyForSector = useMemo(() => {
-    if (sektorId === 'SEC001') return true
-    return rowsByTab.Stok.some(
-      (r) => txt(r.SEKTOR_ID) === sektorId && txt(r.JENIS_STOK).toUpperCase() === 'SAFETY',
-    )
-  }, [sektorId, rowsByTab.Stok])
-
-  useEffect(() => {
-    if (activeTab === 'Stok' && !stockHasSafetyForSector && jenisStok !== 'AKTUAL') {
-      setJenisStok('AKTUAL')
-    }
-  }, [activeTab, stockHasSafetyForSector, jenisStok])
-
-  const hargaGlobalProductOptions = useMemo(() => {
-    const fromData = [...new Set(rowsByTab['Harga Global'].map((r) => txt(r.PRODUK).toUpperCase()).filter(Boolean))]
-    return fromData.length > 0 ? fromData : ['UREA', 'AMMONIA']
-  }, [rowsByTab])
-
-  useEffect(() => {
-    if (
-      activeTab === 'Harga Global' &&
-      hargaGlobalProductOptions.length > 0 &&
-      !hargaGlobalProductOptions.includes(hargaProduk.toUpperCase())
-    ) {
-      setHargaProduk(hargaGlobalProductOptions[0])
-    }
-  }, [activeTab, hargaGlobalProductOptions, hargaProduk])
-
-  // Tahun referensi untuk daftar provinsi/pasar di Input Closing (berdasarkan Sektor + Produk):
-  // Pakai tahun berjalan (dari periode), jika belum ada data sama sekali, ambil tahun sebelumnya
-  const closingReferenceInfo = useMemo(() => {
-    const targetYear = periode.slice(0, 4)
-    const rows = rowsByTab[activeTab]
-    const matchesScope = (r: DataRecord) => {
-      if (['Penjualan', 'Stok', 'Distribusi'].includes(activeTab)) {
-        return (!sektorId || txt(r.SEKTOR_ID) === sektorId) && (!produkId || txt(r.PRODUK_ID) === produkId)
-      }
-      if (activeTab === 'Korporasi') {
-        return !produkId || txt(r.PRODUK_ID) === produkId
-      }
-      if (activeTab === 'Harga Global') {
-        return !hargaProduk || txt(r.PRODUK).toUpperCase() === hargaProduk.toUpperCase()
-      }
-      return true
-    }
-
-    const yearsAvailable = [
-      ...new Set(
-        rows
-          .filter(matchesScope)
-          .map((r) => txt(r.PERIODE).slice(0, 4))
-          .filter((y) => /^\d{4}$/.test(y)),
-      ),
-    ].sort((a, b) => Number(b) - Number(a))
-
-    if (yearsAvailable.includes(targetYear)) {
-      return { refYear: targetYear, fallbackFromPrev: false }
-    }
-    const prevYear = String(Number(targetYear) - 1)
-    if (yearsAvailable.includes(prevYear)) {
-      return { refYear: prevYear, fallbackFromPrev: true }
-    }
-    return { refYear: yearsAvailable[0] ?? '', fallbackFromPrev: Boolean(yearsAvailable[0]) }
-  }, [rowsByTab, activeTab, periode, sektorId, produkId, hargaProduk])
-
-  // Daftar entitas (baris) untuk Form Closing sesuai tab aktif, sektor, produk, & tahun referensi
-  const entityRows = useMemo(() => {
-    const refYear = closingReferenceInfo.refYear
-    if (activeTab === 'Penjualan' || activeTab === 'Stok' || activeTab === 'Distribusi') {
-      const usedRegionIds = new Set(
-        rowsByTab[activeTab]
-          .filter(
-            (r) =>
-              (!refYear || txt(r.PERIODE).startsWith(refYear)) &&
-              (!sektorId || txt(r.SEKTOR_ID) === sektorId) &&
-              (!produkId || txt(r.PRODUK_ID) === produkId),
-          )
-          .map((r) => txt(r.WILAYAH_ID))
-          .filter(Boolean),
-      )
-
-      pinnedRegionIds.forEach((id) => usedRegionIds.add(id))
-
-      const baseRegions =
-        usedRegionIds.size > 0
-          ? regions.filter((r) => usedRegionIds.has(txt(r.WILAYAH_ID)))
-          : regions
-
-      return [...baseRegions]
-        .sort((a, b) => txt(a.NAMA_WILAYAH).localeCompare(txt(b.NAMA_WILAYAH), 'id'))
-        .map((r) => ({ key: txt(r.WILAYAH_ID), label: txt(r.NAMA_WILAYAH) || txt(r.WILAYAH_ID) }))
-    }
-    if (activeTab === 'Korporasi') {
-      const fromData = rowsByTab.Korporasi
-        .filter((r) => (!refYear || txt(r.PERIODE).startsWith(refYear)) && (!produkId || txt(r.PRODUK_ID) === produkId))
-        .map((r) => txt(r.PASAR).toUpperCase())
-        .filter(Boolean)
-      const all = [...new Set([...fromData, ...customKorporasiPasar])]
-      return all.sort((a, b) => a.localeCompare(b, 'id')).map((p) => ({ key: p, label: p }))
-    }
-    if (activeTab === 'Harga Global') {
-      const fromData = rowsByTab['Harga Global']
-        .filter(
-          (r) =>
-            (!refYear || txt(r.PERIODE).startsWith(refYear)) &&
-            (!hargaProduk || txt(r.PRODUK).toUpperCase() === hargaProduk.toUpperCase()),
-        )
-        .map((r) => txt(r.WILAYAH_PASAR).toUpperCase())
-        .filter(Boolean)
-      const all = [...new Set([...fromData, ...customHargaPasar])]
-      return all.sort((a, b) => a.localeCompare(b, 'id')).map((p) => ({ key: p, label: p }))
-    }
-    const lini1ProdIds = new Set(rowsByTab['Lini 1'].map((r) => txt(r.PRODUK_ID)).filter(Boolean))
-    const lini1Prods = lini1ProdIds.size > 0 ? products.filter((p) => lini1ProdIds.has(txt(p.PRODUK_ID))) : products
-    return lini1Prods.map((p) => ({
-      key: txt(p.PRODUK_ID),
-      label: txt(p.NAMA_PRODUK) || txt(p.PRODUK_ID),
-    }))
-  }, [
-    activeTab,
-    regions,
-    products,
-    rowsByTab,
-    closingReferenceInfo,
-    sektorId,
-    produkId,
-    hargaProduk,
-    pinnedRegionIds,
-    customKorporasiPasar,
-    customHargaPasar,
-  ])
-
-  // Filter daftar input berdasarkan pencarian di Input Closing
-  const visibleEntityRows = useMemo(() => {
-    const q = entitySearch.trim().toLowerCase()
-    if (!q) return entityRows
-    return entityRows.filter((e) => e.label.toLowerCase().includes(q))
-  }, [entityRows, entitySearch])
-
-  // Cari di MASTER_WILAYAH database jika belum ada di daftar tahun berjalan
-  const dbRegionMatches = useMemo(() => {
-    if (!['Penjualan', 'Stok', 'Distribusi'].includes(activeTab)) return []
-    const q = entitySearch.trim().toLowerCase()
-    if (!q) return []
-    const currentKeys = new Set(entityRows.map((e) => e.key))
-    return regions.filter(
-      (r) =>
-        !currentKeys.has(txt(r.WILAYAH_ID)) &&
-        txt(r.NAMA_WILAYAH).toLowerCase().includes(q),
-    )
-  }, [activeTab, entitySearch, entityRows, regions])
-
-  const exactMatchInDb = useMemo(() => {
-    const q = entitySearch.trim().toUpperCase()
-    if (!q) return true
-    if (activeTab === 'Korporasi' || activeTab === 'Harga Global') {
-      return entityRows.some((e) => e.label.toUpperCase() === q)
-    }
-    return regions.some((r) => txt(r.NAMA_WILAYAH).toUpperCase() === q)
-  }, [activeTab, entitySearch, entityRows, regions])
-
-  // Cari data yang sudah tersimpan di Google Sheets untuk kombinasi header closing saat ini
-  const existingRecordByKey = useMemo(() => {
-    const map: Record<string, DataRecord> = {}
-    const currentRows = rowsByTab[activeTab]
-
-    if (activeTab === 'Penjualan') {
-      currentRows.forEach((r) => {
-        if (
-          txt(r.PERIODE) === periode &&
-          txt(r.SEKTOR_ID) === sektorId &&
-          txt(r.PRODUK_ID) === produkId &&
-          txt(r.JENIS_DATA).toUpperCase() === jenisData
-        ) {
-          map[txt(r.WILAYAH_ID)] = r
-        }
-      })
-    } else if (activeTab === 'Stok') {
-      currentRows.forEach((r) => {
-        if (
-          txt(r.PERIODE) === periode &&
-          txt(r.SEKTOR_ID) === sektorId &&
-          txt(r.PRODUK_ID) === produkId &&
-          txt(r.JENIS_STOK).toUpperCase() === jenisStok.toUpperCase()
-        ) {
-          map[txt(r.WILAYAH_ID)] = r
-        }
-      })
-    } else if (activeTab === 'Korporasi') {
-      currentRows.forEach((r) => {
-        if (
-          txt(r.PERIODE) === periode &&
-          txt(r.PRODUK_ID) === produkId &&
-          txt(r.JENIS_DATA).toUpperCase() === jenisData
-        ) {
-          map[txt(r.PASAR).toUpperCase()] = r
-        }
-      })
-    } else if (activeTab === 'Distribusi') {
-      currentRows.forEach((r) => {
-        if (
-          txt(r.PERIODE) === periode &&
-          txt(r.SEKTOR_ID) === sektorId &&
-          txt(r.PRODUK_ID) === produkId &&
-          (txt(r.KEMASAN).toUpperCase() === 'CURAH' ? 'CURAH' : 'INBAG') === kemasan.toUpperCase() &&
-          txt(r.TRANSPORTASI).toUpperCase() === transportasi.toUpperCase()
-        ) {
-          map[txt(r.WILAYAH_ID)] = r
-        }
-      })
-    } else if (activeTab === 'Lini 1') {
-      currentRows.forEach((r) => {
-        if (txt(r.PERIODE) === periode) {
-          map[txt(r.PRODUK_ID)] = r
-        }
-      })
-    } else if (activeTab === 'Harga Global') {
-      currentRows.forEach((r) => {
-        if (txt(r.PERIODE) === periode && txt(r.PRODUK).toUpperCase() === hargaProduk.toUpperCase()) {
-          map[txt(r.WILAYAH_PASAR).toUpperCase()] = r
-        }
-      })
-    }
-
-    return map
-  }, [
-    activeTab,
-    rowsByTab,
-    periode,
-    sektorId,
-    produkId,
-    jenisData,
-    jenisStok,
-    kemasan,
-    transportasi,
-    hargaProduk,
-  ])
-
-  // Sinkronkan isi form setiap kali header closing atau data berubah
-  useEffect(() => {
-    if (activeTab === 'Lini 1') {
-      const next: Record<string, { PRODUKSI: string; CURAH: string; SUBSIDI: string; NON_SUBSIDI: string }> = {}
-      entityRows.forEach((e) => {
-        const rec = existingRecordByKey[e.key]
-        next[e.key] = {
-          PRODUKSI: rec ? toInputStr(rec.PRODUKSI) : '',
-          CURAH: rec ? toInputStr(rec.CURAH) : '',
-          SUBSIDI: rec ? toInputStr(rec.SUBSIDI) : '',
-          NON_SUBSIDI: rec ? toInputStr(rec.NON_SUBSIDI) : '',
-        }
-      })
-      setLini1Map(next)
-    } else {
-      const next: Record<string, string> = {}
-      entityRows.forEach((e) => {
-        const rec = existingRecordByKey[e.key]
-        next[e.key] = rec ? toInputStr(activeTab === 'Harga Global' ? rec.HARGA : rec.TONASE) : ''
-      })
-      setValueMap(next)
-    }
-  }, [activeTab, entityRows, existingRecordByKey])
-
-  async function handleAddNewEntity() {
-    const name = entitySearch.trim().toUpperCase()
-    if (!name) return
-    setError('')
-    setSuccess('')
-
-    if (activeTab === 'Korporasi') {
-      setCustomKorporasiPasar((prev) => (prev.includes(name) ? prev : [...prev, name]))
-      setEntitySearch('')
-      setSuccess(`Pasar ${name} ditambahkan ke daftar input.`)
-      return
-    }
-    if (activeTab === 'Harga Global') {
-      setCustomHargaPasar((prev) => (prev.includes(name) ? prev : [...prev, name]))
-      setEntitySearch('')
-      setSuccess(`Wilayah pasar ${name} ditambahkan ke daftar input.`)
-      return
-    }
-
-    setAddingMaster(true)
+  async function handleLogin(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setLoginError('')
+    setLoginLoading(true)
     try {
-      const res = await createMasterWilayah(name)
-      if (!res.success) throw new Error(res.message || 'Gagal menambah provinsi.')
-      const created = res.data
-      if (created) {
-        const newId = txt(created.WILAYAH_ID)
-        setRegions((prev) => (prev.some((r) => txt(r.WILAYAH_ID) === newId) ? prev : [...prev, created]))
-        setPinnedRegionIds((prev) => (prev.includes(newId) ? prev : [...prev, newId]))
-      }
-      setEntitySearch('')
-      setSuccess(res.message || `Provinsi ${name} berhasil ditambahkan ke MASTER_WILAYAH.`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menambahkan provinsi baru.')
+      const response = await login(loginUsername.trim(), loginPassword)
+      if (!response.success || !response.user) throw new Error(response.message || 'Login gagal.')
+      setUser(response.user)
+      setLoginPassword('')
+      setActivePage('Dashboard')
+    } catch (error) {
+      setLoginError(error instanceof Error ? error.message : 'Terjadi kesalahan saat login.')
     } finally {
-      setAddingMaster(false)
+      setLoginLoading(false)
     }
   }
 
-  function getTargetSheetName(): 'PENJUALAN' | 'STOK' | 'KORPORASI' | 'DISTRIBUSI' | 'LINI_1' | 'HARGA_GLOBAL' {
-    switch (activeTab) {
-      case 'Penjualan':
-        return 'PENJUALAN'
-      case 'Stok':
-        return 'STOK'
-      case 'Korporasi':
-        return 'KORPORASI'
-      case 'Distribusi':
-        return 'DISTRIBUSI'
-      case 'Lini 1':
-        return 'LINI_1'
-      case 'Harga Global':
-        return 'HARGA_GLOBAL'
+  async function handleLogout() {
+    if (logoutLoading) return
+    setLogoutLoading(true)
+    try {
+      await logout()
+      setUser(null)
+      setLoginUsername('')
+      setLoginPassword('')
+      setLoginError('')
+      setSalesData([])
+      setStockData([])
+      setKorporasiData([])
+      setDistribusiData([])
+      setLini1Data([])
+      setHargaGlobalData([])
+      setInfoAiData([])
+      setSectorData([])
+      setProductData([])
+      setRegionData([])
+      setProductSectorData([])
+      setDataError('')
+      setSelectedYear('')
+      setSector('SEC001')
+      setSelectedProduct('')
+      setActivePage('Dashboard')
+    } catch {
+      alert('Logout gagal. Periksa koneksi internet dan coba kembali.')
+    } finally {
+      setLogoutLoading(false)
     }
   }
 
-  function handleDownloadExcelTemplate() {
-    const targetYear = /^\d{4}$/.test(periode.slice(0, 4)) ? periode.slice(0, 4) : String(new Date().getFullYear())
-    const refYear = closingReferenceInfo.refYear
-    const wb = XLSX.utils.book_new()
+  const combinedSalesData = useMemo(() => [...salesData, ...korporasiData], [salesData, korporasiData])
 
-    const getProductsForSector = (secId: string) => {
-      const mapped = new Set(
-        productSectors
-          .filter((ps) => txt(ps.SEKTOR_ID) === secId)
-          .map((ps) => txt(ps.PRODUK_ID))
-          .filter(Boolean),
-      )
-      const list = mapped.size > 0 ? products.filter((p) => mapped.has(txt(p.PRODUK_ID))) : products
-      return list.length > 0 ? list : products
-    }
-
-    const getRegionsForScope = (tab: 'Penjualan' | 'Stok' | 'Distribusi', secId: string, prodId: string) => {
-      const used = new Set(
-        rowsByTab[tab]
-          .filter(
-            (r) =>
-              (!refYear || txt(r.PERIODE).startsWith(refYear)) &&
-              txt(r.SEKTOR_ID) === secId &&
-              txt(r.PRODUK_ID) === prodId,
-          )
-          .map((r) => txt(r.WILAYAH_ID))
-          .filter(Boolean),
-      )
-      const base = used.size > 0 ? regions.filter((r) => used.has(txt(r.WILAYAH_ID))) : regions
-      return [...base]
-        .sort((a, b) => txt(a.NAMA_WILAYAH).localeCompare(txt(b.NAMA_WILAYAH), 'id'))
-        .map((r) => txt(r.NAMA_WILAYAH) || txt(r.WILAYAH_ID))
-    }
-
-    const sectorHasSafety = (secId: string) =>
-      secId === 'SEC001' ||
-      rowsByTab.Stok.some((r) => txt(r.SEKTOR_ID) === secId && txt(r.JENIS_STOK).toUpperCase() === 'SAFETY')
-
-    const nonKorporasiSectors = sectors.filter((s) => txt(s.SEKTOR_ID) !== 'SEC003')
-    const targetSectors = nonKorporasiSectors.length > 0 ? nonKorporasiSectors : sectors
-
-    const decorateSheet = (ws: XLSX.WorkSheet, colCount: number, rowCount: number) => {
-      const lastCol = XLSX.utils.encode_col(Math.max(0, colCount - 1))
-      ws['!autofilter'] = { ref: `A1:${lastCol}${Math.max(1, rowCount)}` }
-      ws['!views'] = [{ state: 'frozen', ySplit: 1 }]
-    }
-
-    const regionIdByName = new Map(
-      regions.map((r) => [(txt(r.NAMA_WILAYAH) || txt(r.WILAYAH_ID)).toUpperCase(), txt(r.WILAYAH_ID)]),
-    )
-    const prefillCell = (val: unknown): string | number => {
-      const s = txt(val)
-      if (!s || s === '-') return ''
-      const n = num(val)
-      return Number.isFinite(n) && (n > 0 || s === '0') ? n : ''
-    }
-
-    if (activeTab === 'Lini 1') {
-      const aoa: (string | number)[][] = [['PERIODE', 'PRODUK', 'PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI']]
-      for (let m = 1; m <= 12; m++) {
-        const p = `${targetYear}-${String(m).padStart(2, '0')}`
-        entityRows.forEach((ent) => {
-          const ex = rowsByTab['Lini 1'].find((r) => txt(r.PERIODE) === p && txt(r.PRODUK_ID) === ent.key)
-          aoa.push([
-            p,
-            ent.label,
-            ex ? prefillCell(ex.PRODUKSI) : '',
-            ex ? prefillCell(ex.CURAH) : '',
-            ex ? prefillCell(ex.SUBSIDI) : '',
-            ex ? prefillCell(ex.NON_SUBSIDI) : '',
-          ])
-        })
-      }
-      const ws = XLSX.utils.aoa_to_sheet(aoa)
-      ws['!cols'] = [{ wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }]
-      decorateSheet(ws, 6, aoa.length)
-      XLSX.utils.book_append_sheet(wb, ws, 'Lini 1')
-    } else if (activeTab === 'Penjualan') {
-      const buildSalesSheet = (sheetName: string, jenis: 'REALISASI' | 'ALOKASI') => {
-        const aoa: (string | number)[][] = [['TAHUN', 'SEKTOR', 'PRODUK', 'PROVINSI', ...EXCEL_MONTHS]]
-        targetSectors.forEach((sec) => {
-          const secId = txt(sec.SEKTOR_ID)
-          const secLabel = txt(sec.NAMA_SEKTOR) || secId
-          getProductsForSector(secId).forEach((prod) => {
-            const pId = txt(prod.PRODUK_ID)
-            const pLabel = txt(prod.NAMA_PRODUK) || pId
-            getRegionsForScope('Penjualan', secId, pId).forEach((prov) => {
-              const wId = regionIdByName.get(prov.toUpperCase()) || ''
-              const months = EXCEL_MONTHS.map((_, mIdx) => {
-                const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
-                const ex = rowsByTab.Penjualan.find(
-                  (r) =>
-                    txt(r.PERIODE) === per &&
-                    txt(r.SEKTOR_ID) === secId &&
-                    txt(r.PRODUK_ID) === pId &&
-                    txt(r.WILAYAH_ID) === wId &&
-                    txt(r.JENIS_DATA).toUpperCase() === jenis,
-                )
-                return ex ? prefillCell(ex.TONASE) : ''
-              })
-              aoa.push([targetYear, secLabel, pLabel, prov, ...months])
-            })
-          })
-        })
-        const ws = XLSX.utils.aoa_to_sheet(aoa)
-        ws['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 12 }, { wch: 24 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
-        decorateSheet(ws, 16, aoa.length)
-        XLSX.utils.book_append_sheet(wb, ws, sheetName)
-      }
-      buildSalesSheet('Realisasi', 'REALISASI')
-      buildSalesSheet('Alokasi', 'ALOKASI')
-    } else if (activeTab === 'Stok') {
-      const buildStockSheet = (sheetName: string, onlySafety: boolean, jenis: 'AKTUAL' | 'SAFETY') => {
-        const aoa: (string | number)[][] = [['TAHUN', 'SEKTOR', 'PRODUK', 'PROVINSI', ...EXCEL_MONTHS]]
-        targetSectors.forEach((sec) => {
-          const secId = txt(sec.SEKTOR_ID)
-          if (onlySafety && !sectorHasSafety(secId)) return
-          const secLabel = txt(sec.NAMA_SEKTOR) || secId
-          getProductsForSector(secId).forEach((prod) => {
-            const pId = txt(prod.PRODUK_ID)
-            const pLabel = txt(prod.NAMA_PRODUK) || pId
-            getRegionsForScope('Stok', secId, pId).forEach((prov) => {
-              const wId = regionIdByName.get(prov.toUpperCase()) || ''
-              const months = EXCEL_MONTHS.map((_, mIdx) => {
-                const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
-                const ex = rowsByTab.Stok.find(
-                  (r) =>
-                    txt(r.PERIODE) === per &&
-                    txt(r.SEKTOR_ID) === secId &&
-                    txt(r.PRODUK_ID) === pId &&
-                    txt(r.WILAYAH_ID) === wId &&
-                    txt(r.JENIS_STOK).toUpperCase() === jenis,
-                )
-                return ex ? prefillCell(ex.TONASE) : ''
-              })
-              aoa.push([targetYear, secLabel, pLabel, prov, ...months])
-            })
-          })
-        })
-        const ws = XLSX.utils.aoa_to_sheet(aoa)
-        ws['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 12 }, { wch: 24 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
-        decorateSheet(ws, 16, aoa.length)
-        XLSX.utils.book_append_sheet(wb, ws, sheetName)
-      }
-      buildStockSheet('Aktual', false, 'AKTUAL')
-      if (targetSectors.some((s) => sectorHasSafety(txt(s.SEKTOR_ID)))) {
-        buildStockSheet('Safety', true, 'SAFETY')
-      }
-    } else if (activeTab === 'Korporasi') {
-      const korpProducts = getProductsForSector('SEC003')
-      const buildKorpSheet = (sheetName: string, jenis: 'REALISASI' | 'ALOKASI') => {
-        const aoa: (string | number)[][] = [['TAHUN', 'PRODUK', 'PASAR', ...EXCEL_MONTHS]]
-        korpProducts.forEach((prod) => {
-          const pId = txt(prod.PRODUK_ID)
-          const pLabel = txt(prod.NAMA_PRODUK) || pId
-          const fromData = rowsByTab.Korporasi
-            .filter((r) => (!refYear || txt(r.PERIODE).startsWith(refYear)) && txt(r.PRODUK_ID) === pId)
-            .map((r) => txt(r.PASAR).toUpperCase())
-            .filter(Boolean)
-          const markets = [...new Set([...fromData, ...customKorporasiPasar])]
-          ;(markets.length > 0 ? markets : ['DALAM NEGERI', 'EKSPOR'])
-            .sort((a, b) => a.localeCompare(b, 'id'))
-            .forEach((pasar) => {
-              const months = EXCEL_MONTHS.map((_, mIdx) => {
-                const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
-                const ex = rowsByTab.Korporasi.find(
-                  (r) =>
-                    txt(r.PERIODE) === per &&
-                    txt(r.PRODUK_ID) === pId &&
-                    txt(r.PASAR).toUpperCase() === pasar.toUpperCase() &&
-                    txt(r.JENIS_DATA).toUpperCase() === jenis,
-                )
-                return ex ? prefillCell(ex.TONASE) : ''
-              })
-              aoa.push([targetYear, pLabel, pasar, ...months])
-            })
-        })
-        const ws = XLSX.utils.aoa_to_sheet(aoa)
-        ws['!cols'] = [{ wch: 8 }, { wch: 12 }, { wch: 20 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
-        decorateSheet(ws, 15, aoa.length)
-        XLSX.utils.book_append_sheet(wb, ws, sheetName)
-      }
-      buildKorpSheet('Realisasi', 'REALISASI')
-      buildKorpSheet('Alokasi', 'ALOKASI')
-    } else if (activeTab === 'Distribusi') {
-      const buildDistSheet = (sheetName: string, trans: 'TRUK' | 'KAPAL') => {
-        const aoa: (string | number)[][] = [['TAHUN', 'SEKTOR', 'PRODUK', 'KEMASAN', 'PROVINSI', ...EXCEL_MONTHS]]
-        targetSectors.forEach((sec) => {
-          const secId = txt(sec.SEKTOR_ID)
-          const secLabel = txt(sec.NAMA_SEKTOR) || secId
-          getProductsForSector(secId).forEach((prod) => {
-            const pId = txt(prod.PRODUK_ID)
-            const pLabel = txt(prod.NAMA_PRODUK) || pId
-            const distProvs = getRegionsForScope('Distribusi', secId, pId)
-            ;['INBAG', 'CURAH'].forEach((kemOpt) => {
-              distProvs.forEach((prov) => {
-                const wId = regionIdByName.get(prov.toUpperCase()) || ''
-                const months = EXCEL_MONTHS.map((_, mIdx) => {
-                  const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
-                  const ex = rowsByTab.Distribusi.find(
-                    (r) =>
-                      txt(r.PERIODE) === per &&
-                      txt(r.SEKTOR_ID) === secId &&
-                      txt(r.PRODUK_ID) === pId &&
-                      txt(r.WILAYAH_ID) === wId &&
-                      txt(r.TRANSPORTASI).toUpperCase() === trans &&
-                      (txt(r.KEMASAN).toUpperCase() === 'CURAH' ? 'CURAH' : 'INBAG') === kemOpt,
-                  )
-                  return ex ? prefillCell(ex.TONASE) : ''
-                })
-                aoa.push([targetYear, secLabel, pLabel, kemOpt, prov, ...months])
-              })
-            })
-          })
-        })
-        const ws = XLSX.utils.aoa_to_sheet(aoa)
-        ws['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 24 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
-        decorateSheet(ws, 17, aoa.length)
-        XLSX.utils.book_append_sheet(wb, ws, sheetName)
-      }
-      buildDistSheet('Truk', 'TRUK')
-      buildDistSheet('Kapal', 'KAPAL')
-    } else {
-      const aoa: (string | number)[][] = [['TAHUN', 'PRODUK', 'WILAYAH_PASAR', ...EXCEL_MONTHS]]
-      hargaGlobalProductOptions.forEach((hp) => {
-        const fromData = rowsByTab['Harga Global']
-          .filter((r) => (!refYear || txt(r.PERIODE).startsWith(refYear)) && txt(r.PRODUK).toUpperCase() === hp.toUpperCase())
-          .map((r) => txt(r.WILAYAH_PASAR).toUpperCase())
-          .filter(Boolean)
-        const markets = [...new Set([...fromData, ...customHargaPasar])]
-        markets
-          .sort((a, b) => a.localeCompare(b, 'id'))
-          .forEach((pasar) => {
-            const months = EXCEL_MONTHS.map((_, mIdx) => {
-              const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
-              const ex = rowsByTab['Harga Global'].find(
-                (r) =>
-                  txt(r.PERIODE) === per &&
-                  txt(r.PRODUK).toUpperCase() === hp.toUpperCase() &&
-                  txt(r.WILAYAH_PASAR).toUpperCase() === pasar.toUpperCase(),
-              )
-              return ex ? prefillCell(ex.HARGA) : ''
-            })
-            aoa.push([targetYear, hp, pasar, ...months])
-          })
-      })
-      const ws = XLSX.utils.aoa_to_sheet(aoa)
-      ws['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 22 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
-      decorateSheet(ws, 15, aoa.length)
-      XLSX.utils.book_append_sheet(wb, ws, 'Harga Global')
-    }
-
-    const guideAoa: (string | number)[][] = [
-      ['PANDUAN PENGISIAN TEMPLATE EXCEL - APP BISA V2'],
-      [''],
-      ['1. Data Existing Otomatis Terisi', `Sel bulan untuk tahun ${targetYear} yang sudah ada di database otomatis terisi. Cukup isi bulan yang kosong atau ubah angka yang ingin direvisi.`],
-      ['2. Jangan Ubah Nama Sheet & Header', 'Biarkan nama sheet (misalnya Realisasi, Alokasi, Truk, Kapal) dan baris judul kolom tetap seperti aslinya.'],
-      ['3. Aturan Angka (Titik & Koma)', 'Isi sel sebagai format Number murni tanpa satuan "ton" dan tanpa mengetik pemisah ribuan secara manual.'],
-      ['   - Format Number Excel', 'Aman 100% baik regional Indonesia (4.631,06) maupun Inggris (4,631.06) selama tipe sel di Excel adalah Number.'],
-      ['   - Hindari Format Text', 'Jangan mengetik/paste pemisah ribuan sebagai Text tanpa desimal seperti "1.500" atau "1,500" karena dapat terbaca 1.5. Untuk desimal aman, ketik angka polos misal 4631.06.'],
-      ['4. Sel Kosong', 'Biarkan kosong (atau "-") untuk bulan yang belum ada datanya; sel kosong tidak akan menimpa data yang sudah tersimpan.'],
-      ['5. Huruf Besar / Kecil & Bulan', 'Penulisan Sektor, Produk, Kemasan (INBAG/CURAH), dan Provinsi bebas huruf kecil/kapital selama ejaannya sesuai Master. Header bulan mendukung format Indonesia (MEI/AGU/OKT/DES) maupun Inggris (MAY/AUG/OCT/DEC).'],
+  const availableYears = useMemo(() => {
+    const allRows = [
+      ...combinedSalesData,
+      ...stockData,
+      ...distribusiData,
+      ...lini1Data,
+      ...hargaGlobalData,
+      ...infoAiData,
     ]
-    const guideWs = XLSX.utils.aoa_to_sheet(guideAoa)
-    guideWs['!cols'] = [{ wch: 34 }, { wch: 95 }]
-    XLSX.utils.book_append_sheet(wb, guideWs, 'Panduan')
+    const years = allRows.map((row) => getYearFromPeriod(getText(row.PERIODE))).filter(Boolean)
+    return [...new Set(years)].sort((a, b) => Number(b) - Number(a))
+  }, [combinedSalesData, stockData, distribusiData, lini1Data, hargaGlobalData, infoAiData])
 
-    const slug = activeTab.toLowerCase().replace(/\s+/g, '-')
-    XLSX.writeFile(wb, `template-${slug}-${targetYear}.xlsx`)
-  }
+  const activeYear = availableYears.includes(selectedYear) ? selectedYear : availableYears[0] ?? ''
 
-  async function handleUploadExcel(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
+  const availableProducts = useMemo(() => {
+    const normProd = (s: string) => s.trim().toUpperCase().replace('AMMONIA', 'AMONIA')
 
-    setError('')
-    setSuccess('')
-    setExcelPreview(null)
-
-    try {
-      const buf = await file.arrayBuffer()
-      const wb = XLSX.read(buf, { type: 'array' })
-      if (wb.SheetNames.length === 0) throw new Error('File Excel kosong.')
-
-      const targetYear = /^\d{4}$/.test(periode.slice(0, 4)) ? periode.slice(0, 4) : String(new Date().getFullYear())
-      const sheet = getTargetSheetName()
-      const existingRows = rowsByTab[activeTab]
-      const items: DataRecord[] = []
-      const skippedUnknown: string[] = []
-
-      const parseExcelCell = (v: unknown): number | null => {
-        if (v === '' || v === null || v === undefined) return null
-        if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? v : null
-        const s = txt(v)
-        if (!s || s === '-') return null
-        const parsed = num(s)
-        return Number.isFinite(parsed) && parsed >= 0 ? parsed : null
-      }
-
-      if (activeTab === 'Lini 1') {
-        const ws = wb.Sheets[wb.SheetNames[0]]
-        const rawRows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' })
-        if (rawRows.length < 2) throw new Error('File Excel tidak memiliki baris data.')
-        const headers = (rawRows[0] ?? []).map((h) => txt(h).toUpperCase())
-        const idxPer = headers.indexOf('PERIODE')
-        const idxPrd = headers.indexOf('PRODUK')
-        const idxProd = headers.indexOf('PRODUKSI')
-        const idxCur = headers.indexOf('CURAH')
-        const idxSub = headers.indexOf('SUBSIDI')
-        const idxNon = headers.indexOf('NON_SUBSIDI')
-        if (idxPer < 0 || idxPrd < 0 || idxProd < 0) {
-          throw new Error('Upload ditolak: Format file tidak sesuai untuk input Lini 1. Wajib memiliki kolom PERIODE, PRODUK, dan PRODUKSI.')
-        }
-
-        for (let r = 1; r < rawRows.length; r++) {
-          const row = rawRows[r] ?? []
-          const per = txt(row[idxPer])
-          const prdLabel = txt(row[idxPrd]).toUpperCase()
-          if (!per || !prdLabel) continue
-          const matchedProd = products.find(
-            (p) => txt(p.NAMA_PRODUK).toUpperCase() === prdLabel || txt(p.PRODUK_ID).toUpperCase() === prdLabel,
-          )
-          if (!matchedProd) {
-            if (!skippedUnknown.includes(prdLabel)) skippedUnknown.push(prdLabel)
-            continue
-          }
-          const vProd = idxProd >= 0 ? parseExcelCell(row[idxProd]) : null
-          const vCur = idxCur >= 0 ? parseExcelCell(row[idxCur]) : null
-          const vSub = idxSub >= 0 ? parseExcelCell(row[idxSub]) : null
-          const vNon = idxNon >= 0 ? parseExcelCell(row[idxNon]) : null
-          if (vProd === null && vCur === null && vSub === null && vNon === null) continue
-
-          const pId = txt(matchedProd.PRODUK_ID)
-          const existing = existingRows.find((ex) => txt(ex.PERIODE) === per && txt(ex.PRODUK_ID) === pId)
-          items.push({
-            ...(existing?.RECORD_ID ? { RECORD_ID: txt(existing.RECORD_ID) } : {}),
-            PERIODE: per,
-            PRODUK_ID: pId,
-            PRODUKSI: vProd ?? num(existing?.PRODUKSI),
-            CURAH: vCur ?? num(existing?.CURAH),
-            SUBSIDI: vSub ?? num(existing?.SUBSIDI),
-            NON_SUBSIDI: vNon ?? num(existing?.NON_SUBSIDI),
-          })
-        }
-      } else {
-        let foundAnyMonthHeader = false
-
-        const monthAliases: string[][] = [
-          ['JAN'],
-          ['FEB'],
-          ['MAR'],
-          ['APR'],
-          ['MEI', 'MAY'],
-          ['JUN'],
-          ['JUL'],
-          ['AGU', 'AUG'],
-          ['SEP'],
-          ['OKT', 'OCT'],
-          ['NOV'],
-          ['DES', 'DEC'],
-        ]
-        wb.SheetNames.forEach((tabSheetName) => {
-          if (tabSheetName.trim().toUpperCase() === 'PANDUAN') return
-          const ws = wb.Sheets[tabSheetName]
-          const rawRows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' })
-          if (rawRows.length < 2) return
-          const headers = (rawRows[0] ?? []).map((h) => txt(h).toUpperCase())
-          const monthCols = monthAliases.map((aliases) => headers.findIndex((h) => aliases.includes(h)))
-          if (monthCols.every((c) => c < 0)) return
-
-          const upperTabCheck = tabSheetName.trim().toUpperCase()
-          const hasProv = headers.includes('PROVINSI')
-          const hasPasar = headers.includes('PASAR')
-          const hasWilPasar = headers.includes('WILAYAH_PASAR')
-          const hasKemasan = headers.includes('KEMASAN')
-
-          if (activeTab === 'Penjualan') {
-            if (!hasProv || hasPasar || hasWilPasar || hasKemasan || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
-              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Penjualan. Gunakan template resmi Penjualan (sheet Realisasi / Alokasi dengan kolom PROVINSI).')
-            }
-          } else if (activeTab === 'Stok') {
-            if (!hasProv || hasPasar || hasWilPasar || hasKemasan || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
-              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Stok. Gunakan template resmi Stok (sheet Aktual / Safety dengan kolom PROVINSI).')
-            }
-          } else if (activeTab === 'Korporasi') {
-            if (!hasPasar || hasProv || hasWilPasar || hasKemasan || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
-              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Korporasi. Gunakan template resmi Korporasi (sheet Realisasi / Alokasi dengan kolom PASAR).')
-            }
-          } else if (activeTab === 'Distribusi') {
-            if (!hasProv || hasPasar || hasWilPasar || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY')) {
-              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Distribusi. Gunakan template resmi Distribusi (sheet Truk / Kapal dengan kolom PROVINSI).')
-            }
-          } else if (activeTab === 'Harga Global') {
-            if (!hasWilPasar || hasProv || hasPasar || hasKemasan || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
-              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Harga Global. Gunakan template resmi Harga Global (kolom WILAYAH_PASAR).')
-            }
-          }
-
-          foundAnyMonthHeader = true
-
-          const upperTab = tabSheetName.trim().toUpperCase()
-          const sheetJenisData =
-            upperTab.includes('ALOKASI') ? 'ALOKASI' : upperTab.includes('REALISASI') ? 'REALISASI' : jenisData
-          const sheetJenisStok =
-            upperTab.includes('SAFETY') ? 'SAFETY' : upperTab.includes('AKTUAL') ? 'AKTUAL' : jenisStok
-          const sheetTrans =
-            upperTab.includes('KAPAL') ? 'KAPAL' : upperTab.includes('TRUK') ? 'TRUK' : transportasi
-
-          const idxYear = headers.indexOf('TAHUN')
-          const idxSektor = headers.indexOf('SEKTOR')
-          const idxProduk = headers.indexOf('PRODUK')
-          const idxKemasan = headers.indexOf('KEMASAN')
-          const idxEntityHeader = headers.findIndex((h) => ['PROVINSI', 'PASAR', 'WILAYAH_PASAR', 'WILAYAH'].includes(h))
-          const idxLabel = idxEntityHeader >= 0 ? idxEntityHeader : idxYear === 0 ? 1 : 0
-          const normProd = (s: string) => s.trim().toUpperCase().replace('AMMONIA', 'AMONIA')
-
-          for (let r = 1; r < rawRows.length; r++) {
-            const row = rawRows[r] ?? []
-            const rawYr = idxYear >= 0 ? txt(row[idxYear]) : ''
-            const rowYear = /^\d{4}$/.test(rawYr) ? rawYr : targetYear
-            const label = txt(row[idxLabel])
-            if (!label || label.toUpperCase() === 'TOTAL') continue
-
-            let rowSektorId = sektorId
-            if (idxSektor >= 0 && txt(row[idxSektor])) {
-              const sRaw = txt(row[idxSektor]).toUpperCase()
-              const sec = sectors.find(
-                (s) => txt(s.NAMA_SEKTOR).toUpperCase() === sRaw || txt(s.SEKTOR_ID).toUpperCase() === sRaw,
-              )
-              if (!sec) {
-                if (!skippedUnknown.includes(txt(row[idxSektor]))) skippedUnknown.push(txt(row[idxSektor]))
-                continue
-              }
-              rowSektorId = txt(sec.SEKTOR_ID)
-            }
-
-            let rowProdukId = produkId
-            let rowHargaProduk = hargaProduk
-            if (idxProduk >= 0 && txt(row[idxProduk])) {
-              const pRaw = txt(row[idxProduk])
-              if (activeTab === 'Harga Global') {
-                rowHargaProduk = pRaw.toUpperCase()
-              } else {
-                const prd = products.find(
-                  (p) => normProd(txt(p.NAMA_PRODUK)) === normProd(pRaw) || txt(p.PRODUK_ID).toUpperCase() === pRaw.toUpperCase(),
-                )
-                if (!prd) {
-                  if (!skippedUnknown.includes(pRaw)) skippedUnknown.push(pRaw)
-                  continue
-                }
-                rowProdukId = txt(prd.PRODUK_ID)
-              }
-            }
-
-            const rawKem = idxKemasan >= 0 && txt(row[idxKemasan]) ? txt(row[idxKemasan]).toUpperCase() : kemasan
-            const rowKemasan = rawKem === 'KANTONG' ? 'INBAG' : rawKem
-            const rowHasSafety =
-              rowSektorId === 'SEC001' ||
-              rowsByTab.Stok.some(
-                (x) => txt(x.SEKTOR_ID) === rowSektorId && txt(x.JENIS_STOK).toUpperCase() === 'SAFETY',
-              )
-
-            let entityKey = label.toUpperCase()
-            if (activeTab === 'Penjualan' || activeTab === 'Stok' || activeTab === 'Distribusi') {
-              const reg = regions.find(
-                (rg) =>
-                  txt(rg.NAMA_WILAYAH).toUpperCase() === label.toUpperCase() ||
-                  txt(rg.WILAYAH_ID).toUpperCase() === label.toUpperCase(),
-              )
-              if (!reg) {
-                if (!skippedUnknown.includes(label)) skippedUnknown.push(label)
-                continue
-              }
-              entityKey = txt(reg.WILAYAH_ID)
-            }
-
-            monthCols.forEach((colIdx, mIdx) => {
-              if (colIdx < 0) return
-              const val = parseExcelCell(row[colIdx])
-              if (val === null) return
-              const per = `${rowYear}-${String(mIdx + 1).padStart(2, '0')}`
-
-              if (activeTab === 'Penjualan') {
-                const ex = existingRows.find(
-                  (x) =>
-                    txt(x.PERIODE) === per &&
-                    txt(x.SEKTOR_ID) === rowSektorId &&
-                    txt(x.PRODUK_ID) === rowProdukId &&
-                    txt(x.JENIS_DATA).toUpperCase() === sheetJenisData &&
-                    txt(x.WILAYAH_ID) === entityKey,
-                )
-                items.push({
-                  ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
-                  PERIODE: per,
-                  SEKTOR_ID: rowSektorId,
-                  PRODUK_ID: rowProdukId,
-                  WILAYAH_ID: entityKey,
-                  JENIS_DATA: sheetJenisData,
-                  TONASE: val,
-                })
-              } else if (activeTab === 'Stok') {
-                if (sheetJenisStok === 'SAFETY' && !rowHasSafety) return
-                const ex = existingRows.find(
-                  (x) =>
-                    txt(x.PERIODE) === per &&
-                    txt(x.SEKTOR_ID) === rowSektorId &&
-                    txt(x.PRODUK_ID) === rowProdukId &&
-                    txt(x.JENIS_STOK).toUpperCase() === sheetJenisStok &&
-                    txt(x.WILAYAH_ID) === entityKey,
-                )
-                items.push({
-                  ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
-                  PERIODE: per,
-                  SEKTOR_ID: rowSektorId,
-                  PRODUK_ID: rowProdukId,
-                  WILAYAH_ID: entityKey,
-                  JENIS_STOK: sheetJenisStok,
-                  TONASE: val,
-                })
-              } else if (activeTab === 'Korporasi') {
-                const ex = existingRows.find(
-                  (x) =>
-                    txt(x.PERIODE) === per &&
-                    txt(x.PRODUK_ID) === rowProdukId &&
-                    txt(x.JENIS_DATA).toUpperCase() === sheetJenisData &&
-                    txt(x.PASAR).toUpperCase() === entityKey,
-                )
-                items.push({
-                  ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
-                  PERIODE: per,
-                  SEKTOR_ID: 'SEC003',
-                  PASAR: entityKey,
-                  PRODUK_ID: rowProdukId,
-                  JENIS_DATA: sheetJenisData,
-                  TONASE: val,
-                })
-              } else if (activeTab === 'Distribusi') {
-                const ex = existingRows.find(
-                  (x) =>
-                    txt(x.PERIODE) === per &&
-                    txt(x.SEKTOR_ID) === rowSektorId &&
-                    txt(x.PRODUK_ID) === rowProdukId &&
-                    txt(x.KEMASAN).toUpperCase() === rowKemasan &&
-                    txt(x.TRANSPORTASI).toUpperCase() === sheetTrans &&
-                    txt(x.WILAYAH_ID) === entityKey,
-                )
-                items.push({
-                  ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
-                  PERIODE: per,
-                  WILAYAH_ID: entityKey,
-                  SEKTOR_ID: rowSektorId,
-                  PRODUK_ID: rowProdukId,
-                  KEMASAN: rowKemasan,
-                  TRANSPORTASI: sheetTrans,
-                  TONASE: val,
-                })
-              } else if (activeTab === 'Harga Global') {
-                const ex = existingRows.find(
-                  (x) =>
-                    txt(x.PERIODE) === per &&
-                    txt(x.PRODUK).toUpperCase() === rowHargaProduk.toUpperCase() &&
-                    txt(x.WILAYAH_PASAR).toUpperCase() === entityKey,
-                )
-                items.push({
-                  ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
-                  PERIODE: per,
-                  PRODUK: rowHargaProduk,
-                  WILAYAH_PASAR: entityKey,
-                  HARGA: val,
-                })
-              }
-            })
-          }
-        })
-
-        if (!foundAnyMonthHeader) {
-          throw new Error(`Upload ditolak: Format file tidak sesuai untuk input ${activeTab}. Gunakan template Excel resmi ${activeTab}.`)
-        }
-      }
-
-      if (items.length === 0) {
-        throw new Error('Tidak ada sel angka yang terbaca dari file Excel.')
-      }
-
-      const itemYears = [...new Set(items.map((it) => txt(it.PERIODE).slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))].sort()
-      setExcelPreview({ sheet, year: itemYears.length > 0 ? itemYears.join(', ') : targetYear, items, skippedUnknown })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal membaca file Excel.')
-    }
-  }
-
-  async function handleConfirmExcelSave() {
-    if (!excelPreview || excelPreview.items.length === 0) return
-    setExcelSaving(true)
-    setError('')
-    setSuccess('')
-    try {
-      const chunkSize = 100
-      for (let i = 0; i < excelPreview.items.length; i += chunkSize) {
-        const chunk = excelPreview.items.slice(i, i + chunkSize)
-        const res = await batchSaveClosing(excelPreview.sheet, chunk)
-        if (!res.success) throw new Error(res.message || 'Gagal menyimpan data Excel.')
-      }
-      setSuccess(`${excelPreview.items.length} data dari Excel (tahun ${excelPreview.year}) berhasil disimpan.`)
-      setExcelPreview(null)
-      await loadAll()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan data Excel.')
-    } finally {
-      setExcelSaving(false)
-    }
-  }
-
-  async function handleSaveClosing(e: SyntheticEvent<HTMLFormElement>) {
-    e.preventDefault()
-    if (!/^\d{4}-\d{2}$/.test(periode)) {
-      setError('Format periode harus YYYY-MM.')
-      return
-    }
-    setError('')
-    setSuccess('')
-
-    const sheetMap: Record<TabName, 'PENJUALAN' | 'STOK' | 'KORPORASI' | 'DISTRIBUSI' | 'LINI_1' | 'HARGA_GLOBAL'> = {
-      Penjualan: 'PENJUALAN',
-      Stok: 'STOK',
-      Korporasi: 'KORPORASI',
-      Distribusi: 'DISTRIBUSI',
-      'Lini 1': 'LINI_1',
-      'Harga Global': 'HARGA_GLOBAL',
-    }
-
-    const items: DataRecord[] = []
-
-    if (activeTab === 'Lini 1') {
-      entityRows.forEach((ent) => {
-        const vals = lini1Map[ent.key]
-        if (!vals) return
-        const hasAny = vals.PRODUKSI !== '' || vals.CURAH !== '' || vals.SUBSIDI !== '' || vals.NON_SUBSIDI !== ''
-        if (!hasAny) return
-        const existing = existingRecordByKey[ent.key]
-        items.push({
-          ...(existing?.RECORD_ID ? { RECORD_ID: txt(existing.RECORD_ID) } : {}),
-          PERIODE: periode,
-          PRODUK_ID: ent.key,
-          PRODUKSI: vals.PRODUKSI === '' ? 0 : num(vals.PRODUKSI),
-          CURAH: vals.CURAH === '' ? 0 : num(vals.CURAH),
-          SUBSIDI: vals.SUBSIDI === '' ? 0 : num(vals.SUBSIDI),
-          NON_SUBSIDI: vals.NON_SUBSIDI === '' ? 0 : num(vals.NON_SUBSIDI),
-        })
-      })
-    } else {
-      entityRows.forEach((ent) => {
-        const rawVal = valueMap[ent.key] ?? ''
-        if (rawVal.trim() === '') return
-        const val = num(rawVal)
-        const existing = existingRecordByKey[ent.key]
-        const baseId = existing?.RECORD_ID ? { RECORD_ID: txt(existing.RECORD_ID) } : {}
-
-        if (activeTab === 'Penjualan') {
-          items.push({
-            ...baseId,
-            PERIODE: periode,
-            SEKTOR_ID: sektorId,
-            PRODUK_ID: produkId,
-            WILAYAH_ID: ent.key,
-            JENIS_DATA: jenisData,
-            TONASE: val,
-          })
-        } else if (activeTab === 'Stok') {
-          items.push({
-            ...baseId,
-            PERIODE: periode,
-            SEKTOR_ID: sektorId,
-            PRODUK_ID: produkId,
-            WILAYAH_ID: ent.key,
-            JENIS_STOK: jenisStok,
-            TONASE: val,
-          })
-        } else if (activeTab === 'Korporasi') {
-          items.push({
-            ...baseId,
-            PERIODE: periode,
-            SEKTOR_ID: 'SEC003',
-            PASAR: ent.key,
-            PRODUK_ID: produkId,
-            JENIS_DATA: jenisData,
-            TONASE: val,
-          })
-        } else if (activeTab === 'Distribusi') {
-          items.push({
-            ...baseId,
-            PERIODE: periode,
-            WILAYAH_ID: ent.key,
-            SEKTOR_ID: sektorId,
-            PRODUK_ID: produkId,
-            KEMASAN: kemasan,
-            TRANSPORTASI: transportasi,
-            TONASE: val,
-          })
-        } else if (activeTab === 'Harga Global') {
-          items.push({
-            ...baseId,
-            PERIODE: periode,
-            PRODUK: hargaProduk,
-            WILAYAH_PASAR: ent.key,
-            HARGA: val,
-          })
-        }
+    if (activePage === 'Lini 1') {
+      const lini1ProdIds = new Set(lini1Data.map((r) => getText(r.PRODUK_ID)).filter(Boolean))
+      const filtered = productData.filter((p) => isRowActive(p) && (lini1ProdIds.size === 0 || lini1ProdIds.has(getText(p.PRODUK_ID))))
+      return filtered.sort((a, b) => {
+        const aUrea = getText(a.NAMA_PRODUK).toUpperCase().includes('UREA') ? 0 : 1
+        const bUrea = getText(b.NAMA_PRODUK).toUpperCase().includes('UREA') ? 0 : 1
+        if (aUrea !== bUrea) return aUrea - bUrea
+        return getText(a.NAMA_PRODUK).localeCompare(getText(b.NAMA_PRODUK), 'id')
       })
     }
 
-    if (items.length === 0) {
-      setError('Isi minimal satu baris angka sebelum menyimpan.')
-      return
-    }
-
-    setSaving(true)
-    try {
-      const res = await batchSaveClosing(sheetMap[activeTab], items)
-      if (!res.success) throw new Error(res.message || 'Gagal menyimpan closing.')
-      setSuccess(res.message || 'Data closing berhasil disimpan.')
-      await loadAll()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan data closing.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const closingStats = useMemo(() => {
-    if (activeTab === 'Lini 1') {
-      let filled = 0
-      let totalProd = 0
-      Object.values(lini1Map).forEach((v) => {
-        if (v.PRODUKSI !== '' || v.CURAH !== '' || v.SUBSIDI !== '' || v.NON_SUBSIDI !== '') filled++
-        totalProd += num(v.PRODUKSI)
+    if (activePage === 'Harga Global') {
+      const hgProds = new Set(hargaGlobalData.map((r) => normProd(getText(r.PRODUK))).filter(Boolean))
+      const filtered = productData.filter((p) => isRowActive(p) && (hgProds.size === 0 || hgProds.has(normProd(getText(p.NAMA_PRODUK)))))
+      return filtered.sort((a, b) => {
+        const aUrea = getText(a.NAMA_PRODUK).toUpperCase().includes('UREA') ? 0 : 1
+        const bUrea = getText(b.NAMA_PRODUK).toUpperCase().includes('UREA') ? 0 : 1
+        if (aUrea !== bUrea) return aUrea - bUrea
+        return getText(a.NAMA_PRODUK).localeCompare(getText(b.NAMA_PRODUK), 'id')
       })
-      return { filled, total: totalProd, unit: 'ton produksi' }
     }
-    let filled = 0
-    let total = 0
-    Object.values(valueMap).forEach((v) => {
-      if (v.trim() !== '') {
-        filled++
-        total += num(v)
-      }
+
+    const productIds = productSectorData
+      .filter((item) => getText(item.SEKTOR_ID) === sector)
+      .map((item) => getText(item.PRODUK_ID))
+
+    const filtered = productData.filter((product) => {
+      if (!isRowActive(product)) return false
+      if (productIds.length === 0) return true
+      return productIds.includes(getText(product.PRODUK_ID))
     })
-    return { filled, total, unit: activeTab === 'Harga Global' ? 'USD akumulasi' : 'ton' }
-  }, [activeTab, valueMap, lini1Map])
 
-  // Daftar + Edit + Hapus
-  const historyRows = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    const list = rowsByTab[activeTab]
-    const filtered = q
-      ? list.filter((r) =>
-          [
-            ...Object.values(r).map(txt),
-            sectorName(r.SEKTOR_ID),
-            productName(r.PRODUK_ID),
-            regionName(r.WILAYAH_ID),
+    return filtered.sort((a, b) => {
+      const aUrea = getText(a.NAMA_PRODUK).toUpperCase().includes('UREA') ? 0 : 1
+      const bUrea = getText(b.NAMA_PRODUK).toUpperCase().includes('UREA') ? 0 : 1
+      if (aUrea !== bUrea) return aUrea - bUrea
+      return getText(a.NAMA_PRODUK).localeCompare(getText(b.NAMA_PRODUK), 'id')
+    })
+  }, [productSectorData, productData, sector, activePage, lini1Data, hargaGlobalData])
+
+  useEffect(() => {
+    setSectorExpanded(false)
+    setProductExpanded(false)
+  }, [activePage])
+
+  useEffect(() => {
+    function handleOutside(e: PointerEvent) {
+      if (sectorExpanded && sectorPillRef.current && !sectorPillRef.current.contains(e.target as Node)) {
+        setSectorExpanded(false)
+      }
+      if (productExpanded && productDockRef.current && !productDockRef.current.contains(e.target as Node)) {
+        setProductExpanded(false)
+      }
+    }
+    document.addEventListener('pointerdown', handleOutside)
+    return () => document.removeEventListener('pointerdown', handleOutside)
+  }, [sectorExpanded, productExpanded])
+
+  useEffect(() => {
+    if (availableProducts.length === 0) return setSelectedProduct('')
+    if (!availableProducts.some((p) => getText(p.PRODUK_ID) === selectedProduct)) {
+      setSelectedProduct(getText(availableProducts[0].PRODUK_ID))
+    }
+  }, [availableProducts, selectedProduct])
+
+  const activeProduct = useMemo(() => {
+    if (availableProducts.some((p) => getText(p.PRODUK_ID) === selectedProduct)) return selectedProduct
+    return availableProducts.length > 0 ? getText(availableProducts[0].PRODUK_ID) : ''
+  }, [availableProducts, selectedProduct])
+
+  const filteredSales = useMemo(
+    () =>
+      combinedSalesData.filter(
+        (row) =>
+          activeYear !== '' &&
+          getYearFromPeriod(getText(row.PERIODE)) === activeYear &&
+          getText(row.SEKTOR_ID) === sector &&
+          activeProduct !== '' &&
+          getText(row.PRODUK_ID) === activeProduct,
+      ),
+    [combinedSalesData, activeYear, sector, activeProduct],
+  )
+
+  const filteredSalesBySector = useMemo(
+    () =>
+      combinedSalesData.filter(
+        (row) =>
+          activeYear !== '' &&
+          getYearFromPeriod(getText(row.PERIODE)) === activeYear &&
+          getText(row.SEKTOR_ID) === sector,
+      ),
+    [combinedSalesData, activeYear, sector],
+  )
+
+  const filteredStock = useMemo(
+    () =>
+      stockData.filter(
+        (row) =>
+          activeYear !== '' &&
+          getYearFromPeriod(getText(row.PERIODE)) === activeYear &&
+          getText(row.SEKTOR_ID) === sector &&
+          activeProduct !== '' &&
+          getText(row.PRODUK_ID) === activeProduct &&
+          getText(row.JENIS_STOK).toUpperCase() === 'AKTUAL',
+      ),
+    [stockData, activeYear, sector, activeProduct],
+  )
+
+  const isKorporasiSector = useMemo(
+    () =>
+      sector === 'SEC003' ||
+      (!filteredSalesBySector.some((r) => getText(r.WILAYAH_ID)) && filteredSalesBySector.some((r) => getText(r.PASAR))),
+    [sector, filteredSalesBySector],
+  )
+
+  const availableScopeOptions = useMemo(() => {
+    if (isKorporasiSector) {
+      const markets = [
+        ...new Set(filteredSalesBySector.map((r) => getText(r.PASAR).toUpperCase()).filter(Boolean)),
+      ].sort((a, b) => {
+        if (a === 'DALAM NEGERI') return -1
+        if (b === 'DALAM NEGERI') return 1
+        return a.localeCompare(b, 'id')
+      })
+      return markets.map((m) => ({ value: m, label: toTitleCase(m) }))
+    }
+    const presentIds = new Set([
+      ...filteredSales.map((r) => getText(r.WILAYAH_ID)).filter(Boolean),
+      ...filteredStock.map((r) => getText(r.WILAYAH_ID)).filter(Boolean),
+    ])
+    const base = regionData.filter((r) => isRowActive(r) && (presentIds.size === 0 || presentIds.has(getText(r.WILAYAH_ID))))
+    return base
+      .sort((a, b) => getText(a.NAMA_WILAYAH).localeCompare(getText(b.NAMA_WILAYAH), 'id'))
+      .map((r) => ({ value: getText(r.WILAYAH_ID), label: toTitleCase(getText(r.NAMA_WILAYAH)) }))
+  }, [isKorporasiSector, regionData, filteredSales, filteredSalesBySector, filteredStock])
+
+  const defaultScopeValue = isKorporasiSector ? 'ALL' : 'NASIONAL'
+
+  const activeProvince = useMemo(() => {
+    if (selectedProvince !== defaultScopeValue && availableScopeOptions.some((o) => o.value === selectedProvince)) {
+      return selectedProvince
+    }
+    return defaultScopeValue
+  }, [defaultScopeValue, selectedProvince, availableScopeOptions])
+
+  const isAllScope = activeProvince === 'NASIONAL' || activeProvince === 'ALL'
+
+  const ytdMonth = useMemo(() => {
+    if (!activeYear) return 0
+    const months = combinedSalesData
+      .filter(
+        (row) =>
+          getYearFromPeriod(getText(row.PERIODE)) === activeYear &&
+          getText(row.SEKTOR_ID) === sector &&
+          (!isKorporasiSector || isAllScope || getText(row.PASAR).toUpperCase() === activeProvince.toUpperCase()) &&
+          getText(row.JENIS_DATA).toUpperCase() === 'REALISASI' &&
+          parseNumber(row.TONASE) > 0,
+      )
+      .map((row) => getMonthFromPeriod(getText(row.PERIODE)))
+      .filter((m) => m >= 1 && m <= 12)
+    return months.length > 0 ? Math.max(...months) : 12
+  }, [combinedSalesData, activeYear, sector, isKorporasiSector, isAllScope, activeProvince])
+
+  const categoryProductIds = useMemo(() => {
+    const sectorProductIds = new Set(
+      productSectorData.filter((i) => getText(i.SEKTOR_ID) === sector).map((i) => getText(i.PRODUK_ID)),
+    )
+    const matchCategory = (product: DataRecord, keywords: string[]) => {
+      const nameOrCat = (getText(product.KATEGORI) || getText(product.NAMA_PRODUK)).toUpperCase()
+      const inSector = sectorProductIds.size === 0 || sectorProductIds.has(getText(product.PRODUK_ID))
+      return inSector && isRowActive(product) && keywords.some((kw) => nameOrCat.includes(kw))
+    }
+    const allActiveInSector = productData
+      .filter((p) => {
+        const mappedSectorIds = productSectorData
+          .filter((ps) => getText(ps.PRODUK_ID) === getText(p.PRODUK_ID))
+          .map((ps) => getText(ps.SEKTOR_ID))
+        const inSector = mappedSectorIds.length === 0 || mappedSectorIds.includes(sector)
+        return inSector && isRowActive(p)
+      })
+      .map((p) => getText(p.PRODUK_ID))
+    return {
+      ALL: allActiveInSector,
+      UREA: productData.filter((p) => matchCategory(p, ['UREA'])).map((p) => getText(p.PRODUK_ID)),
+      NPK: productData.filter((p) => matchCategory(p, ['NPK'])).map((p) => getText(p.PRODUK_ID)),
+      AMONIA: productData.filter((p) => matchCategory(p, ['AMONIA', 'AMMONIA'])).map((p) => getText(p.PRODUK_ID)),
+    }
+  }, [productData, productSectorData, sector])
+
+  function calculateCategoryKPI(category: 'ALL' | 'UREA' | 'NPK' | 'AMONIA'): CategoryKPI {
+    const productIds = categoryProductIds[category]
+    const available = productIds.length > 0
+    const matchesMarket = (row: DataRecord) =>
+      !isKorporasiSector || isAllScope || getText(row.PASAR).toUpperCase() === activeProvince.toUpperCase()
+    const currentYearRows = combinedSalesData.filter((row) => {
+      const year = getYearFromPeriod(getText(row.PERIODE))
+      return (
+        year === activeYear &&
+        getText(row.SEKTOR_ID) === sector &&
+        productIds.includes(getText(row.PRODUK_ID)) &&
+        matchesMarket(row)
+      )
+    })
+    const previousYear = String(Number(activeYear) - 1)
+    const previousRows = combinedSalesData.filter((row) => {
+      const year = getYearFromPeriod(getText(row.PERIODE))
+      const month = getMonthFromPeriod(getText(row.PERIODE))
+      return (
+        year === previousYear &&
+        month >= 1 &&
+        month <= ytdMonth &&
+        getText(row.SEKTOR_ID) === sector &&
+        productIds.includes(getText(row.PRODUK_ID)) &&
+        matchesMarket(row) &&
+        getText(row.JENIS_DATA).toUpperCase() === 'REALISASI'
+      )
+    })
+
+    let realisasi = 0
+    let alokasi = 0
+    let previousRealization = 0
+    const monthlySeries = Array.from({ length: 12 }, () => 0)
+    currentYearRows.forEach((row) => {
+      const jenis = getText(row.JENIS_DATA).toUpperCase()
+      const tonase = parseNumber(row.TONASE)
+      const month = getMonthFromPeriod(getText(row.PERIODE))
+      if (jenis === 'REALISASI' && month >= 1 && month <= ytdMonth) {
+        realisasi += tonase
+        monthlySeries[month - 1] += tonase
+      }
+      if (jenis === 'ALOKASI' && month >= 1 && month <= 12) alokasi += tonase
+    })
+    previousRows.forEach((row) => { previousRealization += parseNumber(row.TONASE) })
+
+    return {
+      category,
+      available,
+      realisasi,
+      alokasi,
+      achievement: alokasi > 0 ? (realisasi / alokasi) * 100 : 0,
+      growth: previousRealization > 0 ? (realisasi / previousRealization - 1) * 100 : null,
+      previousRealization,
+      monthlySeries,
+    }
+  }
+
+  const kpiTotalPenjualan = useMemo(() => calculateCategoryKPI('ALL'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
+  const kpiUrea = useMemo(() => calculateCategoryKPI('UREA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
+  const kpiNpk = useMemo(() => calculateCategoryKPI('NPK'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
+  const kpiAmonia = useMemo(() => calculateCategoryKPI('AMONIA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
+  const productName = (id: string) => getText(productData.find((i) => getText(i.PRODUK_ID) === id)?.NAMA_PRODUK) || id
+
+  const activeProvinceName = useMemo(() => {
+    if (activeProvince === 'NASIONAL') return 'NASIONAL'
+    if (activeProvince === 'ALL') return 'SEMUA PASAR'
+    return availableScopeOptions.find((o) => o.value === activeProvince)?.label || 'Provinsi'
+  }, [availableScopeOptions, activeProvince])
+
+  const scopedSales = useMemo(() => {
+    if (isAllScope) return filteredSales
+    if (isKorporasiSector) {
+      return filteredSales.filter((r) => getText(r.PASAR).toUpperCase() === activeProvince.toUpperCase())
+    }
+    return filteredSales.filter((r) => getText(r.WILAYAH_ID) === activeProvince)
+  }, [filteredSales, isAllScope, activeProvince, isKorporasiSector])
+
+  const scopedStock = useMemo(() => {
+    if (isKorporasiSector) return []
+    if (isAllScope) return filteredStock
+    return filteredStock.filter((r) => getText(r.WILAYAH_ID) === activeProvince)
+  }, [filteredStock, isAllScope, activeProvince, isKorporasiSector])
+
+  const scopedSalesBySector = useMemo(() => {
+    if (isAllScope) return filteredSalesBySector
+    if (isKorporasiSector) {
+      return filteredSalesBySector.filter((r) => getText(r.PASAR).toUpperCase() === activeProvince.toUpperCase())
+    }
+    return filteredSalesBySector.filter((r) => getText(r.WILAYAH_ID) === activeProvince)
+  }, [filteredSalesBySector, isAllScope, activeProvince, isKorporasiSector])
+
+  const dashboardTrendOption = useMemo(() => {
+    const monthly = Array.from({ length: 12 }, () => ({ alokasi: 0, realisasi: 0, stok: 0 }))
+    scopedSales.forEach((row) => {
+      const match = /^(\d{4})-(\d{1,2})$/.exec(getText(row.PERIODE))
+      if (!match || match[1] !== activeYear) return
+      const m = Number(match[2])
+      if (m < 1 || m > 12) return
+      const jenis = getText(row.JENIS_DATA).toUpperCase()
+      if (jenis === 'ALOKASI') monthly[m - 1].alokasi += parseNumber(row.TONASE)
+      if (jenis === 'REALISASI') monthly[m - 1].realisasi += parseNumber(row.TONASE)
+    })
+    scopedStock.forEach((row) => {
+      const match = /^(\d{4})-(\d{1,2})$/.exec(getText(row.PERIODE))
+      if (!match || match[1] !== activeYear) return
+      const m = Number(match[2])
+      if (m >= 1 && m <= 12) monthly[m - 1].stok += parseNumber(row.TONASE)
+    })
+
+    return {
+      tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${formatTon(v)} ton` },
+      legend: { bottom: 0, textStyle: { color: '#64748b', fontSize: 11 } },
+      grid: { left: 15, right: 20, top: 20, bottom: 45, containLabel: true },
+      xAxis: { type: 'category', data: MONTH_SHORT_NAMES, axisLabel: { color: '#64748b', fontSize: 10 }, axisLine: { lineStyle: { color: '#e2e8f0' } } },
+      yAxis: {
+        type: 'value',
+        axisLabel: {
+          color: '#64748b',
+          fontSize: 10,
+          formatter: (v: number) => new Intl.NumberFormat('id-ID', { notation: 'compact', maximumFractionDigits: 1 }).format(v),
+        },
+        splitLine: { lineStyle: { color: '#f1f5f9' } },
+      },
+      series: isKorporasiSector
+        ? [
+            {
+              name: 'Realisasi',
+              type: 'bar',
+              barWidth: '48%',
+              data: monthly.map((i) => i.realisasi),
+              itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
+            },
+            {
+              name: 'Alokasi',
+              type: 'line',
+              smooth: true,
+              showSymbol: false,
+              lineStyle: { width: 3, color: '#25A6D9' },
+              itemStyle: { color: '#25A6D9' },
+              areaStyle: {
+                color: {
+                  type: 'linear',
+                  x: 0,
+                  y: 0,
+                  x2: 0,
+                  y2: 1,
+                  colorStops: [
+                    { offset: 0, color: 'rgba(37, 166, 217, 0.20)' },
+                    { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
+                  ],
+                },
+              },
+              data: monthly.map((i) => i.alokasi),
+            },
           ]
-            .join(' ')
-            .toLowerCase()
-            .includes(q),
-        )
-      : list
-    return [...filtered].sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
-  }, [rowsByTab, activeTab, search, sectors, products, regions])
+        : [
+            {
+              name: 'Stok',
+              type: 'bar',
+              barWidth: '48%',
+              data: monthly.map((i) => i.stok),
+              itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
+            },
+            {
+              name: 'Alokasi',
+              type: 'line',
+              smooth: true,
+              showSymbol: false,
+              lineStyle: { width: 2.5, color: '#204473' },
+              itemStyle: { color: '#204473' },
+              areaStyle: {
+                color: {
+                  type: 'linear',
+                  x: 0,
+                  y: 0,
+                  x2: 0,
+                  y2: 1,
+                  colorStops: [
+                    { offset: 0, color: 'rgba(32, 68, 115, 0.16)' },
+                    { offset: 1, color: 'rgba(32, 68, 115, 0.0)' },
+                  ],
+                },
+              },
+              data: monthly.map((i) => i.alokasi),
+            },
+            {
+              name: 'Realisasi',
+              type: 'line',
+              smooth: true,
+              showSymbol: false,
+              lineStyle: {
+                width: 3,
+                color: '#25A6D9',
+              },
+              itemStyle: { color: '#25A6D9' },
+              areaStyle: {
+                color: {
+                  type: 'linear',
+                  x: 0,
+                  y: 0,
+                  x2: 0,
+                  y2: 1,
+                  colorStops: [
+                    { offset: 0, color: 'rgba(37, 166, 217, 0.22)' },
+                    { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
+                  ],
+                },
+              },
+              data: monthly.map((i) => i.realisasi),
+            },
+          ],
+    }
+  }, [scopedSales, scopedStock, activeYear, isKorporasiSector])
 
-  const totalPages = Math.max(1, Math.ceil(historyRows.length / PAGE_SIZE))
-  const safePage = Math.min(page, totalPages)
-  const visibleHistory = historyRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
-
-  function openEditModal(row: DataRecord) {
-    setEditingRow(row)
-    setEditForm({
-      PERIODE: txt(row.PERIODE),
-      SEKTOR_ID: txt(row.SEKTOR_ID),
-      PRODUK_ID: txt(row.PRODUK_ID),
-      WILAYAH_ID: txt(row.WILAYAH_ID),
-      JENIS_DATA: txt(row.JENIS_DATA) || 'REALISASI',
-      JENIS_STOK: txt(row.JENIS_STOK) || 'AKTUAL',
-      PASAR: txt(row.PASAR),
-      KEMASAN: txt(row.KEMASAN).toUpperCase() === 'CURAH' ? 'CURAH' : 'INBAG',
-      TRANSPORTASI: txt(row.TRANSPORTASI) || 'TRUK',
-      PRODUK: txt(row.PRODUK) || 'UREA',
-      WILAYAH_PASAR: txt(row.WILAYAH_PASAR),
-      TONASE: toInputStr(row.TONASE),
-      PRODUKSI: toInputStr(row.PRODUKSI),
-      CURAH: toInputStr(row.CURAH),
-      SUBSIDI: toInputStr(row.SUBSIDI),
-      NON_SUBSIDI: toInputStr(row.NON_SUBSIDI),
-      HARGA: toInputStr(row.HARGA),
+  const dashboardProductOption = useMemo(() => {
+    const totals: Record<string, number> = {}
+    scopedSalesBySector.forEach((row) => {
+      if (getText(row.JENIS_DATA).toUpperCase() !== 'REALISASI') return
+      const id = getText(row.PRODUK_ID)
+      if (id) totals[id] = (totals[id] ?? 0) + parseNumber(row.TONASE)
     })
-  }
+    const data = Object.entries(totals).map(([id, value]) => ({ name: productName(id), value })).filter((i) => i.value > 0)
+    return {
+      color: ['#204473', '#25A6D9', '#55A63F', '#F2A341', '#94a3b8'],
+      tooltip: {
+        trigger: 'item',
+        formatter: (p: { name: string; value: number; percent: number }) => `${p.name}<br/>${formatTon(p.value)} ton (${p.percent}%)`,
+      },
+      legend: { orient: 'horizontal', bottom: 0, textStyle: { color: '#64748b', fontSize: 10 } },
+      series: [
+        {
+          name: 'Realisasi Produk',
+          type: 'pie',
+          radius: ['43%', '70%'],
+          center: ['50%', '43%'],
+          avoidLabelOverlap: true,
+          itemStyle: { borderRadius: 5, borderColor: '#fff', borderWidth: 2 },
+          label: { show: false },
+          data,
+        },
+      ],
+    }
+  }, [scopedSalesBySector, productData])
 
-  async function handleSaveEdit(e: SyntheticEvent<HTMLFormElement>) {
-    e.preventDefault()
-    if (!editingRow) return
-    const id = txt(editingRow.RECORD_ID)
-    if (!id) return
-    setEditSaving(true)
-    setError('')
-    setSuccess('')
-    try {
-      if (activeTab === 'Penjualan') {
-        await updatePenjualan(id, {
-          PERIODE: editForm.PERIODE,
-          SEKTOR_ID: editForm.SEKTOR_ID,
-          PRODUK_ID: editForm.PRODUK_ID,
-          WILAYAH_ID: editForm.WILAYAH_ID,
-          JENIS_DATA: editForm.JENIS_DATA as 'ALOKASI' | 'REALISASI',
-          TONASE: num(editForm.TONASE),
-        })
-      } else if (activeTab === 'Stok') {
-        await updateStok(id, {
-          PERIODE: editForm.PERIODE,
-          SEKTOR_ID: editForm.SEKTOR_ID,
-          PRODUK_ID: editForm.PRODUK_ID,
-          WILAYAH_ID: editForm.WILAYAH_ID,
-          JENIS_STOK: (editForm.JENIS_STOK === 'SAFETY' ? 'SAFETY' : 'AKTUAL'),
-          TONASE: num(editForm.TONASE),
-        })
-      } else if (activeTab === 'Korporasi') {
-        await updateKorporasi(id, {
-          PERIODE: editForm.PERIODE,
-          SEKTOR_ID: 'SEC003',
-          PASAR: editForm.PASAR,
-          PRODUK_ID: editForm.PRODUK_ID,
-          JENIS_DATA: editForm.JENIS_DATA as 'ALOKASI' | 'REALISASI',
-          TONASE: num(editForm.TONASE),
-        })
-      } else if (activeTab === 'Distribusi') {
-        await updateDistribusi(id, {
-          PERIODE: editForm.PERIODE,
-          WILAYAH_ID: editForm.WILAYAH_ID,
-          SEKTOR_ID: editForm.SEKTOR_ID,
-          PRODUK_ID: editForm.PRODUK_ID,
-          KEMASAN: editForm.KEMASAN,
-          TRANSPORTASI: editForm.TRANSPORTASI,
-          TONASE: num(editForm.TONASE),
-        })
-      } else if (activeTab === 'Lini 1') {
-        await updateLini1(id, {
-          PERIODE: editForm.PERIODE,
-          PRODUK_ID: editForm.PRODUK_ID,
-          PRODUKSI: num(editForm.PRODUKSI),
-          CURAH: num(editForm.CURAH),
-          SUBSIDI: num(editForm.SUBSIDI),
-          NON_SUBSIDI: num(editForm.NON_SUBSIDI),
-        })
-      } else {
-        await updateHargaGlobal(id, {
-          PERIODE: editForm.PERIODE,
-          PRODUK: editForm.PRODUK,
-          WILAYAH_PASAR: editForm.WILAYAH_PASAR,
-          HARGA: num(editForm.HARGA),
-        })
+  // Snapshot Ringkasan Lintas Modul untuk Dashboard (Stok, Distribusi, Lini 1, Harga Global)
+  const operationalSnapshots = useMemo(() => {
+    // 1. Stok (bulan terakhir posisi tahun aktif)
+    const aktByMonth = Array.from({ length: 12 }, () => 0)
+    const safByMonth = Array.from({ length: 12 }, () => 0)
+    let lastStokIdx = -1
+    stockData.forEach((r) => {
+      if (
+        getYearFromPeriod(getText(r.PERIODE)) !== activeYear ||
+        (sector && getText(r.SEKTOR_ID) !== sector) ||
+        (activeProduct && getText(r.PRODUK_ID) !== activeProduct)
+      ) {
+        return
       }
-      setEditingRow(null)
-      setSuccess('Perubahan data berhasil disimpan.')
-      await loadAll()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memperbarui data.')
-    } finally {
-      setEditSaving(false)
+      const m = getMonthFromPeriod(getText(r.PERIODE))
+      if (m < 1 || m > 12) return
+      const val = parseNumber(r.TONASE)
+      const j = getText(r.JENIS_STOK).toUpperCase()
+      if (j === 'AKTUAL') aktByMonth[m - 1] += val
+      else if (j === 'SAFETY') safByMonth[m - 1] += val
+      if (val > 0 && m - 1 > lastStokIdx) lastStokIdx = m - 1
+    })
+    const stokAktual = lastStokIdx >= 0 ? aktByMonth[lastStokIdx] : 0
+    const stokSafety = lastStokIdx >= 0 ? safByMonth[lastStokIdx] : 0
+    const stokPct = stokSafety > 0 ? (stokAktual / stokSafety) * 100 : 0
+    const stokMonthLabel = lastStokIdx >= 0 ? `${MONTH_SHORT_NAMES[lastStokIdx]} ${activeYear}` : activeYear || '—'
+
+    // 2. Distribusi
+    let distTotal = 0
+    let distTruk = 0
+    let distKapal = 0
+    distribusiData.forEach((r) => {
+      if (
+        getYearFromPeriod(getText(r.PERIODE)) !== activeYear ||
+        (sector && getText(r.SEKTOR_ID) !== sector) ||
+        (activeProduct && getText(r.PRODUK_ID) !== activeProduct)
+      ) {
+        return
+      }
+      const val = parseNumber(r.TONASE)
+      const tr = getText(r.TRANSPORTASI).toUpperCase()
+      distTotal += val
+      if (tr === 'TRUK') distTruk += val
+      else if (tr === 'KAPAL') distKapal += val
+    })
+    const trukPct = distTotal > 0 ? (distTruk / distTotal) * 100 : 0
+    const kapalPct = distTotal > 0 ? (distKapal / distTotal) * 100 : 0
+
+    // 3. Lini 1
+    let l1Prod = 0
+    let l1Exp = 0
+    lini1Data.forEach((r) => {
+      if (getYearFromPeriod(getText(r.PERIODE)) !== activeYear) return
+      if (activeProduct && getText(r.PRODUK_ID) !== activeProduct) return
+      l1Prod += parseNumber(r.PRODUKSI)
+      l1Exp += parseNumber(r.CURAH) + parseNumber(r.SUBSIDI) + parseNumber(r.NON_SUBSIDI)
+    })
+    const l1Pct = l1Prod > 0 ? (l1Exp / l1Prod) * 100 : 0
+
+    // 4. Harga Global
+    const normProd = (s: string) => s.trim().toUpperCase().replace('AMMONIA', 'AMONIA')
+    const activeProdNorm = activeProduct ? normProd(productName(activeProduct)) : ''
+    const byMarket: Record<string, { sum: number; count: number }> = {}
+    const filteredHg = hargaGlobalData.filter((r) => getYearFromPeriod(getText(r.PERIODE)) === activeYear)
+    const matchedHg = activeProdNorm
+      ? filteredHg.filter((r) => normProd(getText(r.PRODUK)) === activeProdNorm)
+      : filteredHg
+    const hgSource = matchedHg.length > 0 ? matchedHg : filteredHg
+    hgSource.forEach((r) => {
+      const val = parseNumber(r.HARGA)
+      if (val <= 0) return
+      const mkt = getText(r.WILAYAH_PASAR) || 'GLOBAL'
+      if (!byMarket[mkt]) byMarket[mkt] = { sum: 0, count: 0 }
+      byMarket[mkt].sum += val
+      byMarket[mkt].count += 1
+    })
+    const marketAvgs = Object.entries(byMarket)
+      .map(([name, d]) => ({ name, avg: d.count > 0 ? d.sum / d.count : 0 }))
+      .sort((a, b) => b.avg - a.avg)
+    const hgGrandAvg =
+      marketAvgs.length > 0 ? marketAvgs.reduce((s, m) => s + m.avg, 0) / marketAvgs.length : 0
+
+    return {
+      stok: { aktual: stokAktual, safety: stokSafety, pct: stokPct, monthLabel: stokMonthLabel },
+      dist: { total: distTotal, truk: distTruk, kapal: distKapal, trukPct, kapalPct },
+      lini1: { prod: l1Prod, exp: l1Exp, pct: l1Pct },
+      harga: { avg: hgGrandAvg, markets: marketAvgs.slice(0, 3), totalMarkets: marketAvgs.length },
     }
-  }
+  }, [stockData, distribusiData, lini1Data, hargaGlobalData, activeYear, sector, activeProduct, productData])
 
-  async function handleDeleteRow(recordId: string) {
-    if (!recordId || !window.confirm('Hapus baris data ini?')) return
-    setDeletingId(recordId)
-    setError('')
-    setSuccess('')
-    try {
-      if (activeTab === 'Penjualan') await deletePenjualan(recordId)
-      else if (activeTab === 'Stok') await deleteStok(recordId)
-      else if (activeTab === 'Korporasi') await deleteKorporasi(recordId)
-      else if (activeTab === 'Distribusi') await deleteDistribusi(recordId)
-      else if (activeTab === 'Lini 1') await deleteLini1(recordId)
-      else await deleteHargaGlobal(recordId)
-      setSuccess('Data berhasil dihapus.')
-      await loadAll()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus data.')
-    } finally {
-      setDeletingId('')
+  const sectorChips = useMemo(
+    () =>
+      sectorData
+        .filter(isRowActive)
+        .sort((a, b) => getText(a.SEKTOR_ID).localeCompare(getText(b.SEKTOR_ID)))
+        .map((item) => {
+          const raw = getText(item.NAMA_SEKTOR)
+          const label = raw ? raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase() : getText(item.SEKTOR_ID)
+          return { id: getText(item.SEKTOR_ID), label }
+        }),
+    [sectorData],
+  )
+
+  const visibleSectorChips = useMemo(() => {
+    if (activePage !== 'Stok' && activePage !== 'Distribusi') return sectorChips
+    const source = activePage === 'Stok' ? stockData : distribusiData
+    const presentIds = new Set(source.map((r) => getText(r.SEKTOR_ID)).filter(Boolean))
+    const matched = sectorChips.filter((s) => presentIds.has(s.id))
+    return matched.length > 0 ? matched : sectorChips
+  }, [activePage, sectorChips, stockData, distribusiData])
+
+  useEffect(() => {
+    if (
+      (activePage === 'Stok' || activePage === 'Distribusi') &&
+      visibleSectorChips.length > 0 &&
+      !visibleSectorChips.some((s) => s.id === sector)
+    ) {
+      setSector(visibleSectorChips[0].id)
     }
-  }
+  }, [activePage, visibleSectorChips, sector])
 
-  const nonCorporateSectors = sectors.filter((s) => txt(s.SEKTOR_ID) !== 'SEC003')
-
-  if (visibleTabs.length === 0) {
+  if (authLoading) {
     return (
-      <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-sm">
-        Akun Anda belum memiliki akses input atau edit data. Hubungi <span className="font-bold text-[#204473]">@admin</span> untuk mengatur hak akses.
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <div className="text-center">
+          <LoaderCircle size={38} className="mx-auto animate-spin text-[#204473]" />
+          <p className="mt-4 text-sm font-medium text-slate-600">Menyiapkan data Adm Pemasaran dan Penjualan</p>
+        </div>
       </div>
     )
   }
+
+  if (!user) {
+    return (
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-[#122643] via-[#204473] to-[#163156] p-4 sm:p-6">
+        {/* Ambient Mesh Glow & Subtle Grid */}
+        <div className="pointer-events-none absolute -top-28 right-10 h-96 w-96 rounded-full bg-[#25A6D9]/25 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-28 left-10 h-96 w-96 rounded-full bg-[#55A63F]/15 blur-3xl" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.07)_1px,transparent_1px)] [background-size:24px_24px]" />
+
+        <div className="relative z-10 grid w-full max-w-4xl overflow-hidden rounded-3xl border border-white/15 bg-white/95 shadow-2xl shadow-slate-950/40 backdrop-blur-xl lg:grid-cols-12">
+          {/* Left Editorial Brand Panel */}
+          <div className="hidden flex-col justify-between bg-gradient-to-br from-[#204473] via-[#1a3860] to-[#112542] p-9 text-white lg:col-span-5 lg:flex">
+            <div>
+              <div className="inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold tracking-wider text-[#7dd3fc]">
+                <span className="h-2 w-2 rounded-full bg-[#25A6D9]" />
+                APP BISA V2
+              </div>
+              <h1 className="mt-6 font-['Plus_Jakarta_Sans'] text-2xl font-extrabold leading-snug tracking-tight text-white">
+                Kendali Pemasaran & Penjualan dalam Satu Layar.
+              </h1>
+              <p className="mt-3 text-xs leading-relaxed text-slate-300">
+                Adm Pemasaran & Penjualan · PT Pupuk Sriwidjaja Palembang
+              </p>
+            </div>
+
+            <div className="space-y-3 border-t border-white/10 pt-6">
+              <div className="flex items-center gap-3 text-xs text-slate-200">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/20 text-[#7dd3fc]">
+                  <TrendingUp size={15} />
+                </div>
+                <span>Monitoring Alokasi, Realisasi & Stok</span>
+              </div>
+              <div className="flex items-center gap-3 text-xs text-slate-200">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#55A63F]/20 text-[#86efac]">
+                  <Globe2 size={15} />
+                </div>
+                <span>Analisis Multi-Sektor & Provinsi</span>
+              </div>
+              <div className="flex items-center gap-3 text-xs text-slate-200">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F2A341]/20 text-[#fcd34d]">
+                  <ShieldCheck size={15} />
+                </div>
+                <span>Akses Terenkripsi & Role-Based</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Login Form Panel */}
+          <div className="flex flex-col justify-center p-7 font-['Plus_Jakarta_Sans'] sm:p-10 lg:col-span-7">
+            <div className="mb-7">
+              <h2 className="font-['Plus_Jakarta_Sans'] text-2xl font-extrabold tracking-tight text-[#204473]">
+                Selamat Datang
+              </h2>
+              <p className="mt-1.5 text-sm text-slate-500">
+                Silakan masuk dengan akun Anda untuk melanjutkan.
+              </p>
+            </div>
+
+            <form onSubmit={handleLogin} className="space-y-5">
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Username
+                </label>
+                <div className="relative">
+                  <UserCircle size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={loginUsername}
+                    onChange={(e) => setLoginUsername(e.target.value)}
+                    placeholder="Masukkan username"
+                    autoComplete="username"
+                    required
+                    disabled={loginLoading}
+                    className="w-full rounded-xl border border-slate-200 bg-[#F2F2F2]/60 py-3 pl-10 pr-4 text-sm font-medium text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white focus:ring-4 focus:ring-[#25A6D9]/15"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Password
+                </label>
+                <div className="relative">
+                  <LockKeyhole size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Masukkan password"
+                    autoComplete="current-password"
+                    required
+                    disabled={loginLoading}
+                    className="w-full rounded-xl border border-slate-200 bg-[#F2F2F2]/60 py-3 pl-10 pr-11 text-sm font-medium text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white focus:ring-4 focus:ring-[#25A6D9]/15"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+                  >
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
+              </div>
+
+              {loginError && (
+                <div role="alert" className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
+                  <AlertCircle size={15} className="shrink-0" />
+                  <span>{loginError}</span>
+                </div>
+              )}
+
+              <div className="flex justify-center pt-1">
+                <InteractiveHoverButton
+                  type="submit"
+                  text="Masuk"
+                  loading={loginLoading}
+                  loadingText="Memproses..."
+                  disabled={!loginUsername.trim() || !loginPassword}
+                  fillClass="bg-[#204473]"
+                  hoverTextClass="text-white"
+                  className="w-44 border border-[#25A6D9]/40 bg-[#25A6D9]/10 px-5 py-2.5 text-sm text-[#204473] shadow-xs hover:border-[#204473]"
+                />
+              </div>
+            </form>
+
+            <div className="mt-8 border-t border-slate-100 pt-5 text-center text-[11px] text-slate-400">
+              © {new Date().getFullYear()} Adm Pemasaran & Penjualan · Versi 2.0
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const kpiCards = [
+    ...(!isKorporasiSector ? [{ title: 'Total Penjualan', data: kpiTotalPenjualan, icon: ShoppingCart }] : []),
+    { title: 'Realisasi Urea', data: kpiUrea, icon: TrendingUp },
+    { title: 'Realisasi NPK', data: kpiNpk, icon: Package },
+    ...(kpiAmonia.available ? [{ title: 'Realisasi Amonia', data: kpiAmonia, icon: Factory }] : []),
+  ]
+  const ytdLabel = ytdMonth > 0 ? `YTD s.d. ${MONTH_SHORT_NAMES[ytdMonth - 1]} ${activeYear}` : `YTD ${activeYear || '—'}`
+  const ytdMobileLabel = ytdMonth > 0 ? `s.d. ${MONTH_SHORT_NAMES[ytdMonth - 1]} ${activeYear}` : activeYear || '—'
+
+  const activeNavGroup = navigation.find((n) => n.label === activePage)?.group ?? 'UTAMA'
+  const pageKicker = activeNavGroup === 'UTAMA' ? 'EXECUTIVE OVERVIEW' : activeNavGroup
+  const pageTitle = activePage === 'Dashboard' ? 'Dashboard Manajemen' : activePage
+  const showSectorChips =
+    activePage === 'Dashboard' || activePage === 'Penjualan' || activePage === 'Stok' || activePage === 'Distribusi'
+  const showYearDock = activePage === 'Dashboard' || OPERATIONAL_MODULES.includes(activePage as ModulType)
+  const showProductDock =
+    (showSectorChips || activePage === 'Lini 1' || activePage === 'Harga Global') && availableProducts.length > 0
+  const isEditorial = chartTheme === 'klasik'
 
   return (
-    <div className="appbisa-enter space-y-5">
-      {/* Tab Sheet (1-baris geser di HP) + Segmented Toggle ala Android */}
-      <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-3 sm:flex-row sm:items-center">
-        <div className="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:overflow-visible sm:px-0 sm:pb-0">
-          <SlidingMgmtPill
-            items={visibleTabs.map((t) => ({ id: t, label: t }))}
-            activeId={activeTab}
-            onSelect={(tab) => {
-              setActiveTab(tab)
-              setPage(1)
-              setExcelPreview(null)
-              setEntitySearch('')
-              setPinnedRegionIds([])
-              setError('')
-              setSuccess('')
-            }}
-            containerClass="inline-flex items-center gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-xs"
-            buttonClass="shrink-0 snap-start px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap"
-          />
-        </div>
-
-        <div className="flex w-full items-center gap-2 sm:w-auto">
-          <SlidingMgmtPill
-            items={[
-              { id: 'DAFTAR', label: 'Data' },
-              { id: 'CLOSING', label: 'Input' },
-            ]}
-            activeId={mode}
-            onSelect={setMode}
-            containerClass="grid flex-1 grid-cols-2 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-xs sm:inline-flex sm:flex-none"
-            buttonClass="px-4 py-1.5 text-center text-xs font-semibold"
-          />
-          <button
-            type="button"
-            onClick={() => void loadAll()}
-            disabled={loading}
-            title="Muat ulang data"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-          >
-            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-          </button>
-        </div>
-      </div>
-
-      {error && (
-        <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs font-medium text-red-700">
-          <AlertCircle size={16} className="mt-0.5 shrink-0" />
-          <span>{error}</span>
-        </div>
+    <div
+      data-theme={colorMode}
+      data-style={isEditorial ? 'editorial' : 'default'}
+      className={`min-h-screen transition-colors duration-200 ${
+        colorMode === 'dark'
+          ? isEditorial
+            ? 'bg-[#0b0b0b] text-[#ededeb]'
+            : 'appbisa-default-dark-bg bg-[#0b1120] text-slate-100'
+          : isEditorial
+            ? 'appbisa-editorial-bg bg-[#efefed] text-[#121212]'
+            : 'appbisa-default-bg bg-[#f8fafd] text-slate-800'
+      }`}
+    >
+      <style>{`
+        .appbisa-default-bg {
+          background-image: linear-gradient(180deg, #f9fbfe 0%, #f4f7fc 42%, rgba(242, 206, 22, 0.20) 100%);
+        }
+        .appbisa-default-dark-bg {
+          background-image: linear-gradient(180deg, #0b1120 0%, #101726 60%, rgba(242, 206, 22, 0.10) 100%);
+        }
+        @media (min-width: 640px) {
+          .appbisa-editorial-bg {
+            background-image: radial-gradient(at 15% 10%, #f9f9f7 0px, transparent 50%), radial-gradient(at 85% 20%, #e1e1de 0px, transparent 50%), radial-gradient(at 50% 90%, #e6e6e3 0px, transparent 55%);
+          }
+          .appbisa-default-bg {
+            background-image: radial-gradient(at 88% 12%, rgba(242, 206, 22, 0.22) 0px, transparent 52%), radial-gradient(at 12% 85%, rgba(37, 166, 217, 0.12) 0px, transparent 50%), linear-gradient(180deg, #f9fbfe 0%, #f2f6fc 55%, #fef9e2 100%);
+          }
+          .appbisa-default-dark-bg {
+            background-image: radial-gradient(at 88% 12%, rgba(242, 206, 22, 0.09) 0px, transparent 50%), radial-gradient(at 15% 85%, rgba(37, 166, 217, 0.10) 0px, transparent 52%);
+          }
+        }
+        @keyframes appbisaShimmer {
+          0% { background-position: 200% 0; }
+          100% { background-position: -200% 0; }
+        }
+        @keyframes appbisaFadeUp {
+          from { opacity: 0; transform: translateY(8px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes appbisaModalIn {
+          from { opacity: 0; transform: scale(0.96) translateY(6px); }
+          to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        @keyframes appbisaToastIn {
+          from { opacity: 0; transform: translateY(14px) scale(0.96); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .appbisa-shimmer {
+          background: linear-gradient(90deg, #e2e8f0 25%, #f8fafc 50%, #e2e8f0 75%);
+          background-size: 200% 100%;
+          animation: appbisaShimmer 1.4s ease-in-out infinite;
+        }
+        [data-theme="dark"] .appbisa-shimmer {
+          background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
+          background-size: 200% 100%;
+        }
+        .appbisa-enter {
+          animation: appbisaFadeUp 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .appbisa-delay-1 { animation-delay: 40ms; }
+        .appbisa-delay-2 { animation-delay: 80ms; }
+        .appbisa-delay-3 { animation-delay: 120ms; }
+        .appbisa-delay-4 { animation-delay: 160ms; }
+        .appbisa-modal {
+          animation: appbisaModalIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .appbisa-toast {
+          animation: appbisaToastIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        [data-theme="dark"] .appbisa-icon-badge {
+          background-color: rgba(56, 189, 248, 0.12) !important;
+          color: #38bdf8 !important;
+          box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.25) !important;
+        }
+        [data-theme="dark"] .appbisa-hero-dark {
+          background-color: #1f1f1f !important;
+          border-color: rgba(255, 255, 255, 0.14) !important;
+        }
+        [data-style="editorial"] [class~="text-[#204473]"] {
+          color: #121212 !important;
+        }
+        [data-style="editorial"][data-theme="dark"] [class~="text-[#204473]"] {
+          color: #ededeb !important;
+        }
+        [data-style="editorial"] [class~="bg-[#204473]"] {
+          background-color: #121212 !important;
+          color: #f6f6f4 !important;
+        }
+        [data-style="editorial"][data-theme="dark"] [class~="bg-[#204473]"] {
+          background-color: #ededeb !important;
+          color: #0b0b0b !important;
+        }
+        [data-style="editorial"] [class~="bg-[#25A6D9]"]:not(.appbisa-keep-color) {
+          background-color: #121212 !important;
+        }
+        [data-style="editorial"][data-theme="dark"] [class~="bg-[#25A6D9]"]:not(.appbisa-keep-color) {
+          background-color: #ededeb !important;
+        }
+        [data-style="editorial"] [class~="text-[#25A6D9]"] {
+          color: #4f4f4c !important;
+        }
+        [data-style="editorial"][data-theme="dark"] [class~="text-[#25A6D9]"] {
+          color: #a9a9a5 !important;
+        }
+        [data-style="editorial"] .appbisa-hero-dark,
+        [data-style="editorial"] .appbisa-hero-dark [class~="text-[#204473]"] {
+          color: #ffffff !important;
+        }
+        [data-style="editorial"] .appbisa-icon-badge {
+          background-color: #e4e4e1 !important;
+          color: #121212 !important;
+          box-shadow: inset 0 0 0 1px rgba(18, 18, 18, 0.08) !important;
+        }
+        [data-style="editorial"][data-theme="dark"] .appbisa-icon-badge {
+          background-color: rgba(255, 255, 255, 0.08) !important;
+          color: #ededeb !important;
+          box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
+        }
+        [data-style="editorial"][data-theme="dark"] [class~="bg-white"],
+        [data-style="editorial"][data-theme="dark"] [class*="bg-white/9"] {
+          background-color: #161616 !important;
+        }
+        [data-style="editorial"][data-theme="dark"] aside {
+          background-color: #121212 !important;
+          border-color: rgba(255, 255, 255, 0.08) !important;
+        }
+        [data-style="editorial"][data-theme="dark"] .appbisa-tonal-2 {
+          background-color: #1b1b1a !important;
+          border-color: rgba(255, 255, 255, 0.09) !important;
+        }
+        [data-style="editorial"][data-theme="dark"] .appbisa-tonal-3 {
+          background-color: #20201f !important;
+          border-color: rgba(255, 255, 255, 0.1) !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .appbisa-shimmer, .appbisa-enter, .appbisa-modal, .appbisa-toast {
+            animation: none !important;
+          }
+        }
+      `}</style>
+      {colorMode === 'dark' && (
+        <style>{`
+          [data-theme="dark"] [class~="bg-white"],
+          [data-theme="dark"] [class*="bg-white/9"],
+          [data-theme="dark"] [class*="bg-white/8"] {
+            background-color: #111a2e !important;
+          }
+          [data-theme="dark"] [class~="bg-slate-50"],
+          [data-theme="dark"] [class*="bg-slate-50/"],
+          [data-theme="dark"] [class~="bg-slate-100"],
+          [data-theme="dark"] [class*="bg-slate-100/"] {
+            background-color: #17233b !important;
+          }
+          [data-theme="dark"] [class*="hover:bg-slate-50"]:hover,
+          [data-theme="dark"] [class*="hover:bg-slate-100"]:hover,
+          [data-theme="dark"] [class*="hover:bg-slate-200"]:hover {
+            background-color: #1e293b !important;
+          }
+          [data-theme="dark"] tbody tr:nth-child(even) {
+            background-color: rgba(30, 41, 59, 0.5) !important;
+          }
+          [data-theme="dark"] [class*="border-slate-200"],
+          [data-theme="dark"] [class*="border-slate-100"] {
+            border-color: rgba(148, 163, 184, 0.16) !important;
+          }
+          [data-theme="dark"] [class*="divide-slate-100"] > * + * {
+            border-color: rgba(148, 163, 184, 0.12) !important;
+          }
+          [data-theme="dark"] [class~="text-slate-900"],
+          [data-theme="dark"] [class~="text-slate-800"],
+          [data-theme="dark"] [class~="text-slate-700"] {
+            color: #e2e8f0 !important;
+          }
+          [data-theme="dark"] [class~="text-slate-600"],
+          [data-theme="dark"] [class~="text-slate-500"],
+          [data-theme="dark"] [class~="text-slate-400"] {
+            color: #94a3b8 !important;
+          }
+          [data-theme="dark"] [class*="text-[#204473]"] {
+            color: #7dd3fc !important;
+          }
+          [data-theme="dark"] select,
+          [data-theme="dark"] input {
+            color: #f1f5f9 !important;
+            background-color: #0f172a !important;
+            border-color: rgba(148, 163, 184, 0.22) !important;
+          }
+          [data-theme="dark"] aside {
+            background-color: #0f172a !important;
+            border-color: rgba(148, 163, 184, 0.16) !important;
+          }
+        `}</style>
       )}
-      {success && (
-        <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-medium text-emerald-800">
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
-          <span>{success}</span>
-        </div>
+      {/* Backdrop Sidebar Overlay (layar utama tidak menciut) */}
+      {sidebarOpen && (
+        <button
+          aria-label="Tutup menu"
+          className="fixed inset-0 z-40 bg-slate-950/45 transition-opacity sm:bg-slate-950/35 sm:backdrop-blur-xs"
+          onClick={() => setSidebarOpen(false)}
+        />
       )}
 
-      {loading ? (
-        <section
-          aria-busy="true"
-          aria-label="Memuat data manajemen"
-          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
-        >
-          <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center">
-            <div className="appbisa-shimmer h-5 w-48 rounded-lg" />
-            <div className="appbisa-shimmer h-9 w-full rounded-xl sm:w-64" />
-          </div>
-
-          <div className="space-y-2.5 p-3 md:hidden">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="appbisa-shimmer h-4 w-36 rounded-md" />
-                    <div className="appbisa-shimmer h-3 w-24 rounded-md" />
-                  </div>
-                  <div className="appbisa-shimmer h-6 w-16 rounded-full" />
-                </div>
-                <div className="mt-3 flex items-center justify-between border-t border-slate-200/70 pt-2.5">
-                  <div className="appbisa-shimmer h-5 w-24 rounded-md" />
-                  <div className="flex gap-1.5">
-                    <div className="appbisa-shimmer h-7 w-14 rounded-lg" />
-                    <div className="appbisa-shimmer h-7 w-14 rounded-lg" />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="hidden overflow-x-auto md:block">
-            <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-3">
-              <div className="grid grid-cols-6 gap-4">
-                {[0, 1, 2, 3, 4, 5].map((c) => (
-                  <div key={c} className="appbisa-shimmer h-3.5 w-20 rounded-md" />
-                ))}
-              </div>
-            </div>
-            <div className="divide-y divide-slate-100">
-              {[0, 1, 2, 3, 4, 5, 6].map((r) => (
-                <div key={r} className="grid grid-cols-6 items-center gap-4 px-4 py-3.5">
-                  <div className="appbisa-shimmer h-4 w-20 rounded-md" />
-                  <div className="appbisa-shimmer h-4 w-28 rounded-md" />
-                  <div className="appbisa-shimmer h-4 w-24 rounded-md" />
-                  <div className="appbisa-shimmer h-4 w-20 rounded-md" />
-                  <div className="appbisa-shimmer h-4 w-16 rounded-md" />
-                  <div className="flex justify-end gap-1.5">
-                    <div className="appbisa-shimmer h-7 w-14 rounded-lg" />
-                    <div className="appbisa-shimmer h-7 w-14 rounded-lg" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      ) : mode === 'DAFTAR' ? (
-        /* MODE DAFTAR (DEFAULT) + EDIT & HAPUS */
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center">
-            <div className="text-sm font-bold text-slate-800">
-              Daftar Data {activeTab} ({historyRows.length.toLocaleString('id-ID')} baris)
-            </div>
-            <div className="relative w-full sm:w-64">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value)
-                  setPage(1)
-                }}
-                placeholder="Cari periode, wilayah, produk..."
-                className="w-full rounded-xl border border-slate-200 py-2 pl-8 pr-8 text-xs outline-none focus:border-[#25A6D9]"
-              />
-              {search && (
-                <button
-                  type="button"
-                  aria-label="Hapus pencarian"
-                  onClick={() => {
-                    setSearch('')
-                    setPage(1)
-                  }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* TAMPILAN ANDROID (HP): CARD LIST TANPA GESER SAMPING */}
-          <div className="space-y-2.5 p-3 md:hidden">
-            {visibleHistory.map((r, i) => {
-              const id = txt(r.RECORD_ID)
-              const primaryTitle =
-                activeTab === 'Harga Global'
-                  ? txt(r.WILAYAH_PASAR) || 'GLOBAL'
-                  : activeTab === 'Korporasi'
-                    ? txt(r.PASAR) || 'KORPORASI'
-                    : activeTab === 'Lini 1'
-                      ? productName(r.PRODUK_ID)
-                      : regionName(r.WILAYAH_ID)
-              const prodLabel = activeTab === 'Harga Global' ? txt(r.PRODUK) : productName(r.PRODUK_ID)
-              const mainValue =
-                activeTab === 'Lini 1'
-                  ? `${fmt(num(r.PRODUKSI), 0)}`
-                  : activeTab === 'Harga Global'
-                    ? `$${fmt(num(r.HARGA))}`
-                    : `${fmt(num(r.TONASE), 0)}`
-              return (
-                <div
-                  key={id || i}
-                  className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs transition active:scale-[0.995]"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded-full bg-[#25A6D9]/15 px-2 py-0.5 text-[10px] font-bold text-[#204473]">
-                          {fmtPeriod(r.PERIODE)}
+      {/* Sidebar Kiri Ringkas ala Gemini (Overlay, tanpa scroll, tanpa logo header) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-200/80 bg-[#f7f9fc] text-slate-800 shadow-2xl transition-transform duration-300 ease-out sm:rounded-r-3xl ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <nav ref={sidebarNavRef} className="relative flex-1 space-y-3 overflow-y-auto px-3.5 pt-5 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {sidebarIndicator.ready && sidebarIndicator.height > 0 && (
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute left-3.5 right-3.5 rounded-full shadow-sm transition-[transform,height] duration-250 ease-out will-change-transform ${
+                isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'
+              }`}
+              style={{
+                transform: `translate3d(0, ${sidebarIndicator.top}px, 0)`,
+                height: `${sidebarIndicator.height}px`,
+                top: 0,
+              }}
+            />
+          )}
+          {(['UTAMA', 'DATA OPERASIONAL', 'ANALISIS', 'SISTEM'] as const).map((group) => {
+            const isSuperAdmin = user.username?.toLowerCase() === 'admin' || user.is_super_admin === true
+            const userAllowedTabs: DataTabPermission[] = isSuperAdmin
+              ? [...ALL_DATA_TABS]
+              : user.role === 'ADMIN'
+                ? Array.isArray(user.allowed_tabs)
+                  ? user.allowed_tabs
+                  : [...ALL_DATA_TABS]
+                : []
+            const groupItems = navigation.filter((item) => {
+              if (item.group !== group) return false
+              if (item.label === 'Log Aktivitas' && !isSuperAdmin) return false
+              if (item.label === 'Manajemen Data' && (user.role !== 'ADMIN' || userAllowedTabs.length === 0)) {
+                return false
+              }
+              if (item.label === 'Pengaturan' && user.role !== 'ADMIN') {
+                return false
+              }
+              return true
+            })
+            if (!groupItems.length) return null
+            return (
+              <div key={group}>
+                <div className="mb-1 px-3 text-[10px] font-bold tracking-[1.4px] text-slate-400">{group}</div>
+                <div className="space-y-0.5">
+                  {groupItems.map((item) => {
+                    const Icon = item.icon
+                    const active = activePage === item.label
+                    return (
+                      <button
+                        key={item.label}
+                        ref={(el) => {
+                          sidebarBtnRefs.current[item.label] = el
+                        }}
+                        type="button"
+                        onClick={() => {
+                          setActivePage(item.label)
+                          setSidebarOpen(false)
+                        }}
+                        className={`group relative z-10 flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-left text-[13px] transition-[transform,background-color,color,box-shadow] duration-200 ease-out ${
+                          active
+                            ? 'font-semibold text-white'
+                            : colorMode === 'dark'
+                              ? isEditorial
+                                ? 'font-medium text-slate-300 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-[#242422] hover:text-white hover:shadow-sm'
+                                : 'font-medium text-slate-300 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-slate-800/90 hover:text-white hover:shadow-sm'
+                              : isEditorial
+                                ? 'font-medium text-slate-700 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-[#fcfcfb] hover:text-[#121212] hover:shadow-xs'
+                                : 'font-medium text-slate-700 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-white hover:text-[#204473] hover:shadow-xs'
+                        }`}
+                      >
+                        <Icon
+                          size={17}
+                          className={`transition-transform duration-200 ease-out ${
+                            active
+                              ? 'text-white'
+                              : colorMode === 'dark'
+                                ? 'text-slate-400 group-hover:scale-110 group-hover:text-white'
+                                : isEditorial
+                                  ? 'text-slate-500 group-hover:scale-110 group-hover:text-[#121212]'
+                                  : 'text-slate-500 group-hover:scale-110 group-hover:text-[#25A6D9]'
+                          }`}
+                        />
+                        <span className={`transition-transform duration-200 ease-out ${active ? '' : 'group-hover:translate-x-0.5'}`}>
+                          {item.label}
                         </span>
-                        {activeTab !== 'Lini 1' && (
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                            {prodLabel}
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1.5 truncate text-sm font-bold text-slate-900">{primaryTitle}</div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                        {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
-                          <span>{sectorName(r.SEKTOR_ID)}</span>
-                        )}
-                        {['Penjualan', 'Korporasi'].includes(activeTab) && (
-                          <>
-                            {activeTab === 'Penjualan' && <span>·</span>}
-                            <span className="font-medium text-slate-600">{txt(r.JENIS_DATA)}</span>
-                          </>
-                        )}
-                        {activeTab === 'Stok' && (
-                          <>
-                            <span>·</span>
-                            <span className="font-medium text-slate-600">{txt(r.JENIS_STOK)}</span>
-                          </>
-                        )}
-                        {activeTab === 'Distribusi' && (
-                          <>
-                            <span>·</span>
-                            <span className="font-medium text-slate-600">
-                              {txt(r.KEMASAN)} · {txt(r.TRANSPORTASI)}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
+        </nav>
 
-                    <div className="flex shrink-0 flex-col items-end gap-2">
-                      <div className="text-right">
-                        <div className="font-['Plus_Jakarta_Sans'] text-base font-extrabold tabular-nums text-[#204473]">
-                          {mainValue}
-                        </div>
-                        <div className="text-[10px] font-medium text-slate-400">
-                          {activeTab === 'Harga Global' ? 'USD / ton' : activeTab === 'Lini 1' ? 'Produksi (t)' : 'ton'}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(r)}
-                          disabled={!id}
-                          aria-label="Edit data"
-                          className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50/70 text-slate-700 transition hover:bg-slate-100 disabled:opacity-40"
-                        >
-                          <Pencil size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteRow(id)}
-                          disabled={!id || deletingId === id}
-                          aria-label="Hapus data"
-                          className="flex h-9 w-9 items-center justify-center rounded-xl border border-red-200 bg-red-50/70 text-red-600 transition hover:bg-red-100 disabled:opacity-40"
-                        >
-                          {deletingId === id ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+        <div className="shrink-0 border-t border-slate-200/80 px-3.5 py-3">
+          <div className="flex items-center justify-between gap-2 rounded-full px-3.5 py-2">
+            <div className="flex min-w-0 items-center gap-3">
+              <ShieldCheck size={17} className="shrink-0 text-slate-500" />
+              <div className="min-w-0">
+                <div className="truncate text-[13px] font-semibold text-slate-700">{user.display_name}</div>
+                <div className="text-[11px] font-medium text-slate-500">{user.role}</div>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setColorMode((m) => (m === 'dark' ? 'light' : 'dark'))}
+                aria-label={colorMode === 'dark' ? 'Aktifkan Mode Terang' : 'Aktifkan Mode Gelap'}
+                title={colorMode === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-200/70 hover:text-[#204473]"
+              >
+                {colorMode === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarOpen(false)
+                void handleLogout()
+              }}
+              disabled={logoutLoading}
+              aria-label="Logout"
+              title="Logout"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-200/70 hover:text-rose-600 disabled:opacity-60"
+            >
+              {logoutLoading ? <LoaderCircle size={17} className="animate-spin" /> : <LogOut size={17} />}
+            </button>
+            </div>
+          </div>
+        </div>
+      </aside>
 
-                  {activeTab === 'Lini 1' && (
-                    <div className="mt-2.5 grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2.5 text-center">
-                      <div className="rounded-xl bg-slate-50 px-2 py-1.5">
-                        <div className="text-[10px] text-slate-400">Curah</div>
-                        <div className="text-xs font-bold tabular-nums text-slate-700">{fmt(num(r.CURAH), 0)}</div>
-                      </div>
-                      <div className="rounded-xl bg-slate-50 px-2 py-1.5">
-                        <div className="text-[10px] text-slate-400">Subsidi</div>
-                        <div className="text-xs font-bold tabular-nums text-slate-700">{fmt(num(r.SUBSIDI), 0)}</div>
-                      </div>
-                      <div className="rounded-xl bg-slate-50 px-2 py-1.5">
-                        <div className="text-[10px] text-slate-400">Non-Sub</div>
-                        <div className="text-xs font-bold tabular-nums text-slate-700">{fmt(num(r.NON_SUBSIDI), 0)}</div>
-                      </div>
+      <div className="min-h-screen">
+        <main className="mx-auto max-w-6xl px-4 pt-6 pb-28 sm:px-8 sm:pt-8">
+          {/* Sticky Top Floating Bar: HP ([Menu][Sektor] di kiri, [Tahun] di kanan) | Desktop ([Menu] kiri, [Sektor] tengah, [Tahun] kanan) */}
+          <div className="sticky top-3 z-30 mb-5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {/* 1. Floating Pill Menu Sidebar (ikon saja, tinggi seragam h-[46px] dengan pill bawah) */}
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Buka menu navigasi"
+                title="Menu Navigasi"
+                className={`group inline-flex h-[46px] w-[46px] shrink-0 cursor-pointer items-center justify-center rounded-full border shadow-md sm:backdrop-blur-md transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-95 ${
+                  sidebarOpen
+                    ? isEditorial
+                      ? 'scale-105 border-[#121212] bg-[#121212] text-white shadow-lg shadow-black/20'
+                      : 'scale-105 border-[#204473] bg-[#204473] text-white shadow-lg shadow-[#204473]/25'
+                    : isEditorial
+                      ? 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#121212] hover:bg-[#121212] hover:text-white hover:shadow-lg hover:shadow-black/20'
+                      : 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#204473] hover:bg-[#204473] hover:text-white hover:shadow-lg hover:shadow-[#204473]/25'
+                }`}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 18 18"
+                  fill="none"
+                  aria-hidden="true"
+                  className="transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:scale-110"
+                >
+                  <path d="M3 6.5H15M3 11.5H15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              </button>
+
+              {/* 2a. Mobile: Floating Pill Sektor berdampingan dengan Menu */}
+              {showSectorChips && (
+                <div ref={sectorPillRef} className="relative sm:hidden">
+                  <button
+                    type="button"
+                    onClick={() => visibleSectorChips.length > 1 && setSectorExpanded((v) => !v)}
+                    aria-expanded={sectorExpanded}
+                    aria-label="Pilih sektor"
+                    className="inline-flex h-[46px] items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-4 text-xs font-bold text-[#204473] shadow-md shadow-slate-900/5 sm:backdrop-blur-md transition active:scale-95"
+                  >
+                    <span>{visibleSectorChips.find((s) => s.id === sector)?.label ?? visibleSectorChips[0]?.label ?? 'Sektor'}</span>
+                    {visibleSectorChips.length > 1 && (
+                      <ChevronDown
+                        size={14}
+                        className={`text-slate-500 transition-transform ${sectorExpanded ? 'rotate-180' : ''}`}
+                      />
+                    )}
+                  </button>
+                  {sectorExpanded && visibleSectorChips.length > 1 && (
+                    <div className="absolute left-0 top-full z-40 mt-2 flex min-w-[148px] flex-col gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/15 sm:backdrop-blur-md">
+                      {visibleSectorChips.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            setSector(s.id)
+                            setSelectedProduct('')
+                            setSectorExpanded(false)
+                          }}
+                          className={`w-full rounded-xl px-3.5 py-2 text-left text-xs font-bold transition ${
+                            sector === s.id ? 'bg-[#204473] text-white shadow-xs' : 'text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {s.label}
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
-              )
-            })}
-            {visibleHistory.length === 0 && (
-              <div className="py-10 text-center text-sm text-slate-400">Tidak ada data yang cocok.</div>
+              )}
+            </div>
+
+            {/* 2b. Desktop: Floating Pill Sektor di tengah dengan animasi geser */}
+            {showSectorChips ? (
+              <SlidingPill
+                items={visibleSectorChips.map((s) => ({ id: s.id, label: s.label }))}
+                activeId={sector}
+                onSelect={(id) => { setSector(id); setSelectedProduct('') }}
+                containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 sm:backdrop-blur-md sm:inline-flex ${
+                  isEditorial
+                    ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-sm'
+                    : 'border-slate-200/80 bg-white/95 shadow-md shadow-slate-900/5'
+                }`}
+                indicatorClass={isEditorial ? 'bg-[#121212] shadow-sm' : 'bg-[#204473] shadow-sm'}
+                activeTextClass="text-white"
+                inactiveTextClass="text-slate-600 hover:text-slate-900"
+                buttonClass="h-8 rounded-full px-4 text-center font-['Plus_Jakarta_Sans'] text-xs font-bold"
+              />
+            ) : (
+              <div className="hidden sm:block" />
+            )}
+
+            {/* 3. Kanan: Floating Pill Tahun (tinggi h-[46px] seragam) */}
+            {showYearDock ? (
+              <div className="relative flex h-[46px] shrink-0 items-center rounded-full border border-slate-200/80 bg-white/95 shadow-md shadow-slate-900/5 sm:backdrop-blur-md">
+                <CalendarDays size={14} className="pointer-events-none absolute left-3.5 text-[#25A6D9]" />
+                <select
+                  aria-label="Filter Tahun Global"
+                  value={activeYear}
+                  onChange={(e) => setSelectedYear(e.target.value)}
+                  className="h-full cursor-pointer appearance-none rounded-full bg-transparent pl-9 pr-8 font-['Plus_Jakarta_Sans'] text-xs font-bold tabular-nums text-[#204473] outline-none"
+                >
+                  {availableYears.length === 0 ? (
+                    <option value="">—</option>
+                  ) : (
+                    availableYears.map((y) => <option key={y} value={y}>{y}</option>)
+                  )}
+                </select>
+                <ChevronDown size={13} className="pointer-events-none absolute right-3 text-slate-400" />
+              </div>
+            ) : (
+              <div className="w-[46px] shrink-0" />
             )}
           </div>
 
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full min-w-[720px] text-left text-xs">
-              <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Periode</th>
-                  {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && <th className="px-4 py-3">Sektor</th>}
-                  <th className="px-4 py-3">Produk</th>
-                  {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && <th className="px-4 py-3">Provinsi</th>}
-                  {activeTab === 'Korporasi' && <th className="px-4 py-3">Pasar</th>}
-                  {activeTab === 'Harga Global' && <th className="px-4 py-3">Wilayah Pasar</th>}
-                  {['Penjualan', 'Korporasi'].includes(activeTab) && <th className="px-4 py-3">Jenis</th>}
-                  {activeTab === 'Stok' && <th className="px-4 py-3">Jenis Stok</th>}
-                  {activeTab === 'Distribusi' && <th className="px-4 py-3">Kemasan / Trans</th>}
-                  <th className="px-4 py-3 text-right">
-                    {activeTab === 'Lini 1' ? 'Produksi' : activeTab === 'Harga Global' ? 'Harga' : 'Tonase'}
-                  </th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visibleHistory.map((r, i) => {
-                  const id = txt(r.RECORD_ID)
+          {/* Judul Halaman Tanpa Header Putih */}
+          <div className="mb-5">
+            <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#204473]">
+              <span className="h-2 w-2 rounded-full bg-[#25A6D9]" />
+              {activePage !== 'Dashboard' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setActivePage('Dashboard')}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#25A6D9] transition hover:text-[#204473] hover:underline"
+                  >
+                    <ArrowLeft size={11} />
+                    <span>Dashboard</span>
+                  </button>
+                  <span className="text-slate-300">/</span>
+                  <span>{pageKicker}</span>
+                </>
+              ) : (
+                <span>{pageKicker}</span>
+              )}
+            </div>
+            <h1 className="font-['Plus_Jakarta_Sans'] text-2xl font-extrabold tracking-tight text-[#204473] sm:text-3xl">{pageTitle}</h1>
+          </div>
+          {dataError && (
+            <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              <AlertCircle size={19} className="mt-0.5 shrink-0" />
+              <div>
+                <div className="font-semibold">Gagal mengambil data dari API</div>
+                <div className="mt-1">{dataError}</div>
+              </div>
+            </div>
+          )}
+
+          {dataLoading && (
+            <div className="mb-5 flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700">
+              <LoaderCircle size={17} className="animate-spin" />
+              Menyinkronkan data Adm Pemasaran dan Penjualan...
+            </div>
+          )}
+
+          {activePage === 'Dashboard' ? (
+            <>
+              <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-800">Indikator Kinerja Utama</h2>
+                </div>
+              </div>
+
+              <div key={`dash-${activePage}`} className="appbisa-enter">
+              <div className={`-mx-4 mb-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 ${kpiCards.length >= 4 ? 'xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : ''}`}>
+                {kpiCards.map((item, kpiIdx) => {
+                  const data = item.data
+                  const growth = data.growth
+                  const positive = growth !== null && growth >= 0
+                  const isHeroDark = isEditorial && kpiIdx === 0
+                  const editorialToneClass =
+                    kpiIdx === 0
+                      ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
+                      : kpiIdx === 1
+                        ? 'border-black/[0.07] bg-[#fcfcfb]'
+                        : kpiIdx === 2
+                          ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
+                          : 'appbisa-tonal-3 border-black/[0.08] bg-[#dcdcd7]'
+
                   return (
-                    <tr key={id || i} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-semibold text-slate-700">{fmtPeriod(r.PERIODE)}</td>
-                      {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
-                        <td className="px-4 py-3">{sectorName(r.SEKTOR_ID)}</td>
-                      )}
-                      <td className="px-4 py-3 font-medium">
-                        {activeTab === 'Harga Global' ? txt(r.PRODUK) : productName(r.PRODUK_ID)}
-                      </td>
-                      {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
-                        <td className="px-4 py-3">{regionName(r.WILAYAH_ID)}</td>
-                      )}
-                      {activeTab === 'Korporasi' && <td className="px-4 py-3">{txt(r.PASAR)}</td>}
-                      {activeTab === 'Harga Global' && <td className="px-4 py-3">{txt(r.WILAYAH_PASAR)}</td>}
-                      {['Penjualan', 'Korporasi'].includes(activeTab) && (
-                        <td className="px-4 py-3">{txt(r.JENIS_DATA)}</td>
-                      )}
-                      {activeTab === 'Stok' && <td className="px-4 py-3">{txt(r.JENIS_STOK)}</td>}
-                      {activeTab === 'Distribusi' && (
-                        <td className="px-4 py-3">
-                          {txt(r.KEMASAN)} · {txt(r.TRANSPORTASI)}
-                        </td>
-                      )}
-                      <td className="px-4 py-3 text-right font-bold tabular-nums">
-                        {activeTab === 'Lini 1'
-                          ? fmt(num(r.PRODUKSI))
-                          : activeTab === 'Harga Global'
-                            ? `$${fmt(num(r.HARGA))}`
-                            : fmt(num(r.TONASE))}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(r)}
-                            disabled={!id}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                          >
-                            <Pencil size={12} />
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteRow(id)}
-                            disabled={!id || deletingId === id}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40"
-                          >
-                            {deletingId === id ? <LoaderCircle size={12} className="animate-spin" /> : <Trash2 size={12} />}
-                            Hapus
-                          </button>
+                    <section
+                      key={item.title}
+                      className={`relative flex h-full w-[74%] shrink-0 snap-start min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-4 shadow-sm transition-shadow duration-200 sm:w-auto sm:transition-all sm:hover:-translate-y-0.5 sm:hover:shadow-md sm:shrink sm:p-6 ${
+                        isEditorial ? editorialToneClass : 'border-slate-200 bg-white'
+                      }`}
+                    >
+
+                      <div className="relative z-10 flex min-w-0 items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className={`truncate text-xs font-bold sm:text-sm sm:font-semibold ${isHeroDark ? 'text-zinc-300' : 'text-slate-600 sm:text-slate-500'}`}>
+                            {item.title}
+                          </p>
+                          <p className={`mt-0.5 text-[10px] sm:mt-1 sm:text-[11px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>
+                            <span className="sm:hidden">{ytdMobileLabel}</span>
+                            <span className="hidden sm:inline">{ytdLabel}</span>
+                          </p>
                         </div>
-                      </td>
-                    </tr>
+                        {!dataLoading && (
+                          <KpiMiniVisual
+                            variant={(kpiIdx % 4) as 0 | 1 | 2 | 3}
+                            data={data}
+                            ytdMonth={ytdMonth}
+                            isEditorial={isEditorial}
+                            isHero={isHeroDark}
+                            isDark={colorMode === 'dark'}
+                          />
+                        )}
+                      </div>
+
+                      <div className="mt-3 sm:mt-5">
+                        <div className="flex flex-wrap items-baseline gap-1 sm:gap-2">
+                          <span className={`font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums sm:text-4xl ${isHeroDark ? 'text-white' : 'text-slate-900'}`}>
+                            {dataLoading ? (
+                              <span className="appbisa-shimmer inline-block h-6 w-24 rounded-lg align-middle sm:h-9 sm:w-36" />
+                            ) : data.available ? (
+                              <AnimatedNumber value={data.realisasi} formatter={formatTonRounded} />
+                            ) : (
+                              '—'
+                            )}
+                          </span>
+                          <span className={`text-[11px] font-medium sm:text-sm ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
+                        </div>
+                        <p className={`mt-0.5 text-[10px] sm:mt-1 sm:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Total realisasi penjualan</p>
+                      </div>
+
+                      <div className="mt-3.5 sm:mt-6">
+                        <div className="mb-1.5 flex items-center justify-between gap-1.5 sm:mb-2 sm:gap-2">
+                          <span className={`text-[10px] font-medium sm:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-500'}`}>
+                            <span className="sm:hidden">Capaian</span>
+                            <span className="hidden sm:inline">Pencapaian alokasi</span>
+                          </span>
+                          <span className={`text-xs font-bold tabular-nums sm:text-sm ${isHeroDark ? 'text-white' : isEditorial ? 'text-zinc-900' : 'text-[#204473]'}`}>
+                            {dataLoading ? (
+                              <span className="appbisa-shimmer inline-block h-4 w-12 rounded-md align-middle" />
+                            ) : data.available ? (
+                              <AnimatedNumber value={data.achievement} formatter={formatPercent} />
+                            ) : (
+                              '—'
+                            )}
+                          </span>
+                        </div>
+                        <div className={`h-1.5 w-full overflow-hidden rounded-full ${isHeroDark ? 'bg-white/15' : 'bg-slate-100'}`}>
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              isHeroDark
+                                ? 'bg-white'
+                                : isEditorial
+                                  ? 'bg-[#111111]'
+                                  : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'
+                            }`}
+                            style={{ width: `${data.available ? Math.min(Math.max(data.achievement, 0), 100) : 0}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Mobile (< sm): 2 baris ringkas agar angka tidak berhimpitan */}
+                      <div className={`mt-3 space-y-1.5 border-t pt-2.5 sm:hidden ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className={`font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Alokasi</span>
+                          <span className={`font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>
+                            {dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className={`font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>YoY</span>
+                          <span className={`font-bold tabular-nums ${growth === null ? (isHeroDark ? 'text-zinc-400' : 'text-slate-400') : positive ? (isHeroDark ? 'text-emerald-400' : 'text-[#55A63F]') : (isHeroDark ? 'text-rose-400' : 'text-rose-600')}`}>
+                            {dataLoading ? '...' : !data.available || growth === null ? '—' : `${positive ? '↑' : '↓'} ${growth >= 0 ? '+' : ''}${formatPercent(growth)}`}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Desktop (sm+): Kiri rata kiri (Alokasi), Kanan rata kanan (Growth YoY) */}
+                      <div className={`mt-5 hidden items-start justify-between gap-4 border-t pt-4 sm:flex ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
+                        <div className="min-w-0">
+                          <p className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Alokasi</p>
+                          <p className={`mt-1 break-words text-base font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>{dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}</p>
+                          <p className={`mt-0.5 text-[10px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Ton</p>
+                        </div>
+                        <div className="flex min-w-0 flex-col items-end text-right">
+                          <p className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Growth YoY</p>
+                          <div className={`mt-1 flex items-center justify-end gap-1 text-base font-bold tabular-nums ${growth === null ? (isHeroDark ? 'text-zinc-400' : 'text-slate-400') : positive ? (isHeroDark ? 'text-emerald-400' : 'text-[#55A63F]') : (isHeroDark ? 'text-rose-400' : 'text-rose-600')}`}>
+                            {dataLoading ? <span>...</span> : !data.available || growth === null ? <span>—</span> : <><span>{positive ? '↑' : '↓'}</span><span>{growth >= 0 ? '+' : ''}{formatPercent(growth)}</span></>}
+                          </div>
+                          <p className={`mt-0.5 whitespace-nowrap text-[10px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>vs Tahun Lalu</p>
+                        </div>
+                      </div>
+                    </section>
                   )
                 })}
-                {visibleHistory.length === 0 && (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-400">
-                      Tidak ada data yang cocok.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
 
-          <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
-            <span>
-              Halaman {safePage} dari {totalPages}
-            </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={safePage <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 disabled:opacity-40"
-              >
-                <ChevronLeft size={14} /> Sebelumnya
-              </button>
-              <button
-                type="button"
-                disabled={safePage >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 disabled:opacity-40"
-              >
-                Berikutnya <ChevronRight size={14} />
-              </button>
-            </div>
-          </div>
-        </section>
-      ) : (
-        /* MODE INPUT CLOSING BULANAN (PROPORTIONAL & CASCADING) */
-        <div className="mx-auto max-w-4xl space-y-4">
-          {/* Kartu Parameter Closing */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-              <div>
-                <h2 className="text-sm font-bold text-slate-800">Parameter Closing · {activeTab}</h2>
-                <p className="mt-0.5 truncate text-xs text-slate-400">
-                  Atur periode & parameter data closing.
-                </p>
-              </div>
+                {kpiCards.length === 3 && (
+                  <section className="relative hidden h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:flex lg:hidden">
 
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
-                <input
-                  ref={excelInputRef}
-                  type="file"
-                  accept=".xlsx,.xls,.csv"
-                  onChange={(e) => void handleUploadExcel(e)}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={handleDownloadExcelTemplate}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-[#204473] transition hover:bg-slate-100"
-                >
-                  <Download size={14} />
-                  <span>Unduh Template</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => excelInputRef.current?.click()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#25A6D9]/40 bg-[#25A6D9]/10 px-3 py-2 text-xs font-semibold text-[#204473] transition hover:bg-[#25A6D9]/20"
-                >
-                  <Upload size={14} />
-                  <span>Upload Excel</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#25A6D9]/25 bg-[#25A6D9]/10 px-3.5 py-2.5 text-xs text-[#204473]">
-              <AlertCircle size={15} className="mt-0.5 shrink-0 text-[#25A6D9]" />
-              <span>
-                <span className="font-bold">Khusus Template {activeTab}:</span> Sel kosong tidak menimpa data lama dan bebas memakai (.) atau (,) untuk desimal.
-              </span>
-            </div>
-
-            {excelPreview && (
-              <div className="mb-4 flex flex-col justify-between gap-3 rounded-2xl border border-[#55A63F]/40 bg-[#55A63F]/10 p-3.5 sm:flex-row sm:items-center">
-                <div className="flex items-start gap-2.5">
-                  <FileSpreadsheet size={18} className="mt-0.5 shrink-0 text-[#3f832d]" />
-                  <div className="text-xs">
-                    <div className="font-bold text-[#204473]">
-                      Siap simpan {excelPreview.items.length} data dari Excel (Tahun {excelPreview.year})
-                    </div>
-                    <div className="mt-0.5 text-slate-600">
-                      Sel kosong di Excel otomatis dilewati agar data lama tetap aman.
-                    </div>
-                    {excelPreview.skippedUnknown.length > 0 && (
-                      <div className="mt-1 text-[11px] font-medium text-amber-700">
-                        Dilewati (tidak ada di master): {excelPreview.skippedUnknown.join(', ')}
+                    <div className="relative z-10">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-slate-600">Komposisi Produk</p>
+                        <p className="mt-0.5 truncate text-[10px] text-slate-400">{activeProvinceName}</p>
                       </div>
-                    )}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setExcelPreview(null)}
-                    disabled={excelSaving}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-                  >
-                    Batal
-                  </button>
-                  <MgmtInteractiveButton
-                    type="button"
-                    text="Simpan Data Excel"
-                    loading={excelSaving}
-                    loadingText="Menyimpan..."
-                    icon={<Save size={13} />}
-                    onClick={() => void handleConfirmExcelSave()}
-                    dotClass="bg-white"
-                    fillClass="bg-white"
-                    hoverTextClass="text-[#3f832d]"
-                    className="border border-[#55A63F] bg-[#55A63F] px-4 py-1.5 text-xs font-bold text-white shadow-xs"
-                  />
-                </div>
-              </div>
-            )}
-
-            <div
-              className={`grid grid-cols-2 gap-2.5 sm:gap-3.5 ${
-                activeTab === 'Penjualan' || activeTab === 'Stok'
-                  ? 'lg:grid-cols-4'
-                  : activeTab === 'Korporasi'
-                    ? 'lg:grid-cols-3'
-                    : activeTab === 'Distribusi'
-                      ? 'lg:grid-cols-5'
-                      : 'lg:grid-cols-2'
-              }`}
-            >
-              <div className={['Korporasi', 'Distribusi', 'Lini 1'].includes(activeTab) ? 'col-span-2 sm:col-span-1' : ''}>
-                <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Periode Closing
-                </label>
-                <input
-                  type="month"
-                  value={periode}
-                  onChange={(e) => setPeriode(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
-                />
+                      {(() => {
+                        const totKorp = kpiCards.reduce((s, c) => s + c.data.realisasi, 0)
+                        const colors = ['bg-[#204473]', 'bg-[#25A6D9]', 'bg-[#55A63F]']
+                        return (
+                          <>
+                            <div className="mt-3 flex flex-wrap items-baseline gap-1">
+                              <span className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums text-slate-900">
+                                {dataLoading ? '...' : formatTonRounded(totKorp)}
+                              </span>
+                              <span className="text-[11px] font-medium text-slate-400">ton</span>
+                            </div>
+                            <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5">
+                              {kpiCards.map((c, idx) => {
+                                const pctShare = totKorp > 0 ? (c.data.realisasi / totKorp) * 100 : 0
+                                return (
+                                  <div key={c.title} className="flex items-center justify-between gap-2 text-[11px]">
+                                    <span className="inline-flex items-center gap-1.5 truncate text-slate-500">
+                                      <span className={`h-2 w-2 shrink-0 rounded-full ${colors[idx % colors.length]}`} />
+                                      {c.title.replace('Realisasi ', '')}
+                                    </span>
+                                    <span className="font-bold tabular-nums text-slate-800">{formatPercent(pctShare)}</span>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          </>
+                        )
+                      })()}
+                    </div>
+                  </section>
+                )}
               </div>
 
-              {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
-                <div>
-                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Sektor
-                  </label>
-                  <div className="relative">
-                    <select
-                    value={sektorId}
-                    onChange={(e) => {
-                      setSektorId(e.target.value)
-                      setPinnedRegionIds([])
-                    }}
-                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                  >
-                    {(nonCorporateSectors.length > 0 ? nonCorporateSectors : sectors).map((s) => (
-                      <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>
-                        {txt(s.NAMA_SEKTOR)}
-                      </option>
-                    ))}
-                  </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
-                </div>
-              )}
+              {/* Baris Grafik Utama: Penjualan & Stok (Filter Nasional / Provinsi) + Komposisi Produk */}
+              <div className="mb-6 grid grid-cols-1 gap-5 xl:grid-cols-3">
+                <section className={`rounded-2xl border p-5 shadow-sm xl:col-span-2 ${isEditorial ? 'border-black/[0.07] bg-[#fcfcfb]' : 'border-slate-200 bg-white'}`}>
+                  <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">{isKorporasiSector ? 'Tren Penjualan Korporasi' : 'Tren Penjualan & Stok'}</h2>
+                      <p className="mt-1 text-xs text-slate-400">
+                        {activeProvince === 'NASIONAL' ? 'Nasional' : activeProvince === 'ALL' ? 'Semua Pasar' : activeProvinceName} · {activeProduct ? productName(activeProduct) : 'Produk'} {activeYear}
+                      </p>
+                    </div>
 
-              {['Penjualan', 'Stok', 'Korporasi', 'Distribusi'].includes(activeTab) && (
-                <div>
-                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Produk
-                  </label>
-                  <div className="relative">
-                    <select
-                    value={produkId}
-                    onChange={(e) => {
-                      setProdukId(e.target.value)
-                      setPinnedRegionIds([])
-                    }}
-                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                  >
-                    {closingProducts.map((p) => (
-                      <option key={txt(p.PRODUK_ID)} value={txt(p.PRODUK_ID)}>
-                        {txt(p.NAMA_PRODUK)}
-                      </option>
-                    ))}
-                  </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
-                </div>
-              )}
-
-              {['Penjualan', 'Korporasi'].includes(activeTab) && (
-                <div>
-                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Jenis Data
-                  </label>
-                  <div className="relative">
-                    <select
-                    value={jenisData}
-                    onChange={(e) => setJenisData(e.target.value as 'REALISASI' | 'ALOKASI')}
-                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                  >
-                    <option value="REALISASI">REALISASI</option>
-                    <option value="ALOKASI">ALOKASI</option>
-                  </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
-                </div>
-              )}
-
-              {activeTab === 'Stok' && (
-                <div>
-                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Jenis Stok
-                  </label>
-                  <div className="relative">
-                    <select
-                    value={jenisStok}
-                    onChange={(e) => setJenisStok(e.target.value)}
-                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                  >
-                    <option value="AKTUAL">AKTUAL</option>
-                    {stockHasSafetyForSector && <option value="SAFETY">SAFETY</option>}
-                  </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
-                </div>
-              )}
-
-              {activeTab === 'Distribusi' && (
-                <>
-                  <div>
-                    <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Kemasan
-                    </label>
-                    <div className="relative">
-                    <select
-                      value={kemasan}
-                      onChange={(e) => setKemasan(e.target.value)}
-                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                    >
-                      <option value="INBAG">INBAG</option>
-                      <option value="CURAH">CURAH</option>
-                    </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Transportasi
-                    </label>
-                    <div className="relative">
-                    <select
-                      value={transportasi}
-                      onChange={(e) => setTransportasi(e.target.value)}
-                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                    >
-                      <option value="TRUK">TRUK</option>
-                      <option value="KAPAL">KAPAL</option>
-                    </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
-                  </div>
-                </>
-              )}
-
-              {activeTab === 'Harga Global' && (
-                <div>
-                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Produk
-                  </label>
-                  <div className="relative">
-                    <select
-                    value={hargaProduk}
-                    onChange={(e) => setHargaProduk(e.target.value)}
-                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                  >
-                    {hargaGlobalProductOptions.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* Bar Cari di Database sebelum Tambah Provinsi / Pasar */}
-          {activeTab !== 'Lini 1' && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="relative flex-1">
-                  <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    value={entitySearch}
-                    onChange={(e) => setEntitySearch(e.target.value)}
-                    placeholder={
-                      activeTab === 'Korporasi'
-                        ? 'Cari atau tambah pasar baru (contoh: EKSPOR)...'
-                        : activeTab === 'Harga Global'
-                          ? 'Cari atau tambah wilayah pasar baru...'
-                          : 'Cari provinsi di database sebelum menambah baru...'
-                    }
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 pl-10 pr-9 text-xs font-medium text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
-                  />
-                  {entitySearch && (
-                    <button
-                      type="button"
-                      aria-label="Hapus pencarian"
-                      onClick={() => setEntitySearch('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-                <div className="text-xs font-medium text-slate-500">
-                  Menampilkan <strong className="text-slate-800">{visibleEntityRows.length}</strong> baris
-                </div>
-              </div>
-
-              {/* Jika ditemukan di MASTER_WILAYAH database tapi belum masuk daftar tahun ini */}
-              {dbRegionMatches.length > 0 && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs">
-                  <span className="font-semibold text-slate-500">Ditemukan di MASTER_WILAYAH:</span>
-                  {dbRegionMatches.slice(0, 5).map((r) => (
-                    <button
-                      key={txt(r.WILAYAH_ID)}
-                      type="button"
-                      onClick={() => {
-                        setPinnedRegionIds((prev) => [...prev, txt(r.WILAYAH_ID)])
-                        setEntitySearch('')
-                      }}
-                      className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-semibold text-emerald-800 hover:bg-emerald-100"
-                    >
-                      <Plus size={12} />
-                      Masukkan {txt(r.NAMA_WILAYAH)}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* Jika tidak ada di database sama sekali -> tawarkan Tambah ke MASTER_WILAYAH */}
-              {entitySearch.trim() !== '' && !exactMatchInDb && dbRegionMatches.length === 0 && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/50 px-3.5 py-2.5 text-xs">
-                  <div className="flex items-center gap-2 font-medium text-emerald-900">
-                    <MapPinPlus size={15} className="text-emerald-700" />
-                    <span>
-                      "<strong>{entitySearch.trim().toUpperCase()}</strong>" belum terdaftar di database.
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleAddNewEntity()}
-                    disabled={addingMaster}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] px-3.5 py-1.5 font-semibold text-white hover:bg-[#19365c] disabled:opacity-50"
-                  >
-                    {addingMaster ? <LoaderCircle size={13} className="animate-spin" /> : <Plus size={13} />}
-                    Tambah ke {activeTab === 'Korporasi' || activeTab === 'Harga Global' ? 'Daftar' : 'MASTER_WILAYAH'}
-                  </button>
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* Form Input Massal Closing (Card List di HP + Tabel di Desktop) */}
-          <form onSubmit={handleSaveClosing} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            {/* TAMPILAN ANDROID (HP): KARTU INPUT RAMAH JEMPOL */}
-            <div className="space-y-2.5 p-3 md:hidden">
-              {activeTab === 'Lini 1' ? (
-                visibleEntityRows.map((ent) => {
-                  const existing = Boolean(existingRecordByKey[ent.key])
-                  const rowVals = lini1Map[ent.key] ?? {
-                    PRODUKSI: '',
-                    CURAH: '',
-                    SUBSIDI: '',
-                    NON_SUBSIDI: '',
-                  }
-                  return (
-                    <div key={ent.key} className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
-                      <div className="mb-3 flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-slate-900">{ent.label}</span>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                            existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
-                          }`}
+                    <div className="flex w-full items-center gap-2 sm:w-auto">
+                      <div className="group relative flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-3 pr-8 transition hover:border-[#25A6D9] focus-within:border-[#25A6D9] sm:flex-initial sm:py-1.5 sm:pl-2.5">
+                        <MapPin size={14} className="shrink-0 text-[#204473]" />
+                        <select
+                          aria-label="Filter Wilayah Grafik"
+                          value={activeProvince}
+                          onChange={(e) => setSelectedProvince(e.target.value)}
+                          className="w-full cursor-pointer appearance-none bg-transparent text-xs font-bold text-[#204473] outline-none sm:w-auto"
                         >
-                          {existing ? 'Tersimpan' : 'Baru'}
+                          <option value={defaultScopeValue}>{isKorporasiSector ? 'All (DN & Ekspor)' : 'Nasional'}</option>
+                          {availableScopeOptions.map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProvince(defaultScopeValue)}
+                        disabled={isAllScope}
+                        aria-label={isKorporasiSector ? 'Reset ke Semua Pasar' : 'Reset ke Nasional'}
+                        title={!isAllScope ? (isKorporasiSector ? 'Reset ke Semua Pasar' : 'Reset ke Nasional') : 'Sudah menampilkan semua'}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                          !isAllScope
+                            ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
+                            : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
+                        }`}
+                      >
+                        <RotateCcw size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {dataLoading && scopedSales.length === 0 && scopedStock.length === 0 ? (
+                    <div className="flex h-[300px] items-end gap-3 rounded-xl border border-slate-100 bg-slate-50/40 p-5">
+                      {[42, 68, 55, 82, 64, 74, 90, 62, 78, 85, 70, 88].map((h, i) => (
+                        <div key={i} className="appbisa-shimmer flex-1 rounded-t-lg" style={{ height: `${h}%` }} />
+                      ))}
+                    </div>
+                  ) : scopedSales.length > 0 || scopedStock.length > 0 ? (
+                    <ReactECharts option={applyDashboardChartTheme(dashboardTrendOption, chartTheme, colorMode, chartAnimation)} style={{ height: 300, width: '100%' }} notMerge lazyUpdate />
+                  ) : (
+                    <div className="flex min-h-[240px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
+                      Belum ada data penjualan atau stok
+                    </div>
+                  )}
+                </section>
+
+                <section className={`rounded-2xl border p-5 shadow-sm ${isEditorial ? 'border-black/[0.07] bg-[#fcfcfb]' : 'border-slate-200 bg-white'}`}>
+                  <div className="mb-4 flex items-center justify-between">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-800">Komposisi Produk</h2>
+                      <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{activeProvinceName}</p>
+                    </div>
+                    <Activity className="text-[#25A6D9]" size={21} />
+                  </div>
+                  {dataLoading && scopedSalesBySector.length === 0 ? (
+                    <div className="flex h-[300px] flex-col items-center justify-center gap-4">
+                      <div className="appbisa-shimmer h-40 w-40 rounded-full" />
+                      <div className="appbisa-shimmer h-3 w-36 rounded-full" />
+                    </div>
+                  ) : scopedSalesBySector.some((r) => getText(r.JENIS_DATA).toUpperCase() === 'REALISASI') ? (
+                    <ReactECharts option={applyDashboardChartTheme(dashboardProductOption, chartTheme, colorMode, chartAnimation)} style={{ height: 300, width: '100%' }} notMerge lazyUpdate />
+                  ) : (
+                    <div className="flex min-h-[240px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
+                      Belum ada data realisasi
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              {/* Ringkasan Operasional Lintas Modul (Stok, Distribusi, Lini 1, Harga Global) */}
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-800">Ringkasan Operasional</h2>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {/* 1. Snapshot Stok */}
+                <button
+                  type="button"
+                  onClick={() => setActivePage('Stok')}
+                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
+                    isEditorial
+                      ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
+                      : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                  }`}
+                >
+                  <div className="relative z-10 w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-xs font-bold ${isEditorial ? 'text-white' : 'text-[#204473]'}`}>
+                        Stok Akhir
+                      </span>
+                      <span className={`inline-flex items-center gap-1 text-[11px] font-semibold transition ${isEditorial ? 'text-zinc-400 group-hover:text-white' : 'text-slate-400 group-hover:text-[#204473]'}`}>
+                        {operationalSnapshots.stok.monthLabel} <ArrowRight size={12} />
+                      </span>
+                    </div>
+                    <div className="mt-3 flex items-end justify-between gap-2">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className={`font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums ${isEditorial ? 'text-white' : 'text-slate-900'}`}>
+                          {formatTonRounded(operationalSnapshots.stok.aktual)}
+                        </span>
+                        <span className={`text-xs font-medium ${isEditorial ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
+                      </div>
+                      {operationalSnapshots.stok.safety > 0 && (
+                        <svg width="32" height="32" viewBox="0 0 32 32" className="-rotate-90 shrink-0" aria-hidden="true">
+                          <circle cx="16" cy="16" r="12" fill="none" stroke={isEditorial ? 'rgba(255,255,255,0.2)' : 'rgba(37,166,217,0.22)'} strokeWidth="3.5" />
+                          <circle
+                            cx="16"
+                            cy="16"
+                            r="12"
+                            fill="none"
+                            stroke={isEditorial ? '#ffffff' : '#204473'}
+                            strokeWidth="3.5"
+                            strokeLinecap="round"
+                            strokeDasharray={2 * Math.PI * 12}
+                            strokeDashoffset={2 * Math.PI * 12 * (1 - Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100) / 100)}
+                          />
+                        </svg>
+                      )}
+                    </div>
+                  </div>
+
+                  {operationalSnapshots.stok.safety > 0 ? (
+                    <div className="mt-3.5 w-full space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className={isEditorial ? 'text-zinc-400' : 'text-slate-400'}>Safety: {formatTonRounded(operationalSnapshots.stok.safety)} t</span>
+                        <span className={`font-bold tabular-nums ${isEditorial ? 'text-white' : 'text-[#204473]'}`}>
+                          {formatPercent(operationalSnapshots.stok.pct)}
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-white/15' : 'bg-slate-100'}`}>
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-white' : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'}`}
+                          style={{ width: `${Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={`mt-3.5 border-t pt-2 text-[11px] ${isEditorial ? 'border-white/15 text-zinc-400' : 'border-slate-100 text-slate-400'}`}>
+                      Posisi stok aktual terakhir
+                    </div>
+                  )}
+                </button>
+
+                {/* 2. Snapshot Distribusi */}
+                <button
+                  type="button"
+                  onClick={() => setActivePage('Distribusi')}
+                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
+                    isEditorial
+                      ? 'border-black/[0.07] bg-[#fcfcfb]'
+                      : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                  }`}
+                >
+                  <div className="relative z-10 w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                        Distribusi
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                        {activeYear || '—'} <ArrowRight size={12} />
+                      </span>
+                    </div>
+                    <div className="mt-3 flex items-end justify-between gap-2">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                          {formatTonRounded(operationalSnapshots.dist.total)}
+                        </span>
+                        <span className="text-xs font-medium text-slate-400">ton</span>
+                      </div>
+                      <div className="flex h-7 items-end gap-1" aria-hidden="true">
+                        <span className={`w-2 rounded-sm ${isEditorial ? 'bg-[#121212]' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, operationalSnapshots.dist.trukPct)}%` }} />
+                        <span className={`w-2 rounded-sm ${isEditorial ? 'bg-zinc-400' : 'bg-[#204473]'}`} style={{ height: `${Math.max(25, operationalSnapshots.dist.kapalPct)}%` }} />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3.5 w-full space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className={`font-medium ${isEditorial ? 'text-zinc-600' : 'text-[#25A6D9]'}`}>Truk {formatPercent(operationalSnapshots.dist.trukPct)}</span>
+                      <span className="font-medium text-[#204473]">Kapal {formatPercent(operationalSnapshots.dist.kapalPct)}</span>
+                    </div>
+                    <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className={isEditorial ? 'h-full bg-[#121212]' : 'h-full bg-[#25A6D9]'} style={{ width: `${operationalSnapshots.dist.trukPct}%` }} />
+                      <div className={isEditorial ? 'h-full bg-zinc-400' : 'h-full bg-[#204473]'} style={{ width: `${operationalSnapshots.dist.kapalPct}%` }} />
+                    </div>
+                  </div>
+                </button>
+
+                {/* 3. Snapshot Lini 1 */}
+                <button
+                  type="button"
+                  onClick={() => setActivePage('Lini 1')}
+                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
+                    isEditorial
+                      ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
+                      : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                  }`}
+                >
+                  <div className="relative z-10 w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                        Produksi Lini 1
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                        {activeYear || '—'} <ArrowRight size={12} />
+                      </span>
+                    </div>
+                    <div className="mt-3 flex items-end justify-between gap-2">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                          {formatTonRounded(operationalSnapshots.lini1.prod)}
+                        </span>
+                        <span className="text-xs font-medium text-slate-400">ton</span>
+                      </div>
+                      <div className="flex h-7 items-end gap-1" aria-hidden="true">
+                        <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}`} style={{ height: '90%' }} />
+                        <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-zinc-500' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, Math.min(operationalSnapshots.lini1.pct, 100))}%` }} />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3.5 w-full space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-400">Keluar: {formatTonRounded(operationalSnapshots.lini1.exp)} t</span>
+                      <span className="font-bold tabular-nums text-[#204473]">
+                        {operationalSnapshots.lini1.prod > 0 ? formatPercent(operationalSnapshots.lini1.pct) : '—'}
+                      </span>
+                    </div>
+                    <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-black/10' : 'bg-slate-100'}`}>
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-[#121212]' : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'}`}
+                        style={{ width: `${Math.min(Math.max(operationalSnapshots.lini1.pct, 0), 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                </button>
+
+                {/* 4. Snapshot Harga Global */}
+                <button
+                  type="button"
+                  onClick={() => setActivePage('Harga Global')}
+                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
+                    isEditorial
+                      ? 'appbisa-tonal-3 border-black/[0.08] bg-[#dcdcd7]'
+                      : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                  }`}
+                >
+                  <div className="relative z-10 w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                        Harga Global
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                        {operationalSnapshots.harga.totalMarkets} Pasar <ArrowRight size={12} />
+                      </span>
+                    </div>
+                    <div className="mt-3 flex items-end justify-between gap-2">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                          ${formatTonRounded(operationalSnapshots.harga.avg)}
+                        </span>
+                        <span className="text-xs font-medium text-slate-400">/ ton</span>
+                      </div>
+                      <svg width="46" height="22" viewBox="0 0 46 22" className="shrink-0 overflow-visible" aria-hidden="true">
+                        <path d="M2,16 L12,11 L22,14 L33,6 L44,8" fill="none" stroke={isEditorial ? '#121212' : '#204473'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        <circle cx="44" cy="8" r="2.5" fill={isEditorial ? '#121212' : '#25A6D9'} />
+                      </svg>
+                    </div>
+                  </div>
+
+                  <div className={`mt-3 w-full space-y-1 border-t pt-2 ${isEditorial ? 'border-black/10' : 'border-slate-100'}`}>
+                    {operationalSnapshots.harga.markets.length > 0 ? (
+                      operationalSnapshots.harga.markets.map((m) => (
+                        <div key={m.name} className="flex items-center justify-between text-[11px]">
+                          <span className="truncate text-slate-500">{m.name}</span>
+                          <span className="font-bold tabular-nums text-slate-700">${formatTonRounded(m.avg)}</span>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-[11px] text-slate-400">Belum ada data pasar</div>
+                    )}
+                  </div>
+                </button>
+              </div>
+
+              </div>
+            </>
+          ) : OPERATIONAL_MODULES.includes(activePage as ModulType) ? (
+            <ModulOperasional
+              modul={activePage as ModulType}
+              selectedYear={activeYear}
+              selectedSector={sector}
+              selectedProduct={activeProduct}
+              userRole={user.role}
+              allowedTabs={
+                user.username?.toLowerCase() === 'admin' || user.is_super_admin === true
+                  ? ALL_DATA_TABS
+                  : Array.isArray(user.allowed_tabs)
+                    ? user.allowed_tabs
+                    : ALL_DATA_TABS
+              }
+              chartTheme={chartTheme}
+              colorMode={colorMode}
+              chartAnimation={chartAnimation}
+              onDataUpdated={loadDashboardData}
+              salesData={salesData}
+              stockData={stockData}
+              korporasiData={korporasiData}
+              distribusiData={distribusiData}
+              lini1Data={lini1Data}
+              hargaGlobalData={hargaGlobalData}
+              infoAiData={infoAiData}
+              sectors={sectorData}
+              products={productData}
+              regions={regionData}
+            />
+          ) : activePage === 'Manajemen Data' ? (
+            <ManajemenData
+              allowedTabs={
+                user.username?.toLowerCase() === 'admin' || user.is_super_admin === true
+                  ? ALL_DATA_TABS
+                  : Array.isArray(user.allowed_tabs)
+                    ? user.allowed_tabs
+                    : ALL_DATA_TABS
+              }
+            />
+          ) : activePage === 'Log Aktivitas' ? (
+            user.username?.toLowerCase() === 'admin' || user.is_super_admin === true ? (
+              <LogAktivitas />
+            ) : (
+              <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-sm">
+                Menu Log Aktivitas hanya dapat diakses oleh akun <span className="font-bold text-[#204473]">@admin</span>.
+              </div>
+            )
+          ) : activePage === 'Pengaturan' ? (
+            <div className="space-y-6">
+              <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#25A6D9]/15 text-[#204473]">
+                      <Palette size={20} />
+                    </div>
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">Tampilan & Tema Grafik</h2>
+                      <p className="text-xs text-slate-500">Sesuaikan gaya grafik seluruh dashboard serta mode terang atau gelap</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChartTheme('kapsul')
+                      setColorMode('light')
+                      setChartAnimation(true)
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                  >
+                    <RotateCcw size={13} />
+                    Kembalikan ke Default
+                  </button>
+                </div>
+
+                <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
+                  <div className="space-y-5 lg:col-span-7">
+                    <div>
+                      <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Mode Tampilan</div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setColorMode('light')}
+                          className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-left transition ${
+                            colorMode === 'light'
+                              ? 'border-[#204473] bg-[#204473]/5 text-[#204473] shadow-xs'
+                              : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 text-sm font-bold">
+                            <Sun size={16} />
+                            Terang (Default)
+                          </span>
+                          {colorMode === 'light' && <Check size={15} />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setColorMode('dark')}
+                          className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-left transition ${
+                            colorMode === 'dark'
+                              ? 'border-[#25A6D9] bg-[#25A6D9]/15 text-[#204473] shadow-xs'
+                              : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 text-sm font-bold">
+                            <Moon size={16} />
+                            Mode Gelap
+                          </span>
+                          {colorMode === 'dark' && <Check size={15} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Gaya Grafik (Chart)</div>
+                      <div className="grid grid-cols-2 gap-2.5">
                         {(
                           [
-                            ['PRODUKSI', 'Produksi (t)'],
-                            ['CURAH', 'Curah (t)'],
-                            ['SUBSIDI', 'Subsidi (t)'],
-                            ['NON_SUBSIDI', 'Non-Sub (t)'],
+                            { id: 'klasik', title: 'Editorial Monokrom', desc: 'Gaya Corbel: hero gelap & batang arsir' },
+                            { id: 'dot-matrix', title: 'Dot Matrix', desc: 'Tumpukan titik modern' },
+                            { id: 'kapsul', title: 'Kapsul Track (Default)', desc: 'Batang pil dengan latar' },
+                            { id: 'minimalis', title: 'Area Minimalis', desc: 'Kurva halus & titik puncak' },
                           ] as const
-                        ).map(([field, lbl]) => (
-                          <div key={field}>
-                            <label className="mb-1 block text-[10px] font-semibold text-slate-500">{lbl}</label>
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              step="any"
-                              min="0"
-                              placeholder="0"
-                              value={rowVals[field]}
-                              onChange={(e) =>
-                                setLini1Map((prev) => ({
-                                  ...prev,
-                                  [ent.key]: { ...rowVals, [field]: e.target.value },
-                                }))
-                              }
-                              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-right text-sm font-bold tabular-nums text-slate-900 outline-none focus:border-[#25A6D9] focus:bg-white [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                            />
-                          </div>
-                        ))}
+                        ).map((t) => {
+                          const active = chartTheme === t.id
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => setChartTheme(t.id)}
+                              className={`flex flex-col justify-between rounded-2xl border p-3.5 text-left transition ${
+                                active
+                                  ? 'border-[#25A6D9] bg-[#25A6D9]/10 shadow-xs'
+                                  : 'border-slate-200 hover:bg-slate-50'
+                              }`}
+                            >
+                              <div className="flex w-full items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-slate-900">{t.title}</span>
+                                {active && (
+                                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#25A6D9] text-white">
+                                    <Check size={10} />
+                                  </span>
+                                )}
+                              </div>
+                              <span className="mt-1 text-[11px] text-slate-500">{t.desc}</span>
+                            </button>
+                          )
+                        })}
                       </div>
                     </div>
-                  )
-                })
-              ) : (
-                visibleEntityRows.map((ent, idx) => {
-                  const existing = Boolean(existingRecordByKey[ent.key])
-                  return (
-                    <div
-                      key={ent.key}
-                      className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-slate-100 px-1 text-[10px] font-bold tabular-nums text-slate-500">
-                            {idx + 1}
-                          </span>
-                          <span className="truncate text-sm font-bold text-slate-900">{ent.label}</span>
-                        </div>
+
+                    <div className="flex items-center justify-between rounded-2xl border border-slate-200 px-4 py-3">
+                      <div>
+                        <div className="text-xs font-bold text-slate-800">Animasi Transisi Grafik</div>
+                        <div className="text-[11px] text-slate-500">Matikan jika ingin tampilan lebih instan di HP</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setChartAnimation((v) => !v)}
+                        className={`relative h-6 w-11 rounded-full transition ${
+                          chartAnimation ? 'bg-[#55A63F]' : 'bg-slate-300'
+                        }`}
+                      >
                         <span
-                          className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                            existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
+                          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                            chartAnimation ? 'translate-x-5' : 'translate-x-0'
                           }`}
-                        >
-                          {existing ? 'Tersimpan' : 'Baru'}
-                        </span>
-                      </div>
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        step="any"
-                        min="0"
-                        placeholder="0"
-                        value={valueMap[ent.key] ?? ''}
-                        onChange={(e) =>
-                          setValueMap((prev) => ({ ...prev, [ent.key]: e.target.value }))
-                        }
-                        className="w-32 shrink-0 rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2.5 text-right text-sm font-bold tabular-nums text-slate-900 outline-none focus:border-[#25A6D9] focus:bg-white [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                      />
+                        />
+                      </button>
                     </div>
-                  )
-                })
-              )}
-              {visibleEntityRows.length === 0 && (
-                <div className="py-10 text-center text-sm text-slate-400">Tidak ada baris yang sesuai pencarian.</div>
-              )}
-            </div>
+                  </div>
 
-            <div className="hidden overflow-x-auto md:block">
-              {activeTab === 'Lini 1' ? (
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50/90 text-[10px] uppercase tracking-wider text-slate-500">
-                    <tr>
-                      <th className="px-4 py-3.5">Produk</th>
-                      <th className="px-4 py-3.5">Status</th>
-                      <th className="px-3 py-3.5 text-right">Produksi (ton)</th>
-                      <th className="px-3 py-3.5 text-right">Curah (ton)</th>
-                      <th className="px-3 py-3.5 text-right">Subsidi (ton)</th>
-                      <th className="px-4 py-3.5 text-right">Non-Subsidi (ton)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {visibleEntityRows.map((ent) => {
-                      const existing = Boolean(existingRecordByKey[ent.key])
-                      const rowVals = lini1Map[ent.key] ?? {
-                        PRODUKSI: '',
-                        CURAH: '',
-                        SUBSIDI: '',
-                        NON_SUBSIDI: '',
-                      }
-                      return (
-                        <tr key={ent.key} className="even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
-                          <td className="px-4 py-3 font-bold text-slate-800">{ent.label}</td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                                existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
-                              }`}
-                            >
-                              {existing ? 'Tersimpan' : 'Baru'}
-                            </span>
-                          </td>
-                          {(['PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI'] as const).map((field) => (
-                            <td key={field} className="px-3 py-2 text-right">
-                              <input
-                                type="number"
-                                step="any"
-                                min="0"
-                                placeholder="0"
-                                value={rowVals[field]}
-                                onChange={(e) =>
-                                  setLini1Map((prev) => ({
-                                    ...prev,
-                                    [ent.key]: { ...rowVals, [field]: e.target.value },
-                                  }))
-                                }
-                                className="w-28 rounded-xl border border-slate-200 px-2.5 py-2 text-right font-semibold tabular-nums text-slate-800 outline-none focus:border-[#25A6D9] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                              />
-                            </td>
-                          ))}
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              ) : (
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50/90 text-[10px] uppercase tracking-wider text-slate-500">
-                    <tr>
-                      <th className="w-14 px-4 py-3.5 text-center">No</th>
-                      <th className="px-4 py-3.5">
-                        {activeTab === 'Korporasi'
-                          ? 'Pasar'
-                          : activeTab === 'Harga Global'
-                            ? 'Wilayah Pasar'
-                            : 'Provinsi'}
-                      </th>
-                      <th className="w-28 px-4 py-3.5">Status</th>
-                      <th className="w-56 px-4 py-3.5 text-right">
-                        {activeTab === 'Harga Global' ? 'Harga (USD / ton)' : 'Tonase (ton)'}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {visibleEntityRows.map((ent, idx) => {
-                      const existing = Boolean(existingRecordByKey[ent.key])
-                      return (
-                        <tr key={ent.key} className="even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
-                          <td className="px-4 py-2.5 text-center font-semibold tabular-nums text-slate-400">
-                            {idx + 1}
-                          </td>
-                          <td className="px-4 py-2.5 text-sm font-semibold text-slate-800">{ent.label}</td>
-                          <td className="px-4 py-2.5">
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                                existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
-                              }`}
-                            >
-                              {existing ? 'Tersimpan' : 'Baru'}
-                            </span>
-                          </td>
-                          <td className="px-4 py-2 text-right">
-                            <input
-                              type="number"
-                              step="any"
-                              min="0"
-                              placeholder="0"
-                              value={valueMap[ent.key] ?? ''}
-                              onChange={(e) =>
-                                setValueMap((prev) => ({ ...prev, [ent.key]: e.target.value }))
-                              }
-                              className="w-full max-w-[190px] rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-right text-sm font-bold tabular-nums text-slate-800 outline-none focus:border-[#25A6D9] focus:ring-2 focus:ring-emerald-500/15 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                            />
-                          </td>
-                        </tr>
-                      )
-                    })}
-                    {visibleEntityRows.length === 0 && (
-                      <tr>
-                        <td colSpan={4} className="px-4 py-10 text-center text-sm text-slate-400">
-                          Tidak ada provinsi yang cocok dengan pencarian Anda.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 lg:col-span-5">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-800">Preview Langsung</span>
+                      <span className="rounded-full bg-[#25A6D9]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#204473]">
+                        {chartTheme.toUpperCase()}
+                      </span>
+                    </div>
+                    <ReactECharts
+                      option={applyDashboardChartTheme(
+                        {
+                          tooltip: { trigger: 'axis' },
+                          grid: { left: 8, right: 8, top: 14, bottom: 24, containLabel: true },
+                          xAxis: {
+                            type: 'category',
+                            data: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun'],
+                            axisLabel: { color: '#64748b', fontSize: 10 },
+                            axisLine: { lineStyle: { color: '#e2e8f0' } },
+                          },
+                          yAxis: {
+                            type: 'value',
+                            splitNumber: 3,
+                            axisLabel: { color: '#64748b', fontSize: 10 },
+                            splitLine: { lineStyle: { color: '#f1f5f9' } },
+                          },
+                          series: [
+                            {
+                              name: 'Realisasi',
+                              type: 'bar',
+                              barWidth: '48%',
+                              data: [42, 58, 51, 74, 68, 86],
+                              itemStyle: { color: '#55A63F', borderRadius: [6, 6, 0, 0] },
+                            },
+                            {
+                              name: 'Alokasi',
+                              type: 'line',
+                              smooth: true,
+                              showSymbol: false,
+                              lineStyle: { width: 2.5, color: '#fb7185' },
+                              itemStyle: { color: '#fb7185' },
+                              data: [50, 55, 60, 70, 72, 80],
+                            },
+                          ],
+                        },
+                        chartTheme,
+                        colorMode,
+                        chartAnimation,
+                      )}
+                      style={{ height: 210, width: '100%' }}
+                      notMerge
+                      lazyUpdate
+                    />
+                  </div>
+                </div>
+              </section>
+
+              {(user.username?.toLowerCase() === 'admin' || user.is_super_admin === true) && (
+                <Pengaturan currentUserId={user.id} />
               )}
             </div>
+          ) : null}
 
-            <div className="flex flex-col justify-between gap-3 border-t border-slate-200 bg-slate-50/90 px-5 py-4 sm:flex-row sm:items-center">
-              <div className="text-xs text-slate-600">
-                <strong className="text-slate-900">{closingStats.filled}</strong> baris terisi · Total:{' '}
-                <strong className="text-[#204473]">
-                  {fmt(closingStats.total)} {closingStats.unit}
-                </strong>
-              </div>
-              <button
-                type="submit"
-                disabled={saving || closingStats.filled === 0}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#204473] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#19365c] disabled:opacity-50"
-              >
-                {saving ? <LoaderCircle size={15} className="animate-spin" /> : <Save size={15} />}
-                {saving ? 'Menyimpan data...' : `Simpan Closing ${activeTab}`}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+          <footer className="mt-8 flex flex-col items-center justify-center gap-1 border-t border-slate-200 py-5 text-center text-[11px] text-slate-400">
+            <span>© {new Date().getFullYear()} Adm Pemasaran & Penjualan</span>
+            <span>Developed by 00.0034</span>
+          </footer>
+        </main>
+      </div>
 
-      {/* MODAL EDIT BARIS (DARI TABEL DAFTAR) */}
-      {editingRow && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-          <form
-            onSubmit={handleSaveEdit}
-            className="appbisa-modal w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"
-          >
-            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900">Edit Data {activeTab}</h3>
-              <button
-                type="button"
-                onClick={() => setEditingRow(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">Periode</label>
-                <input
-                  type="month"
-                  required
-                  value={editForm.PERIODE ?? ''}
-                  onChange={(e) => setEditForm((f) => ({ ...f, PERIODE: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
+      {/* 4. Bottom Floating Pill Khusus Produk (HP: ringkas seragam dengan Sektor; Desktop: terbuka penuh) */}
+      {showProductDock && (
+        <div className="fixed bottom-5 left-1/2 z-30 max-w-[calc(100vw-1.5rem)] -translate-x-1/2">
+          {/* Mobile (< sm): Compact pill + popover ke atas */}
+          <div ref={productDockRef} className="relative sm:hidden">
+            <button
+              type="button"
+              onClick={() => availableProducts.length > 1 && setProductExpanded((v) => !v)}
+              aria-expanded={productExpanded}
+              aria-label="Pilih produk"
+              className="inline-flex h-[46px] items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-5 font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#204473] shadow-xl shadow-slate-900/15 sm:backdrop-blur-md transition active:scale-95"
+            >
+              <span>{formatProductLabel(productName(activeProduct) || getText(availableProducts[0]?.NAMA_PRODUK))}</span>
+              {availableProducts.length > 1 && (
+                <ChevronDown
+                  size={14}
+                  className={`text-slate-500 transition-transform ${productExpanded ? 'rotate-180' : ''}`}
                 />
+              )}
+            </button>
+
+            {productExpanded && availableProducts.length > 1 && (
+              <div className="absolute bottom-full left-1/2 z-40 mb-2.5 flex min-w-[148px] -translate-x-1/2 flex-col gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/15 sm:backdrop-blur-md">
+                {availableProducts.map((product) => {
+                  const productId = getText(product.PRODUK_ID)
+                  const isActive = activeProduct === productId
+                  return (
+                    <button
+                      key={productId}
+                      type="button"
+                      onClick={() => {
+                        setSelectedProduct(productId)
+                        setProductExpanded(false)
+                      }}
+                      className={`w-full rounded-xl px-3.5 py-2 text-left font-['Plus_Jakarta_Sans'] text-xs font-bold transition ${
+                        isActive ? 'bg-[#204473] text-white shadow-xs' : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {formatProductLabel(getText(product.NAMA_PRODUK))}
+                    </button>
+                  )
+                })}
               </div>
+            )}
+          </div>
 
-              {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">Sektor</label>
-                  <select
-                    value={editForm.SEKTOR_ID ?? ''}
-                    onChange={(e) => setEditForm((f) => ({ ...f, SEKTOR_ID: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  >
-                    {sectors.map((s) => (
-                      <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>
-                        {txt(s.NAMA_SEKTOR)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {activeTab !== 'Harga Global' ? (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">Produk</label>
-                  <select
-                    value={editForm.PRODUK_ID ?? ''}
-                    onChange={(e) => setEditForm((f) => ({ ...f, PRODUK_ID: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  >
-                    {products.map((p) => (
-                      <option key={txt(p.PRODUK_ID)} value={txt(p.PRODUK_ID)}>
-                        {txt(p.NAMA_PRODUK)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">Produk</label>
-                  <select
-                    value={editForm.PRODUK ?? 'UREA'}
-                    onChange={(e) => setEditForm((f) => ({ ...f, PRODUK: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  >
-                    <option value="UREA">UREA</option>
-                    <option value="AMMONIA">AMMONIA</option>
-                  </select>
-                </div>
-              )}
-
-              {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">Provinsi</label>
-                  <select
-                    value={editForm.WILAYAH_ID ?? ''}
-                    onChange={(e) => setEditForm((f) => ({ ...f, WILAYAH_ID: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  >
-                    {regions.map((w) => (
-                      <option key={txt(w.WILAYAH_ID)} value={txt(w.WILAYAH_ID)}>
-                        {txt(w.NAMA_WILAYAH)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {activeTab === 'Korporasi' && (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">Pasar</label>
-                  <input
-                    required
-                    value={editForm.PASAR ?? ''}
-                    onChange={(e) => setEditForm((f) => ({ ...f, PASAR: e.target.value.toUpperCase() }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  />
-                </div>
-              )}
-
-              {activeTab === 'Harga Global' && (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">Wilayah Pasar</label>
-                  <input
-                    required
-                    value={editForm.WILAYAH_PASAR ?? ''}
-                    onChange={(e) => setEditForm((f) => ({ ...f, WILAYAH_PASAR: e.target.value.toUpperCase() }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  />
-                </div>
-              )}
-
-              {['Penjualan', 'Korporasi'].includes(activeTab) && (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">Jenis Data</label>
-                  <select
-                    value={editForm.JENIS_DATA ?? 'REALISASI'}
-                    onChange={(e) => setEditForm((f) => ({ ...f, JENIS_DATA: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  >
-                    <option value="REALISASI">REALISASI</option>
-                    <option value="ALOKASI">ALOKASI</option>
-                  </select>
-                </div>
-              )}
-
-              {activeTab === 'Stok' && (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">Jenis Stok</label>
-                  <select
-                    value={editForm.JENIS_STOK ?? 'AKTUAL'}
-                    onChange={(e) => setEditForm((f) => ({ ...f, JENIS_STOK: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  >
-                    <option value="AKTUAL">AKTUAL</option>
-                    <option value="SAFETY">SAFETY</option>
-                  </select>
-                </div>
-              )}
-
-              {activeTab === 'Distribusi' && (
-                <>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">Kemasan</label>
-                    <select
-                      value={editForm.KEMASAN ?? 'INBAG'}
-                      onChange={(e) => setEditForm((f) => ({ ...f, KEMASAN: e.target.value }))}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                    >
-                      <option value="INBAG">INBAG</option>
-                      <option value="CURAH">CURAH</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">Transportasi</label>
-                    <select
-                      value={editForm.TRANSPORTASI ?? 'TRUK'}
-                      onChange={(e) => setEditForm((f) => ({ ...f, TRANSPORTASI: e.target.value }))}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                    >
-                      <option value="TRUK">TRUK</option>
-                      <option value="KAPAL">KAPAL</option>
-                    </select>
-                  </div>
-                </>
-              )}
-
-              {activeTab === 'Lini 1' ? (
-                <>
-                  {(['PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI'] as const).map((fKey) => (
-                    <div key={fKey}>
-                      <label className="mb-1 block text-xs font-semibold text-slate-600">{fKey}</label>
-                      <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        value={editForm[fKey] ?? ''}
-                        onChange={(e) => setEditForm((f) => ({ ...f, [fKey]: e.target.value }))}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold tabular-nums outline-none focus:border-[#25A6D9] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                      />
-                    </div>
-                  ))}
-                </>
-              ) : (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    {activeTab === 'Harga Global' ? 'Harga (USD)' : 'Tonase'}
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    required
-                    value={activeTab === 'Harga Global' ? editForm.HARGA ?? '' : editForm.TONASE ?? ''}
-                    onChange={(e) =>
-                      setEditForm((f) => ({
-                        ...f,
-                        [activeTab === 'Harga Global' ? 'HARGA' : 'TONASE']: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold tabular-nums outline-none focus:border-[#25A6D9] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="mt-6 flex justify-end gap-2 border-t border-slate-100 pt-4">
-              <button
-                type="button"
-                onClick={() => setEditingRow(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={editSaving}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] px-5 py-2 text-xs font-bold text-white hover:bg-[#19365c] disabled:opacity-50"
-              >
-                {editSaving ? <LoaderCircle size={14} className="animate-spin" /> : <Save size={14} />}
-                Simpan Perubahan
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {toast && (
-        <div
-          className={`appbisa-toast fixed bottom-5 right-5 z-[110] flex max-w-sm items-center gap-2.5 rounded-2xl border bg-white px-4 py-3 text-xs font-semibold shadow-xl ${
-            toast.type === 'success'
-              ? 'border-[#55A63F]/30 text-slate-800'
-              : 'border-rose-200 text-rose-700'
-          }`}
-        >
-          {toast.type === 'success' ? (
-            <CheckCircle2 size={17} className="shrink-0 text-[#55A63F]" />
-          ) : (
-            <AlertCircle size={17} className="shrink-0 text-rose-600" />
-          )}
-          <span className="leading-snug">{toast.text}</span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            className="ml-1 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-          >
-            <X size={14} />
-          </button>
+          {/* Desktop (sm+): Selalu terbuka dengan animasi geser */}
+          <SlidingPill
+            items={availableProducts.map((p) => ({
+              id: getText(p.PRODUK_ID),
+              label: formatProductLabel(getText(p.NAMA_PRODUK)),
+            }))}
+            activeId={activeProduct}
+            onSelect={(id) => setSelectedProduct(id)}
+            containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 sm:backdrop-blur-md sm:flex ${
+              isEditorial
+                ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-lg shadow-black/10'
+                : 'border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/15'
+            }`}
+            indicatorClass={isEditorial ? 'bg-[#121212] shadow-sm' : 'bg-[#204473] shadow-sm'}
+            activeTextClass="text-white"
+            inactiveTextClass="text-slate-600 hover:text-slate-900"
+            buttonClass="h-8 whitespace-nowrap rounded-full px-4 font-['Plus_Jakarta_Sans'] text-xs font-bold"
+          />
         </div>
       )}
     </div>
   )
 }
+
+export default App
