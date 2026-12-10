@@ -1873,12 +1873,8 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
             <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div>
                 <h2 className="text-sm font-bold text-slate-800">Parameter Closing · {activeTab}</h2>
-                <p className="mt-0.5 text-xs text-slate-400">
-                  {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && closingReferenceInfo.refYear
-                    ? closingReferenceInfo.fallbackFromPrev
-                      ? `Daftar provinsi diambil dari data tahun ${closingReferenceInfo.refYear} (tahun ${periode.slice(0, 4)} belum memiliki data).`
-                      : `Daftar provinsi mengikuti data aktif tahun ${closingReferenceInfo.refYear}.`
-                    : 'Pilih parameter untuk memuat atau memperbarui data closing bulan terpilih.'}
+                <p className="mt-0.5 truncate text-xs text-slate-400">
+                  Atur periode & parameter data closing.
                 </p>
               </div>
 
