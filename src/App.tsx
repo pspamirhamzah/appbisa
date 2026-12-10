@@ -2035,23 +2035,19 @@ async function loadDashboardData() {
                   sidebarOpen ? 'sm:w-[116px] border-transparent shadow-none' : 'sm:hover:w-[116px] sm:hover:border-transparent sm:hover:shadow-none'
                 }`}
               >
-                {/* Gradient background on hover / open */}
+                {/* Solid sidebar color background on hover / open */}
                 <span
                   aria-hidden="true"
                   className={`pointer-events-none absolute inset-0 rounded-full transition-opacity duration-500 ${
-                    isEditorial
-                      ? 'bg-[linear-gradient(45deg,#121212,#3f3f46)]'
-                      : 'bg-[linear-gradient(45deg,#204473,#25A6D9)]'
+                    isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'
                   } ${sidebarOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
                 />
-                {/* Blur glow underneath */}
+                {/* Soft glow underneath */}
                 <span
                   aria-hidden="true"
                   className={`pointer-events-none absolute top-[6px] inset-x-0 -z-10 h-full rounded-full blur-[12px] transition-opacity duration-500 ${
-                    isEditorial
-                      ? 'bg-[linear-gradient(45deg,#121212,#3f3f46)]'
-                      : 'bg-[linear-gradient(45deg,#204473,#25A6D9)]'
-                  } ${sidebarOpen ? 'opacity-45' : 'opacity-0 group-hover:opacity-45'}`}
+                    isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'
+                  } ${sidebarOpen ? 'opacity-35' : 'opacity-0 group-hover:opacity-35'}`}
                 />
                 {/* Icon (=) */}
                 <span
@@ -2063,9 +2059,9 @@ async function loadDashboardData() {
                     <path d="M3 6.5H15M3 11.5H15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                   </svg>
                 </span>
-                {/* Label (MENU) */}
+                {/* Label (Menu) */}
                 <span
-                  className={`pointer-events-none absolute z-10 hidden text-xs font-bold uppercase tracking-wider text-white transition-all duration-500 sm:inline-block ${
+                  className={`pointer-events-none absolute z-10 hidden text-xs font-bold text-white transition-all duration-500 sm:inline-block ${
                     sidebarOpen ? 'scale-100 delay-150' : 'scale-0 group-hover:scale-100 group-hover:delay-150'
                   }`}
                 >
