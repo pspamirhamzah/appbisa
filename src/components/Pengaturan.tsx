@@ -357,8 +357,8 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
             </section>
 
             {modalOpen && (
-                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-950/55 p-0 sm:items-center sm:p-4 sm:backdrop-blur-xs">
-                    <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
+                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-transparent p-0 sm:items-center sm:p-4">
+                    <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-slate-200/90 bg-white shadow-lg shadow-slate-900/10 sm:rounded-2xl">
                         <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div className="flex items-center gap-2 font-bold text-slate-900">
                                 <UserPlus size={18} className="text-[#204473]" /> Buat Akun Baru
@@ -430,8 +430,8 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
             )}
 
             {accessTarget && (
-                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-950/55 p-0 sm:items-center sm:p-4 sm:backdrop-blur-xs">
-                    <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
+                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-transparent p-0 sm:items-center sm:p-4">
+                    <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-slate-200/90 bg-white shadow-lg shadow-slate-900/10 sm:rounded-2xl">
                         <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div className="flex items-center gap-2 font-bold text-slate-900">
                                 <SlidersHorizontal size={18} className="text-[#204473]" /> Atur Akses @{accessTarget.username}
@@ -507,8 +507,8 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
             )}
 
             {resetTarget && (
-                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-950/55 p-0 sm:items-center sm:p-4 sm:backdrop-blur-xs">
-                    <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-sm flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
+                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-transparent p-0 sm:items-center sm:p-4">
+                    <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-sm flex-col overflow-hidden rounded-t-2xl border border-slate-200/90 bg-white shadow-lg shadow-slate-900/10 sm:rounded-2xl">
                         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div className="font-bold text-slate-900">Reset Password @{resetTarget.username}</div>
                             <button type="button" onClick={() => setResetTarget(null)} className="rounded-lg p-1 text-slate-400"><X size={18} /></button>
