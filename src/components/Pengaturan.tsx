@@ -357,15 +357,16 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
             </section>
 
             {modalOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4">
-                    <div className="appbisa-modal w-full max-w-md rounded-2xl bg-white shadow-2xl">
-                        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-950/55 p-0 sm:items-center sm:p-4 sm:backdrop-blur-xs">
+                    <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
+                        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div className="flex items-center gap-2 font-bold text-slate-900">
                                 <UserPlus size={18} className="text-[#204473]" /> Buat Akun Baru
                             </div>
                             <button type="button" onClick={() => !saving && setModalOpen(false)} className="rounded-lg p-1 text-slate-400"><X size={18} /></button>
                         </div>
-                        <form onSubmit={handleCreateUser} className="space-y-4 p-5">
+                        <form onSubmit={handleCreateUser} className="flex min-h-0 flex-1 flex-col">
+                            <div className="flex-1 space-y-4 overflow-y-auto p-5">
                             <label className="block text-xs font-semibold text-slate-600">Username
                                 <input required value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Contoh: budi.santoso" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal" />
                             </label>
@@ -416,7 +417,8 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                                     </div>
                                 </div>
                             )}
-                            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                            </div>
+                            <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 bg-white px-5 py-3.5">
                                 <button type="button" onClick={() => setModalOpen(false)} disabled={saving} className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-600">Batal</button>
                                 <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#204473] px-5 py-2 text-sm font-semibold text-white hover:bg-[#19365c]">
                                     {saving && <LoaderCircle size={15} className="animate-spin" />} Simpan Akun
@@ -428,15 +430,16 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
             )}
 
             {accessTarget && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4">
-                    <div className="appbisa-modal w-full max-w-md rounded-2xl bg-white shadow-2xl">
-                        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-950/55 p-0 sm:items-center sm:p-4 sm:backdrop-blur-xs">
+                    <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
+                        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div className="flex items-center gap-2 font-bold text-slate-900">
                                 <SlidersHorizontal size={18} className="text-[#204473]" /> Atur Akses @{accessTarget.username}
                             </div>
                             <button type="button" onClick={() => !saving && setAccessTarget(null)} className="rounded-lg p-1 text-slate-400"><X size={18} /></button>
                         </div>
-                        <form onSubmit={handleSaveAccess} className="space-y-4 p-5">
+                        <form onSubmit={handleSaveAccess} className="flex min-h-0 flex-1 flex-col">
+                            <div className="flex-1 space-y-4 overflow-y-auto p-5">
                             <label className="block text-xs font-semibold text-slate-600">Role Akun
                                 <select
                                     value={editRole}
@@ -491,7 +494,8 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                                     </p>
                                 </div>
                             )}
-                            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                            </div>
+                            <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 bg-white px-5 py-3.5">
                                 <button type="button" onClick={() => setAccessTarget(null)} disabled={saving} className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-600">Batal</button>
                                 <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#204473] px-5 py-2 text-sm font-semibold text-white hover:bg-[#19365c]">
                                     {saving && <LoaderCircle size={15} className="animate-spin" />} Simpan Akses
@@ -503,8 +507,8 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
             )}
 
             {resetTarget && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4">
-                    <div className="appbisa-modal w-full max-w-sm rounded-2xl bg-white shadow-2xl">
+                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-950/55 p-0 sm:items-center sm:p-4 sm:backdrop-blur-xs">
+                    <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-sm flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
                         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div className="font-bold text-slate-900">Reset Password @{resetTarget.username}</div>
                             <button type="button" onClick={() => setResetTarget(null)} className="rounded-lg p-1 text-slate-400"><X size={18} /></button>
