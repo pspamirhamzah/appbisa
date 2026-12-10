@@ -3531,7 +3531,7 @@ export default function ModulOperasional({
                                             {expandedCards['__STOK_TOTAL__'] && (
                                                 <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
                                                     {MONTHS_UPPER.map((m, idx) => (
-                                                        <div key={m} className="rounded-xl bg-white/10 px-2.5 py-2 text-center backdrop-blur-xs">
+                                                        <div key={m} className="rounded-xl bg-white/15 px-2.5 py-2 text-center">
                                                             <div className="text-[10px] font-semibold text-[#7dd3fc]">{m}</div>
                                                             <div className="mt-0.5 text-xs font-bold tabular-nums text-white">
                                                                 {stockTab === 'AKTUAL'
@@ -3824,7 +3824,7 @@ export default function ModulOperasional({
                                             {expandedCards['__TOTAL__'] && (
                                                 <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
                                                     {MONTHS_UPPER.map((m, idx) => (
-                                                        <div key={m} className="rounded-xl bg-white/10 px-2.5 py-2 text-center backdrop-blur-xs">
+                                                        <div key={m} className="rounded-xl bg-white/15 px-2.5 py-2 text-center">
                                                             <div className="text-[10px] font-semibold text-[#7dd3fc]">{m}</div>
                                                             <div className="mt-0.5 text-xs font-bold tabular-nums text-white">
                                                                 {renderMatrixCell(
@@ -4753,7 +4753,7 @@ export default function ModulOperasional({
 
             {/* Modal Edit Cepat Sel Penjualan (Khusus ADMIN) */}
             {editingCell && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 sm:bg-slate-950/50 sm:backdrop-blur-xs">
                     <form
                         onSubmit={handleSaveCellEdit}
                         className="appbisa-modal w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
