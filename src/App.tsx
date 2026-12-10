@@ -2145,7 +2145,7 @@ async function loadDashboardData() {
               </div>
 
               <div key={`dash-${activePage}`} className="appbisa-enter">
-              <div className={`mb-5 grid grid-cols-2 gap-3 sm:gap-4 ${kpiCards.length >= 4 ? 'xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : ''}`}>
+              <div className={`-mx-4 mb-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 ${kpiCards.length >= 4 ? 'xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : ''}`}>
                 {kpiCards.map((item, kpiIdx) => {
                   const data = item.data
                   const growth = data.growth
@@ -2163,7 +2163,7 @@ async function loadDashboardData() {
                   return (
                     <section
                       key={item.title}
-                      className={`relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-6 ${
+                      className={`relative flex h-full w-[74%] shrink-0 snap-start min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:w-auto sm:shrink sm:p-6 ${
                         isEditorial ? editorialToneClass : 'border-slate-200 bg-white'
                       }`}
                     >
@@ -2272,7 +2272,7 @@ async function loadDashboardData() {
                 })}
 
                 {kpiCards.length === 3 && (
-                  <section className="relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm lg:hidden">
+                  <section className="relative hidden h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:flex lg:hidden">
 
                     <div className="relative z-10">
                       <div className="min-w-0">
