@@ -529,8 +529,12 @@ function SlidingTabPill<T extends string>({
     return (
         <div
             ref={containerRef}
-            className={`relative grid w-full rounded-full border p-1 sm:inline-flex sm:w-auto ${
-                items.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
+            className={`relative w-full rounded-full border p-1 sm:inline-flex sm:w-auto ${
+                items.length === 2
+                    ? 'grid grid-cols-2'
+                    : items.length === 3
+                      ? 'grid grid-cols-3'
+                      : 'flex items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:overflow-visible'
             } ${
                 isEditorial
                     ? 'border-black/[0.06] bg-[#e4e4e1]'
@@ -560,7 +564,9 @@ function SlidingTabPill<T extends string>({
                         }}
                         type="button"
                         onClick={() => onSelect(key)}
-                        className={`relative z-10 whitespace-nowrap rounded-full px-3.5 py-1.5 text-center text-xs font-semibold transition-colors duration-200 sm:py-1 ${
+                        className={`relative z-10 whitespace-nowrap rounded-full py-1.5 text-center text-xs font-semibold transition-colors duration-200 sm:py-1 ${
+                            items.length > 3 ? 'flex-1 px-2.5 sm:flex-initial sm:px-3.5' : 'px-3.5'
+                        } ${
                             isActive ? 'text-white' : 'text-slate-600 hover:text-slate-900'
                         }`}
                     >
@@ -620,6 +626,7 @@ export default function ModulOperasional({
         monthIdx: number
         recordId: string
         kemasan?: string
+        transportasi?: 'TRUK' | 'KAPAL'
         lini1Field?: 'PRODUKSI' | 'CURAH' | 'SUBSIDI' | 'NON_SUBSIDI'
     } | null>(null)
     const [editTonase, setEditTonase] = useState('')
@@ -2846,7 +2853,7 @@ export default function ModulOperasional({
         Boolean(activeProduct) &&
         ((modul === 'Penjualan' && (salesTab === 'REALISASI' || salesTab === 'ALOKASI')) ||
             (modul === 'Stok' && (stockTab === 'AKTUAL' || stockTab === 'SAFETY')) ||
-            (modul === 'Distribusi' && (distTab === 'TRUK' || distTab === 'KAPAL')) ||
+            (modul === 'Distribusi' && (distTab === 'TRUK' || distTab === 'KAPAL' || distTab === 'INBAG' || distTab === 'CURAH')) ||
             (modul === 'Lini 1' && lini1Tab === 'TONASE') ||
             (modul === 'Harga Global' && hargaTab === 'HARGA'))
 
@@ -2873,7 +2880,8 @@ export default function ModulOperasional({
             isKorporasi: Boolean(row.isKorporasi),
             monthIdx,
             recordId,
-            kemasan: row.kemasan,
+            kemasan: distTab === 'CURAH' ? 'CURAH' : distTab === 'INBAG' ? 'INBAG' : row.kemasan || 'INBAG',
+            transportasi: distTab === 'KAPAL' ? 'KAPAL' : 'TRUK',
             lini1Field: row.lini1Field,
         })
     }
@@ -2915,7 +2923,7 @@ export default function ModulOperasional({
                 SEKTOR_ID: activeSector,
                 PRODUK_ID: activeProduct,
                 KEMASAN: editingCell.kemasan || 'INBAG',
-                TRANSPORTASI: distTab === 'KAPAL' ? 'KAPAL' : 'TRUK',
+                TRANSPORTASI: editingCell.transportasi || (distTab === 'KAPAL' ? 'KAPAL' : 'TRUK'),
                 TONASE: parsed,
             }
         } else if (modul === 'Lini 1') {
@@ -3470,6 +3478,12 @@ export default function ModulOperasional({
                                                     ton
                                                 </strong>
                                             </span>
+                                            {canInlineEdit && (
+                                                <>
+                                                    <span className="hidden sm:inline">·</span>
+                                                    <span className="hidden text-[#25A6D9] sm:inline">Klik angka untuk edit</span>
+                                                </>
+                                            )}
                                         </>
                                     ) : modul === 'Lini 1' ? (
                                         <>
@@ -4928,7 +4942,11 @@ export default function ModulOperasional({
                                         : modul === 'Distribusi'
                                           ? distTab === 'KAPAL'
                                               ? 'Distribusi Kapal'
-                                              : 'Distribusi Truk'
+                                              : distTab === 'INBAG'
+                                                ? 'Distribusi Inbag'
+                                                : distTab === 'CURAH'
+                                                  ? 'Distribusi Curah'
+                                                  : 'Distribusi Truk'
                                           : modul === 'Lini 1'
                                             ? 'Lini 1'
                                             : modul === 'Harga Global'
@@ -4961,6 +4979,41 @@ export default function ModulOperasional({
                                 {productName(activeProduct)}
                             </span>
                         </div>
+
+                        {modul === 'Distribusi' && (
+                            <div className="mt-4 grid grid-cols-2 gap-2.5">
+                                <div>
+                                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Kemasan</label>
+                                    <select
+                                        value={editingCell.kemasan || 'INBAG'}
+                                        disabled={distTab === 'INBAG' || distTab === 'CURAH'}
+                                        onChange={(e) =>
+                                            setEditingCell((prev) => (prev ? { ...prev, kemasan: e.target.value } : prev))
+                                        }
+                                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-[#25A6D9] disabled:opacity-60"
+                                    >
+                                        <option value="INBAG">INBAG</option>
+                                        <option value="CURAH">CURAH</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Transportasi</label>
+                                    <select
+                                        value={editingCell.transportasi || 'TRUK'}
+                                        disabled={distTab === 'TRUK' || distTab === 'KAPAL'}
+                                        onChange={(e) =>
+                                            setEditingCell((prev) =>
+                                                prev ? { ...prev, transportasi: e.target.value as 'TRUK' | 'KAPAL' } : prev,
+                                            )
+                                        }
+                                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-[#25A6D9] disabled:opacity-60"
+                                    >
+                                        <option value="TRUK">TRUK</option>
+                                        <option value="KAPAL">KAPAL</option>
+                                    </select>
+                                </div>
+                            </div>
+                        )}
 
                         <div className="mt-4">
                             <label className="mb-1.5 block text-xs font-semibold text-slate-600">
