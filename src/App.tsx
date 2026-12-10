@@ -2814,7 +2814,7 @@ async function loadDashboardData() {
                                     <rect x="11" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
                                     <rect x="11" y="6" width="6" height="16" rx="3" fill="#25A6D9" />
                                     <rect x="20" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
-                                    <rect x="20" y="12" width="6" height="10" rx="3" fill="#55A63F" />
+                                    <rect x="20" y="12" width="6" height="10" rx="3" fill="#697174" />
                                     <rect x="29" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
                                     <rect x="29" y="4" width="6" height="18" rx="3" fill="#F2CE16" />
                                   </svg>
@@ -2838,7 +2838,7 @@ async function loadDashboardData() {
                                             cx={cx}
                                             cy={cy}
                                             r="2.1"
-                                            fill={filled ? (colIdx === 3 ? '#25A6D9' : '#55A63F') : '#94a3b8'}
+                                            fill={filled ? (colIdx === 3 ? '#25A6D9' : '#697174') : '#94a3b8'}
                                             opacity={filled ? 1 : 0.3}
                                           />
                                         )
@@ -2881,13 +2881,21 @@ async function loadDashboardData() {
                         onClick={() => setChartAnimation((v) => !v)}
                         aria-label="Toggle animasi transisi grafik"
                         className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-                          chartAnimation ? 'bg-[#55A63F]' : 'bg-slate-300'
+                          chartAnimation
+                            ? isEditorial
+                              ? colorMode === 'dark'
+                                ? 'bg-white'
+                                : 'bg-[#121212]'
+                              : 'bg-[#204473]'
+                            : colorMode === 'dark'
+                              ? 'bg-slate-700'
+                              : 'bg-slate-300'
                         }`}
                       >
                         <span
-                          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                            chartAnimation ? 'translate-x-5' : 'translate-x-0'
-                          }`}
+                          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full shadow transition-transform ${
+                            isEditorial && colorMode === 'dark' && chartAnimation ? 'bg-[#121212]' : 'bg-white'
+                          } ${chartAnimation ? 'translate-x-5' : 'translate-x-0'}`}
                         />
                       </button>
                     </div>
@@ -2949,7 +2957,7 @@ async function loadDashboardData() {
                         </div>
                         <div className="mt-0.5 flex items-baseline justify-between gap-1">
                           <span className="text-sm font-extrabold tabular-nums">142,8 rb</span>
-                          <span className={`text-[10px] font-bold ${isEditorial ? 'text-neutral-300' : 'text-[#55A63F]'}`}>
+                          <span className={`text-[10px] font-bold ${isEditorial ? 'text-neutral-300' : 'text-[#25A6D9]'}`}>
                             +12,4%
                           </span>
                         </div>
@@ -2998,11 +3006,11 @@ async function loadDashboardData() {
                         </span>
                         <div className="flex items-center gap-2.5">
                           <span className={`inline-flex items-center gap-1 ${colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${isEditorial ? (colorMode === 'dark' ? 'bg-white' : 'bg-neutral-900') : 'bg-[#55A63F]'}`} />
+                            <span className={`h-1.5 w-1.5 rounded-full ${isEditorial ? (colorMode === 'dark' ? 'bg-white' : 'bg-neutral-900') : 'bg-[#697174]'}`} />
                             Realisasi
                           </span>
                           <span className={`inline-flex items-center gap-1 ${colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                            <span className={`h-0.5 w-2.5 rounded-full ${isEditorial ? 'bg-neutral-400' : 'bg-[#fb7185]'}`} />
+                            <span className={`h-0.5 w-2.5 rounded-full ${isEditorial ? 'bg-neutral-400' : 'bg-[#25A6D9]'}`} />
                             Alokasi
                           </span>
                         </div>
@@ -3030,15 +3038,15 @@ async function loadDashboardData() {
                                 type: 'bar',
                                 barWidth: '48%',
                                 data: [42, 58, 51, 74, 68, 86],
-                                itemStyle: { color: '#55A63F', borderRadius: [6, 6, 0, 0] },
+                                itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
                               },
                               {
                                 name: 'Alokasi',
                                 type: 'line',
                                 smooth: true,
                                 showSymbol: false,
-                                lineStyle: { width: 2.5, color: '#fb7185' },
-                                itemStyle: { color: '#fb7185' },
+                                lineStyle: { width: 2.5, color: '#25A6D9' },
+                                itemStyle: { color: '#25A6D9' },
                                 data: [50, 55, 60, 70, 72, 80],
                               },
                             ],
