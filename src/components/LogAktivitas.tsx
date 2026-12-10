@@ -1,23 +1,29 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertCircle, ClipboardList, LoaderCircle, RefreshCw, Search } from 'lucide-react'
+import { AlertCircle, RefreshCw, RotateCcw, Search } from 'lucide-react'
 import { getAuditLogs, type AuditLogItem } from '../lib/api'
 
 const PAGE_SIZE = 25
 
+function parseLogDate(value?: string): Date | null {
+    if (!value) return null
+    const date = new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z')
+    return Number.isNaN(date.getTime()) ? null : date
+}
+
 function formatTime(value?: string): string {
     if (!value) return '—'
-    const date = new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z')
-    if (Number.isNaN(date.getTime())) return value
+    const date = parseLogDate(value)
+    if (!date) return value
     return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
 function actionBadge(action: string): string {
     const a = action.toUpperCase()
-    if (a === 'CREATE') return 'bg-emerald-50 text-emerald-700'
-    if (a === 'UPDATE' || a === 'RESET_PASSWORD') return 'bg-blue-50 text-blue-700'
-    if (a === 'DELETE') return 'bg-red-50 text-red-700'
-    if (a === 'LOGIN') return 'bg-teal-50 text-teal-700'
-    return 'bg-slate-100 text-slate-600'
+    if (a === 'CREATE') return 'border border-emerald-200/80 bg-emerald-50 text-emerald-700'
+    if (a === 'UPDATE' || a === 'RESET_PASSWORD') return 'border border-[#25A6D9]/30 bg-[#25A6D9]/10 text-[#204473]'
+    if (a === 'DELETE') return 'border border-red-200/80 bg-red-50 text-red-700'
+    if (a === 'LOGIN') return 'border border-slate-200 bg-slate-100 text-slate-700'
+    return 'border border-slate-200 bg-slate-50 text-slate-600'
 }
 
 export default function LogAktivitas() {
@@ -50,6 +56,30 @@ export default function LogAktivitas() {
     const actions = useMemo(() => [...new Set(logs.map((l) => l.action).filter(Boolean))], [logs])
     const entities = useMemo(() => [...new Set(logs.map((l) => l.entity).filter(Boolean))], [logs])
 
+    const stats = useMemo(() => {
+        const now = new Date()
+        const todayCount = logs.filter((l) => {
+            const d = parseLogDate(l.created_at)
+            return (
+                d !== null &&
+                d.getFullYear() === now.getFullYear() &&
+                d.getMonth() === now.getMonth() &&
+                d.getDate() === now.getDate()
+            )
+        }).length
+        const mutationCount = logs.filter((l) => {
+            const a = (l.action || '').toUpperCase()
+            return a === 'CREATE' || a === 'UPDATE' || a === 'DELETE'
+        }).length
+        const loginCount = logs.filter((l) => (l.action || '').toUpperCase() === 'LOGIN').length
+        return {
+            total: logs.length,
+            today: todayCount,
+            mutation: mutationCount,
+            login: loginCount,
+        }
+    }, [logs])
+
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase()
         return logs.filter((l) => {
@@ -61,116 +91,234 @@ export default function LogAktivitas() {
         })
     }, [logs, search, filterAction, filterEntity])
 
+    const hasActiveFilter = Boolean(search.trim() || filterAction || filterEntity)
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
     const safePage = Math.min(page, totalPages)
     const visible = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
 
+    function resetFilters() {
+        setSearch('')
+        setFilterAction('')
+        setFilterEntity('')
+        setPage(1)
+    }
+
     return (
-        <div className="space-y-5">
+        <div className="space-y-4 sm:space-y-5">
+            {/* Header Bersih Tanpa Icon Judul */}
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-700 text-white">
-                        <ClipboardList size={22} />
-                    </div>
-                    <div>
-                        <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Audit Sistem</div>
-                        <h1 className="text-2xl font-bold text-slate-900">Log Aktivitas</h1>
-                    </div>
+                <div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#25A6D9]">Audit Sistem</div>
+                    <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Log Aktivitas</h1>
                 </div>
                 <button
                     type="button"
                     onClick={() => void loadLogs()}
                     disabled={loading}
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-[#204473]/30 hover:text-[#204473] active:scale-[0.99] disabled:opacity-60 sm:w-auto"
                 >
-                    <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Muat Ulang
+                    <RefreshCw size={15} className={loading ? 'animate-spin text-[#204473]' : ''} /> Muat Ulang
                 </button>
             </div>
 
             {error && (
                 <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                    <AlertCircle size={18} /> {error}
+                    <AlertCircle size={18} className="shrink-0" />
+                    <span>{error}</span>
                 </div>
             )}
 
-            <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="relative">
-                        <Search size={15} className="absolute left-3 top-3 text-slate-400" />
-                        <input
-                            value={search}
-                            onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-                            placeholder="Cari username, entitas, IP..."
-                            className="w-full rounded-lg border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-emerald-500"
-                        />
-                    </div>
-                    <select
-                        value={filterAction}
-                        onChange={(e) => { setFilterAction(e.target.value); setPage(1) }}
-                        className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
-                    >
-                        <option value="">Semua Aksi</option>
-                        {actions.map((a) => <option key={a} value={a}>{a}</option>)}
-                    </select>
-                    <select
-                        value={filterEntity}
-                        onChange={(e) => { setFilterEntity(e.target.value); setPage(1) }}
-                        className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
-                    >
-                        <option value="">Semua Modul</option>
-                        {entities.map((e) => <option key={e} value={e}>{e}</option>)}
-                    </select>
+            {/* Ringkasan KPI Mini (2x2 di HP, 4 kolom di Desktop) */}
+            <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+                <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
+                    <div className="text-[11px] font-semibold text-slate-500">Total Log</div>
+                    <div className="mt-1 text-lg font-bold tabular-nums text-slate-900 sm:text-xl">{stats.total}</div>
+                </div>
+                <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
+                    <div className="text-[11px] font-semibold text-slate-500">Hari Ini</div>
+                    <div className="mt-1 text-lg font-bold tabular-nums text-[#204473] sm:text-xl">{stats.today}</div>
+                </div>
+                <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
+                    <div className="text-[11px] font-semibold text-slate-500">Ubah Data</div>
+                    <div className="mt-1 text-lg font-bold tabular-nums text-emerald-700 sm:text-xl">{stats.mutation}</div>
+                </div>
+                <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
+                    <div className="text-[11px] font-semibold text-slate-500">Aktivitas Login</div>
+                    <div className="mt-1 text-lg font-bold tabular-nums text-[#25A6D9] sm:text-xl">{stats.login}</div>
                 </div>
             </section>
 
-            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            {/* Filter & Pencarian */}
+            <section className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:p-4">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12 sm:gap-3">
+                    <div className="relative sm:col-span-5">
+                        <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                            value={search}
+                            onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+                            placeholder="Cari username, modul, ID, IP..."
+                            className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-[#25A6D9] focus:ring-2 focus:ring-[#25A6D9]/15"
+                        />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5 sm:col-span-7 sm:flex sm:items-center sm:gap-3">
+                        <select
+                            value={filterAction}
+                            onChange={(e) => { setFilterAction(e.target.value); setPage(1) }}
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-[#25A6D9]"
+                        >
+                            <option value="">Semua Aksi</option>
+                            {actions.map((a) => <option key={a} value={a}>{a}</option>)}
+                        </select>
+                        <select
+                            value={filterEntity}
+                            onChange={(e) => { setFilterEntity(e.target.value); setPage(1) }}
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-[#25A6D9]"
+                        >
+                            <option value="">Semua Modul</option>
+                            {entities.map((e) => <option key={e} value={e}>{e}</option>)}
+                        </select>
+                        {hasActiveFilter && (
+                            <button
+                                type="button"
+                                onClick={resetFilters}
+                                className="col-span-2 inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 sm:col-span-1"
+                            >
+                                <RotateCcw size={13} /> Reset
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </section>
+
+            {/* Daftar Log (Card di HP, Tabel di Desktop) */}
+            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
                 {loading ? (
-                    <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
-                        <LoaderCircle size={19} className="animate-spin text-emerald-700" /> Memuat log aktivitas...
+                    <div className="space-y-3 p-4">
+                        <div className="space-y-2.5 sm:hidden">
+                            {Array.from({ length: 4 }).map((_, idx) => (
+                                <div key={idx} className="rounded-xl border border-slate-100 p-3.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="appbisa-shimmer h-5 w-20 rounded-full" />
+                                        <div className="appbisa-shimmer h-3.5 w-28 rounded-md" />
+                                    </div>
+                                    <div className="appbisa-shimmer mt-2.5 h-4 w-44 rounded-md" />
+                                    <div className="appbisa-shimmer mt-2 h-3 w-32 rounded-md" />
+                                </div>
+                            ))}
+                        </div>
+                        <div className="hidden space-y-2.5 sm:block">
+                            {Array.from({ length: 6 }).map((_, idx) => (
+                                <div key={idx} className="appbisa-shimmer h-10 w-full rounded-lg" />
+                            ))}
+                        </div>
                     </div>
                 ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full min-w-[800px] text-left text-xs">
-                            <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
-                                <tr>
-                                    <th className="px-4 py-3">Waktu</th>
-                                    <th className="px-4 py-3">Pengguna</th>
-                                    <th className="px-4 py-3">Aksi</th>
-                                    <th className="px-4 py-3">Modul</th>
-                                    <th className="px-4 py-3">ID Target</th>
-                                    <th className="px-4 py-3">IP Address</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {visible.map((log) => (
-                                    <tr key={log.id} className="border-t border-slate-100 hover:bg-slate-50/70">
-                                        <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatTime(log.created_at)}</td>
-                                        <td className="px-4 py-3">
-                                            <div className="font-semibold text-slate-800">{log.display_name || log.username || '—'}</div>
-                                            <div className="text-[11px] text-slate-400">{log.username ? `@${log.username} · ${log.role}` : ''}</div>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${actionBadge(log.action)}`}>
+                    <>
+                        {/* Tampilan HP (< sm): Card Timeline */}
+                        <div className="divide-y divide-slate-100 sm:hidden">
+                            {visible.map((log) => (
+                                <div key={log.id} className="space-y-2 p-3.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex min-w-0 items-center gap-1.5">
+                                            <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${actionBadge(log.action)}`}>
                                                 {log.action}
                                             </span>
-                                        </td>
-                                        <td className="px-4 py-3 font-medium text-slate-700">{log.entity}</td>
-                                        <td className="px-4 py-3 font-mono text-[11px] text-slate-500">{log.entity_id || '—'}</td>
-                                        <td className="px-4 py-3 text-slate-500">{log.ip_address || '—'}</td>
+                                            <span className="truncate text-xs font-semibold text-slate-700">{log.entity}</span>
+                                        </div>
+                                        <span className="shrink-0 text-[11px] text-slate-400">{formatTime(log.created_at)}</span>
+                                    </div>
+
+                                    <div className="flex items-baseline justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <div className="truncate text-sm font-semibold text-slate-800">
+                                                {log.display_name || log.username || '—'}
+                                            </div>
+                                            {log.username && (
+                                                <div className="truncate text-[11px] text-slate-400">
+                                                    @{log.username}{log.role ? ` · ${log.role}` : ''}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-500">
+                                        <span className="truncate font-mono">ID: {log.entity_id || '—'}</span>
+                                        <span className="ml-auto shrink-0">IP: {log.ip_address || '—'}</span>
+                                    </div>
+                                </div>
+                            ))}
+                            {visible.length === 0 && (
+                                <div className="px-4 py-10 text-center text-sm text-slate-400">
+                                    {hasActiveFilter ? 'Tidak ada log yang cocok dengan filter.' : 'Belum ada log aktivitas.'}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Tampilan Desktop (>= sm): Tabel */}
+                        <div className="hidden overflow-x-auto sm:block">
+                            <table className="w-full min-w-[800px] text-left text-xs">
+                                <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                                    <tr>
+                                        <th className="px-4 py-3">Waktu</th>
+                                        <th className="px-4 py-3">Pengguna</th>
+                                        <th className="px-4 py-3">Aksi</th>
+                                        <th className="px-4 py-3">Modul</th>
+                                        <th className="px-4 py-3">ID Target</th>
+                                        <th className="px-4 py-3">IP Address</th>
                                     </tr>
-                                ))}
-                                {visible.length === 0 && (
-                                    <tr><td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">Belum ada log aktivitas.</td></tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
+                                </thead>
+                                <tbody>
+                                    {visible.map((log) => (
+                                        <tr key={log.id} className="border-t border-slate-100 hover:bg-slate-50/70">
+                                            <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatTime(log.created_at)}</td>
+                                            <td className="px-4 py-3">
+                                                <div className="font-semibold text-slate-800">{log.display_name || log.username || '—'}</div>
+                                                <div className="text-[11px] text-slate-400">
+                                                    {log.username ? `@${log.username}${log.role ? ` · ${log.role}` : ''}` : ''}
+                                                </div>
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${actionBadge(log.action)}`}>
+                                                    {log.action}
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-3 font-medium text-slate-700">{log.entity}</td>
+                                            <td className="px-4 py-3 font-mono text-[11px] text-slate-500">{log.entity_id || '—'}</td>
+                                            <td className="px-4 py-3 text-slate-500">{log.ip_address || '—'}</td>
+                                        </tr>
+                                    ))}
+                                    {visible.length === 0 && (
+                                        <tr>
+                                            <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">
+                                                {hasActiveFilter ? 'Tidak ada log yang cocok dengan filter.' : 'Belum ada log aktivitas.'}
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
                 )}
-                <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
+
+                <div className="flex flex-col items-center justify-between gap-2.5 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 sm:flex-row">
                     <span>Halaman {safePage} dari {totalPages} ({filtered.length} entri)</span>
-                    <div className="flex gap-2">
-                        <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="rounded-lg border px-3 py-1.5 disabled:opacity-40">Sebelumnya</button>
-                        <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="rounded-lg border px-3 py-1.5 disabled:opacity-40">Berikutnya</button>
+                    <div className="flex w-full gap-2 sm:w-auto">
+                        <button
+                            type="button"
+                            disabled={safePage <= 1}
+                            onClick={() => setPage((p) => Math.max(1, p - 1))}
+                            className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 font-semibold transition hover:bg-slate-50 disabled:opacity-40 sm:flex-none"
+                        >
+                            Sebelumnya
+                        </button>
+                        <button
+                            type="button"
+                            disabled={safePage >= totalPages}
+                            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                            className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 font-semibold transition hover:bg-slate-50 disabled:opacity-40 sm:flex-none"
+                        >
+                            Berikutnya
+                        </button>
                     </div>
                 </div>
             </section>
