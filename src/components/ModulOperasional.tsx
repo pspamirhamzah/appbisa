@@ -4927,7 +4927,7 @@ export default function ModulOperasional({
             {/* Modal Edit Cepat Sel Penjualan (Khusus ADMIN) */}
             {editingCell && (
                 <div
-                    onClick={(e) => { if (e.target === e.currentTarget && !savingCell) setEditingCell(null) }}
+                    onClick={(e) => { if (e.target === e.currentTarget && !editSaving) setEditingCell(null) }}
                     className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-transparent p-4"
                 >
                     <form
