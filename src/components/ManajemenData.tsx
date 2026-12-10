@@ -2033,19 +2033,7 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
             <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#25A6D9]/25 bg-[#25A6D9]/10 px-3.5 py-2.5 text-xs text-[#204473]">
               <AlertCircle size={15} className="mt-0.5 shrink-0 text-[#25A6D9]" />
               <span>
-                <span className="font-bold">Khusus {activeTab}:</span>{' '}
-                {activeTab === 'Penjualan'
-                  ? 'Sheet Realisasi & Alokasi (TAHUN, SEKTOR, PRODUK, PROVINSI, JAN–DES).'
-                  : activeTab === 'Stok'
-                    ? 'Sheet Aktual & Safety (TAHUN, SEKTOR, PRODUK, PROVINSI, JAN–DES).'
-                    : activeTab === 'Korporasi'
-                      ? 'Sheet Realisasi & Alokasi (TAHUN, PRODUK, PASAR, JAN–DES).'
-                      : activeTab === 'Distribusi'
-                        ? 'Sheet Truk & Kapal (TAHUN, SEKTOR, PRODUK, KEMASAN, PROVINSI, JAN–DES).'
-                        : activeTab === 'Lini 1'
-                          ? 'Kolom PERIODE, PRODUK, PRODUKSI, CURAH, SUBSIDI, dan NON_SUBSIDI.'
-                          : 'Kolom TAHUN, PRODUK, WILAYAH_PASAR, dan JAN–DES.'}{' '}
-                Sel kosong tidak menimpa data lama.
+                <span className="font-bold">Khusus Template {activeTab}:</span> Sel kosong tidak menimpa data lama dan bebas memakai (.) atau (,) untuk desimal.
               </span>
             </div>
 
