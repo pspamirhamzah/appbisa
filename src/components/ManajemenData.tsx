@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react'
 import * as XLSX from 'xlsx'
@@ -2573,10 +2574,10 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
       )}
 
       {/* MODAL EDIT BARIS (DARI TABEL DAFTAR) */}
-      {editingRow && (
+      {editingRow && createPortal(
         <div
           onClick={(e) => { if (e.target === e.currentTarget && !saving) setEditingRow(null) }}
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-transparent p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/5 p-4 backdrop-blur-xs"
         >
           <form
             onSubmit={handleSaveEdit}
@@ -2804,7 +2805,8 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {toast && (
