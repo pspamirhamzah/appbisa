@@ -3458,9 +3458,9 @@ export default function ModulOperasional({
                                                     : distTab === 'KAPAL'
                                                       ? 'Via Kapal'
                                                       : distTab === 'INBAG'
-                                                        ? 'Kemasan Inbag'
+                                                        ? 'Inbag'
                                                         : distTab === 'CURAH'
-                                                          ? 'Kemasan Curah'
+                                                          ? 'Curah'
                                                           : 'Total'}:{' '}
                                                 <strong className="text-[#204473]">
                                                     {fmt(
