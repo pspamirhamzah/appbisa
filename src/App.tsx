@@ -1743,7 +1743,7 @@ async function loadDashboardData() {
           background-size: 200% 100%;
         }
         .appbisa-enter {
-          animation: appbisaFadeUp 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+          animation: appbisaFadeUp 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
         }
         .appbisa-delay-1 { animation-delay: 40ms; }
         .appbisa-delay-2 { animation-delay: 80ms; }
