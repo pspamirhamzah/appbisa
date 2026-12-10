@@ -489,7 +489,6 @@ function ModulInteractiveButton({
     text,
     icon,
     className = '',
-    dotClass = 'bg-[#204473]',
     fillClass = 'bg-[#204473]',
     ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -503,19 +502,18 @@ function ModulInteractiveButton({
             className={`group relative hidden cursor-pointer items-center justify-center overflow-hidden rounded-full border px-4 py-2 text-xs font-semibold transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40 sm:inline-flex ${className}`}
             {...props}
         >
-            <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute left-1/2 top-1/2 aspect-square w-[145%] -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full opacity-0 transition-[transform,opacity] duration-300 ease-out will-change-transform group-hover:scale-100 group-hover:opacity-100 group-active:scale-100 group-active:opacity-100 ${fillClass}`}
-            />
-            <span className="relative z-10 inline-flex items-center gap-2 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-6 group-hover:opacity-0 group-active:translate-x-6 group-active:opacity-0">
-                <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
+            <span className="relative z-10 inline-flex items-center gap-1.5 pl-3 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-8 group-hover:opacity-0 group-active:translate-x-8 group-active:opacity-0">
                 {icon}
                 <span>{text}</span>
             </span>
-            <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 text-white -translate-x-5 opacity-0 transition-[transform,opacity] duration-250 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-active:translate-x-0 group-active:opacity-100">
+            <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 text-white -translate-x-8 opacity-0 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-0 group-hover:opacity-100 group-active:translate-x-0 group-active:opacity-100">
                 <span>{text}</span>
                 <ArrowRight size={14} />
             </span>
+            <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute left-3 top-1/2 h-1.5 w-1.5 -translate-y-1/2 scale-100 rounded-full transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform group-hover:scale-[45] group-active:scale-[45] ${fillClass}`}
+            />
         </button>
     )
 }
