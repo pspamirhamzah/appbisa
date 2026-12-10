@@ -2574,10 +2574,13 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
 
       {/* MODAL EDIT BARIS (DARI TABEL DAFTAR) */}
       {editingRow && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+        <div
+          onClick={(e) => { if (e.target === e.currentTarget && !saving) setEditingRow(null) }}
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-transparent p-4"
+        >
           <form
             onSubmit={handleSaveEdit}
-            className="appbisa-modal w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"
+            className="appbisa-modal max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-6 shadow-lg shadow-slate-900/10"
           >
             <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-base font-bold text-slate-900">Edit Data {activeTab}</h3>
