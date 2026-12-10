@@ -6,7 +6,6 @@ import {
     AlertCircle,
     ArrowDown,
     ArrowDownRight,
-    ArrowRight,
     ArrowUp,
     ArrowUpDown,
     ArrowUpRight,
@@ -482,39 +481,6 @@ function ModulKpiMiniVisual({
                 />
             ))}
         </div>
-    )
-}
-
-function ModulInteractiveButton({
-    text,
-    icon,
-    className = '',
-    fillClass = 'bg-[#204473]',
-    ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-    text: string
-    icon?: React.ReactNode
-    dotClass?: string
-    fillClass?: string
-}) {
-    return (
-        <button
-            className={`group relative hidden cursor-pointer items-center justify-center overflow-hidden rounded-full border px-4 py-2 text-xs font-semibold transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40 sm:inline-flex ${className}`}
-            {...props}
-        >
-            <span className="relative z-10 inline-flex items-center gap-1.5 pl-3 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-8 group-hover:opacity-0 group-active:translate-x-8 group-active:opacity-0">
-                {icon}
-                <span>{text}</span>
-            </span>
-            <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 text-white -translate-x-8 opacity-0 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-0 group-hover:opacity-100 group-active:translate-x-0 group-active:opacity-100">
-                <span>{text}</span>
-                <ArrowRight size={14} />
-            </span>
-            <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute left-3 top-1/2 h-1.5 w-1.5 -translate-y-1/2 scale-100 rounded-full transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform group-hover:scale-[45] group-active:scale-[45] ${fillClass}`}
-            />
-        </button>
     )
 }
 
@@ -3500,22 +3466,21 @@ export default function ModulOperasional({
                                 />
                             )}
 
-                            <ModulInteractiveButton
+                            <button
                                 type="button"
                                 aria-label="Export Excel"
                                 title="Export Excel (.xlsx)"
-                                text="Export Excel"
-                                icon={<Download size={14} />}
                                 onClick={handleExportExcel}
                                 disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : modul === 'Stok' ? stockMatrix.rows.length === 0 : modul === 'Distribusi' ? distMatrix.rows.length === 0 : modul === 'Lini 1' ? lini1Matrix.totalProduksi === 0 && lini1Matrix.grandPengeluaran === 0 : hargaMatrix.rows.length === 0}
-                                dotClass={isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}
-                                fillClass={isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}
-                                className={
+                                className={`hidden cursor-pointer items-center gap-1.5 border px-3.5 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 sm:inline-flex ${
                                     isEditorial
-                                        ? 'border-black/[0.12] bg-[#fcfcfb] text-[#121212]'
-                                        : 'border-slate-200 bg-white text-slate-700'
-                                }
-                            />
+                                        ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
+                                        : 'rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                }`}
+                            >
+                                <Download size={14} />
+                                <span>Export Excel</span>
+                            </button>
                         </div>
                     </div>
 
