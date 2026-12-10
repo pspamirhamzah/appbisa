@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
     AlertCircle, CheckCircle2, KeyRound, LoaderCircle, Plus,
@@ -356,8 +357,8 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                 )}
             </section>
 
-            {modalOpen && (
-                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-transparent p-0 sm:items-center sm:p-4">
+            {modalOpen && createPortal(
+                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-900/5 p-0 backdrop-blur-xs sm:items-center sm:p-4">
                     <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-slate-200/90 bg-white shadow-lg shadow-slate-900/10 sm:rounded-2xl">
                         <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div className="flex items-center gap-2 font-bold text-slate-900">
@@ -426,11 +427,12 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                             </div>
                         </form>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
-            {accessTarget && (
-                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-transparent p-0 sm:items-center sm:p-4">
+            {accessTarget && createPortal(
+                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-900/5 p-0 backdrop-blur-xs sm:items-center sm:p-4">
                     <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-slate-200/90 bg-white shadow-lg shadow-slate-900/10 sm:rounded-2xl">
                         <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div className="flex items-center gap-2 font-bold text-slate-900">
@@ -503,11 +505,12 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                             </div>
                         </form>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
-            {resetTarget && (
-                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-transparent p-0 sm:items-center sm:p-4">
+            {resetTarget && createPortal(
+                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-900/5 p-0 backdrop-blur-xs sm:items-center sm:p-4">
                     <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-sm flex-col overflow-hidden rounded-t-2xl border border-slate-200/90 bg-white shadow-lg shadow-slate-900/10 sm:rounded-2xl">
                         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div className="font-bold text-slate-900">Reset Password @{resetTarget.username}</div>
@@ -523,7 +526,8 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                             </div>
                         </form>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     )
