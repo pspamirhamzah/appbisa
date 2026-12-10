@@ -287,7 +287,7 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
   const [produkId, setProdukId] = useState('PRD001')
   const [jenisData, setJenisData] = useState<'REALISASI' | 'ALOKASI'>('REALISASI')
   const [jenisStok, setJenisStok] = useState('AKTUAL')
-  const [kemasan, setKemasan] = useState('KANTONG')
+  const [kemasan, setKemasan] = useState('INBAG')
   const [transportasi, setTransportasi] = useState('TRUK')
   const [hargaProduk, setHargaProduk] = useState('UREA')
 
@@ -594,7 +594,7 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
           txt(r.PERIODE) === periode &&
           txt(r.SEKTOR_ID) === sektorId &&
           txt(r.PRODUK_ID) === produkId &&
-          txt(r.KEMASAN).toUpperCase() === kemasan.toUpperCase() &&
+          (txt(r.KEMASAN).toUpperCase() === 'CURAH' ? 'CURAH' : 'INBAG') === kemasan.toUpperCase() &&
           txt(r.TRANSPORTASI).toUpperCase() === transportasi.toUpperCase()
         ) {
           map[txt(r.WILAYAH_ID)] = r
@@ -835,8 +835,11 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
           getProductsForSector(secId).forEach((prod) => {
             const pId = txt(prod.PRODUK_ID)
             const pLabel = txt(prod.NAMA_PRODUK) || pId
-            getRegionsForScope('Distribusi', secId, pId).forEach((prov) => {
-              aoa.push([targetYear, secLabel, pLabel, 'INBAG', prov, ...EXCEL_MONTHS.map(() => '')])
+            const distProvs = getRegionsForScope('Distribusi', secId, pId)
+            ;['INBAG', 'CURAH'].forEach((kemOpt) => {
+              distProvs.forEach((prov) => {
+                aoa.push([targetYear, secLabel, pLabel, kemOpt, prov, ...EXCEL_MONTHS.map(() => '')])
+              })
             })
           })
         })
@@ -1038,7 +1041,8 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
               }
             }
 
-            const rowKemasan = idxKemasan >= 0 && txt(row[idxKemasan]) ? txt(row[idxKemasan]).toUpperCase() : kemasan
+            const rawKem = idxKemasan >= 0 && txt(row[idxKemasan]) ? txt(row[idxKemasan]).toUpperCase() : kemasan
+            const rowKemasan = rawKem === 'KANTONG' ? 'INBAG' : rawKem
             const rowHasSafety =
               rowSektorId === 'SEC001' ||
               rowsByTab.Stok.some(
@@ -1367,7 +1371,7 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
       JENIS_DATA: txt(row.JENIS_DATA) || 'REALISASI',
       JENIS_STOK: txt(row.JENIS_STOK) || 'AKTUAL',
       PASAR: txt(row.PASAR),
-      KEMASAN: txt(row.KEMASAN) || 'KANTONG',
+      KEMASAN: txt(row.KEMASAN).toUpperCase() === 'CURAH' ? 'CURAH' : 'INBAG',
       TRANSPORTASI: txt(row.TRANSPORTASI) || 'TRUK',
       PRODUK: txt(row.PRODUK) || 'UREA',
       WILAYAH_PASAR: txt(row.WILAYAH_PASAR),
@@ -2090,7 +2094,7 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
                       onChange={(e) => setKemasan(e.target.value)}
                       className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
                     >
-                      <option value="KANTONG">KANTONG</option>
+                      <option value="INBAG">INBAG</option>
                       <option value="CURAH">CURAH</option>
                     </select>
                     <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -2609,11 +2613,11 @@ export default function ManajemenData({ allowedTabs }: { allowedTabs?: TabName[]
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-600">Kemasan</label>
                     <select
-                      value={editForm.KEMASAN ?? 'KANTONG'}
+                      value={editForm.KEMASAN ?? 'INBAG'}
                       onChange={(e) => setEditForm((f) => ({ ...f, KEMASAN: e.target.value }))}
                       className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
                     >
-                      <option value="KANTONG">KANTONG</option>
+                      <option value="INBAG">INBAG</option>
                       <option value="CURAH">CURAH</option>
                     </select>
                   </div>
