@@ -202,15 +202,15 @@ function InteractiveHoverButton({
           <span className="relative z-10 flex items-center justify-center gap-2.5">
             <span
               aria-hidden="true"
-              className={`pointer-events-none h-2 w-2 rounded-full transition-transform duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] will-change-transform group-hover:scale-[60] group-active:scale-[60] ${fillClass}`}
+              className={`pointer-events-none h-2 w-2 rounded-full transition-transform duration-[420ms] ease-[cubic-bezier(0.25,1,0.5,1)] will-change-transform group-hover:scale-[30] group-active:scale-[30] ${fillClass}`}
             />
-            <span className="relative z-10 inline-flex items-center gap-2 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] group-hover:translate-x-12 group-hover:opacity-0 group-active:translate-x-12 group-active:opacity-0">
+            <span className="relative z-10 inline-flex items-center gap-2 transition-[transform,opacity] duration-300 ease-out group-hover:translate-x-8 group-hover:opacity-0 group-active:translate-x-8 group-active:opacity-0">
               {icon}
               <span>{text}</span>
             </span>
           </span>
           <span
-            className={`pointer-events-none absolute inset-0 z-20 flex translate-x-12 items-center justify-center gap-2 opacity-0 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] group-hover:translate-x-0 group-hover:opacity-100 group-active:translate-x-0 group-active:opacity-100 ${hoverTextClass}`}
+            className={`pointer-events-none absolute inset-0 z-20 flex translate-x-8 items-center justify-center gap-2 opacity-0 transition-[transform,opacity] duration-300 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-hover:delay-75 group-active:translate-x-0 group-active:opacity-100 ${hoverTextClass}`}
           >
             <span>{text}</span>
             <ArrowRight size={15} />
