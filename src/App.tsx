@@ -211,7 +211,7 @@ function InteractiveHoverButton({
           </span>
           <span
             aria-hidden="true"
-            className={`pointer-events-none absolute left-[36%] top-1/2 h-2 w-2 -translate-y-1/2 scale-100 rounded-full transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform group-hover:scale-[75] group-active:scale-[75] ${fillClass}`}
+            className={`pointer-events-none absolute left-[24%] top-1/2 h-2 w-2 -translate-y-1/2 scale-100 rounded-full transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform group-hover:scale-[45] group-active:scale-[45] ${fillClass}`}
           />
         </>
       )}
@@ -1645,16 +1645,18 @@ async function loadDashboardData() {
                 </div>
               )}
 
-              <InteractiveHoverButton
-                type="submit"
-                text="Masuk"
-                loading={loginLoading}
-                loadingText="Memproses Login..."
-                disabled={!loginUsername.trim() || !loginPassword}
-                fillClass="bg-[#204473]"
-                hoverTextClass="text-white"
-                className="w-full border border-[#25A6D9]/40 bg-[#25A6D9]/10 py-3.5 text-sm text-[#204473] shadow-xs hover:border-[#204473]"
-              />
+              <div className="flex justify-center pt-1">
+                <InteractiveHoverButton
+                  type="submit"
+                  text="Masuk"
+                  loading={loginLoading}
+                  loadingText="Memproses..."
+                  disabled={!loginUsername.trim() || !loginPassword}
+                  fillClass="bg-[#204473]"
+                  hoverTextClass="text-white"
+                  className="w-40 border border-[#25A6D9]/40 bg-[#25A6D9]/10 py-3 text-sm text-[#204473] shadow-xs hover:border-[#204473]"
+                />
+              </div>
             </form>
 
             <div className="mt-8 border-t border-slate-100 pt-5 text-center text-[11px] text-slate-400">
