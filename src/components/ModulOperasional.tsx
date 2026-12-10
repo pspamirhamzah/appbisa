@@ -1,4 +1,4 @@
-import { type SyntheticEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type MouseEvent as ReactMouseEvent, type SyntheticEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import * as XLSX from 'xlsx'
 import {
@@ -628,6 +628,7 @@ export default function ModulOperasional({
         kemasan?: string
         transportasi?: 'TRUK' | 'KAPAL'
         lini1Field?: 'PRODUKSI' | 'CURAH' | 'SUBSIDI' | 'NON_SUBSIDI'
+        anchorRect?: { top: number; bottom: number; left: number; right: number }
     } | null>(null)
     const [editTonase, setEditTonase] = useState('')
     const [editSaving, setEditSaving] = useState(false)
@@ -2869,8 +2870,10 @@ export default function ModulOperasional({
         monthIdx: number,
         currentVal: number,
         recordId: string,
+        anchorEl?: HTMLElement | null,
     ) {
         if (!canInlineEdit) return
+        const rect = anchorEl?.getBoundingClientRect()
         setEditError('')
         setEditTonase(currentVal > 0 ? String(currentVal) : '')
         setEditingCell({
@@ -2883,6 +2886,9 @@ export default function ModulOperasional({
             kemasan: distTab === 'CURAH' ? 'CURAH' : distTab === 'INBAG' ? 'INBAG' : row.kemasan || 'INBAG',
             transportasi: distTab === 'KAPAL' ? 'KAPAL' : 'TRUK',
             lini1Field: row.lini1Field,
+            anchorRect: rect
+                ? { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right }
+                : undefined,
         })
     }
 
@@ -3719,12 +3725,13 @@ export default function ModulOperasional({
                                                                     key={m}
                                                                     type="button"
                                                                     disabled={!canInlineEdit}
-                                                                    onClick={() =>
+                                                                    onClick={(e: ReactMouseEvent<HTMLElement>) =>
                                                                         openCellEdit(
                                                                             row,
                                                                             idx,
                                                                             stockTab === 'AKTUAL' ? row.aktual[idx] : row.safety[idx],
                                                                             stockTab === 'AKTUAL' ? row.aktualIds[idx] : row.safetyIds[idx],
+                                                                            e.currentTarget,
                                                                         )
                                                                     }
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${
@@ -3818,13 +3825,14 @@ export default function ModulOperasional({
                                                     return (
                                                         <td
                                                             key={m}
-                                                            onClick={() =>
+                                                            onClick={(e: ReactMouseEvent<HTMLElement>) =>
                                                                 canInlineEdit &&
                                                                 openCellEdit(
                                                                     row,
                                                                     idx,
                                                                     stockTab === 'AKTUAL' ? row.aktual[idx] : row.safety[idx],
                                                                     stockTab === 'AKTUAL' ? row.aktualIds[idx] : row.safetyIds[idx],
+                                                                    e.currentTarget,
                                                                 )
                                                             }
                                                             title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
@@ -4033,7 +4041,7 @@ export default function ModulOperasional({
                                                                     key={m}
                                                                     type="button"
                                                                     disabled={!canInlineEdit}
-                                                                    onClick={() => openCellEdit(row, idx, salesTab === 'REALISASI' ? row.realisasi[idx] : row.alokasi[idx], salesTab === 'REALISASI' ? row.realisasiIds[idx] : row.alokasiIds[idx])}
+                                                                    onClick={(e: ReactMouseEvent<HTMLElement>) => openCellEdit(row, idx, salesTab === 'REALISASI' ? row.realisasi[idx] : row.alokasi[idx], salesTab === 'REALISASI' ? row.realisasiIds[idx] : row.alokasiIds[idx], e.currentTarget)}
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${
                                                                         canInlineEdit
                                                                             ? 'cursor-pointer hover:border-emerald-300 hover:bg-emerald-50/50 active:scale-95'
@@ -4121,7 +4129,7 @@ export default function ModulOperasional({
                                                     return (
                                                         <td
                                                             key={m}
-                                                            onClick={() => canInlineEdit && openCellEdit(row, idx, salesTab === 'REALISASI' ? row.realisasi[idx] : row.alokasi[idx], salesTab === 'REALISASI' ? row.realisasiIds[idx] : row.alokasiIds[idx])}
+                                                            onClick={(e: ReactMouseEvent<HTMLElement>) => canInlineEdit && openCellEdit(row, idx, salesTab === 'REALISASI' ? row.realisasi[idx] : row.alokasi[idx], salesTab === 'REALISASI' ? row.realisasiIds[idx] : row.alokasiIds[idx], e.currentTarget)}
                                                             title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
                                                             className={`px-2.5 py-3 text-right tabular-nums transition ${
                                                                 isEmpty ? 'text-slate-300' : 'font-medium text-slate-700'
@@ -4320,12 +4328,13 @@ export default function ModulOperasional({
                                                                         key={m}
                                                                         type="button"
                                                                         disabled={!canInlineEdit}
-                                                                        onClick={() =>
+                                                                        onClick={(e: ReactMouseEvent<HTMLElement>) =>
                                                                             openCellEdit(
                                                                                 { label: row.label, wilayahId: row.wilayahId, kemasan: kem },
                                                                                 idx,
                                                                                 arr[idx],
                                                                                 recId,
+                                                                                e.currentTarget,
                                                                             )
                                                                         }
                                                                         className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${
@@ -4432,13 +4441,14 @@ export default function ModulOperasional({
                                                         return (
                                                             <td
                                                                 key={m}
-                                                                onClick={() =>
+                                                                onClick={(e: ReactMouseEvent<HTMLElement>) =>
                                                                     canInlineEdit &&
                                                                     openCellEdit(
                                                                         { label: row.label, wilayahId: row.wilayahId, kemasan: kem },
                                                                         idx,
                                                                         arr[idx],
                                                                         recId,
+                                                                        e.currentTarget,
                                                                     )
                                                                 }
                                                                 title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
@@ -4569,12 +4579,13 @@ export default function ModulOperasional({
                                                                     key={m}
                                                                     type="button"
                                                                     disabled={!canInlineEdit}
-                                                                    onClick={() =>
+                                                                    onClick={(e: ReactMouseEvent<HTMLElement>) =>
                                                                         openCellEdit(
                                                                             { label: row.label, wilayahId: '', lini1Field: row.key },
                                                                             idx,
                                                                             v,
                                                                             lini1Matrix.recordIds[idx],
+                                                                            e.currentTarget,
                                                                         )
                                                                     }
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${
@@ -4637,13 +4648,14 @@ export default function ModulOperasional({
                                                         return (
                                                             <td
                                                                 key={m}
-                                                                onClick={() =>
+                                                                onClick={(e: ReactMouseEvent<HTMLElement>) =>
                                                                     canInlineEdit &&
                                                                     openCellEdit(
                                                                         { label: row.label, wilayahId: '', lini1Field: row.key },
                                                                         idx,
                                                                         v,
                                                                         lini1Matrix.recordIds[idx],
+                                                                        e.currentTarget,
                                                                     )
                                                                 }
                                                                 title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
@@ -4749,12 +4761,13 @@ export default function ModulOperasional({
                                                                     key={m}
                                                                     type="button"
                                                                     disabled={!canInlineEdit}
-                                                                    onClick={() =>
+                                                                    onClick={(e: ReactMouseEvent<HTMLElement>) =>
                                                                         openCellEdit(
                                                                             { label: row.label, wilayahId: '', pasar: row.label },
                                                                             idx,
                                                                             curr ?? 0,
                                                                             row.recordIds[idx],
+                                                                            e.currentTarget,
                                                                         )
                                                                     }
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${
@@ -4845,13 +4858,14 @@ export default function ModulOperasional({
                                                     return (
                                                         <td
                                                             key={m}
-                                                            onClick={() =>
+                                                            onClick={(e: ReactMouseEvent<HTMLElement>) =>
                                                                 canInlineEdit &&
                                                                 openCellEdit(
                                                                     { label: row.label, wilayahId: '', pasar: row.label },
                                                                     idx,
                                                                     curr ?? 0,
                                                                     row.recordIds[idx],
+                                                                    e.currentTarget,
                                                                 )
                                                             }
                                                             title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
@@ -4925,14 +4939,31 @@ export default function ModulOperasional({
             )}
 
             {/* Modal Edit Cepat Sel Penjualan (Khusus ADMIN) */}
-            {editingCell && (
+            {editingCell && createPortal((() => {
+                const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 640
+                const rect = editingCell.anchorRect
+                const cardW = 360
+                const cardH = modul === 'Distribusi' ? 350 : 280
+                let desktopStyle: { top: number; left: number } | undefined
+                if (isDesktop && rect && typeof window !== 'undefined') {
+                    const left = Math.min(Math.max(12, rect.left), window.innerWidth - cardW - 12)
+                    const fitsBelow = rect.bottom + 8 + cardH <= window.innerHeight - 12
+                    const top = fitsBelow
+                        ? rect.bottom + 8
+                        : Math.max(12, Math.min(rect.top - cardH - 8, window.innerHeight - cardH - 12))
+                    desktopStyle = { top, left }
+                }
+                return (
                 <div
                     onClick={(e) => { if (e.target === e.currentTarget && !editSaving) setEditingCell(null) }}
-                    className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-transparent p-4"
+                    className="fixed inset-0 z-[120] flex items-end justify-center overflow-y-auto bg-slate-900/5 p-3 pb-5 backdrop-blur-xs sm:block sm:p-0"
                 >
                     <form
                         onSubmit={handleSaveCellEdit}
-                        className="appbisa-modal max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-5 shadow-lg shadow-slate-900/10"
+                        style={desktopStyle ? { position: 'fixed', top: desktopStyle.top, left: desktopStyle.left, width: cardW } : undefined}
+                        className={`appbisa-modal max-h-[88dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-5 shadow-lg shadow-slate-900/10 ${
+                            desktopStyle ? '' : 'sm:mx-auto sm:mt-24'
+                        }`}
                     >
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <div>
@@ -5061,7 +5092,8 @@ export default function ModulOperasional({
                         </div>
                     </form>
                 </div>
-            )}
+                )
+            })(), document.body)}
 
             {toast && (
                 <div className="appbisa-toast fixed bottom-5 right-5 z-[110] flex max-w-sm items-center gap-2.5 rounded-2xl border border-[#55A63F]/30 bg-white px-4 py-3 text-xs font-semibold text-slate-800 shadow-xl">
