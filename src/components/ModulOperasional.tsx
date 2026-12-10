@@ -4926,10 +4926,13 @@ export default function ModulOperasional({
 
             {/* Modal Edit Cepat Sel Penjualan (Khusus ADMIN) */}
             {editingCell && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 sm:bg-slate-950/50 sm:backdrop-blur-xs">
+                <div
+                    onClick={(e) => { if (e.target === e.currentTarget && !savingCell) setEditingCell(null) }}
+                    className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-transparent p-4"
+                >
                     <form
                         onSubmit={handleSaveCellEdit}
-                        className="appbisa-modal w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
+                        className="appbisa-modal max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-5 shadow-lg shadow-slate-900/10"
                     >
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <div>
@@ -5022,7 +5025,6 @@ export default function ModulOperasional({
                             <input
                                 type="text"
                                 inputMode="decimal"
-                                autoFocus
                                 value={editTonase}
                                 onChange={(e) => {
                                     const v = e.target.value.replace(/[^0-9.,]/g, '')
