@@ -10,6 +10,7 @@ export interface LocalAiLastContext {
 export interface LocalAiReply {
   headline: string
   metrics?: Array<{ label: string; value: string; sub?: string }>
+  productGroups?: Array<{ title: string; metrics: Array<{ label: string; value: string; sub?: string }> }>
   bullets?: string[]
   notes?: Array<{ kategori: string; periode: string; text: string; meta: string }>
   sources: string[]
@@ -217,7 +218,15 @@ export function formatReplyForWhatsApp(reply: LocalAiReply, question?: string): 
   const lines: string[] = []
   if (question) lines.push(`Pertanyaan: ${cleanMd(question)}`)
   lines.push(cleanMd(reply.headline))
-  if (reply.metrics && reply.metrics.length > 0) {
+  if (reply.productGroups && reply.productGroups.length > 0) {
+    lines.push('')
+    for (const pg of reply.productGroups) {
+      lines.push(`[${pg.title}]`)
+      for (const m of pg.metrics) {
+        lines.push(`• ${m.label}: ${m.value}`)
+      }
+    }
+  } else if (reply.metrics && reply.metrics.length > 0) {
     lines.push('')
     for (const m of reply.metrics) lines.push(`• ${m.label}: ${m.value}`)
   }
@@ -275,12 +284,17 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     'kalau', 'bagaimana', 'gimana', 'stoknya', 'kuotanya', 'realisasinya', 'distribusinya', 'sarannya', 'harganya', 'itu', 'tersebut',
   ])
   const nowDate = new Date()
-  let qYear = yearsMentioned[0] || activeYear
+  const currentCalendarYear = String(nowDate.getFullYear())
+  const hasCurrentYearData = [...salesData, ...stockData, ...korporasiData, ...distribusiData, ...lini1Data, ...hargaGlobalData].some(
+    (r) => yearOf(r.PERIODE) === currentCalendarYear,
+  )
+  const defaultYear = hasCurrentYearData ? currentCalendarYear : activeYear
+  let qYear = yearsMentioned[0] || defaultYear
   if (yearsMentioned.length === 0) {
     if (hasAny(['tahun lalu', 'tahun kemarin', 'thn lalu'])) {
-      qYear = String(Number(activeYear || nowDate.getFullYear()) - 1)
+      qYear = String(Number(defaultYear || nowDate.getFullYear()) - 1)
     } else if (hasAny(['tahun ini', 'thn ini'])) {
-      qYear = String(nowDate.getFullYear())
+      qYear = currentCalendarYear
     }
   }
 
@@ -1590,13 +1604,36 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     }
     detailBullets.push(...formatTransitionBullets([qYear]))
 
+    const activeProdList = prodList.filter((pr) => pr.alok > 0 || pr.real > 0)
+    const showPerProductCards = filteredSales.length > 0 && matchedProductIds.size === 0 && !isRanking && activeProdList.length > 0
+    const productGroups = showPerProductCards
+      ? activeProdList.slice(0, 4).map((pr) => {
+          const pSisa = pr.alok - pr.real
+          const pPct = pr.alok > 0 ? (pr.real / pr.alok) * 100 : 0
+          const pSisaAlok = pr.alok === 0 && pr.real > 0
+          return {
+            title: toTitle(pr.name),
+            metrics: [
+              { label: 'Kuota / Alokasi', value: `${fmt(pr.alok)} ton` },
+              { label: 'Realisasi', value: `${fmt(pr.real)} ton` },
+              pSisa < 0
+                ? { label: 'Kelebihan', value: `+${fmt(Math.abs(pSisa))} ton` }
+                : { label: 'Sisa Kuota', value: `${fmt(pSisa)} ton` },
+              { label: 'Capaian', value: pSisaAlok ? 'Sisa Alokasi' : fmtPct(pPct) },
+            ],
+          }
+        })
+      : undefined
+
     const headline =
       filteredSales.length > 0
         ? isRanking && !matchedRegion
-          ? `Peringkat ${isLowest ? 'capaian terendah' : 'capaian tertinggi'} ${scopeLabel || qYear} (Total Realisasi ${fmt(totalReal)} ton dari Kuota ${fmt(totalAlok)} ton):`
-          : isSisaAlokasiOnly
-            ? `${scopeLabel || `Penjualan ${qYear}`}: Realisasi penyaluran tercatat ${fmt(totalReal)} ton (penyaluran sisa alokasi).`
-            : `${scopeLabel || `Penjualan ${qYear}`}: Kuota/Alokasi tercatat ${fmt(totalAlok)} ton dengan Realisasi ${fmt(totalReal)} ton (${fmtPct(pct)}).`
+          ? `Peringkat ${isLowest ? 'capaian terendah' : 'capaian tertinggi'} ${scopeLabel || qYear}:`
+          : showPerProductCards
+            ? `Rincian ${scopeLabel || `Alokasi & Realisasi ${qYear}`} per produk (${activeProdList.length} produk):`
+            : isSisaAlokasiOnly
+              ? `${scopeLabel || `Penjualan ${qYear}`}: Realisasi penyaluran tercatat ${fmt(totalReal)} ton (penyaluran sisa alokasi).`
+              : `${scopeLabel || `Penjualan ${qYear}`}: Kuota/Alokasi tercatat ${fmt(totalAlok)} ton dengan Realisasi ${fmt(totalReal)} ton (${fmtPct(pct)}).`
         : regionTransCheck && regionTransCheck.reason
           ? `Tidak ada data penyaluran untuk ${scopeLabel || qYear} karena ${toTitle(matchedRegion!.name)} ${regionTransCheck.reason}.`
           : `Belum ada angka penjualan/alokasi untuk ${scopeLabel || qYear}.`
@@ -1610,7 +1647,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     return withCtx({
       headline,
       metrics:
-        filteredSales.length > 0
+        filteredSales.length > 0 && !showPerProductCards
           ? [
               { label: 'Kuota / Alokasi', value: `${fmt(totalAlok)} ton` },
               { label: 'Realisasi', value: `${fmt(totalReal)} ton` },
@@ -1620,6 +1657,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
               { label: 'Capaian', value: isSisaAlokasiOnly ? 'Sisa Alokasi' : fmtPct(pct) },
             ]
           : undefined,
+      productGroups,
       bullets: isRanking && !matchedRegion ? provSorted : detailBullets,
       notes: scoredNotes,
       sources: [
