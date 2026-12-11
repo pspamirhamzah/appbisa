@@ -34,7 +34,7 @@ import {
     Warehouse,
     X,
 } from 'lucide-react'
-import { batchSaveClosing, createInfoAI, type DataRecord, type DataTabPermission } from '../lib/api'
+import { batchSaveClosing, createInfoAI, type DataRecord, type DataTabPermission, type RegionTransitionRule } from '../lib/api'
 import { answerLocalAi as runLocalAi, formatReplyForWhatsApp, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from '../lib/localAi'
 
 export type ModulType =
@@ -69,6 +69,7 @@ interface ModulOperasionalProps {
     sectors: DataRecord[]
     products: DataRecord[]
     regions: DataRecord[]
+    regionTransitions?: RegionTransitionRule[]
 }
 
 function GeminiStarIcon({ size = 18, className = '' }: { size?: number; className?: string }) {
@@ -620,6 +621,7 @@ export default function ModulOperasional({
     sectors,
     products,
     regions,
+    regionTransitions = [],
 }: ModulOperasionalProps) {
     const isDark = colorMode === 'dark'
     const isEditorial = chartTheme === 'klasik'
@@ -815,6 +817,7 @@ export default function ModulOperasional({
             products,
             regions,
             activeYear,
+            regionTransitions,
             lastContext: lastAssistant?.reply?.resolvedContext,
         })
     }
