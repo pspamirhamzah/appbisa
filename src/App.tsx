@@ -674,10 +674,12 @@ function applyDashboardChartTheme(
     animation: chartAnimation,
     tooltip: {
       ...option.tooltip,
+      confine: true,
       backgroundColor: isEditorial ? '#111111' : (isDark ? '#0f172a' : '#ffffff'),
       borderColor: isEditorial ? '#27272a' : (isDark ? 'rgba(148,163,184,0.25)' : '#e2e8f0'),
       borderRadius: isEditorial ? 12 : 8,
       textStyle: { color: isEditorial ? '#ffffff' : (isDark ? '#f1f5f9' : '#0f172a'), fontSize: 12 },
+      extraCssText: `${option.tooltip?.extraCssText ? `${option.tooltip.extraCssText}; ` : ''}z-index: 20 !important;`,
     },
     legend: option.legend
       ? { ...option.legend, textStyle: { ...option.legend.textStyle, color: axisLabelColor } }
