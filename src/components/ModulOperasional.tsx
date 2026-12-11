@@ -84,8 +84,8 @@ function MarqueePromptChip({
   const isLong = label.length > 26
   const cls =
     variant === 'followup'
-      ? 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/55 bg-[#F2CE16]/14 px-2.5 py-1 text-[11px] font-semibold leading-tight text-[#204473] transition hover:bg-[#F2CE16]/25 active:scale-95'
-      : 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/45 bg-[#F2CE16]/10 px-2.5 py-1 text-[11px] font-semibold leading-tight text-[#204473] transition hover:border-[#F2CE16]/70 hover:bg-[#F2CE16]/22 active:scale-95'
+      ? 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/55 bg-[#F2CE16]/14 px-3 py-1 text-xs font-semibold leading-tight text-[#204473] transition hover:bg-[#F2CE16]/25 active:scale-95'
+      : 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/45 bg-[#F2CE16]/10 px-3 py-1 text-xs font-semibold leading-tight text-[#204473] transition hover:border-[#F2CE16]/70 hover:bg-[#F2CE16]/22 active:scale-95'
   return (
     <button type="button" onClick={onClick} className={cls}>
       <span className={isLong ? 'appbisa-marquee-run inline-block whitespace-nowrap' : 'block whitespace-nowrap'}>
@@ -3738,7 +3738,7 @@ export default function ModulOperasional({
                                         const el = e.currentTarget
                                         setAiShowScrollDown(el.scrollHeight - el.scrollTop - el.clientHeight > 72)
                                     }}
-                                    className="max-h-[55dvh] min-h-[250px] space-y-4 overflow-y-auto p-3.5 sm:p-5"
+                                    className="max-h-[55dvh] min-h-[250px] space-y-4 overflow-y-auto overscroll-contain p-3.5 sm:p-5"
                                 >
                                     {aiMessages.length === 0 ? (
                                         <div className="space-y-3.5">
