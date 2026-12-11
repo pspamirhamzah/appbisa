@@ -30,6 +30,7 @@ import {
   TrendingUp,
   AlertCircle,
   Check,
+  Copy,
   Moon,
   Palette,
   Square,
@@ -57,7 +58,7 @@ import ManajemenData from './components/ManajemenData'
 import ModulOperasional, { type ModulType, type ChartTheme, type ColorMode } from './components/ModulOperasional'
 import LogAktivitas from './components/LogAktivitas'
 import Pengaturan from './components/Pengaturan'
-import { answerLocalAi, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from './lib/localAi'
+import { answerLocalAi, formatReplyForWhatsApp, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from './lib/localAi'
 
 function GeminiStarIcon({ size = 18, className = '' }: { size?: number; className?: string }) {
   return (
@@ -765,6 +766,7 @@ function App() {
   const [aiDrawerInput, setAiDrawerInput] = useState('')
   const [aiDrawerThinking, setAiDrawerThinking] = useState(false)
   const [aiDrawerMessages, setAiDrawerMessages] = useState<LocalAiMessage[]>([])
+  const [aiDrawerCopiedId, setAiDrawerCopiedId] = useState<string | null>(null)
   const aiDrawerEndRef = useRef<HTMLDivElement | null>(null)
   const [aiDrawerListening, setAiDrawerListening] = useState(false)
   const [aiDrawerVoiceError, setAiDrawerVoiceError] = useState('')
@@ -993,6 +995,7 @@ async function loadDashboardData() {
     setAiDrawerInput('')
     setAiDrawerThinking(true)
     setTimeout(() => {
+      const lastAssistant = [...aiDrawerMessages].reverse().find((m) => m.role === 'assistant' && m.reply?.resolvedContext)
       const reply = answerLocalAi(clean, {
         salesData,
         stockData,
@@ -1005,6 +1008,7 @@ async function loadDashboardData() {
         products: productData,
         regions: regionData,
         activeYear,
+        lastContext: lastAssistant?.reply?.resolvedContext,
       })
       const botMsg: LocalAiMessage = {
         id: `da-${Date.now()}`,
@@ -3280,7 +3284,25 @@ async function loadDashboardData() {
                     ) : (
                       <div key={msg.id} className="flex justify-start">
                         <div className="w-full space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs">
-                          <p className="text-xs font-semibold leading-relaxed text-slate-800">{msg.text}</p>
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-xs font-semibold leading-relaxed text-slate-800">{msg.text}</p>
+                            {msg.reply && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!msg.reply) return
+                                  navigator.clipboard?.writeText(formatReplyForWhatsApp(msg.reply))
+                                  setAiDrawerCopiedId(msg.id)
+                                  setTimeout(() => setAiDrawerCopiedId((cur) => (cur === msg.id ? null : cur)), 1800)
+                                }}
+                                title="Salin ringkasan untuk WhatsApp"
+                                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-500 transition hover:bg-slate-50 hover:text-slate-700"
+                              >
+                                {aiDrawerCopiedId === msg.id ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                                {aiDrawerCopiedId === msg.id ? 'Tersalin' : 'Salin'}
+                              </button>
+                            )}
+                          </div>
 
                           {msg.reply?.metrics && msg.reply.metrics.length > 0 && (
                             <div className="grid grid-cols-2 gap-1.5">
