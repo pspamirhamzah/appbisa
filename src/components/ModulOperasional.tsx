@@ -657,6 +657,8 @@ export default function ModulOperasional({
     const [aiThinking, setAiThinking] = useState(false)
     const [aiMessages, setAiMessages] = useState<LocalAiMessage[]>([])
     const [aiCopiedId, setAiCopiedId] = useState<string | null>(null)
+    const [aiShowScrollDown, setAiShowScrollDown] = useState(false)
+    const aiChatScrollRef = useRef<HTMLDivElement | null>(null)
     const [noteModalOpen, setNoteModalOpen] = useState(false)
     const [noteSaving, setNoteSaving] = useState(false)
     const [noteError, setNoteError] = useState('')
@@ -3685,7 +3687,7 @@ export default function ModulOperasional({
                                     {aiMessages.length > 0 && (
                                         <button
                                             type="button"
-                                            onClick={() => setAiMessages([])}
+                                            onClick={() => { setAiMessages([]); setAiShowScrollDown(false) }}
                                             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
                                         >
                                             <RotateCcw size={12} /> Reset
@@ -3694,7 +3696,15 @@ export default function ModulOperasional({
                                 </div>
 
                                 {/* Area Pesan */}
-                                <div className="max-h-[55dvh] min-h-[250px] space-y-4 overflow-y-auto bg-slate-50/40 p-3.5 sm:p-5">
+                                <div className="relative bg-slate-50/40">
+                                <div
+                                    ref={aiChatScrollRef}
+                                    onScroll={(e) => {
+                                        const el = e.currentTarget
+                                        setAiShowScrollDown(el.scrollHeight - el.scrollTop - el.clientHeight > 72)
+                                    }}
+                                    className="max-h-[55dvh] min-h-[250px] space-y-4 overflow-y-auto p-3.5 sm:p-5"
+                                >
                                     {aiMessages.length === 0 ? (
                                         <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-2xs sm:p-5 sm:text-sm">
                                             <p className="font-semibold text-slate-800">
@@ -3807,12 +3817,13 @@ export default function ModulOperasional({
                                                                     setAiCopiedId(msg.id)
                                                                     setTimeout(() => setAiCopiedId((cur) => (cur === msg.id ? null : cur)), 1800)
                                                                 }}
-                                                                title="Salin ringkasan untuk WhatsApp"
                                                                 aria-label="Salin jawaban"
-                                                                className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] font-medium text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                                                                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 active:scale-95"
                                                             >
                                                                 {aiCopiedId === msg.id ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
-                                                                {aiCopiedId === msg.id && <span className="text-emerald-600">Tersalin</span>}
+                                                                <span className={aiCopiedId === msg.id ? 'text-emerald-600' : ''}>
+                                                                    {aiCopiedId === msg.id ? 'Disalin' : 'Salin'}
+                                                                </span>
                                                             </button>
                                                         </div>
                                                     )}
@@ -3829,6 +3840,17 @@ export default function ModulOperasional({
                                         </div>
                                     )}
                                     <div ref={aiChatEndRef} />
+                                </div>
+                                {aiShowScrollDown && (
+                                    <button
+                                        type="button"
+                                        onClick={() => aiChatScrollRef.current?.scrollTo({ top: aiChatScrollRef.current.scrollHeight, behavior: 'smooth' })}
+                                        aria-label="Gulir ke bawah"
+                                        className="absolute bottom-3 left-1/2 z-10 inline-flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-[#204473] shadow-md backdrop-blur-xs transition hover:bg-slate-50 active:scale-95"
+                                    >
+                                        <ArrowDown size={15} />
+                                    </button>
+                                )}
                                 </div>
 
                                 {/* Quick Prompts + Input Bar (Ramah HP & Desktop) */}
