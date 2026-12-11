@@ -248,7 +248,106 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                         <LoaderCircle size={19} className="animate-spin text-[#204473]" /> Memuat daftar akun...
                     </div>
                 ) : (
-                    <div className="overflow-x-auto">
+                    <>
+                        {/* Tampilan HP (< sm): Card Daftar Akun */}
+                        <div className="divide-y divide-slate-100 sm:hidden">
+                            {users.map((u) => {
+                                const active = Number(u.is_active) === 1
+                                const isSelf = u.id === currentUserId
+                                const isSuper = u.username.toLowerCase() === 'admin' || u.is_super_admin === true
+                                const tabs = Array.isArray(u.allowed_tabs) ? u.allowed_tabs : []
+                                return (
+                                    <div key={u.id} className="space-y-3 p-4">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <div className="truncate text-sm font-bold text-slate-900">{u.display_name}</div>
+                                                <div className="truncate text-xs font-medium text-slate-500">@{u.username}</div>
+                                            </div>
+                                            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                                                {isSuper ? (
+                                                    <span className="rounded-md bg-[#204473]/10 px-2 py-0.5 text-[10px] font-bold text-[#204473]">
+                                                        SUPER ADMIN
+                                                    </span>
+                                                ) : (
+                                                    <span className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${u.role === 'ADMIN' ? 'bg-emerald-50 text-[#204473]' : 'bg-blue-50 text-blue-700'}`}>
+                                                        {u.role}
+                                                    </span>
+                                                )}
+                                                <span className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${active ? 'bg-emerald-50 text-[#204473]' : 'bg-red-50 text-red-700'}`}>
+                                                    {active ? 'Aktif' : 'Nonaktif'}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <div className="rounded-xl bg-slate-50/80 px-3 py-2">
+                                            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                                Izin Input / Edit / Hapus
+                                            </div>
+                                            {isSuper ? (
+                                                <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                                                    Semua Data + Log + Akun
+                                                </span>
+                                            ) : u.role !== 'ADMIN' ? (
+                                                <span className="text-xs text-slate-500">Lihat saja</span>
+                                            ) : tabs.length === 0 ? (
+                                                <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+                                                    Belum ada tab aktif
+                                                </span>
+                                            ) : tabs.length === ALL_DATA_TABS.length ? (
+                                                <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#204473]">
+                                                    Semua ({ALL_DATA_TABS.length} tab)
+                                                </span>
+                                            ) : (
+                                                <div className="flex flex-wrap gap-1">
+                                                    {tabs.map((tab) => (
+                                                        <span
+                                                            key={tab}
+                                                            className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 ring-1 ring-slate-200/80"
+                                                        >
+                                                            {tab}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className="flex flex-wrap gap-2">
+                                            {!isSuper && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openAccessModal(u)}
+                                                    disabled={saving}
+                                                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#204473] transition hover:bg-slate-50 disabled:opacity-50"
+                                                >
+                                                    <SlidersHorizontal size={13} /> Akses
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => { setResetTarget(u); setNewPassword('') }}
+                                                disabled={saving}
+                                                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                                            >
+                                                <KeyRound size={13} /> Password
+                                            </button>
+                                            {!isSelf && !isSuper && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void handleToggle(u)}
+                                                    disabled={saving}
+                                                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${active ? 'border-red-200 bg-white text-red-600 hover:bg-red-50' : 'border-emerald-200 bg-white text-[#204473] hover:bg-emerald-50'}`}
+                                                >
+                                                    {active ? <><UserX size={13} /> Nonaktifkan</> : <><UserCheck size={13} /> Aktifkan</>}
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                )
+                            })}
+                        </div>
+
+                        {/* Tampilan Desktop (>= sm): Tabel */}
+                        <div className="hidden overflow-x-auto sm:block">
                         <table className="w-full min-w-[820px] text-left text-xs">
                             <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
                                 <tr>
@@ -353,7 +452,8 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                                 })}
                             </tbody>
                         </table>
-                    </div>
+                        </div>
+                    </>
                 )}
             </section>
 
