@@ -587,12 +587,6 @@ function yearOf(p: unknown): string {
     return s.length >= 4 ? s.slice(0, 4) : ''
 }
 
-function monthOf(p: unknown): number {
-    const s = txt(p)
-    const m = Number(s.slice(5, 7))
-    return Number.isFinite(m) && m >= 1 && m <= 12 ? m - 1 : -1
-}
-
 export default function ModulOperasional({
     modul,
     selectedYear,
