@@ -55,6 +55,7 @@ import {
 } from '../lib/api'
 
 type TabName = 'Penjualan' | 'Stok' | 'Korporasi' | 'Distribusi' | 'Lini 1' | 'Harga Global'
+type AllMgmtTab = TabName | 'Re-Rayon'
 type ModeName = 'DAFTAR' | 'CLOSING'
 
 const TABS: TabName[] = ['Penjualan', 'Stok', 'Korporasi', 'Distribusi', 'Lini 1', 'Harga Global']
@@ -236,11 +237,15 @@ export default function ManajemenData({
   onRegionTransitionsUpdated?: () => void
 }) {
   const canManageReRayon = !allowedTabs || allowedTabs.includes('Re-Rayon')
-  const visibleTabs = useMemo(
+  const visibleSheetTabs = useMemo(
     () => (allowedTabs ? TABS.filter((t) => allowedTabs.includes(t)) : TABS),
     [allowedTabs]
   )
-  const [activeTab, setActiveTab] = useState<TabName>(() => visibleTabs[0] ?? 'Penjualan')
+  const visibleTabs = useMemo<AllMgmtTab[]>(
+    () => [...visibleSheetTabs, ...(canManageReRayon ? (['Re-Rayon'] as const) : [])],
+    [visibleSheetTabs, canManageReRayon]
+  )
+  const [activeTab, setActiveTab] = useState<AllMgmtTab>(() => visibleTabs[0] ?? 'Penjualan')
 
   useEffect(() => {
     if (visibleTabs.length > 0 && !visibleTabs.includes(activeTab)) {
@@ -295,6 +300,7 @@ export default function ManajemenData({
         transition_end_month: rrEndMonth || undefined,
         outgoing_regions: rrOutgoing,
         incoming_regions: rrIncoming,
+        sectors: rrSectors,
         note: rrNote.trim() || undefined,
       })
       if (!res.success) throw new Error(res.message || 'Gagal menyimpan aturan re-rayon.')
@@ -302,6 +308,7 @@ export default function ManajemenData({
       setRrModalOpen(false)
       setRrOutgoing([])
       setRrIncoming([])
+      setRrSectors([])
       setRrEndMonth('')
       setRrNote('')
       await loadRegionTransitions()
@@ -337,6 +344,7 @@ export default function ManajemenData({
   const [rrEndMonth, setRrEndMonth] = useState('')
   const [rrOutgoing, setRrOutgoing] = useState<string[]>([])
   const [rrIncoming, setRrIncoming] = useState<string[]>([])
+  const [rrSectors, setRrSectors] = useState<string[]>([])
   const [rrNote, setRrNote] = useState('')
 
   const [loading, setLoading] = useState(true)
@@ -1736,25 +1744,27 @@ export default function ManajemenData({
           />
         </div>
 
-        <div className="flex w-full items-center gap-2 sm:w-auto">
-          <SlidingMgmtPill
-            items={[
-              { id: 'DAFTAR', label: 'Data' },
-              { id: 'CLOSING', label: 'Input' },
-            ]}
-            activeId={mode}
-            onSelect={setMode}
-            containerClass="grid flex-1 grid-cols-2 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-xs sm:inline-flex sm:flex-none"
-            buttonClass="px-4 py-1.5 text-center text-xs font-semibold"
-          />
+        <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
+          {activeTab !== 'Re-Rayon' && (
+            <SlidingMgmtPill
+              items={[
+                { id: 'DAFTAR', label: 'Data' },
+                { id: 'CLOSING', label: 'Input' },
+              ]}
+              activeId={mode}
+              onSelect={setMode}
+              containerClass="grid flex-1 grid-cols-2 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-xs sm:inline-flex sm:flex-none"
+              buttonClass="px-4 py-1.5 text-center text-xs font-semibold"
+            />
+          )}
           <button
             type="button"
-            onClick={() => void loadAll()}
-            disabled={loading}
+            onClick={() => (activeTab === 'Re-Rayon' ? void loadRegionTransitions() : void loadAll())}
+            disabled={activeTab === 'Re-Rayon' ? rrLoading : loading}
             title="Muat ulang data"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50"
           >
-            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+            <RefreshCw size={15} className={(activeTab === 'Re-Rayon' ? rrLoading : loading) ? 'animate-spin' : ''} />
           </button>
         </div>
       </div>
@@ -1828,6 +1838,280 @@ export default function ManajemenData({
               ))}
             </div>
           </div>
+        </section>
+      ) : activeTab === 'Re-Rayon' ? (
+        <section>
+          {canManageReRayon && (
+            <div className="rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+              <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                    <ArrowRightLeft size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Aturan Re-Rayon Wilayah (AI & Audit)</h3>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Atur perpindahan provinsi rayon & masa penyaluran sisa alokasi langsung dari menu Input.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setRrError(''); setRrNotice(''); setRrModalOpen(true) }}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#204473] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#19365c] sm:w-auto"
+                >
+                  <Plus size={15} /> Tambah Aturan Re-Rayon
+                </button>
+              </div>
+
+              <div className="space-y-3 p-4 sm:p-5">
+                {rrError && (
+                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+                    <AlertCircle size={15} className="mt-0.5 shrink-0" />
+                    <span>{rrError}</span>
+                  </div>
+                )}
+                {rrNotice && (
+                  <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-700">
+                    <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+                    <span>{rrNotice}</span>
+                  </div>
+                )}
+
+                {rrLoading ? (
+                  <div className="flex items-center justify-center gap-2 py-6 text-xs text-slate-500">
+                    <LoaderCircle size={15} className="animate-spin" /> Memuat aturan re-rayon...
+                  </div>
+                ) : transitions.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center text-xs text-slate-500">
+                    Belum ada aturan re-rayon tersimpan. Klik <span className="font-semibold text-slate-700">Tambah Aturan Re-Rayon</span> untuk mengatur perpindahan wilayah agar analisa AI & audit kelengkapan tetap akurat.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                    {transitions.map((rule) => (
+                      <div key={rule.id} className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#204473]/10 px-2.5 py-1 text-[11px] font-bold text-[#204473]">
+                              <Calendar size={12} />
+                              <span>Efektif: {rule.effective_month}</span>
+                            </div>
+                            {Array.isArray(rule.sectors) && rule.sectors.length > 0 ? (
+                              <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[11px] font-semibold text-sky-800">
+                                Sektor: {rule.sectors.join(', ')}
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+                                Semua Sektor
+                              </span>
+                            )}
+                            {rule.transition_end_month && (
+                              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+                                Sisa Alokasi s.d. {rule.transition_end_month}
+                              </span>
+                            )}
+                          </div>
+
+                          {rule.outgoing_regions.length > 0 && (
+                            <div>
+                              <div className="mb-1 text-[11px] font-semibold text-slate-500">Provinsi Keluar</div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {rule.outgoing_regions.map((reg) => (
+                                  <span key={reg} className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
+                                    {reg}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {rule.incoming_regions.length > 0 && (
+                            <div>
+                              <div className="mb-1 text-[11px] font-semibold text-slate-500">Provinsi Masuk</div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {rule.incoming_regions.map((reg) => (
+                                  <span key={reg} className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                                    {reg}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {rule.note && (
+                            <p className="rounded-lg border border-slate-100 bg-white px-3 py-2 text-xs text-slate-600">
+                              {rule.note}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between border-t border-slate-200/70 pt-2.5 text-[11px] text-slate-400">
+                          <span>Oleh: {rule.created_by || 'admin'}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTransition(rule.id)}
+                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold text-rose-600 transition hover:bg-rose-50"
+                          >
+                            <Trash2 size={13} /> Hapus
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {rrModalOpen && createPortal(
+            <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-900/20 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+              <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-slate-200/90 bg-white shadow-lg shadow-slate-900/10 sm:rounded-2xl">
+                <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
+                  <div>
+                    <div className="font-bold text-slate-900">Tambah Aturan Re-Rayon Wilayah</div>
+                    <div className="text-[11px] text-slate-500">Tap nama provinsi untuk memilih (nyaman di HP & desktop)</div>
+                  </div>
+                  <button type="button" onClick={() => setRrModalOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <form onSubmit={handleCreateTransition} className="flex min-h-0 flex-1 flex-col">
+                  <div className="space-y-4 overflow-y-auto p-5">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="block text-xs font-semibold text-slate-600">
+                        Bulan Efektif Re-Rayon
+                        <input
+                          type="month"
+                          required
+                          value={rrEffectiveMonth}
+                          onChange={(e) => setRrEffectiveMonth(e.target.value)}
+                          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
+                        />
+                      </label>
+                      <label className="block text-xs font-semibold text-slate-600">
+                        Batas Sisa Alokasi (Opsional)
+                        <input
+                          type="month"
+                          value={rrEndMonth}
+                          onChange={(e) => setRrEndMonth(e.target.value)}
+                          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
+                        />
+                      </label>
+                    </div>
+
+                    <div>
+                      <div className="mb-1.5 text-xs font-semibold text-slate-600">
+                        Sektor Berlaku ({rrSectors.length === 0 ? 'Semua Sektor' : `${rrSectors.length} dipilih`})
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {sectors.map((s) => {
+                          const sName = String(s.NAMA_SEKTOR ?? '').trim()
+                          if (!sName) return null
+                          const active = rrSectors.includes(sName)
+                          return (
+                            <button
+                              key={`sec-${String(s.SEKTOR_ID ?? sName)}`}
+                              type="button"
+                              onClick={() =>
+                                setRrSectors((prev) =>
+                                  prev.includes(sName) ? prev.filter((x) => x !== sName) : [...prev, sName]
+                                )
+                              }
+                              className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${
+                                active
+                                  ? 'border-[#204473] bg-[#204473] text-white'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              {sName}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="mb-1.5 text-xs font-semibold text-slate-600">
+                        Provinsi Keluar ({rrOutgoing.length} dipilih)
+                      </div>
+                      <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-2.5">
+                        {regions.map((r) => {
+                          const name = String(r.NAMA_WILAYAH ?? '').trim()
+                          if (!name) return null
+                          const active = rrOutgoing.includes(name)
+                          return (
+                            <button
+                              key={`out-${String(r.WILAYAH_ID ?? name)}`}
+                              type="button"
+                              onClick={() => toggleRegionPick(name, rrOutgoing, setRrOutgoing, rrIncoming, setRrIncoming)}
+                              className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${
+                                active
+                                  ? 'border-rose-300 bg-rose-600 text-white'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              {name}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="mb-1.5 text-xs font-semibold text-slate-600">
+                        Provinsi Masuk ({rrIncoming.length} dipilih)
+                      </div>
+                      <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-2.5">
+                        {regions.map((r) => {
+                          const name = String(r.NAMA_WILAYAH ?? '').trim()
+                          if (!name) return null
+                          const active = rrIncoming.includes(name)
+                          return (
+                            <button
+                              key={`in-${String(r.WILAYAH_ID ?? name)}`}
+                              type="button"
+                              onClick={() => toggleRegionPick(name, rrIncoming, setRrIncoming, rrOutgoing, setRrOutgoing)}
+                              className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${
+                                active
+                                  ? 'border-emerald-300 bg-emerald-600 text-white'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              {name}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    <label className="block text-xs font-semibold text-slate-600">
+                      Catatan Kebijakan (Opsional)
+                      <input
+                        type="text"
+                        maxLength={300}
+                        value={rrNote}
+                        onChange={(e) => setRrNote(e.target.value)}
+                        placeholder="Contoh: Bali & Jatim selesai sisa alokasi Mei 2026; Riau mulai realisasi Mei 2026"
+                        className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 bg-white px-5 py-3.5">
+                    <button type="button" onClick={() => setRrModalOpen(false)} disabled={rrSaving} className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-600">
+                      Batal
+                    </button>
+                    <button type="submit" disabled={rrSaving} className="inline-flex items-center gap-2 rounded-lg bg-[#204473] px-5 py-2 text-sm font-semibold text-white hover:bg-[#19365c]">
+                      {rrSaving && <LoaderCircle size={15} className="animate-spin" />} Simpan Aturan
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>,
+            document.body
+          )}
+
         </section>
       ) : mode === 'DAFTAR' ? (
         /* MODE DAFTAR (DEFAULT) + EDIT & HAPUS */
@@ -2675,236 +2959,6 @@ export default function ManajemenData({
             </div>
           </form>
 
-          {canManageReRayon && (
-            <div className="mt-5 rounded-2xl border border-slate-200/90 bg-white shadow-sm">
-              <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-                    <ArrowRightLeft size={18} />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">Aturan Re-Rayon Wilayah (AI & Audit)</h3>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      Atur perpindahan provinsi rayon & masa penyaluran sisa alokasi langsung dari menu Input.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => { setRrError(''); setRrNotice(''); setRrModalOpen(true) }}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#204473] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#19365c] sm:w-auto"
-                >
-                  <Plus size={15} /> Tambah Aturan Re-Rayon
-                </button>
-              </div>
-
-              <div className="space-y-3 p-4 sm:p-5">
-                {rrError && (
-                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
-                    <AlertCircle size={15} className="mt-0.5 shrink-0" />
-                    <span>{rrError}</span>
-                  </div>
-                )}
-                {rrNotice && (
-                  <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-700">
-                    <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
-                    <span>{rrNotice}</span>
-                  </div>
-                )}
-
-                {rrLoading ? (
-                  <div className="flex items-center justify-center gap-2 py-6 text-xs text-slate-500">
-                    <LoaderCircle size={15} className="animate-spin" /> Memuat aturan re-rayon...
-                  </div>
-                ) : transitions.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center text-xs text-slate-500">
-                    Belum ada aturan re-rayon tersimpan. Klik <span className="font-semibold text-slate-700">Tambah Aturan Re-Rayon</span> untuk mengatur perpindahan wilayah agar analisa AI & audit kelengkapan tetap akurat.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                    {transitions.map((rule) => (
-                      <div key={rule.id} className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
-                        <div className="space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#204473]/10 px-2.5 py-1 text-[11px] font-bold text-[#204473]">
-                              <Calendar size={12} />
-                              <span>Efektif: {rule.effective_month}</span>
-                            </div>
-                            {rule.transition_end_month && (
-                              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
-                                Sisa Alokasi s.d. {rule.transition_end_month}
-                              </span>
-                            )}
-                          </div>
-
-                          {rule.outgoing_regions.length > 0 && (
-                            <div>
-                              <div className="mb-1 text-[11px] font-semibold text-slate-500">Provinsi Keluar</div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {rule.outgoing_regions.map((reg) => (
-                                  <span key={reg} className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
-                                    {reg}
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {rule.incoming_regions.length > 0 && (
-                            <div>
-                              <div className="mb-1 text-[11px] font-semibold text-slate-500">Provinsi Masuk</div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {rule.incoming_regions.map((reg) => (
-                                  <span key={reg} className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                                    {reg}
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {rule.note && (
-                            <p className="rounded-lg border border-slate-100 bg-white px-3 py-2 text-xs text-slate-600">
-                              {rule.note}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center justify-between border-t border-slate-200/70 pt-2.5 text-[11px] text-slate-400">
-                          <span>Oleh: {rule.created_by || 'admin'}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteTransition(rule.id)}
-                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold text-rose-600 transition hover:bg-rose-50"
-                          >
-                            <Trash2 size={13} /> Hapus
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {rrModalOpen && createPortal(
-            <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-900/20 p-0 backdrop-blur-xs sm:items-center sm:p-4">
-              <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-slate-200/90 bg-white shadow-lg shadow-slate-900/10 sm:rounded-2xl">
-                <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
-                  <div>
-                    <div className="font-bold text-slate-900">Tambah Aturan Re-Rayon Wilayah</div>
-                    <div className="text-[11px] text-slate-500">Tap nama provinsi untuk memilih (nyaman di HP & desktop)</div>
-                  </div>
-                  <button type="button" onClick={() => setRrModalOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
-                    <X size={18} />
-                  </button>
-                </div>
-
-                <form onSubmit={handleCreateTransition} className="flex min-h-0 flex-1 flex-col">
-                  <div className="space-y-4 overflow-y-auto p-5">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="block text-xs font-semibold text-slate-600">
-                        Bulan Efektif Re-Rayon
-                        <input
-                          type="month"
-                          required
-                          value={rrEffectiveMonth}
-                          onChange={(e) => setRrEffectiveMonth(e.target.value)}
-                          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
-                        />
-                      </label>
-                      <label className="block text-xs font-semibold text-slate-600">
-                        Batas Sisa Alokasi (Opsional)
-                        <input
-                          type="month"
-                          value={rrEndMonth}
-                          onChange={(e) => setRrEndMonth(e.target.value)}
-                          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
-                        />
-                      </label>
-                    </div>
-
-                    <div>
-                      <div className="mb-1.5 text-xs font-semibold text-slate-600">
-                        Provinsi Keluar ({rrOutgoing.length} dipilih)
-                      </div>
-                      <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-2.5">
-                        {regions.map((r) => {
-                          const name = String(r.NAMA_WILAYAH ?? '').trim()
-                          if (!name) return null
-                          const active = rrOutgoing.includes(name)
-                          return (
-                            <button
-                              key={`out-${String(r.WILAYAH_ID ?? name)}`}
-                              type="button"
-                              onClick={() => toggleRegionPick(name, rrOutgoing, setRrOutgoing, rrIncoming, setRrIncoming)}
-                              className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${
-                                active
-                                  ? 'border-rose-300 bg-rose-600 text-white'
-                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                              }`}
-                            >
-                              {name}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="mb-1.5 text-xs font-semibold text-slate-600">
-                        Provinsi Masuk ({rrIncoming.length} dipilih)
-                      </div>
-                      <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-2.5">
-                        {regions.map((r) => {
-                          const name = String(r.NAMA_WILAYAH ?? '').trim()
-                          if (!name) return null
-                          const active = rrIncoming.includes(name)
-                          return (
-                            <button
-                              key={`in-${String(r.WILAYAH_ID ?? name)}`}
-                              type="button"
-                              onClick={() => toggleRegionPick(name, rrIncoming, setRrIncoming, rrOutgoing, setRrOutgoing)}
-                              className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${
-                                active
-                                  ? 'border-emerald-300 bg-emerald-600 text-white'
-                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                              }`}
-                            >
-                              {name}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-
-                    <label className="block text-xs font-semibold text-slate-600">
-                      Catatan Kebijakan (Opsional)
-                      <input
-                        type="text"
-                        maxLength={300}
-                        value={rrNote}
-                        onChange={(e) => setRrNote(e.target.value)}
-                        placeholder="Contoh: Bali & Jatim selesai sisa alokasi Mei 2026; Riau mulai realisasi Mei 2026"
-                        className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 bg-white px-5 py-3.5">
-                    <button type="button" onClick={() => setRrModalOpen(false)} disabled={rrSaving} className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-600">
-                      Batal
-                    </button>
-                    <button type="submit" disabled={rrSaving} className="inline-flex items-center gap-2 rounded-lg bg-[#204473] px-5 py-2 text-sm font-semibold text-white hover:bg-[#19365c]">
-                      {rrSaving && <LoaderCircle size={15} className="animate-spin" />} Simpan Aturan
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>,
-            document.body
-          )}
         </div>
       )}
 
