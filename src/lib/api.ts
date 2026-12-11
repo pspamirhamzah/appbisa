@@ -16,7 +16,8 @@ export type DataTabPermission =
   | 'Korporasi'
   | 'Distribusi'
   | 'Lini 1'
-  | 'Harga Global';
+  | 'Harga Global'
+  | 'Re-Rayon';
 
 export const ALL_DATA_TABS: DataTabPermission[] = [
   'Penjualan',
@@ -25,6 +26,7 @@ export const ALL_DATA_TABS: DataTabPermission[] = [
   'Distribusi',
   'Lini 1',
   'Harga Global',
+  'Re-Rayon',
 ];
 
 export interface AuthUser {
