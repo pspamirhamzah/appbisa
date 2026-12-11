@@ -3363,6 +3363,34 @@ async function loadDashboardData() {
                         <div className="w-full space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs">
                           <p className="text-xs font-semibold leading-relaxed text-slate-800">{msg.text}</p>
 
+                          {msg.reply?.sectorCards && msg.reply.sectorCards.length > 0 && (
+                            <div className="space-y-2.5">
+                              {msg.reply.sectorCards.map((sc) => (
+                                <div key={sc.sector} className="rounded-xl border border-[#F2CE16]/55 bg-[#F2CE16]/12 p-2.5">
+                                  <div className="mb-2 flex items-center justify-between border-b border-[#F2CE16]/35 pb-1">
+                                    <span className="text-xs font-extrabold uppercase tracking-wide text-[#204473]">{sc.sector}</span>
+                                    <span className="text-[10px] font-semibold text-slate-500">{sc.products.length} produk</span>
+                                  </div>
+                                  <div className="space-y-2">
+                                    {sc.products.map((pr) => (
+                                      <div key={pr.name} className="rounded-lg bg-white/80 p-2">
+                                        <div className="mb-1 text-[11px] font-bold text-[#204473]">{pr.name}</div>
+                                        <div className="grid grid-cols-2 gap-1.5">
+                                          {pr.metrics.map((m) => (
+                                            <div key={m.label} className="rounded-md bg-slate-50/90 px-2 py-1">
+                                              <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
+                                              <div className="text-[11px] font-extrabold tabular-nums text-[#204473]">{m.value}</div>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
                           {msg.reply?.productGroups && msg.reply.productGroups.length > 0 && (
                             <div className="space-y-2">
                               {msg.reply.productGroups.map((pg) => (
