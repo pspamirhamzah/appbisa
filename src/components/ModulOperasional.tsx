@@ -3777,6 +3777,34 @@ export default function ModulOperasional({
                                                     <div className="w-full max-w-[95%] space-y-3 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs sm:max-w-[85%] sm:p-4">
                                                         <p className="text-xs font-semibold leading-relaxed text-slate-800 sm:text-sm">{msg.text}</p>
 
+                                                        {msg.reply?.sectorCards && msg.reply.sectorCards.length > 0 && (
+                                                            <div className="space-y-2.5">
+                                                                {msg.reply.sectorCards.map((sc) => (
+                                                                    <div key={sc.sector} className="rounded-xl border border-[#F2CE16]/55 bg-[#F2CE16]/12 p-3">
+                                                                        <div className="mb-2 flex items-center justify-between border-b border-[#F2CE16]/35 pb-1">
+                                                                            <span className="text-xs font-extrabold uppercase tracking-wide text-[#204473]">{sc.sector}</span>
+                                                                            <span className="text-[10px] font-semibold text-slate-500">{sc.products.length} produk</span>
+                                                                        </div>
+                                                                        <div className="space-y-2">
+                                                                            {sc.products.map((pr) => (
+                                                                                <div key={pr.name} className="rounded-lg bg-white/80 p-2.5">
+                                                                                    <div className="mb-1.5 text-[11px] font-bold text-[#204473]">{pr.name}</div>
+                                                                                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                                                                                        {pr.metrics.map((m) => (
+                                                                                            <div key={m.label} className="rounded-md bg-slate-50/90 px-2.5 py-1.5">
+                                                                                                <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
+                                                                                                <div className="mt-0.5 text-xs font-extrabold tabular-nums text-[#204473]">{m.value}</div>
+                                                                                            </div>
+                                                                                        ))}
+                                                                                    </div>
+                                                                                </div>
+                                                                            ))}
+                                                                        </div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
+
                                                         {msg.reply?.productGroups && msg.reply.productGroups.length > 0 && (
                                                             <div className="space-y-2">
                                                                 {msg.reply.productGroups.map((pg) => (
@@ -4404,7 +4432,7 @@ export default function ModulOperasional({
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         {stockMatrix.rows.map((row, rIdx) => (
-                                            <tr key={row.label} className="transition-colors even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
+                                            <tr key={row.label} className="even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
                                                 <td className="px-4 py-3">
                                                     <div className="flex items-center gap-2.5">
                                                         <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[10px] font-bold tabular-nums text-slate-500">
@@ -4471,7 +4499,7 @@ export default function ModulOperasional({
                                     </tbody>
                                     {stockMatrix.rows.length > 0 && (
                                         <tfoot>
-                                            <tr className="border-t-2 border-slate-200 bg-slate-100/90 font-bold text-slate-900">
+                                            <tr className="border-t border-slate-200 bg-slate-100/90 font-bold text-slate-900">
                                                 <td className="px-4 py-3.5 text-[11px] uppercase tracking-wider text-slate-700">
                                                     Total Nasional
                                                 </td>
@@ -4710,7 +4738,7 @@ export default function ModulOperasional({
                                         {salesMatrix.rows.map((row, rIdx) => (
                                             <tr
                                                 key={row.label}
-                                                className="transition-colors even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10"
+                                                className="even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10"
                                             >
                                                 <td className="px-4 py-3">
                                                     <div className="flex items-center gap-2.5">
@@ -4764,7 +4792,7 @@ export default function ModulOperasional({
                                     </tbody>
                                     {salesMatrix.rows.length > 0 && (
                                         <tfoot>
-                                            <tr className="border-t-2 border-slate-200 bg-slate-100/90 font-bold text-slate-900">
+                                            <tr className="border-t border-slate-200 bg-slate-100/90 font-bold text-slate-900">
                                                 <td className="px-4 py-3.5 text-[11px] uppercase tracking-wider text-slate-700">
                                                     Total Keseluruhan
                                                 </td>
@@ -5025,7 +5053,7 @@ export default function ModulOperasional({
                                                           ? row.totalCurah
                                                           : row.totalAll
                                             return (
-                                                <tr key={row.label} className="transition-colors even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
+                                                <tr key={row.label} className="even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
                                                     <td className="px-4 py-3">
                                                         <div className="flex items-center gap-2.5">
                                                             <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[10px] font-bold tabular-nums text-slate-500">
@@ -5080,7 +5108,7 @@ export default function ModulOperasional({
                                     </tbody>
                                     {distMatrix.rows.length > 0 && (
                                         <tfoot>
-                                            <tr className="border-t-2 border-slate-200 bg-slate-100/90 font-bold text-slate-900">
+                                            <tr className="border-t border-slate-200 bg-slate-100/90 font-bold text-slate-900">
                                                 <td className="px-4 py-3.5 text-[11px] uppercase tracking-wider text-slate-700">
                                                     Total Keseluruhan
                                                 </td>
@@ -5231,7 +5259,7 @@ export default function ModulOperasional({
                                             const totPct =
                                                 lini1Matrix.totalProduksi > 0 ? (row.total / lini1Matrix.totalProduksi) * 100 : 0
                                             return (
-                                                <tr key={row.key} className="transition-colors even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
+                                                <tr key={row.key} className="even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
                                                     <td className="px-4 py-3">
                                                         <div className="flex items-center gap-2.5">
                                                             <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[10px] font-bold tabular-nums text-slate-500">
@@ -5278,7 +5306,7 @@ export default function ModulOperasional({
                                         })}
                                     </tbody>
                                     <tfoot>
-                                        <tr className="border-t-2 border-slate-200 bg-slate-100/90 font-bold text-slate-900">
+                                        <tr className="border-t border-slate-200 bg-slate-100/90 font-bold text-slate-900">
                                             <td className="px-4 py-3.5 text-[11px] uppercase tracking-wider text-slate-700">
                                                 Total Pengeluaran
                                             </td>
@@ -5440,7 +5468,7 @@ export default function ModulOperasional({
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         {hargaMatrix.rows.map((row, rIdx) => (
-                                            <tr key={row.label} className="transition-colors even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
+                                            <tr key={row.label} className="even:bg-[#F2F2F2]/60 hover:bg-[#25A6D9]/10">
                                                 <td className="px-4 py-3">
                                                     <div className="flex items-center gap-2.5">
                                                         <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[10px] font-bold tabular-nums text-slate-500">
@@ -5506,7 +5534,7 @@ export default function ModulOperasional({
                                     </tbody>
                                     {hargaMatrix.rows.length > 0 && (
                                         <tfoot>
-                                            <tr className="border-t-2 border-slate-200 bg-slate-100/90 font-bold text-slate-900">
+                                            <tr className="border-t border-slate-200 bg-slate-100/90 font-bold text-slate-900">
                                                 <td className="px-4 py-3.5 text-[11px] uppercase tracking-wider text-slate-700">
                                                     Rata-rata Global
                                                 </td>
