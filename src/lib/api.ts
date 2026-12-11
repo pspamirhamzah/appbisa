@@ -759,6 +759,27 @@ export async function getAuditLogs(): Promise<ApiResponse<AuditLogItem[]>> {
 // 11. CLOSING BULANAN (BATCH UPSERT & MASTER WILAYAH)
 // =====================================================
 
+export interface InfoAiInput {
+  PERIODE: string;
+  KATEGORI: string;
+  SEKTOR_ID?: string;
+  PRODUK_ID?: string;
+  WILAYAH_ID?: string;
+  INFORMASI: string;
+}
+
+export async function createInfoAI(data: InfoAiInput): Promise<ApiResponse> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse>('/api/admin/info-ai/create', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify(data),
+  });
+}
+
 export async function createMasterWilayah(namaWilayah: string): Promise<ApiResponse<DataRecord>> {
   const csrfToken = await getCsrfToken();
   return request<ApiResponse<DataRecord>>('/api/admin/master/wilayah/create', {
