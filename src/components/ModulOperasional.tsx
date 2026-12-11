@@ -782,50 +782,6 @@ export default function ModulOperasional({
 
     const activeYear = selectedYear !== undefined ? selectedYear : years[0] ?? ''
 
-    const aiInsights = useMemo(() => {
-        const y = activeYear
-        const yrSales = salesData.filter((r) => !y || yearOf(r.PERIODE) === y)
-        let totReal = 0
-        let totAlok = 0
-        for (const r of yrSales) {
-            const jenis = txt(r.JENIS_DATA).toUpperCase()
-            const val = num(r.TONASE)
-            if (jenis === 'REALISASI') totReal += val
-            else if (jenis === 'ALOKASI') totAlok += val
-        }
-        const pctCap = totAlok > 0 ? (totReal / totAlok) * 100 : 0
-
-        const yrStock = stockData.filter((r) => !y || yearOf(r.PERIODE) === y)
-        const stockMap = new Map<string, { label: string; aktual: number; safety: number }>()
-        for (const r of yrStock) {
-            const wid = txt(r.WILAYAH_ID)
-            const key = `${wid}__${txt(r.PRODUK_ID)}`
-            const cur = stockMap.get(key) || { label: regionName(wid), aktual: 0, safety: 0 }
-            const j = txt(r.JENIS_STOK).toUpperCase()
-            if (j === 'SAFETY') cur.safety += num(r.TONASE)
-            else cur.aktual += num(r.TONASE)
-            stockMap.set(key, cur)
-        }
-        let criticalCount = 0
-        let criticalSample = ''
-        for (const v of stockMap.values()) {
-            if (v.safety > 0 && v.aktual < v.safety) {
-                criticalCount++
-                if (!criticalSample) criticalSample = v.label
-            }
-        }
-
-        const yrDist = distribusiData.filter((r) => !y || yearOf(r.PERIODE) === y)
-        let inbag = 0
-        let curah = 0
-        for (const r of yrDist) {
-            const k = txt(r.KEMASAN).toUpperCase()
-            if (k === 'CURAH') curah += num(r.TONASE)
-            else inbag += num(r.TONASE)
-        }
-        return { totReal, totAlok, pctCap, criticalCount, criticalSample, inbag, curah }
-    }, [salesData, stockData, distribusiData, activeYear, regions])
-
     function answerLocalAi(rawQuestion: string) {
         const lastAssistant = [...aiMessages].reverse().find((m) => m.role === 'assistant' && m.reply?.resolvedContext)
         return runLocalAi(rawQuestion, {
@@ -3318,59 +3274,6 @@ export default function ModulOperasional({
             </div>
             )}
 
-            {/* Filter Bar (khusus Informasi AI tab Catatan) */}
-            {modul === 'Informasi' && aiTab === 'NOTES' && (
-                <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${(availableSectors as DataRecord[]).length > 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
-                        <div className="relative lg:col-span-2">
-                            <Search size={15} className="absolute left-3 top-3 text-slate-400" />
-                            <input
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder={searchPlaceholder}
-                                className={`w-full rounded-xl border py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-emerald-500 ${
-                                    search.trim() ? 'border-emerald-400 bg-emerald-50/40 text-emerald-950' : 'border-slate-200'
-                                }`}
-                            />
-                        </div>
-
-                        {(availableSectors as DataRecord[]).length > 0 && (
-                            <select
-                                value={activeSector}
-                                onChange={(e) => setFilterSector(e.target.value)}
-                                className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
-                                    activeSector ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
-                                }`}
-                            >
-                                <option value="">Semua Sektor</option>
-                                {(availableSectors as DataRecord[]).map((s) => (
-                                    <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>{txt(s.NAMA_SEKTOR)}</option>
-                                ))}
-                            </select>
-                        )}
-
-                        <select
-                            value={activeProduct}
-                            onChange={(e) => setFilterProduct(e.target.value)}
-                            disabled={availableProducts.length === 0}
-                            className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 disabled:opacity-50 ${
-                                activeProduct && activeProduct !== defaultProductId
-                                    ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
-                                    : 'border-slate-200 text-slate-700'
-                            }`}
-                        >
-                            {availableProducts.length === 0 ? (
-                                <option value="">Produk tidak tersedia</option>
-                            ) : (
-                                availableProducts.map((p) => (
-                                    <option key={p.id} value={p.id}>{p.label}</option>
-                                ))
-                            )}
-                        </select>
-                    </div>
-                </section>
-            )}
-
             {/* Grafik Visualisasi */}
             {activeMonthlyChartOption ? (
                 <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
@@ -3657,58 +3560,6 @@ export default function ModulOperasional({
 
                     {aiTab === 'CHAT' ? (
                         <div className="space-y-4">
-                            {/* 3 Kartu Auto-Insight Ringkas (seragam 3 baris & klik langsung tanya AI) */}
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                <button
-                                    type="button"
-                                    onClick={() => handleAskAi('Provinsi capaian terendah')}
-                                    className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-sm active:scale-[0.99]"
-                                >
-                                    <div className="flex w-full items-center justify-between gap-2">
-                                        <span className="truncate text-[11px] font-semibold text-slate-500">Capaian Nasional {activeYear}</span>
-                                        <span className="shrink-0 text-[10px] font-semibold text-[#25A6D9] opacity-0 transition group-hover:opacity-100">Tanya →</span>
-                                    </div>
-                                    <div className="mt-1 text-lg font-extrabold tabular-nums text-[#204473]">
-                                        {aiInsights.pctCap.toFixed(1)}%
-                                    </div>
-                                    <div className="mt-0.5 w-full truncate text-[11px] tabular-nums text-slate-400">
-                                        {fmt(aiInsights.totReal)} / {fmt(aiInsights.totAlok)} ton
-                                    </div>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => handleAskAi('Cek stok di bawah safety')}
-                                    className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-sm active:scale-[0.99]"
-                                >
-                                    <div className="flex w-full items-center justify-between gap-2">
-                                        <span className="truncate text-[11px] font-semibold text-slate-500">Stok di Bawah Safety</span>
-                                        <span className="shrink-0 text-[10px] font-semibold text-[#25A6D9] opacity-0 transition group-hover:opacity-100">Tanya →</span>
-                                    </div>
-                                    <div className={`mt-1 text-lg font-extrabold tabular-nums ${aiInsights.criticalCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                                        {aiInsights.criticalCount} Wilayah
-                                    </div>
-                                    <div className="mt-0.5 w-full truncate text-[11px] text-slate-400">
-                                        {aiInsights.criticalSample ? `a.l. ${aiInsights.criticalSample}` : 'Semua wilayah aman'}
-                                    </div>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => handleAskAi('Ringkasan distribusi truk dan kapal')}
-                                    className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-sm active:scale-[0.99]"
-                                >
-                                    <div className="flex w-full items-center justify-between gap-2">
-                                        <span className="truncate text-[11px] font-semibold text-slate-500">Distribusi {activeYear}</span>
-                                        <span className="shrink-0 text-[10px] font-semibold text-[#25A6D9] opacity-0 transition group-hover:opacity-100">Tanya →</span>
-                                    </div>
-                                    <div className="mt-1 text-lg font-extrabold tabular-nums text-slate-900">
-                                        {fmt(aiInsights.inbag + aiInsights.curah)} ton
-                                    </div>
-                                    <div className="mt-0.5 w-full truncate text-[11px] tabular-nums text-slate-400">
-                                        Inbag {fmt(aiInsights.inbag)} · Curah {fmt(aiInsights.curah)}
-                                    </div>
-                                </button>
-                            </div>
-
                             {/* Chat Box Interaktif */}
                             <section className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
                                 <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-5">
@@ -3999,30 +3850,83 @@ export default function ModulOperasional({
                             </section>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                            {visible.map((r, i) => (
-                                <div key={txt(r.INFO_ID) || i} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                                        <span className="rounded-full bg-[#25A6D9]/15 px-2.5 py-1 text-[11px] font-semibold text-[#204473]">
-                                            {txt(r.KATEGORI) || 'Kebijakan'}
-                                        </span>
-                                        <span className="text-xs font-medium text-slate-400">{fmtPeriod(r.PERIODE)}</span>
+                        <div className="space-y-4">
+                            {/* Filter Bar Catatan (berada di bawah chip Tanya | Catatan agar posisi chip tetap stabil) */}
+                            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                                <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${(availableSectors as DataRecord[]).length > 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+                                    <div className="relative lg:col-span-2">
+                                        <Search size={15} className="absolute left-3 top-3 text-slate-400" />
+                                        <input
+                                            value={search}
+                                            onChange={(e) => setSearch(e.target.value)}
+                                            placeholder={searchPlaceholder}
+                                            className={`w-full rounded-xl border py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-emerald-500 ${
+                                                search.trim() ? 'border-emerald-400 bg-emerald-50/40 text-emerald-950' : 'border-slate-200'
+                                            }`}
+                                        />
                                     </div>
-                                    <p className="text-sm leading-6 text-slate-700">{txt(r.INFORMASI)}</p>
-                                    <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-                                        <span>Sektor: <strong>{sectorName(r.SEKTOR_ID)}</strong></span>
-                                        <span>·</span>
-                                        <span>Produk: <strong>{productName(r.PRODUK_ID)}</strong></span>
-                                        <span>·</span>
-                                        <span>Wilayah: <strong>{regionName(r.WILAYAH_ID)}</strong></span>
+
+                                    {(availableSectors as DataRecord[]).length > 0 && (
+                                        <select
+                                            value={activeSector}
+                                            onChange={(e) => setFilterSector(e.target.value)}
+                                            className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
+                                                activeSector ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
+                                            }`}
+                                        >
+                                            <option value="">Semua Sektor</option>
+                                            {(availableSectors as DataRecord[]).map((s) => (
+                                                <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>{txt(s.NAMA_SEKTOR)}</option>
+                                            ))}
+                                        </select>
+                                    )}
+
+                                    <select
+                                        value={activeProduct}
+                                        onChange={(e) => setFilterProduct(e.target.value)}
+                                        disabled={availableProducts.length === 0}
+                                        className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 disabled:opacity-50 ${
+                                            activeProduct && activeProduct !== defaultProductId
+                                                ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
+                                                : 'border-slate-200 text-slate-700'
+                                        }`}
+                                    >
+                                        {availableProducts.length === 0 ? (
+                                            <option value="">Produk tidak tersedia</option>
+                                        ) : (
+                                            availableProducts.map((p) => (
+                                                <option key={p.id} value={p.id}>{p.label}</option>
+                                            ))
+                                        )}
+                                    </select>
+                                </div>
+                            </section>
+
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                {visible.map((r, i) => (
+                                    <div key={txt(r.INFO_ID) || i} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                            <span className="rounded-full bg-[#25A6D9]/15 px-2.5 py-1 text-[11px] font-semibold text-[#204473]">
+                                                {txt(r.KATEGORI) || 'Kebijakan'}
+                                            </span>
+                                            <span className="text-xs font-medium text-slate-400">{fmtPeriod(r.PERIODE)}</span>
+                                        </div>
+                                        <p className="text-sm leading-6 text-slate-700">{txt(r.INFORMASI)}</p>
+                                        <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+                                            <span>Sektor: <strong>{sectorName(r.SEKTOR_ID)}</strong></span>
+                                            <span>·</span>
+                                            <span>Produk: <strong>{productName(r.PRODUK_ID)}</strong></span>
+                                            <span>·</span>
+                                            <span>Wilayah: <strong>{regionName(r.WILAYAH_ID)}</strong></span>
+                                        </div>
                                     </div>
-                                </div>
-                            ))}
-                            {visible.length === 0 && (
-                                <div className="col-span-full rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">
-                                    Belum ada catatan Informasi yang sesuai filter.
-                                </div>
-                            )}
+                                ))}
+                                {visible.length === 0 && (
+                                    <div className="col-span-full rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">
+                                        Belum ada catatan Informasi yang sesuai filter.
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     )}
                 </div>
