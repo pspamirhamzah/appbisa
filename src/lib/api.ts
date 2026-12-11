@@ -863,3 +863,38 @@ export async function deleteRegionTransition(id: string): Promise<ApiResponse> {
     body: JSON.stringify({ id }),
   });
 }
+
+// =====================================================
+// 13. MIGRASI DATABASE KE CLOUDFLARE D1
+// =====================================================
+
+export interface D1SheetStatus {
+  sheet: string;
+  migrated: boolean;
+  row_count: number;
+  migrated_at: string | null;
+}
+
+export interface D1StatusResponse extends ApiResponse {
+  sheets?: D1SheetStatus[];
+  total_migrated_sheets?: number;
+  total_sheets?: number;
+}
+
+export async function getD1MigrationStatus(): Promise<D1StatusResponse> {
+  return request<D1StatusResponse>('/api/admin/d1/status');
+}
+
+export async function migrateSheetToD1(
+  sheet: string
+): Promise<ApiResponse & { sheet?: string; row_count?: number; migrated_at?: string }> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse & { sheet?: string; row_count?: number; migrated_at?: string }>('/api/admin/d1/migrate', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify({ sheet }),
+  });
+}
