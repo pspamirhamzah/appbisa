@@ -806,3 +806,56 @@ export async function batchSaveClosing(
     body: JSON.stringify({ sheet, items }),
   });
 }
+
+// =====================================================
+// 12. PENGATURAN RE-RAYON WILAYAH
+// =====================================================
+
+export interface RegionTransitionRule {
+  id: string;
+  effective_month: string;
+  transition_end_month?: string | null;
+  outgoing_regions: string[];
+  incoming_regions: string[];
+  note?: string;
+  created_by?: string;
+  created_at?: string;
+}
+
+export interface CreateRegionTransitionInput {
+  effective_month: string;
+  transition_end_month?: string;
+  outgoing_regions: string[];
+  incoming_regions: string[];
+  note?: string;
+}
+
+export async function getRegionTransitions(): Promise<ApiResponse<RegionTransitionRule[]>> {
+  return request<ApiResponse<RegionTransitionRule[]>>('/api/data/region-transitions');
+}
+
+export async function createRegionTransition(
+  data: CreateRegionTransitionInput
+): Promise<ApiResponse<RegionTransitionRule>> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse<RegionTransitionRule>>('/api/admin/region-transitions/create', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteRegionTransition(id: string): Promise<ApiResponse> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse>('/api/admin/region-transitions/delete', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify({ id }),
+  });
+}
