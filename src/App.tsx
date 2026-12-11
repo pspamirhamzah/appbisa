@@ -3212,14 +3212,14 @@ async function loadDashboardData() {
           onClick={() => setAiDrawerOpen(true)}
           aria-label="Tanya APP Bisa"
           title="Tanya APP Bisa"
-          className={`group fixed bottom-5 right-4 z-30 inline-flex h-[46px] w-[46px] cursor-pointer items-center justify-center gap-2 rounded-full border shadow-xl transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 sm:right-6 sm:w-auto sm:px-4 ${
+          className={`group fixed bottom-5 right-4 z-30 inline-flex h-[46px] w-[46px] cursor-pointer items-center justify-center gap-2 rounded-full border shadow-xl transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 sm:right-6 sm:w-auto sm:px-5 ${
             isEditorial
               ? 'border-[#121212] bg-[#121212] text-white shadow-black/20 hover:bg-[#27272a]'
               : 'border-[#204473] bg-[#204473] text-white shadow-[#204473]/25 hover:bg-[#19365c]'
           }`}
         >
-          <GeminiStarIcon size={17} className="shrink-0" />
-          <span className="hidden font-['Plus_Jakarta_Sans'] text-xs font-bold sm:inline">Tanya</span>
+          <GeminiStarIcon size={15} className="shrink-0" />
+          <span className="hidden font-['Plus_Jakarta_Sans'] text-[13px] font-bold leading-none sm:inline">Tanya</span>
         </button>
       )}
 
