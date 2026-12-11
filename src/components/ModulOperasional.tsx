@@ -3747,10 +3747,27 @@ export default function ModulOperasional({
                                                         )}
 
                                                         {msg.reply?.bullets && msg.reply.bullets.length > 0 && (
-                                                            <ul className="space-y-1 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
-                                                                {msg.reply.bullets.map((b, bi) => (
-                                                                    <li key={bi} className="leading-relaxed">• {b}</li>
-                                                                ))}
+                                                            <ul className="space-y-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
+                                                                {msg.reply.bullets.map((b, bi) => {
+                                                                    const isSub = b.startsWith('  - ')
+                                                                    const rawLine = isSub ? b.slice(4) : b
+                                                                    const parts = rawLine.split(/(\*\*.+?\*\*)/g)
+                                                                    const rendered = parts.map((part, pi) =>
+                                                                        part.startsWith('**') && part.endsWith('**') ? (
+                                                                            <strong key={pi} className="font-semibold text-slate-800">{part.slice(2, -2)}</strong>
+                                                                        ) : (
+                                                                            <span key={pi}>{part}</span>
+                                                                        ),
+                                                                    )
+                                                                    return isSub ? (
+                                                                        <li key={bi} className="ml-4 flex items-start gap-1.5 leading-relaxed text-slate-600">
+                                                                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" />
+                                                                            <span>{rendered}</span>
+                                                                        </li>
+                                                                    ) : (
+                                                                        <li key={bi} className="leading-relaxed">• {rendered}</li>
+                                                                    )
+                                                                })}
                                                             </ul>
                                                         )}
 
