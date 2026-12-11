@@ -2732,7 +2732,7 @@ export default function ModulOperasional({
         value: string
         unit?: string
         sub: string
-        icon: typeof TrendingUp
+        icon: typeof TrendingUp | typeof GeminiStarIcon
         tone: 'emerald' | 'slate' | 'amber' | 'teal' | 'rose'
         ytdGrowth?: number | null
         ytdSuffix?: string
