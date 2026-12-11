@@ -349,7 +349,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
   const qMonthIdx: number | null = qMonths && qMonths.length === 1 ? qMonths[0] : null
   const matchesMonth = (p: unknown) => qMonths === null || qMonths.includes(monthOf(p))
-  const monthLabel = periodCustomLabel || (monthLabel)
+  const monthLabel = periodCustomLabel || (qMonthIdx !== null ? MONTHS[qMonthIdx] : '')
 
   const matchedRegions: { id: string; name: string }[] = []
   let normForReg = ` ${norm} `
