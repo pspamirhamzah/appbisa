@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useLayoutEffect, useMemo, useState, type FormEvent, useRef } from 'react'
 import ReactECharts from 'echarts-for-react'
 import {
@@ -30,7 +31,9 @@ import {
   Check,
   Moon,
   Palette,
+  Send,
   Sun,
+  X,
 } from 'lucide-react'
 import {
   login,
@@ -53,6 +56,7 @@ import ManajemenData from './components/ManajemenData'
 import ModulOperasional, { type ModulType, type ChartTheme, type ColorMode } from './components/ModulOperasional'
 import LogAktivitas from './components/LogAktivitas'
 import Pengaturan from './components/Pengaturan'
+import { answerLocalAi, getQuickPromptsForPage, type LocalAiMessage } from './lib/localAi'
 
 const navigation = [
   { label: 'Dashboard', icon: LayoutDashboard, group: 'UTAMA' },
@@ -748,6 +752,11 @@ function App() {
   })
   const [sectorExpanded, setSectorExpanded] = useState(false)
   const [productExpanded, setProductExpanded] = useState(false)
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false)
+  const [aiDrawerInput, setAiDrawerInput] = useState('')
+  const [aiDrawerThinking, setAiDrawerThinking] = useState(false)
+  const [aiDrawerMessages, setAiDrawerMessages] = useState<LocalAiMessage[]>([])
+  const aiDrawerEndRef = useRef<HTMLDivElement | null>(null)
   const sectorPillRef = useRef<HTMLDivElement>(null)
   const productDockRef = useRef<HTMLDivElement>(null)
   const [selectedYear, setSelectedYear] = useState('')
@@ -963,6 +972,39 @@ async function loadDashboardData() {
   }, [combinedSalesData, stockData, distribusiData, lini1Data, hargaGlobalData, infoAiData])
 
   const activeYear = availableYears.includes(selectedYear) ? selectedYear : availableYears[0] ?? ''
+
+  function handleAskDrawerAi(questionText: string) {
+    const clean = questionText.trim()
+    if (!clean || aiDrawerThinking) return
+    const userMsg: LocalAiMessage = { id: `du-${Date.now()}`, role: 'user', text: clean }
+    setAiDrawerMessages((prev) => [...prev, userMsg])
+    setAiDrawerInput('')
+    setAiDrawerThinking(true)
+    setTimeout(() => {
+      const reply = answerLocalAi(clean, {
+        salesData,
+        stockData,
+        korporasiData,
+        distribusiData,
+        lini1Data,
+        hargaGlobalData,
+        infoAiData,
+        sectors: sectorData,
+        products: productData,
+        regions: regionData,
+        activeYear,
+      })
+      const botMsg: LocalAiMessage = {
+        id: `da-${Date.now()}`,
+        role: 'assistant',
+        text: reply.headline,
+        reply,
+      }
+      setAiDrawerMessages((prev) => [...prev, botMsg])
+      setAiDrawerThinking(false)
+      setTimeout(() => aiDrawerEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60)
+    }, 260)
+  }
 
   const availableProducts = useMemo(() => {
     const normProd = (s: string) => s.trim().toUpperCase().replace('AMMONIA', 'AMONIA')
@@ -3104,6 +3146,193 @@ async function loadDashboardData() {
           />
         </div>
       )}
+
+      {/* 5. Tombol Mengambang Tanya AI di Pojok Kanan Bawah (muncul di semua halaman kecuali Informasi AI) */}
+      {activePage !== 'Informasi AI' && (
+        <button
+          type="button"
+          onClick={() => setAiDrawerOpen(true)}
+          aria-label="Tanya AI Lokal"
+          title="Tanya AI Lokal APP Bisa"
+          className={`group fixed bottom-5 right-4 z-30 inline-flex h-[46px] w-[46px] cursor-pointer items-center justify-center gap-2 rounded-full border shadow-xl transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 sm:right-6 sm:w-auto sm:px-4 ${
+            isEditorial
+              ? 'border-[#121212] bg-[#121212] text-white shadow-black/20 hover:bg-[#27272a]'
+              : 'border-[#204473] bg-[#204473] text-white shadow-[#204473]/25 hover:bg-[#19365c]'
+          }`}
+        >
+          <Sparkles size={17} className="shrink-0" />
+          <span className="hidden font-['Plus_Jakarta_Sans'] text-xs font-bold sm:inline">Tanya AI</span>
+        </button>
+      )}
+
+      {/* 6. Panel Ask AI Ala Chrome (Side Drawer di Desktop, Bottom Sheet di HP) */}
+      {aiDrawerOpen &&
+        createPortal(
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setAiDrawerOpen(false)
+            }}
+            className="fixed inset-0 z-[120] flex items-end justify-center bg-slate-900/10 p-0 backdrop-blur-xs sm:justify-end sm:p-4"
+          >
+            <div className="appbisa-modal flex h-[82dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200/90 bg-white shadow-xl shadow-slate-900/15 sm:h-[calc(100dvh-2rem)] sm:max-w-[400px] sm:rounded-3xl">
+              <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-5">
+                <div className="flex items-center gap-2.5">
+                  <Sparkles size={18} className="shrink-0 text-[#204473]" />
+                  <div>
+                    <div className="text-xs font-bold text-slate-900 sm:text-sm">Asisten Data APP Bisa</div>
+                    <div className="text-[10px] text-slate-400">100% Lokal · Konteks {activePage} ({activeYear})</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {aiDrawerMessages.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setAiDrawerMessages([])}
+                      title="Reset chat"
+                      className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50"
+                    >
+                      <RotateCcw size={13} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setAiDrawerOpen(false)}
+                    aria-label="Tutup Tanya AI"
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  >
+                    <X size={17} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 space-y-3.5 overflow-y-auto bg-slate-50/50 p-3.5 sm:p-4">
+                {aiDrawerMessages.length === 0 ? (
+                  <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-2xs">
+                    <p className="font-semibold text-slate-800">
+                      Tanyakan apa saja soal kuota/alokasi, realisasi, stok, distribusi, atau catatan kebijakan tanpa pindah halaman.
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Contoh: &ldquo;Berapa kuota subsidi Sumatera Barat?&rdquo; atau &ldquo;Cek stok di bawah safety&rdquo;.
+                    </p>
+                  </div>
+                ) : (
+                  aiDrawerMessages.map((msg) =>
+                    msg.role === 'user' ? (
+                      <div key={msg.id} className="flex justify-end">
+                        <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#204473] px-3.5 py-2 text-xs font-medium text-white shadow-xs">
+                          {msg.text}
+                        </div>
+                      </div>
+                    ) : (
+                      <div key={msg.id} className="flex justify-start">
+                        <div className="w-full space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs">
+                          <p className="text-xs font-semibold leading-relaxed text-slate-800">{msg.text}</p>
+
+                          {msg.reply?.metrics && msg.reply.metrics.length > 0 && (
+                            <div className="grid grid-cols-2 gap-1.5">
+                              {msg.reply.metrics.map((m) => (
+                                <div key={m.label} className="rounded-xl border border-slate-100 bg-slate-50/80 p-2">
+                                  <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
+                                  <div className="mt-0.5 text-xs font-extrabold tabular-nums text-[#204473]">{m.value}</div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {msg.reply?.bullets && msg.reply.bullets.length > 0 && (
+                            <ul className="space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
+                              {msg.reply.bullets.map((b, bi) => (
+                                <li key={bi} className="leading-relaxed">• {b}</li>
+                              ))}
+                            </ul>
+                          )}
+
+                          {msg.reply?.notes && msg.reply.notes.length > 0 && (
+                            <div className="space-y-1.5 border-t border-slate-100 pt-2">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-[#25A6D9]">
+                                Catatan Informasi AI
+                              </div>
+                              {msg.reply.notes.map((n, ni) => (
+                                <div key={ni} className="rounded-xl border border-[#25A6D9]/20 bg-[#25A6D9]/5 p-2 text-[11px] text-slate-700">
+                                  <div className="mb-0.5 flex items-center justify-between gap-2 text-[10px] font-semibold text-[#204473]">
+                                    <span>{n.kategori}</span>
+                                    <span className="text-slate-400">{n.periode}</span>
+                                  </div>
+                                  <p className="leading-relaxed">{n.text}</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {msg.reply && (
+                            <div className="flex flex-wrap gap-1.5 border-t border-slate-100 pt-2">
+                              {msg.reply.followUps.map((fq) => (
+                                <button
+                                  key={fq}
+                                  type="button"
+                                  onClick={() => handleAskDrawerAi(fq)}
+                                  className="rounded-full border border-[#25A6D9]/30 bg-[#25A6D9]/8 px-2.5 py-1 text-[10px] font-semibold text-[#204473] transition hover:bg-[#25A6D9]/15"
+                                >
+                                  {fq}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ),
+                  )
+                )}
+                {aiDrawerThinking && (
+                  <div className="flex justify-start">
+                    <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 shadow-2xs">
+                      <LoaderCircle size={13} className="animate-spin text-[#204473]" />
+                      Menganalisis data...
+                    </div>
+                  </div>
+                )}
+                <div ref={aiDrawerEndRef} />
+              </div>
+
+              <div className="shrink-0 border-t border-slate-100 bg-white p-3">
+                <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {getQuickPromptsForPage(activePage).map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => handleAskDrawerAi(prompt)}
+                      className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-semibold text-slate-600 transition hover:border-[#25A6D9]/50 hover:bg-[#25A6D9]/10 hover:text-[#204473]"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    handleAskDrawerAi(aiDrawerInput)
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    value={aiDrawerInput}
+                    onChange={(e) => setAiDrawerInput(e.target.value)}
+                    placeholder="Tanya kuota, realisasi, stok..."
+                    className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs outline-none transition focus:border-[#25A6D9] focus:bg-white sm:text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!aiDrawerInput.trim() || aiDrawerThinking}
+                    className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#204473] p-2.5 text-white shadow-xs transition hover:bg-[#19365c] disabled:opacity-50"
+                  >
+                    <Send size={14} />
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }
