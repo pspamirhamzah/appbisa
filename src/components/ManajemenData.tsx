@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent
 import * as XLSX from 'xlsx'
 import {
   AlertCircle,
-  ArrowRightLeft,
   Calendar,
   CheckCircle2,
   ChevronDown,
@@ -1848,16 +1847,11 @@ export default function ManajemenData({
           {canManageReRayon && (
             <div className="rounded-2xl border border-slate-200/90 bg-white shadow-sm">
               <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-                    <ArrowRightLeft size={18} />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">Aturan Re-Rayon Wilayah (AI & Audit)</h3>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      Atur perpindahan provinsi rayon & masa penyaluran sisa alokasi langsung dari menu Input.
-                    </p>
-                  </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Aturan Re-Rayon Wilayah</h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Atur perpindahan provinsi rayon & masa penyaluran sisa alokasi langsung dari menu Input.
+                  </p>
                 </div>
                 <button
                   type="button"
