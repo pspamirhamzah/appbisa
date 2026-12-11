@@ -5,6 +5,7 @@ import {
   Activity,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   RotateCcw,
   CalendarDays,
   ChevronDown,
@@ -20,10 +21,10 @@ import {
   LogOut,
   Package,
   MapPin,
+  Mic,
   Settings,
   ShieldCheck,
   ShoppingCart,
-  Sparkles,
   Warehouse,
   UserCircle,
   TrendingUp,
@@ -31,7 +32,7 @@ import {
   Check,
   Moon,
   Palette,
-  Send,
+  Square,
   Sun,
   X,
 } from 'lucide-react'
@@ -56,7 +57,15 @@ import ManajemenData from './components/ManajemenData'
 import ModulOperasional, { type ModulType, type ChartTheme, type ColorMode } from './components/ModulOperasional'
 import LogAktivitas from './components/LogAktivitas'
 import Pengaturan from './components/Pengaturan'
-import { answerLocalAi, getQuickPromptsForPage, type LocalAiMessage } from './lib/localAi'
+import { answerLocalAi, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from './lib/localAi'
+
+function GeminiStarIcon({ size = 18, className = '' }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+      <path d="M12 1.5C12.35 7.45 16.55 11.65 22.5 12C16.55 12.35 12.35 16.55 12 22.5C11.65 16.55 7.45 12.35 1.5 12C7.45 11.65 11.65 7.45 12 1.5Z" />
+    </svg>
+  )
+}
 
 const navigation = [
   { label: 'Dashboard', icon: LayoutDashboard, group: 'UTAMA' },
@@ -65,14 +74,14 @@ const navigation = [
   { label: 'Distribusi', icon: Package, group: 'DATA OPERASIONAL' },
   { label: 'Lini 1', icon: Factory, group: 'DATA OPERASIONAL' },
   { label: 'Harga Global', icon: Globe2, group: 'DATA OPERASIONAL' },
-  { label: 'Informasi AI', icon: Sparkles, group: 'ANALISIS' },
+  { label: 'Informasi', icon: GeminiStarIcon, group: 'ANALISIS' },
   { label: 'Manajemen Data', icon: Database, group: 'SISTEM' },
   { label: 'Log Aktivitas', icon: ClipboardList, group: 'SISTEM' },
   { label: 'Pengaturan', icon: Settings, group: 'SISTEM' },
 ]
 
 const MONTH_SHORT_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
-const OPERATIONAL_MODULES: ModulType[] = ['Penjualan', 'Stok', 'Distribusi', 'Lini 1', 'Harga Global', 'Informasi AI']
+const OPERATIONAL_MODULES: ModulType[] = ['Penjualan', 'Stok', 'Distribusi', 'Lini 1', 'Harga Global', 'Informasi']
 
 function parseNumber(value: unknown): number {
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0
@@ -757,6 +766,9 @@ function App() {
   const [aiDrawerThinking, setAiDrawerThinking] = useState(false)
   const [aiDrawerMessages, setAiDrawerMessages] = useState<LocalAiMessage[]>([])
   const aiDrawerEndRef = useRef<HTMLDivElement | null>(null)
+  const [aiDrawerListening, setAiDrawerListening] = useState(false)
+  const [aiDrawerVoiceError, setAiDrawerVoiceError] = useState('')
+  const aiDrawerStopVoiceRef = useRef<(() => void) | null>(null)
   const sectorPillRef = useRef<HTMLDivElement>(null)
   const productDockRef = useRef<HTMLDivElement>(null)
   const [selectedYear, setSelectedYear] = useState('')
@@ -1004,6 +1016,48 @@ async function loadDashboardData() {
       setAiDrawerThinking(false)
       setTimeout(() => aiDrawerEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60)
     }, 260)
+  }
+
+  function toggleDrawerVoice() {
+    setAiDrawerVoiceError('')
+    if (aiDrawerListening) {
+      aiDrawerStopVoiceRef.current?.()
+      aiDrawerStopVoiceRef.current = null
+      setAiDrawerListening(false)
+      return
+    }
+    let lastTranscript = ''
+    setAiDrawerListening(true)
+    const stop = startVoiceRecognition({
+      onTranscript: (text, isFinal) => {
+        lastTranscript = text
+        setAiDrawerInput(text)
+        if (isFinal && text) {
+          aiDrawerStopVoiceRef.current?.()
+          aiDrawerStopVoiceRef.current = null
+          setAiDrawerListening(false)
+          handleAskDrawerAi(text)
+          lastTranscript = ''
+        }
+      },
+      onEnd: () => {
+        setAiDrawerListening(false)
+        aiDrawerStopVoiceRef.current = null
+        if (lastTranscript.trim()) {
+          handleAskDrawerAi(lastTranscript.trim())
+        }
+      },
+      onError: (msg) => {
+        setAiDrawerVoiceError(msg)
+        setAiDrawerListening(false)
+        aiDrawerStopVoiceRef.current = null
+      },
+    })
+    if (!stop) {
+      setAiDrawerListening(false)
+    } else {
+      aiDrawerStopVoiceRef.current = stop
+    }
   }
 
   const availableProducts = useMemo(() => {
@@ -3148,20 +3202,20 @@ async function loadDashboardData() {
       )}
 
       {/* 5. Tombol Mengambang Tanya AI di Pojok Kanan Bawah (muncul di semua halaman kecuali Informasi AI) */}
-      {activePage !== 'Informasi AI' && (
+      {activePage !== 'Informasi' && (
         <button
           type="button"
           onClick={() => setAiDrawerOpen(true)}
-          aria-label="Tanya AI Lokal"
-          title="Tanya AI Lokal APP Bisa"
+          aria-label="Tanya APP Bisa"
+          title="Tanya APP Bisa"
           className={`group fixed bottom-5 right-4 z-30 inline-flex h-[46px] w-[46px] cursor-pointer items-center justify-center gap-2 rounded-full border shadow-xl transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 sm:right-6 sm:w-auto sm:px-4 ${
             isEditorial
               ? 'border-[#121212] bg-[#121212] text-white shadow-black/20 hover:bg-[#27272a]'
               : 'border-[#204473] bg-[#204473] text-white shadow-[#204473]/25 hover:bg-[#19365c]'
           }`}
         >
-          <Sparkles size={17} className="shrink-0" />
-          <span className="hidden font-['Plus_Jakarta_Sans'] text-xs font-bold sm:inline">Tanya AI</span>
+          <GeminiStarIcon size={17} className="shrink-0" />
+          <span className="hidden font-['Plus_Jakarta_Sans'] text-xs font-bold sm:inline">Tanya</span>
         </button>
       )}
 
@@ -3177,7 +3231,7 @@ async function loadDashboardData() {
             <div className="appbisa-modal flex h-[82dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200/90 bg-white shadow-xl shadow-slate-900/15 sm:h-[calc(100dvh-2rem)] sm:max-w-[400px] sm:rounded-3xl">
               <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-5">
                 <div className="flex items-center gap-2.5">
-                  <Sparkles size={18} className="shrink-0 text-[#204473]" />
+                  <GeminiStarIcon size={18} className="shrink-0 text-[#204473]" />
                   <div>
                     <div className="text-xs font-bold text-slate-900 sm:text-sm">Asisten Data APP Bisa</div>
                     <div className="text-[10px] text-slate-400">100% Lokal · Konteks {activePage} ({activeYear})</div>
@@ -3197,7 +3251,7 @@ async function loadDashboardData() {
                   <button
                     type="button"
                     onClick={() => setAiDrawerOpen(false)}
-                    aria-label="Tutup Tanya AI"
+                    aria-label="Tutup Tanya"
                     className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
                   >
                     <X size={17} />
@@ -3250,7 +3304,7 @@ async function loadDashboardData() {
                           {msg.reply?.notes && msg.reply.notes.length > 0 && (
                             <div className="space-y-1.5 border-t border-slate-100 pt-2">
                               <div className="text-[10px] font-bold uppercase tracking-wider text-[#25A6D9]">
-                                Catatan Informasi AI
+                                Catatan Informasi
                               </div>
                               {msg.reply.notes.map((n, ni) => (
                                 <div key={ni} className="rounded-xl border border-[#25A6D9]/20 bg-[#25A6D9]/5 p-2 text-[11px] text-slate-700">
@@ -3307,26 +3361,49 @@ async function loadDashboardData() {
                     </button>
                   ))}
                 </div>
+                {aiDrawerVoiceError && (
+                  <p className="mb-1.5 px-1 text-[11px] font-medium text-rose-600">{aiDrawerVoiceError}</p>
+                )}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault()
                     handleAskDrawerAi(aiDrawerInput)
                   }}
-                  className="flex items-center gap-2"
+                  className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50/70 py-1.5 pl-4 pr-1.5 transition focus-within:border-[#25A6D9] focus-within:bg-white"
                 >
                   <input
                     value={aiDrawerInput}
                     onChange={(e) => setAiDrawerInput(e.target.value)}
-                    placeholder="Tanya kuota, realisasi, stok..."
-                    className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs outline-none transition focus:border-[#25A6D9] focus:bg-white sm:text-sm"
+                    placeholder={aiDrawerListening ? 'Mendengarkan...' : 'Tanya kuota, realisasi, stok...'}
+                    className="min-w-0 flex-1 bg-transparent text-xs outline-none sm:text-sm"
                   />
-                  <button
-                    type="submit"
-                    disabled={!aiDrawerInput.trim() || aiDrawerThinking}
-                    className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#204473] p-2.5 text-white shadow-xs transition hover:bg-[#19365c] disabled:opacity-50"
-                  >
-                    <Send size={14} />
-                  </button>
+                  {aiDrawerInput.trim() ? (
+                    <button
+                      type="submit"
+                      disabled={aiDrawerThinking}
+                      aria-label="Kirim pertanyaan"
+                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-xs transition active:scale-95 disabled:opacity-50 ${
+                        isEditorial ? 'bg-[#121212] hover:bg-[#27272a]' : 'bg-[#204473] hover:bg-[#19365c]'
+                      }`}
+                    >
+                      <ArrowUp size={16} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={toggleDrawerVoice}
+                      disabled={aiDrawerThinking}
+                      aria-label={aiDrawerListening ? 'Hentikan suara' : 'Input suara'}
+                      title={aiDrawerListening ? 'Hentikan suara' : 'Tanya pakai suara'}
+                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-50 ${
+                        aiDrawerListening
+                          ? 'animate-pulse bg-rose-600 text-white shadow-sm'
+                          : 'bg-slate-200/80 text-slate-700 hover:bg-[#204473] hover:text-white'
+                      }`}
+                    >
+                      {aiDrawerListening ? <Square size={13} fill="currentColor" /> : <Mic size={16} />}
+                    </button>
+                  )}
                 </form>
               </div>
             </div>
