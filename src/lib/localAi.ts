@@ -279,12 +279,18 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     lastContext,
   } = ctx
 
+  const mapMultiId = (id: unknown, finder: (singleId: string) => string, fallback: string) => {
+    const raw = txt(id)
+    if (!raw) return fallback
+    if (!raw.includes(',')) return finder(raw) || raw
+    return raw.split(',').map((s) => s.trim()).filter(Boolean).map((s) => finder(s) || s).join(', ') || fallback
+  }
   const sectorName = (id: unknown) =>
-    txt(sectors.find((s) => txt(s.SEKTOR_ID) === txt(id))?.NAMA_SEKTOR) || txt(id) || 'Umum'
+    mapMultiId(id, (s) => txt(sectors.find((x) => txt(x.SEKTOR_ID) === s)?.NAMA_SEKTOR), 'Umum')
   const productName = (id: unknown) =>
-    txt(products.find((p) => txt(p.PRODUK_ID) === txt(id))?.NAMA_PRODUK) || txt(id) || 'Umum'
+    mapMultiId(id, (s) => txt(products.find((x) => txt(x.PRODUK_ID) === s)?.NAMA_PRODUK), 'Umum')
   const regionName = (id: unknown) =>
-    txt(regions.find((r) => txt(r.WILAYAH_ID) === txt(id))?.NAMA_WILAYAH) || txt(id) || 'Nasional'
+    mapMultiId(id, (s) => txt(regions.find((x) => txt(x.WILAYAH_ID) === s)?.NAMA_WILAYAH), 'Nasional')
 
   const norm = normalizeAiText(rawQuestion)
   const tokens = norm.split(' ').filter((w) => w && !FILLER_WORDS.has(w))
@@ -477,13 +483,18 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       const rLow = normalizeAiText(
         `${kat} ${text} ${sectorName(r.SEKTOR_ID)} ${productName(r.PRODUK_ID)} ${regionName(r.WILAYAH_ID)}`,
       )
+      const splitIds = (v: unknown) => txt(v).split(',').map((s) => s.trim()).filter(Boolean)
+      const rRegions = splitIds(r.WILAYAH_ID)
+      const rSectors = splitIds(r.SEKTOR_ID)
+      const rProducts = splitIds(r.PRODUK_ID)
       let score = 0
-      if (matchedRegion && txt(r.WILAYAH_ID) === matchedRegion.id) score += 6
-      if (matchedSector && txt(r.SEKTOR_ID) === matchedSector.id) score += 4
-      if (matchedProducts.some((mp) => mp.id === txt(r.PRODUK_ID))) score += 4
+      if (matchedRegion && rRegions.includes(matchedRegion.id)) score += 6
+      if (matchedSector && rSectors.includes(matchedSector.id)) score += 4
+      if (matchedProducts.some((mp) => rProducts.includes(mp.id))) score += 4
       if (qYear && yearOf(r.PERIODE) === qYear) score += 2
       for (const tk of tokens) {
         if (tk.length >= 3 && rLow.includes(tk)) score += 2
+        else if ((tk === 'kebijakan' && rLow.includes('strategi')) || (tk === 'strategi' && rLow.includes('kebijakan'))) score += 2
       }
       return { r, score }
     })
@@ -1892,4 +1903,3 @@ export function startVoiceRecognition(handlers: {
     }
   }
 }
-
