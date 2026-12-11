@@ -11,6 +11,10 @@ export interface LocalAiReply {
   headline: string
   metrics?: Array<{ label: string; value: string; sub?: string }>
   productGroups?: Array<{ title: string; metrics: Array<{ label: string; value: string; sub?: string }> }>
+  sectorCards?: Array<{
+    sector: string
+    products: Array<{ name: string; metrics: Array<{ label: string; value: string; sub?: string }> }>
+  }>
   bullets?: string[]
   notes?: Array<{ kategori: string; periode: string; text: string; meta: string }>
   sources: string[]
@@ -218,7 +222,15 @@ export function formatReplyForWhatsApp(reply: LocalAiReply, question?: string): 
   const lines: string[] = []
   if (question) lines.push(`Pertanyaan: ${cleanMd(question)}`)
   lines.push(cleanMd(reply.headline))
-  if (reply.productGroups && reply.productGroups.length > 0) {
+  if (reply.sectorCards && reply.sectorCards.length > 0) {
+    lines.push('')
+    for (const sc of reply.sectorCards) {
+      lines.push(`[${sc.sector}]`)
+      for (const pr of sc.products) {
+        lines.push(`• ${pr.name}: ${pr.metrics.map((m) => `${m.label} ${m.value}`).join(' · ')}`)
+      }
+    }
+  } else if (reply.productGroups && reply.productGroups.length > 0) {
     lines.push('')
     for (const pg of reply.productGroups) {
       lines.push(`[${pg.title}]`)
@@ -579,11 +591,23 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     })
   }
 
+  const matchesRuleSector = (ruleSectors: string[] | undefined, sectorIdOrName?: string) => {
+    if (!ruleSectors || ruleSectors.length === 0) return true
+    if (!sectorIdOrName) return true
+    const targetNorm = normalizeAiText(sectorIdOrName)
+    const targetNameNorm = normalizeAiText(sectorName(sectorIdOrName))
+    return ruleSectors.some((rs) => {
+      const n = normalizeAiText(rs)
+      return Boolean(n && (n === targetNorm || n === targetNameNorm))
+    })
+  }
+
   const getRegionTransitionStatus = (
     regId: string,
     regName: string,
     yr: string,
     months: number[] | null,
+    sectorIdOrName?: string,
   ): { expectedActive: boolean; status: 'normal' | 'transition' | 'exited' | 'not_started'; reason?: string } => {
     type EventStatus = { expectedActive: boolean; status: 'normal' | 'transition' | 'exited' | 'not_started'; reason?: string }
 
@@ -591,6 +615,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       .map((rule) => {
         const eff = txt(rule.effective_month)
         if (!eff) return null
+        if (!matchesRuleSector(rule.sectors, sectorIdOrName)) return null
         const isOut = matchesRuleRegion(rule.outgoing_regions || [], regId, regName)
         const isIn = matchesRuleRegion(rule.incoming_regions || [], regId, regName)
         if (!isOut && !isIn) return null
@@ -789,7 +814,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   if (isExecutive) {
     const salesYear = salesData.filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
     const korpYear = korporasiData.filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
-    const byProv = new Map<string, { name: string; alok: number; real: number }>()
+    const byProv = new Map<string, { name: string; alok: number; real: number; secId: string }>()
     const bySectorProdExec = new Map<string, { sectorName: string; prodName: string; alok: number; real: number }>()
 
     for (const r of [...salesYear, ...korpYear]) {
@@ -798,15 +823,15 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       const a = j === 'ALOKASI' ? v : 0
       const rl = j === 'REALISASI' ? v : 0
       const wid = txt(r.WILAYAH_ID)
-      if (wid) {
-        const cur = byProv.get(wid) || { name: regionName(wid), alok: 0, real: 0 }
-        cur.alok += a
-        cur.real += rl
-        byProv.set(wid, cur)
-      }
       const isKorpRow = !wid && Boolean(txt(r.PASAR))
       const secId = isKorpRow ? 'KORPORASI' : txt(r.SEKTOR_ID) || 'KORPORASI'
       const secName = isKorpRow || secId === 'KORPORASI' ? 'Korporasi' : sectorName(secId)
+      if (wid) {
+        const cur = byProv.get(`${secId}|${wid}`) || { name: regionName(wid), alok: 0, real: 0, secId }
+        cur.alok += a
+        cur.real += rl
+        byProv.set(`${secId}|${wid}`, cur)
+      }
       const pid = txt(r.PRODUK_ID)
       const spKey = `${secId}|${pid}`
       const spCur = bySectorProdExec.get(spKey) || { sectorName: secName, prodName: productName(pid), alok: 0, real: 0 }
@@ -815,57 +840,95 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       bySectorProdExec.set(spKey, spCur)
     }
 
-    const execPairs = [...bySectorProdExec.values()]
-      .filter((sp) => sp.alok > 0 || sp.real > 0)
-      .sort((a, b) => a.sectorName.localeCompare(b.sectorName) || b.alok - a.alok)
+    const SECTOR_ORDER = ['subsidi', 'ritel', 'korporasi']
+    const sectorRank = (name: string) => {
+      const idx = SECTOR_ORDER.indexOf(name.trim().toLowerCase())
+      return idx >= 0 ? idx : 99
+    }
 
-    const execGroups = execPairs.slice(0, 4).map((sp) => {
-      const pSisa = sp.alok - sp.real
-      const pPct = sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0
-      const pSisaAlok = sp.alok === 0 && sp.real > 0
-      return {
-        title: `${toTitle(sp.sectorName)} — ${toTitle(sp.prodName)}`,
-        metrics: [
-          { label: 'Alokasi', value: `${fmt(sp.alok)} ton` },
-          { label: 'Realisasi', value: `${fmt(sp.real)} ton` },
-          pSisa < 0
-            ? { label: 'Kelebihan', value: `+${fmt(Math.abs(pSisa))} ton` }
-            : { label: 'Sisa Alokasi', value: `${fmt(pSisa)} ton` },
-          { label: 'Capaian', value: pSisaAlok ? 'Sisa Alokasi' : fmtPct(pPct) },
-        ],
-      }
-    })
+    const execPairs = [...bySectorProdExec.values()].filter((sp) => sp.alok > 0 || sp.real > 0)
+    const sectorMapExec = new Map<string, typeof execPairs>()
+    for (const sp of execPairs) {
+      const label = toTitle(sp.sectorName)
+      const arr = sectorMapExec.get(label) || []
+      arr.push(sp)
+      sectorMapExec.set(label, arr)
+    }
+
+    const sectorCards = [...sectorMapExec.entries()]
+      .sort(([a], [b]) => sectorRank(a) - sectorRank(b) || a.localeCompare(b))
+      .map(([secLabel, items]) => ({
+        sector: secLabel,
+        products: items
+          .sort((a, b) => b.alok - a.alok || b.real - a.real)
+          .map((sp) => {
+            const pSisa = sp.alok - sp.real
+            const pPct = sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0
+            const pSisaAlok = sp.alok === 0 && sp.real > 0
+            return {
+              name: toTitle(sp.prodName),
+              metrics: [
+                { label: 'Alokasi', value: `${fmt(sp.alok)} ton` },
+                { label: 'Realisasi', value: `${fmt(sp.real)} ton` },
+                pSisa < 0
+                  ? { label: 'Kelebihan', value: `+${fmt(Math.abs(pSisa))} ton` }
+                  : { label: 'Sisa Alokasi', value: `${fmt(pSisa)} ton` },
+                { label: 'Capaian', value: pSisaAlok ? 'Sisa Alokasi' : fmtPct(pPct) },
+              ],
+            }
+          }),
+      }))
 
     const lagProv = [...byProv.entries()]
-      .filter(([wid, w]) => {
+      .filter(([key, w]) => {
         if (w.alok <= 0 || w.real >= w.alok) return false
-        const st = getRegionTransitionStatus(wid, w.name, qYear, null)
+        const wid = key.split('|')[1] || ''
+        const st = getRegionTransitionStatus(wid, w.name, qYear, null, w.secId)
         return st.status === 'normal'
       })
       .map(([, w]) => w)
       .sort((a, b) => a.real / a.alok - b.real / b.alok)[0]
 
+    // Stok Kritis: cek posisi BULAN TERAKHIR per (SEKTOR_ID, WILAYAH_ID), bukan dijumlahkan Jan..Des
     const stockYear = stockData.filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
-    let stAktual = 0
-    let stSafety = 0
-    const stProv = new Map<string, { wid: string; name: string; aktual: number; safety: number }>()
+    let maxGlobalStockYm = ''
+    const stockBySecWilMonth = new Map<string, { wid: string; secId: string; name: string; ym: string; aktual: number; safety: number }>()
     for (const r of stockYear) {
       const wid = txt(r.WILAYAH_ID)
-      const cur = stProv.get(wid) || { wid, name: regionName(wid), aktual: 0, safety: 0 }
-      if (txt(r.JENIS_STOK).toUpperCase() === 'SAFETY') {
-        stSafety += num(r.TONASE)
-        cur.safety += num(r.TONASE)
-      } else {
-        stAktual += num(r.TONASE)
-        cur.aktual += num(r.TONASE)
-      }
-      stProv.set(wid, cur)
+      const secId = txt(r.SEKTOR_ID) || 'SEC001'
+      const ym = ymOf(r.PERIODE)
+      if (!wid || !ym) continue
+      if (ym > maxGlobalStockYm) maxGlobalStockYm = ym
+      const k = `${secId}|${wid}|${ym}`
+      const cur = stockBySecWilMonth.get(k) || { wid, secId, name: regionName(wid), ym, aktual: 0, safety: 0 }
+      if (txt(r.JENIS_STOK).toUpperCase() === 'SAFETY') cur.safety += num(r.TONASE)
+      else cur.aktual += num(r.TONASE)
+      stockBySecWilMonth.set(k, cur)
     }
-    const critProvs = [...stProv.values()].filter((v) => {
-      if (v.safety <= 0 || v.aktual >= v.safety) return false
-      const st = getRegionTransitionStatus(v.wid, v.name, qYear, null)
-      return st.status !== 'exited'
-    })
+
+    const latestStockPerSecWil = new Map<string, { wid: string; secId: string; name: string; ym: string; aktual: number; safety: number }>()
+    for (const entry of stockBySecWilMonth.values()) {
+      const k = `${entry.secId}|${entry.wid}`
+      const prev = latestStockPerSecWil.get(k)
+      if (!prev || entry.ym > prev.ym) latestStockPerSecWil.set(k, entry)
+    }
+
+    let stAktualLatest = 0
+    let stSafetyLatest = 0
+    const critProvs: Array<{ name: string; sector: string }> = []
+    const globalMonthIdx = maxGlobalStockYm ? Number(maxGlobalStockYm.slice(5, 7)) - 1 : -1
+
+    for (const v of latestStockPerSecWil.values()) {
+      const checkMonthIdx = globalMonthIdx >= 0 ? globalMonthIdx : Number(v.ym.slice(5, 7)) - 1
+      const st = getRegionTransitionStatus(v.wid, v.name, qYear, [checkMonthIdx], v.secId)
+      if (st.status === 'exited') continue
+      if (maxGlobalStockYm && v.ym < maxGlobalStockYm && st.status === 'transition') continue
+      stAktualLatest += v.aktual
+      stSafetyLatest += v.safety
+      if (v.safety > 0 && v.aktual < v.safety) {
+        critProvs.push({ name: toTitle(v.name), sector: toTitle(sectorName(v.secId)) })
+      }
+    }
 
     let lini1Prod = 0
     for (const r of lini1Data) {
@@ -911,22 +974,13 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
     const totalDistExec = distTruk + distKapal
     const bullets: string[] = []
-    if (execPairs.length > 4) {
-      bullets.push('**Rincian Sektor & Produk Lainnya:**')
-      for (const sp of execPairs.slice(4)) {
-        const spPct = sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0
-        bullets.push(
-          `  - ${toTitle(sp.sectorName)} — ${toTitle(sp.prodName)}: Alokasi ${fmt(sp.alok)} ton · Realisasi ${fmt(sp.real)} ton (${fmtPct(spPct)})`,
-        )
-      }
-    }
     if (lagProv) {
-      bullets.push(`**Wilayah Tertinggal:** ${toTitle(lagProv.name)} (${fmtPct((lagProv.real / lagProv.alok) * 100)}).`)
+      bullets.push(`**Wilayah Tertinggal (${toTitle(sectorName(lagProv.secId))}):** ${toTitle(lagProv.name)} (${fmtPct((lagProv.real / lagProv.alok) * 100)}).`)
     }
     bullets.push(
       critProvs.length > 0
-        ? `**Stok Kritis:** ${critProvs.length} provinsi aktif di bawah safety (${critProvs.slice(0, 3).map((c) => toTitle(c.name)).join(', ')}).`
-        : `**Stok Nasional Aman:** Total aktual ${fmt(stAktual)} ton vs safety ${fmt(stSafety)} ton.`,
+        ? `**Stok Kritis (${maxGlobalStockYm || qYear}):** ${critProvs.length} titik di bawah safety (${critProvs.slice(0, 3).map((c) => `${c.name} (${c.sector})`).join(', ')}).`
+        : `**Stok Nasional Aman (${maxGlobalStockYm || qYear}):** Aktual ${fmt(stAktualLatest)} ton vs safety ${fmt(stSafetyLatest)} ton.`,
       totalDistExec > 0
         ? `**Produksi & Distribusi:** Lini 1 produksi ${fmt(lini1Prod)} ton; Distribusi ${fmt(totalDistExec)} ton (Truk ${fmt(distTruk)} · Kapal ${fmt(distKapal)}).`
         : `**Produksi Lini 1:** Tercatat ${fmt(lini1Prod)} ton.`,
@@ -938,8 +992,8 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     bullets.push(...formatTransitionBullets([qYear]))
 
     return withCtx({
-      headline: `Ringkasan Eksekutif APP Bisa ${qYear} per Sektor & Produk · ${critProvs.length} wilayah stok di bawah safety.`,
-      productGroups: execGroups.length > 0 ? execGroups : undefined,
+      headline: `Ringkasan Eksekutif APP Bisa ${qYear} (Subsidi, Ritel & Korporasi) · ${critProvs.length} titik stok di bawah safety.`,
+      sectorCards: sectorCards.length > 0 ? sectorCards : undefined,
       bullets,
       notes: latestNotes,
       sources: [`Penjualan ${qYear}`, `Stok ${qYear}`, `Lini 1 & Distribusi ${qYear}`, ...(hLatest ? [`Harga Global ${qYear}`] : [])],
