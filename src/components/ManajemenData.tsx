@@ -535,7 +535,7 @@ export default function ManajemenData({
   // Pakai tahun berjalan (dari periode), jika belum ada data sama sekali, ambil tahun sebelumnya
   const closingReferenceInfo = useMemo(() => {
     const targetYear = periode.slice(0, 4)
-    const rows = rowsByTab[activeTab]
+    const rows: DataRecord[] = activeTab === 'Re-Rayon' ? [] : rowsByTab[activeTab]
     const matchesScope = (r: DataRecord) => {
       if (['Penjualan', 'Stok', 'Distribusi'].includes(activeTab)) {
         return (!sektorId || txt(r.SEKTOR_ID) === sektorId) && (!produkId || txt(r.PRODUK_ID) === produkId)
@@ -667,7 +667,7 @@ export default function ManajemenData({
   // Cari data yang sudah tersimpan di Google Sheets untuk kombinasi header closing saat ini
   const existingRecordByKey = useMemo(() => {
     const map: Record<string, DataRecord> = {}
-    const currentRows = rowsByTab[activeTab]
+    const currentRows: DataRecord[] = activeTab === 'Re-Rayon' ? [] : rowsByTab[activeTab]
 
     if (activeTab === 'Penjualan') {
       currentRows.forEach((r) => {
@@ -816,6 +816,7 @@ export default function ManajemenData({
       case 'Lini 1':
         return 'LINI_1'
       case 'Harga Global':
+      default:
         return 'HARGA_GLOBAL'
     }
   }
@@ -1099,6 +1100,8 @@ export default function ManajemenData({
     setError('')
     setSuccess('')
     setExcelPreview(null)
+
+    if (activeTab === 'Re-Rayon') return
 
     try {
       const buf = await file.arrayBuffer()
@@ -1537,6 +1540,7 @@ export default function ManajemenData({
       return
     }
 
+    if (activeTab === 'Re-Rayon') return
     setSaving(true)
     try {
       const res = await batchSaveClosing(sheetMap[activeTab], items)
@@ -1574,7 +1578,7 @@ export default function ManajemenData({
   // Daftar + Edit + Hapus
   const historyRows = useMemo(() => {
     const q = search.trim().toLowerCase()
-    const list = rowsByTab[activeTab]
+    const list: DataRecord[] = activeTab === 'Re-Rayon' ? [] : rowsByTab[activeTab]
     const filtered = q
       ? list.filter((r) =>
           [
