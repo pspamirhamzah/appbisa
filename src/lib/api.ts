@@ -819,6 +819,7 @@ export interface RegionTransitionRule {
   transition_end_month?: string | null;
   outgoing_regions: string[];
   incoming_regions: string[];
+  sectors?: string[];
   note?: string;
   created_by?: string;
   created_at?: string;
@@ -829,6 +830,7 @@ export interface CreateRegionTransitionInput {
   transition_end_month?: string;
   outgoing_regions: string[];
   incoming_regions: string[];
+  sectors?: string[];
   note?: string;
 }
 
@@ -861,4 +863,3 @@ export async function deleteRegionTransition(id: string): Promise<ApiResponse> {
     body: JSON.stringify({ id }),
   });
 }
-
