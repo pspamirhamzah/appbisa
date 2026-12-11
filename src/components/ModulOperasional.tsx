@@ -24,6 +24,7 @@ import {
     Save,
     Scale,
     Search,
+    Send,
     Sparkles,
     Target,
     TrendingUp,
@@ -579,6 +580,96 @@ function SlidingTabPill<T extends string>({
     )
 }
 
+interface LocalAiReply {
+    headline: string
+    metrics?: Array<{ label: string; value: string; sub?: string }>
+    bullets?: string[]
+    notes?: Array<{ kategori: string; periode: string; text: string; meta: string }>
+    sources: string[]
+    followUps: string[]
+}
+
+interface LocalAiMessage {
+    id: string
+    role: 'user' | 'assistant'
+    text: string
+    reply?: LocalAiReply
+}
+
+const REGION_ALIASES: Record<string, string[]> = {
+    sumbar: ['sumatera barat', 'sumbar'],
+    sumsel: ['sumatera selatan', 'sumsel'],
+    sumut: ['sumatera utara', 'sumut'],
+    jateng: ['jawa tengah', 'jateng'],
+    jatim: ['jawa timur', 'jatim'],
+    jabar: ['jawa barat', 'jabar'],
+    babel: ['bangka belitung', 'babel'],
+    sulsel: ['sulawesi selatan', 'sulsel'],
+    sulut: ['sulawesi utara', 'sulut'],
+    sulteng: ['sulawesi tengah', 'sulteng'],
+    sultra: ['sulawesi tenggara', 'sultra'],
+    kaltim: ['kalimantan timur', 'kaltim'],
+    kalbar: ['kalimantan barat', 'kalbar'],
+    kalsel: ['kalimantan selatan', 'kalsel'],
+    kalteng: ['kalimantan tengah', 'kalteng'],
+    diy: ['yogyakarta', 'diy', 'jogja'],
+    dki: ['jakarta', 'dki'],
+    ntb: ['nusa tenggara barat', 'ntb'],
+    ntt: ['nusa tenggara timur', 'ntt'],
+    kepri: ['kepulauan riau', 'kepri'],
+}
+
+const FILLER_WORDS = new Set([
+    'tolong', 'dong', 'coba', 'berapa', 'brp', 'cek', 'ya', 'yang', 'di', 'ke',
+    'untuk', 'dari', 'dan', 'atau', 'apa', 'bagaimana', 'gimana', 'ada', 'ini',
+    'itu', 'saja', 'aja', 'kira', 'tahun', 'bulan', 'saat', 'sekarang', 'info',
+    'informasi', 'data', 'jumlah', 'total', 'nya',
+])
+
+const MONTH_KEYWORDS: Array<{ idx: number; keys: string[] }> = [
+    { idx: 0, keys: ['januari', 'jan'] },
+    { idx: 1, keys: ['februari', 'feb', 'pebruari'] },
+    { idx: 2, keys: ['maret', 'mar'] },
+    { idx: 3, keys: ['april', 'apr'] },
+    { idx: 4, keys: ['mei', 'may'] },
+    { idx: 5, keys: ['juni', 'jun'] },
+    { idx: 6, keys: ['juli', 'jul'] },
+    { idx: 7, keys: ['agustus', 'agu', 'agt', 'aug'] },
+    { idx: 8, keys: ['september', 'sep', 'sept'] },
+    { idx: 9, keys: ['oktober', 'okt', 'oct'] },
+    { idx: 10, keys: ['november', 'nov', 'nop'] },
+    { idx: 11, keys: ['desember', 'des', 'dec'] },
+]
+
+function normalizeAiText(raw: string): string {
+    return raw
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+}
+
+function editDistanceAtMostOne(a: string, b: string): boolean {
+    if (a === b) return true
+    if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 4) return false
+    let i = 0
+    let j = 0
+    let diffs = 0
+    while (i < a.length && j < b.length) {
+        if (a[i] === b[j]) {
+            i++
+            j++
+        } else {
+            diffs++
+            if (diffs > 1) return false
+            if (a.length > b.length) i++
+            else if (b.length > a.length) j++
+            else { i++; j++ }
+        }
+    }
+    return diffs + (a.length - i) + (b.length - j) <= 1
+}
+
 export default function ModulOperasional({
     modul,
     selectedYear,
@@ -634,6 +725,416 @@ export default function ModulOperasional({
     const [editTonase, setEditTonase] = useState('')
     const [editSaving, setEditSaving] = useState(false)
     const [editError, setEditError] = useState('')
+    const [aiTab, setAiTab] = useState<'CHAT' | 'NOTES'>('CHAT')
+    const [aiInput, setAiInput] = useState('')
+    const [aiThinking, setAiThinking] = useState(false)
+    const [aiMessages, setAiMessages] = useState<LocalAiMessage[]>([])
+    const aiChatEndRef = useRef<HTMLDivElement | null>(null)
+
+    const aiInsights = useMemo(() => {
+        const y = activeYear
+        const yrSales = salesData.filter((r) => !y || yearOf(r.PERIODE) === y)
+        let totReal = 0
+        let totAlok = 0
+        for (const r of yrSales) {
+            totReal += num(r.REALISASI)
+            totAlok += num(r.ALOKASI)
+        }
+        const pctCap = totAlok > 0 ? (totReal / totAlok) * 100 : 0
+
+        const yrStock = stockData.filter((r) => !y || yearOf(r.PERIODE) === y)
+        const stockMap = new Map<string, { label: string; aktual: number; safety: number }>()
+        for (const r of yrStock) {
+            const wid = txt(r.WILAYAH_ID)
+            const key = `${wid}__${txt(r.PRODUK_ID)}`
+            const cur = stockMap.get(key) || { label: regionName(wid), aktual: 0, safety: 0 }
+            const j = txt(r.JENIS_STOK).toUpperCase()
+            if (j === 'SAFETY') cur.safety += num(r.TONASE)
+            else cur.aktual += num(r.TONASE)
+            stockMap.set(key, cur)
+        }
+        let criticalCount = 0
+        let criticalSample = ''
+        for (const v of stockMap.values()) {
+            if (v.safety > 0 && v.aktual < v.safety) {
+                criticalCount++
+                if (!criticalSample) criticalSample = v.label
+            }
+        }
+
+        const yrDist = distribusiData.filter((r) => !y || yearOf(r.PERIODE) === y)
+        let inbag = 0
+        let curah = 0
+        for (const r of yrDist) {
+            const k = txt(r.KEMASAN).toUpperCase()
+            if (k === 'CURAH') curah += num(r.TONASE)
+            else inbag += num(r.TONASE)
+        }
+        return { totReal, totAlok, pctCap, criticalCount, criticalSample, inbag, curah }
+    }, [salesData, stockData, distribusiData, activeYear, regions])
+
+    function answerLocalAi(rawQuestion: string): LocalAiReply {
+        const norm = normalizeAiText(rawQuestion)
+        const tokens = norm.split(' ').filter((w) => w && !FILLER_WORDS.has(w))
+        const hasAny = (kws: string[]) =>
+            kws.some((kw) => norm.includes(kw) || tokens.some((tk) => editDistanceAtMostOne(tk, kw)))
+
+        // 1. Deteksi Tahun (opsional dalam pertanyaan, fallback activeYear)
+        const yearMatch = norm.match(/\b(202[0-9])\b/)
+        const qYear = yearMatch ? yearMatch[1] : activeYear
+
+        // 2. Deteksi Bulan (opsional)
+        let qMonthIdx: number | null = null
+        for (const m of MONTH_KEYWORDS) {
+            if (m.keys.some((k) => tokens.includes(k) || norm.includes(` ${k} `) || norm.startsWith(`${k} `) || norm.endsWith(` ${k}`))) {
+                qMonthIdx = m.idx
+                break
+            }
+        }
+
+        // 3. Deteksi Wilayah (cocokkan nama provinsi + alias singkatan)
+        let matchedRegion: { id: string; name: string } | null = null
+        for (const r of regions) {
+            const rId = txt(r.WILAYAH_ID)
+            const rName = txt(r.NAMA_WILAYAH)
+            const rLow = normalizeAiText(rName)
+            if (!rLow || rLow === 'nasional' || rLow === 'all') continue
+            if (norm.includes(rLow)) {
+                matchedRegion = { id: rId, name: rName }
+                break
+            }
+            for (const aliasList of Object.values(REGION_ALIASES)) {
+                const regionMatchesAlias = aliasList.some((al) => rLow.includes(al))
+                const queryMatchesAlias = aliasList.some((al) => tokens.includes(al) || norm.includes(al))
+                if (regionMatchesAlias && queryMatchesAlias) {
+                    matchedRegion = { id: rId, name: rName }
+                    break
+                }
+            }
+            if (matchedRegion) break
+            const rWords = rLow.split(' ').filter((w) => w.length >= 4)
+            if (rWords.length >= 2 && rWords.every((rw) => tokens.some((tk) => editDistanceAtMostOne(tk, rw)))) {
+                matchedRegion = { id: rId, name: rName }
+                break
+            }
+        }
+
+        // 4. Deteksi Produk
+        let matchedProduct: { id: string; name: string } | null = null
+        for (const p of products) {
+            const pId = txt(p.PRODUK_ID)
+            const pName = txt(p.NAMA_PRODUK)
+            const pLow = normalizeAiText(pName)
+            if (pLow && (norm.includes(pLow) || tokens.some((tk) => pLow.includes(tk) && tk.length >= 2))) {
+                matchedProduct = { id: pId, name: pName }
+                break
+            }
+        }
+
+        // 5. Deteksi Sektor
+        let matchedSector: { id: string; name: string } | null = null
+        for (const s of sectors) {
+            const sId = txt(s.SEKTOR_ID)
+            const sName = txt(s.NAMA_SEKTOR)
+            const sLow = normalizeAiText(sName)
+            if (sLow && norm.includes(sLow)) {
+                matchedSector = { id: sId, name: sName }
+                break
+            }
+        }
+        if (!matchedSector && hasAny(['non subsidi', 'nonsubsidi', 'komersil'])) {
+            const found = sectors.find((s) => normalizeAiText(txt(s.NAMA_SEKTOR)).includes('non'))
+            if (found) matchedSector = { id: txt(found.SEKTOR_ID), name: txt(found.NAMA_SEKTOR) }
+        } else if (!matchedSector && hasAny(['subsidi', 'pso'])) {
+            const found = sectors.find((s) => {
+                const nm = normalizeAiText(txt(s.NAMA_SEKTOR))
+                return nm.includes('subsidi') && !nm.includes('non')
+            })
+            if (found) matchedSector = { id: txt(found.SEKTOR_ID), name: txt(found.NAMA_SEKTOR) }
+        } else if (!matchedSector && hasAny(['korporasi', 'ekspor'])) {
+            const found = sectors.find((s) => normalizeAiText(txt(s.NAMA_SEKTOR)).includes('korporasi'))
+            if (found) matchedSector = { id: txt(found.SEKTOR_ID), name: txt(found.NAMA_SEKTOR) }
+        }
+
+        // 6. Cari Catatan Terkait di infoAiData (non-angka)
+        const scoredNotes = infoAiData
+            .map((r) => {
+                const text = txt(r.INFORMASI)
+                const kat = txt(r.KATEGORI)
+                const rLow = normalizeAiText(`${kat} ${text} ${sectorName(r.SEKTOR_ID)} ${productName(r.PRODUK_ID)} ${regionName(r.WILAYAH_ID)}`)
+                let score = 0
+                if (matchedRegion && txt(r.WILAYAH_ID) === matchedRegion.id) score += 6
+                if (matchedSector && txt(r.SEKTOR_ID) === matchedSector.id) score += 4
+                if (matchedProduct && txt(r.PRODUK_ID) === matchedProduct.id) score += 4
+                if (qYear && yearOf(r.PERIODE) === qYear) score += 2
+                for (const tk of tokens) {
+                    if (tk.length >= 3 && rLow.includes(tk)) score += 2
+                }
+                return { r, score }
+            })
+            .filter((x) => x.score > 0)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 3)
+            .map(({ r }) => ({
+                kategori: txt(r.KATEGORI) || 'Catatan AI',
+                periode: fmtPeriod(r.PERIODE),
+                text: txt(r.INFORMASI),
+                meta: `${sectorName(r.SEKTOR_ID)} · ${productName(r.PRODUK_ID)} · ${regionName(r.WILAYAH_ID)}`,
+            }))
+
+        // 7. Deteksi Intent Utama
+        const isStock = hasAny(['stok', 'persediaan', 'gudang', 'safety', 'kritis', 'tipis', 'buffer'])
+        const isDist = hasAny(['distribusi', 'kirim', 'pengiriman', 'truk', 'kapal', 'inbag', 'curah', 'kantong'])
+        const isLini1 = hasAny(['lini', 'produksi', 'pabrik'])
+        const isHarga = hasAny(['harga', 'global', 'fob', 'usd'])
+        const isRanking = hasAny(['tertinggi', 'terbesar', 'terbanyak', 'top', 'terendah', 'terkecil', 'paling', 'juara'])
+        const isLowest = hasAny(['terendah', 'terkecil', 'minim', 'kurang', 'sedikit'])
+        const isSalesOrQuota = hasAny(['kuota', 'alokasi', 'jatah', 'pagu', 'target', 'rkap', 'realisasi', 'penjualan', 'penyaluran', 'capaian', 'terjual', 'subsidi', 'korporasi'])
+
+        const scopeLabel = [
+            matchedSector?.name,
+            matchedProduct?.name,
+            matchedRegion?.name,
+            qMonthIdx !== null ? MONTH_FULL_NAMES[qMonthIdx] : '',
+            qYear,
+        ].filter(Boolean).join(' · ')
+
+        // INTENT A: STOK
+        if (isStock && !isSalesOrQuota) {
+            const rows = stockData.filter((r) => {
+                if (qYear && yearOf(r.PERIODE) !== qYear) return false
+                if (qMonthIdx !== null && monthOf(r.PERIODE) !== qMonthIdx) return false
+                if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
+                if (matchedProduct && txt(r.PRODUK_ID) !== matchedProduct.id) return false
+                if (matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) return false
+                return true
+            })
+            let aktual = 0
+            let safety = 0
+            const byProv = new Map<string, { name: string; aktual: number; safety: number }>()
+            for (const r of rows) {
+                const wid = txt(r.WILAYAH_ID)
+                const cur = byProv.get(wid) || { name: regionName(wid), aktual: 0, safety: 0 }
+                if (txt(r.JENIS_STOK).toUpperCase() === 'SAFETY') {
+                    safety += num(r.TONASE)
+                    cur.safety += num(r.TONASE)
+                } else {
+                    aktual += num(r.TONASE)
+                    cur.aktual += num(r.TONASE)
+                }
+                byProv.set(wid, cur)
+            }
+            const critical = [...byProv.values()].filter((v) => v.safety > 0 && v.aktual < v.safety)
+            const rasio = safety > 0 ? (aktual / safety) * 100 : 0
+            const bullets = critical.slice(0, 5).map((c) => `${c.name}: Aktual ${fmt(c.aktual)} ton vs Safety ${fmt(c.safety)} ton`)
+            return {
+                headline: `Ringkasan Stok ${scopeLabel || qYear}: Aktual ${fmt(aktual)} ton dibanding Safety ${fmt(safety)} ton (${rasio.toFixed(1)}%).`,
+                metrics: [
+                    { label: 'Stok Aktual', value: `${fmt(aktual)} ton` },
+                    { label: 'Safety Stok', value: `${fmt(safety)} ton` },
+                    { label: 'Rasio Aman', value: `${rasio.toFixed(1)}%` },
+                    { label: 'Wilayah Kritis', value: `${critical.length} prov` },
+                ],
+                bullets: bullets.length > 0 ? ['Wilayah dengan stok di bawah safety:', ...bullets] : ['Semua wilayah pada filter ini berada di atas batas safety stok.'],
+                notes: scoredNotes,
+                sources: [`Data Stok ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi AI`] : [])],
+                followUps: [
+                    matchedRegion ? `Berapa kuota & realisasi ${matchedRegion.name}?` : 'Berapa kuota subsidi Sumatera Barat?',
+                    'Ringkasan distribusi truk dan kapal',
+                ],
+            }
+        }
+
+        // INTENT B: DISTRIBUSI
+        if (isDist) {
+            const rows = distribusiData.filter((r) => {
+                if (qYear && yearOf(r.PERIODE) !== qYear) return false
+                if (qMonthIdx !== null && monthOf(r.PERIODE) !== qMonthIdx) return false
+                if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
+                if (matchedProduct && txt(r.PRODUK_ID) !== matchedProduct.id) return false
+                if (matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) return false
+                return true
+            })
+            let truk = 0; let kapal = 0; let inbag = 0; let curah = 0
+            for (const r of rows) {
+                const v = num(r.TONASE)
+                if (txt(r.TRANSPORTASI).toUpperCase() === 'KAPAL') kapal += v
+                else truk += v
+                if (txt(r.KEMASAN).toUpperCase() === 'CURAH') curah += v
+                else inbag += v
+            }
+            const total = truk + kapal
+            return {
+                headline: `Total Distribusi ${scopeLabel || qYear} tercatat ${fmt(total)} ton.`,
+                metrics: [
+                    { label: 'Total Distribusi', value: `${fmt(total)} ton` },
+                    { label: 'Truk / Kapal', value: `${fmt(truk)} / ${fmt(kapal)}` },
+                    { label: 'Inbag', value: `${fmt(inbag)} ton` },
+                    { label: 'Curah', value: `${fmt(curah)} ton` },
+                ],
+                notes: scoredNotes,
+                sources: [`Data Distribusi ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi AI`] : [])],
+                followUps: [
+                    matchedRegion ? `Cek stok ${matchedRegion.name}` : 'Provinsi mana stoknya paling kritis?',
+                    'Provinsi capaian penjualan tertinggi',
+                ],
+            }
+        }
+
+        // INTENT C: LINI 1
+        if (isLini1) {
+            const rows = lini1Data.filter((r) => (!qYear || yearOf(r.PERIODE) === qYear) && (qMonthIdx === null || monthOf(r.PERIODE) === qMonthIdx))
+            let prod = 0; let curah = 0; let sub = 0; let nonsub = 0
+            for (const r of rows) {
+                prod += num(r.PRODUKSI)
+                curah += num(r.CURAH)
+                sub += num(r.SUBSIDI)
+                nonsub += num(r.NON_SUBSIDI)
+            }
+            return {
+                headline: `Ringkasan Lini 1 ${qMonthIdx !== null ? MONTH_FULL_NAMES[qMonthIdx] + ' ' : ''}${qYear}: Total produksi ${fmt(prod)} ton.`,
+                metrics: [
+                    { label: 'Produksi', value: `${fmt(prod)} ton` },
+                    { label: 'Curah', value: `${fmt(curah)} ton` },
+                    { label: 'Subsidi', value: `${fmt(sub)} ton` },
+                    { label: 'Non Subsidi', value: `${fmt(nonsub)} ton` },
+                ],
+                notes: scoredNotes,
+                sources: [`Data Lini 1 ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi AI`] : [])],
+                followUps: ['Ringkasan distribusi truk dan kapal', 'Berapa kuota subsidi Sumatera Barat?'],
+            }
+        }
+
+        // INTENT D: HARGA GLOBAL
+        if (isHarga) {
+            const rows = hargaGlobalData
+                .filter((r) => (!qYear || yearOf(r.PERIODE) === qYear) && (qMonthIdx === null || monthOf(r.PERIODE) === qMonthIdx))
+                .sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
+            const latest = rows[0]
+            return {
+                headline: latest
+                    ? `Data Harga Global terbaru (${fmtPeriod(latest.PERIODE)}) untuk ${txt(latest.PASAR) || 'Pasar Global'}: USD ${fmt(num(latest.HARGA))}/ton.`
+                    : `Belum ada data Harga Global untuk tahun ${qYear}.`,
+                bullets: rows.slice(0, 4).map((r) => `${fmtPeriod(r.PERIODE)} · ${txt(r.PASAR) || 'Global'}: USD ${fmt(num(r.HARGA))}/ton`),
+                notes: scoredNotes,
+                sources: [`Harga Global ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi AI`] : [])],
+                followUps: ['Berapa kuota subsidi Sumatera Barat?', 'Cek stok di bawah safety'],
+            }
+        }
+
+        // INTENT E: PENJUALAN / KUOTA / RANKING / WILAYAH
+        const isKorp = matchedSector?.name.toLowerCase().includes('korporasi')
+        const sourceSales = isKorp ? korporasiData : salesData
+        const filteredSales = sourceSales.filter((r) => {
+            if (qYear && yearOf(r.PERIODE) !== qYear) return false
+            if (qMonthIdx !== null && monthOf(r.PERIODE) !== qMonthIdx) return false
+            if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
+            if (matchedProduct && txt(r.PRODUK_ID) !== matchedProduct.id) return false
+            if (!isKorp && matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) return false
+            return true
+        })
+
+        if (isSalesOrQuota || isRanking || matchedRegion || matchedProduct || matchedSector) {
+            let totalAlok = 0
+            let totalReal = 0
+            const byProd = new Map<string, { name: string; alok: number; real: number }>()
+            const byProv = new Map<string, { name: string; alok: number; real: number }>()
+
+            for (const r of filteredSales) {
+                const alok = num(r.ALOKASI)
+                const real = num(r.REALISASI)
+                totalAlok += alok
+                totalReal += real
+                const pid = txt(r.PRODUK_ID)
+                const pCur = byProd.get(pid) || { name: productName(pid), alok: 0, real: 0 }
+                pCur.alok += alok; pCur.real += real
+                byProd.set(pid, pCur)
+
+                const wid = txt(r.WILAYAH_ID)
+                const wCur = byProv.get(wid) || { name: regionName(wid), alok: 0, real: 0 }
+                wCur.alok += alok; wCur.real += real
+                byProv.set(wid, wCur)
+            }
+            const sisa = totalAlok - totalReal
+            const pct = totalAlok > 0 ? (totalReal / totalAlok) * 100 : 0
+
+            const prodBullets = [...byProd.values()]
+                .sort((a, b) => b.alok - a.alok)
+                .map((p) => `${p.name}: Kuota/Alokasi ${fmt(p.alok)} ton · Realisasi ${fmt(p.real)} ton (${p.alok > 0 ? ((p.real / p.alok) * 100).toFixed(1) : '0.0'}%)`)
+
+            const provSorted = [...byProv.values()]
+                .filter((w) => w.alok > 0 || w.real > 0)
+                .sort((a, b) => {
+                    const pa = a.alok > 0 ? a.real / a.alok : 0
+                    const pb = b.alok > 0 ? b.real / b.alok : 0
+                    return isLowest ? pa - pb : pb - pa
+                })
+                .slice(0, 5)
+                .map((w, i) => `${i + 1}. ${w.name}: ${fmt(w.real)} / ${fmt(w.alok)} ton (${w.alok > 0 ? ((w.real / w.alok) * 100).toFixed(1) : '0.0'}%)`)
+
+            const headline = filteredSales.length > 0
+                ? isRanking && !matchedRegion
+                    ? `Peringkat ${isLowest ? 'capaian terendah' : 'capaian tertinggi'} ${scopeLabel || qYear} (Total Realisasi ${fmt(totalReal)} ton dari Kuota ${fmt(totalAlok)} ton):`
+                    : `${scopeLabel || `Penjualan ${qYear}`}: Kuota/Alokasi tercatat ${fmt(totalAlok)} ton dengan Realisasi ${fmt(totalReal)} ton (${pct.toFixed(1)}%).`
+                : `Belum ada angka penjualan/alokasi untuk ${scopeLabel || qYear}.`
+
+            return {
+                headline,
+                metrics: filteredSales.length > 0
+                    ? [
+                        { label: 'Kuota / Alokasi', value: `${fmt(totalAlok)} ton` },
+                        { label: 'Realisasi', value: `${fmt(totalReal)} ton` },
+                        { label: 'Sisa Kuota', value: `${fmt(Math.max(0, sisa))} ton` },
+                        { label: 'Capaian', value: `${pct.toFixed(1)}%` },
+                    ]
+                    : undefined,
+                bullets: isRanking && !matchedRegion ? provSorted : prodBullets,
+                notes: scoredNotes,
+                sources: [`${isKorp ? 'Korporasi' : 'Penjualan'} ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi AI`] : [])],
+                followUps: [
+                    matchedRegion ? `Cek stok ${matchedRegion.name}` : 'Provinsi capaian terendah',
+                    matchedRegion ? `Distribusi ke ${matchedRegion.name}` : 'Cek stok di bawah safety',
+                ],
+            }
+        }
+
+        // FALLBACK: Cari di catatan infoAiData atau beri panduan
+        if (scoredNotes.length > 0) {
+            return {
+                headline: `Ditemukan ${scoredNotes.length} catatan di Informasi AI yang relevan dengan pertanyaan Anda:`,
+                notes: scoredNotes,
+                sources: ['Catatan Informasi AI'],
+                followUps: ['Berapa kuota subsidi Sumatera Barat?', 'Cek stok di bawah safety', 'Ringkasan distribusi truk dan kapal'],
+            }
+        }
+
+        return {
+            headline: `Saya belum menemukan metrik atau catatan spesifik untuk "${rawQuestion}". Coba sebutkan wilayah, produk, atau metrik (contoh: kuota, realisasi, stok, distribusi).`,
+            sources: ['Asisten Lokal APP Bisa'],
+            followUps: ['Berapa kuota subsidi Sumatera Barat?', 'Provinsi capaian terendah', 'Cek stok di bawah safety', 'Ringkasan distribusi truk dan kapal'],
+        }
+    }
+
+    function handleAskAi(questionText: string) {
+        const clean = questionText.trim()
+        if (!clean || aiThinking) return
+        const userMsg: LocalAiMessage = { id: `u-${Date.now()}`, role: 'user', text: clean }
+        setAiMessages((prev) => [...prev, userMsg])
+        setAiInput('')
+        setAiThinking(true)
+        setTimeout(() => {
+            const reply = answerLocalAi(clean)
+            const botMsg: LocalAiMessage = {
+                id: `a-${Date.now()}`,
+                role: 'assistant',
+                text: reply.headline,
+                reply,
+            }
+            setAiMessages((prev) => [...prev, botMsg])
+            setAiThinking(false)
+            setTimeout(() => aiChatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60)
+        }, 280)
+    }
     const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
     useEffect(() => {
@@ -3067,8 +3568,8 @@ export default function ModulOperasional({
                 })}
             </div>
 
-            {/* Filter Bar (khusus Informasi AI) */}
-            {modul === 'Informasi AI' && (
+            {/* Filter Bar (khusus Informasi AI tab Catatan Insight) */}
+            {modul === 'Informasi AI' && aiTab === 'NOTES' && (
                 <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                     <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${(availableSectors as DataRecord[]).length > 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                         <div className="relative lg:col-span-2">
@@ -3373,30 +3874,248 @@ export default function ModulOperasional({
                 )
             )}
 
-            {/* Tampilan Khusus Informasi AI (Cards) atau Rincian Data */}
+            {/* Tampilan Khusus Informasi AI (Chat AI Lokal + Catatan Insight) atau Rincian Data */}
             {modul === 'Informasi AI' ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    {visible.map((r, i) => (
-                        <div key={txt(r.INFO_ID) || i} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-                                    {txt(r.KATEGORI) || 'Kebijakan'}
-                                </span>
-                                <span className="text-xs font-medium text-slate-400">{fmtPeriod(r.PERIODE)}</span>
+                <div className="space-y-4 sm:space-y-5">
+                    {/* Tab Switcher: Tanya AI | Catatan Insight */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <SlidingTabPill
+                            activeId={aiTab}
+                            onChange={(id) => setAiTab(id as 'CHAT' | 'NOTES')}
+                            isEditorial={isEditorial}
+                            items={[
+                                { id: 'CHAT', label: 'Tanya AI Lokal' },
+                                { id: 'NOTES', label: `Catatan Insight (${filtered.length})` },
+                            ]}
+                        />
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs">
+                            <span className="h-2 w-2 rounded-full bg-[#25A6D9]" />
+                            100% Lokal · Data Aman di Browser
+                        </span>
+                    </div>
+
+                    {aiTab === 'CHAT' ? (
+                        <div className="space-y-4">
+                            {/* 3 Kartu Auto-Insight Ringkas */}
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
+                                    <div className="text-[11px] font-semibold text-slate-500">Capaian Nasional {activeYear}</div>
+                                    <div className="mt-1 flex items-baseline gap-2">
+                                        <span className="text-lg font-extrabold tabular-nums text-[#204473]">{aiInsights.pctCap.toFixed(1)}%</span>
+                                        <span className="text-[11px] text-slate-400">{fmt(aiInsights.totReal)} / {fmt(aiInsights.totAlok)} ton</span>
+                                    </div>
+                                </div>
+                                <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
+                                    <div className="text-[11px] font-semibold text-slate-500">Stok di Bawah Safety</div>
+                                    <div className="mt-1 flex items-baseline gap-2">
+                                        <span className={`text-lg font-extrabold tabular-nums ${aiInsights.criticalCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                            {aiInsights.criticalCount} Wilayah
+                                        </span>
+                                        {aiInsights.criticalSample && (
+                                            <span className="truncate text-[11px] text-slate-400">a.l. {aiInsights.criticalSample}</span>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
+                                    <div className="text-[11px] font-semibold text-slate-500">Distribusi {activeYear}</div>
+                                    <div className="mt-1 flex items-baseline gap-2">
+                                        <span className="text-lg font-extrabold tabular-nums text-slate-900">{fmt(aiInsights.inbag + aiInsights.curah)} ton</span>
+                                        <span className="truncate text-[11px] text-slate-400">Inbag {fmt(aiInsights.inbag)} · Curah {fmt(aiInsights.curah)}</span>
+                                    </div>
+                                </div>
                             </div>
-                            <p className="text-sm leading-6 text-slate-700">{txt(r.INFORMASI)}</p>
-                            <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-                                <span>Sektor: <strong>{sectorName(r.SEKTOR_ID)}</strong></span>
-                                <span>·</span>
-                                <span>Produk: <strong>{productName(r.PRODUK_ID)}</strong></span>
-                                <span>·</span>
-                                <span>Wilayah: <strong>{regionName(r.WILAYAH_ID)}</strong></span>
-                            </div>
+
+                            {/* Chat Box Interaktif */}
+                            <section className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+                                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-5">
+                                    <div className="flex items-center gap-2.5">
+                                        <div className="appbisa-icon-badge flex h-8 w-8 items-center justify-center rounded-xl bg-[#25A6D9]/15 text-[#204473]">
+                                            <Sparkles size={16} />
+                                        </div>
+                                        <div>
+                                            <div className="text-xs font-bold text-slate-900 sm:text-sm">Asisten Data APP Bisa</div>
+                                            <div className="text-[11px] text-slate-400">Gabungan data angka {activeYear} & {infoAiData.length} catatan Informasi AI</div>
+                                        </div>
+                                    </div>
+                                    {aiMessages.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setAiMessages([])}
+                                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                                        >
+                                            <RotateCcw size={12} /> Reset
+                                        </button>
+                                    )}
+                                </div>
+
+                                {/* Area Pesan */}
+                                <div className="max-h-[55dvh] min-h-[250px] space-y-4 overflow-y-auto bg-slate-50/40 p-3.5 sm:p-5">
+                                    {aiMessages.length === 0 ? (
+                                        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-2xs sm:p-5 sm:text-sm">
+                                            <p className="font-semibold text-slate-800">
+                                                Halo lur! Tanyakan apa saja soal kuota/alokasi, realisasi, stok, distribusi, atau catatan kebijakan yang tersimpan di APP Bisa.
+                                            </p>
+                                            <p className="mt-1 text-xs text-slate-500">
+                                                Contoh: &ldquo;Berapa kuota subsidi Sumatera Barat?&rdquo;, &ldquo;Cek stok di bawah safety&rdquo;, atau &ldquo;Provinsi capaian terendah&rdquo;.
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        aiMessages.map((msg) =>
+                                            msg.role === 'user' ? (
+                                                <div key={msg.id} className="flex justify-end">
+                                                    <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#204473] px-4 py-2.5 text-xs font-medium text-white shadow-xs sm:max-w-[75%] sm:text-sm">
+                                                        {msg.text}
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div key={msg.id} className="flex justify-start">
+                                                    <div className="w-full max-w-[95%] space-y-3 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs sm:max-w-[85%] sm:p-4">
+                                                        <p className="text-xs font-semibold leading-relaxed text-slate-800 sm:text-sm">{msg.text}</p>
+
+                                                        {msg.reply?.metrics && msg.reply.metrics.length > 0 && (
+                                                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                                                {msg.reply.metrics.map((m) => (
+                                                                    <div key={m.label} className="rounded-xl border border-slate-100 bg-slate-50/80 p-2.5">
+                                                                        <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
+                                                                        <div className="mt-0.5 text-xs font-extrabold tabular-nums text-[#204473] sm:text-sm">{m.value}</div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
+
+                                                        {msg.reply?.bullets && msg.reply.bullets.length > 0 && (
+                                                            <ul className="space-y-1 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
+                                                                {msg.reply.bullets.map((b, bi) => (
+                                                                    <li key={bi} className="leading-relaxed">• {b}</li>
+                                                                ))}
+                                                            </ul>
+                                                        )}
+
+                                                        {msg.reply?.notes && msg.reply.notes.length > 0 && (
+                                                            <div className="space-y-2 border-t border-slate-100 pt-2.5">
+                                                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#25A6D9]">
+                                                                    Catatan Terkait dari Informasi AI
+                                                                </div>
+                                                                {msg.reply.notes.map((n, ni) => (
+                                                                    <div key={ni} className="rounded-xl border border-[#25A6D9]/20 bg-[#25A6D9]/5 p-2.5 text-xs text-slate-700">
+                                                                        <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-semibold text-[#204473]">
+                                                                            <span>{n.kategori}</span>
+                                                                            <span className="text-slate-400">{n.periode}</span>
+                                                                        </div>
+                                                                        <p className="leading-relaxed">{n.text}</p>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
+
+                                                        {msg.reply && (
+                                                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                                                                <div className="flex flex-wrap gap-1.5">
+                                                                    {msg.reply.sources.map((s) => (
+                                                                        <span key={s} className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                                                                            {s}
+                                                                        </span>
+                                                                    ))}
+                                                                </div>
+                                                                <div className="flex flex-wrap gap-1.5">
+                                                                    {msg.reply.followUps.map((fq) => (
+                                                                        <button
+                                                                            key={fq}
+                                                                            type="button"
+                                                                            onClick={() => handleAskAi(fq)}
+                                                                            className="rounded-full border border-[#25A6D9]/30 bg-[#25A6D9]/8 px-2.5 py-1 text-[10px] font-semibold text-[#204473] transition hover:bg-[#25A6D9]/15"
+                                                                        >
+                                                                            {fq}
+                                                                        </button>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            ),
+                                        )
+                                    )}
+                                    {aiThinking && (
+                                        <div className="flex justify-start">
+                                            <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-500 shadow-2xs">
+                                                <LoaderCircle size={14} className="animate-spin text-[#204473]" />
+                                                Menganalisis data...
+                                            </div>
+                                        </div>
+                                    )}
+                                    <div ref={aiChatEndRef} />
+                                </div>
+
+                                {/* Quick Prompts + Input Bar (Ramah HP & Desktop) */}
+                                <div className="border-t border-slate-100 bg-white p-3 sm:p-4">
+                                    <div className="mb-2.5 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                                        {[
+                                            'Berapa kuota subsidi Sumatera Barat?',
+                                            'Provinsi capaian terendah',
+                                            'Cek stok di bawah safety',
+                                            'Ringkasan distribusi truk dan kapal',
+                                        ].map((prompt) => (
+                                            <button
+                                                key={prompt}
+                                                type="button"
+                                                onClick={() => handleAskAi(prompt)}
+                                                className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-[#25A6D9]/50 hover:bg-[#25A6D9]/10 hover:text-[#204473]"
+                                            >
+                                                {prompt}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <form
+                                        onSubmit={(e) => {
+                                            e.preventDefault()
+                                            handleAskAi(aiInput)
+                                        }}
+                                        className="flex items-center gap-2"
+                                    >
+                                        <input
+                                            value={aiInput}
+                                            onChange={(e) => setAiInput(e.target.value)}
+                                            placeholder="Tanya kuota, realisasi, stok, atau info kebijakan..."
+                                            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm outline-none transition focus:border-[#25A6D9] focus:bg-white"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={!aiInput.trim() || aiThinking}
+                                            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#204473] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#19365c] disabled:opacity-50"
+                                        >
+                                            <Send size={14} />
+                                            <span className="hidden sm:inline">Kirim</span>
+                                        </button>
+                                    </form>
+                                </div>
+                            </section>
                         </div>
-                    ))}
-                    {visible.length === 0 && (
-                        <div className="col-span-full rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">
-                            Belum ada catatan Informasi AI yang sesuai filter.
+                    ) : (
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            {visible.map((r, i) => (
+                                <div key={txt(r.INFO_ID) || i} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                        <span className="rounded-full bg-[#25A6D9]/15 px-2.5 py-1 text-[11px] font-semibold text-[#204473]">
+                                            {txt(r.KATEGORI) || 'Kebijakan'}
+                                        </span>
+                                        <span className="text-xs font-medium text-slate-400">{fmtPeriod(r.PERIODE)}</span>
+                                    </div>
+                                    <p className="text-sm leading-6 text-slate-700">{txt(r.INFORMASI)}</p>
+                                    <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+                                        <span>Sektor: <strong>{sectorName(r.SEKTOR_ID)}</strong></span>
+                                        <span>·</span>
+                                        <span>Produk: <strong>{productName(r.PRODUK_ID)}</strong></span>
+                                        <span>·</span>
+                                        <span>Wilayah: <strong>{regionName(r.WILAYAH_ID)}</strong></span>
+                                    </div>
+                                </div>
+                            ))}
+                            {visible.length === 0 && (
+                                <div className="col-span-full rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">
+                                    Belum ada catatan Informasi AI yang sesuai filter.
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>
