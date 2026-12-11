@@ -2313,45 +2313,6 @@ async function loadDashboardData() {
                   )
                 })}
 
-                {kpiCards.length === 3 && (
-                  <section className="relative hidden h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:flex lg:hidden">
-
-                    <div className="relative z-10">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-slate-600">Komposisi Produk</p>
-                        <p className="mt-0.5 truncate text-[10px] text-slate-400">{activeProvinceName}</p>
-                      </div>
-                      {(() => {
-                        const totKorp = kpiCards.reduce((s, c) => s + c.data.realisasi, 0)
-                        const colors = ['bg-[#204473]', 'bg-[#25A6D9]', 'bg-[#55A63F]']
-                        return (
-                          <>
-                            <div className="mt-3 flex flex-wrap items-baseline gap-1">
-                              <span className="font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums text-slate-900">
-                                {dataLoading ? '...' : formatTonRounded(totKorp)}
-                              </span>
-                              <span className="text-[11px] font-medium text-slate-400">ton</span>
-                            </div>
-                            <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5">
-                              {kpiCards.map((c, idx) => {
-                                const pctShare = totKorp > 0 ? (c.data.realisasi / totKorp) * 100 : 0
-                                return (
-                                  <div key={c.title} className="flex items-center justify-between gap-2 text-[11px]">
-                                    <span className="inline-flex items-center gap-1.5 truncate text-slate-500">
-                                      <span className={`h-2 w-2 shrink-0 rounded-full ${colors[idx % colors.length]}`} />
-                                      {c.title.replace('Realisasi ', '')}
-                                    </span>
-                                    <span className="font-bold tabular-nums text-slate-800">{formatPercent(pctShare)}</span>
-                                  </div>
-                                )
-                              })}
-                            </div>
-                          </>
-                        )
-                      })()}
-                    </div>
-                  </section>
-                )}
               </div>
 
               {/* Baris Grafik Utama: Penjualan & Stok (Filter Nasional / Provinsi) + Komposisi Produk */}
