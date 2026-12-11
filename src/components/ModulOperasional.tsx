@@ -20,6 +20,7 @@ import {
     LoaderCircle,
     MapPin,
     Package,
+    Plus,
     RotateCcw,
     Save,
     Scale,
@@ -31,7 +32,7 @@ import {
     Warehouse,
     X,
 } from 'lucide-react'
-import { batchSaveClosing, type DataRecord, type DataTabPermission } from '../lib/api'
+import { batchSaveClosing, createInfoAI, type DataRecord, type DataTabPermission } from '../lib/api'
 
 export type ModulType =
     | 'Penjualan'
@@ -740,6 +741,16 @@ export default function ModulOperasional({
     const [aiInput, setAiInput] = useState('')
     const [aiThinking, setAiThinking] = useState(false)
     const [aiMessages, setAiMessages] = useState<LocalAiMessage[]>([])
+    const [noteModalOpen, setNoteModalOpen] = useState(false)
+    const [noteSaving, setNoteSaving] = useState(false)
+    const [noteError, setNoteError] = useState('')
+    const [noteYear, setNoteYear] = useState(String(new Date().getFullYear()))
+    const [noteMonth, setNoteMonth] = useState(String(new Date().getMonth() + 1).padStart(2, '0'))
+    const [noteKategori, setNoteKategori] = useState('Kebijakan')
+    const [noteSector, setNoteSector] = useState('')
+    const [noteProduct, setNoteProduct] = useState('')
+    const [noteRegion, setNoteRegion] = useState('')
+    const [noteText, setNoteText] = useState('')
     const aiChatEndRef = useRef<HTMLDivElement | null>(null)
 
 
@@ -1230,6 +1241,54 @@ export default function ModulOperasional({
             setAiThinking(false)
             setTimeout(() => aiChatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60)
         }, 280)
+    }
+
+    const canAddNote = userRole === 'ADMIN' && (!allowedTabs || allowedTabs.length > 0)
+    const noteCategoryOptions = useMemo(() => {
+        const tabs = allowedTabs && allowedTabs.length > 0 ? allowedTabs : ['Penjualan', 'Stok', 'Korporasi', 'Distribusi', 'Lini 1', 'Harga Global']
+        const cats = ['Kebijakan', ...tabs.map((tab) => (tab === 'Penjualan' ? 'Kuota & Penjualan' : tab)), 'Lainnya']
+        return [...new Set(cats)]
+    }, [allowedTabs])
+
+    function openAddNoteModal() {
+        setNoteError('')
+        setNoteYear(activeYear || String(new Date().getFullYear()))
+        setNoteMonth(String(new Date().getMonth() + 1).padStart(2, '0'))
+        setNoteKategori(noteCategoryOptions[0] || 'Kebijakan')
+        setNoteSector('')
+        setNoteProduct('')
+        setNoteRegion('')
+        setNoteText('')
+        setNoteModalOpen(true)
+    }
+
+    async function handleSaveNote(e: SyntheticEvent<HTMLFormElement>) {
+        e.preventDefault()
+        if (!canAddNote) return
+        if (noteText.trim().length < 5) {
+            setNoteError('Isi catatan minimal 5 karakter.')
+            return
+        }
+        setNoteSaving(true)
+        setNoteError('')
+        try {
+            const res = await createInfoAI({
+                PERIODE: `${noteYear}-${noteMonth}`,
+                KATEGORI: noteKategori,
+                SEKTOR_ID: noteSector,
+                PRODUK_ID: noteProduct,
+                WILAYAH_ID: noteRegion,
+                INFORMASI: noteText.trim(),
+            })
+            if (!res.success) throw new Error(res.message || 'Gagal menyimpan catatan.')
+            await onDataUpdated?.()
+            setToast({ type: 'success', text: 'Catatan baru berhasil disimpan dan siap dibaca AI.' })
+            setNoteModalOpen(false)
+        } catch (err) {
+            setNoteError(err instanceof Error ? err.message : 'Gagal menyimpan catatan.')
+        } finally {
+            setNoteSaving(false)
+        }
     }
 
     const rowsByYear = useMemo(() => {
@@ -3516,7 +3575,8 @@ export default function ModulOperasional({
 
     return (
         <div key={`modul-${modul}`} className="appbisa-enter space-y-6">
-            {/* KPI Ringkas (2 kolom di mobile, 4 kolom di desktop) */}
+            {/* KPI Ringkas (2 kolom di mobile, 4 kolom di desktop; disembunyikan di Informasi AI) */}
+            {modul !== 'Informasi AI' && (
             <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${summaryCards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                 {summaryCards.map((c, idx) => {
                     const hasYtd = typeof c.ytdGrowth === 'number'
@@ -3584,8 +3644,9 @@ export default function ModulOperasional({
                     )
                 })}
             </div>
+            )}
 
-            {/* Filter Bar (khusus Informasi AI tab Catatan Insight) */}
+            {/* Filter Bar (khusus Informasi AI tab Catatan) */}
             {modul === 'Informasi AI' && aiTab === 'NOTES' && (
                 <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                     <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${(availableSectors as DataRecord[]).length > 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
@@ -3902,13 +3963,24 @@ export default function ModulOperasional({
                             isEditorial={isEditorial}
                             items={[
                                 ['CHAT', 'Tanya AI Lokal'],
-                                ['NOTES', `Catatan Insight (${filtered.length})`],
+                                ['NOTES', 'Catatan'],
                             ]}
                         />
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs">
-                            <span className="h-2 w-2 rounded-full bg-[#25A6D9]" />
-                            100% Lokal · Data Aman di Browser
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {aiTab === 'NOTES' && canAddNote && (
+                                <button
+                                    type="button"
+                                    onClick={openAddNoteModal}
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#19365c] active:scale-[0.99]"
+                                >
+                                    <Plus size={14} /> Tambah Catatan
+                                </button>
+                            )}
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs">
+                                <span className="h-2 w-2 rounded-full bg-[#25A6D9]" />
+                                100% Lokal · Data Aman di Browser
+                            </span>
+                        </div>
                     </div>
 
                     {aiTab === 'CHAT' ? (
@@ -3946,9 +4018,7 @@ export default function ModulOperasional({
                             <section className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
                                 <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-5">
                                     <div className="flex items-center gap-2.5">
-                                        <div className="appbisa-icon-badge flex h-8 w-8 items-center justify-center rounded-xl bg-[#25A6D9]/15 text-[#204473]">
-                                            <Sparkles size={16} />
-                                        </div>
+                                        <Sparkles size={18} className="shrink-0 text-[#204473]" />
                                         <div>
                                             <div className="text-xs font-bold text-slate-900 sm:text-sm">Asisten Data APP Bisa</div>
                                             <div className="text-[11px] text-slate-400">Gabungan data angka {activeYear} & {infoAiData.length} catatan Informasi AI</div>
@@ -5831,6 +5901,149 @@ export default function ModulOperasional({
                 </div>
                 )
             })(), document.body)}
+
+            {noteModalOpen && createPortal(
+                <div
+                    onClick={(e) => { if (e.target === e.currentTarget && !noteSaving) setNoteModalOpen(false) }}
+                    className="fixed inset-0 z-[120] flex items-end justify-center overflow-y-auto bg-slate-900/5 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+                >
+                    <form
+                        onSubmit={handleSaveNote}
+                        className="appbisa-modal flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-slate-200/90 bg-white shadow-lg shadow-slate-900/10 sm:rounded-2xl"
+                    >
+                        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
+                            <div>
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#25A6D9]">Catatan Informasi AI</div>
+                                <h3 className="text-sm font-bold text-slate-900">Tambah Catatan Baru</h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => !noteSaving && setNoteModalOpen(false)}
+                                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="flex-1 space-y-3.5 overflow-y-auto p-5">
+                            {noteError && (
+                                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                                    {noteError}
+                                </div>
+                            )}
+                            <div className="grid grid-cols-2 gap-3">
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    Bulan
+                                    <select
+                                        value={noteMonth}
+                                        onChange={(e) => setNoteMonth(e.target.value)}
+                                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal"
+                                    >
+                                        {MONTHS.map((m, idx) => (
+                                            <option key={m} value={String(idx + 1).padStart(2, '0')}>{m}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    Tahun
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        maxLength={4}
+                                        value={noteYear}
+                                        onChange={(e) => setNoteYear(e.target.value.replace(/[^0-9]/g, ''))}
+                                        className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal"
+                                    />
+                                </label>
+                            </div>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    Kategori (PIC)
+                                    <select
+                                        value={noteKategori}
+                                        onChange={(e) => setNoteKategori(e.target.value)}
+                                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal"
+                                    >
+                                        {noteCategoryOptions.map((cat) => (
+                                            <option key={cat} value={cat}>{cat}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    Sektor (Opsional)
+                                    <select
+                                        value={noteSector}
+                                        onChange={(e) => setNoteSector(e.target.value)}
+                                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal"
+                                    >
+                                        <option value="">Semua Sektor</option>
+                                        {sectors.map((s) => (
+                                            <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>{txt(s.NAMA_SEKTOR)}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                            </div>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    Produk (Opsional)
+                                    <select
+                                        value={noteProduct}
+                                        onChange={(e) => setNoteProduct(e.target.value)}
+                                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal"
+                                    >
+                                        <option value="">Semua Produk</option>
+                                        {products.map((p) => (
+                                            <option key={txt(p.PRODUK_ID)} value={txt(p.PRODUK_ID)}>{txt(p.NAMA_PRODUK)}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    Wilayah (Opsional)
+                                    <select
+                                        value={noteRegion}
+                                        onChange={(e) => setNoteRegion(e.target.value)}
+                                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal"
+                                    >
+                                        <option value="">Nasional / Umum</option>
+                                        {regions.map((r) => (
+                                            <option key={txt(r.WILAYAH_ID)} value={txt(r.WILAYAH_ID)}>{txt(r.NAMA_WILAYAH)}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                            </div>
+                            <label className="block text-xs font-semibold text-slate-600">
+                                Isi Catatan / Informasi Tambahan
+                                <textarea
+                                    rows={4}
+                                    required
+                                    value={noteText}
+                                    onChange={(e) => setNoteText(e.target.value)}
+                                    placeholder="Contoh: Tambahan alokasi subsidi Urea Sumatera Barat sebesar 5.000 ton sesuai SK..."
+                                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal outline-none focus:border-[#25A6D9]"
+                                />
+                            </label>
+                        </div>
+                        <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 bg-white px-5 py-3.5">
+                            <button
+                                type="button"
+                                onClick={() => setNoteModalOpen(false)}
+                                disabled={noteSaving}
+                                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={noteSaving}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] px-4 py-2 text-xs font-bold text-white hover:bg-[#19365c] disabled:opacity-50"
+                            >
+                                {noteSaving ? <LoaderCircle size={14} className="animate-spin" /> : <Save size={14} />}
+                                Simpan Catatan
+                            </button>
+                        </div>
+                    </form>
+                </div>,
+                document.body
+            )}
 
             {toast && (
                 <div className="appbisa-toast fixed bottom-5 right-5 z-[110] flex max-w-sm items-center gap-2.5 rounded-2xl border border-[#55A63F]/30 bg-white px-4 py-3 text-xs font-semibold text-slate-800 shadow-xl">
