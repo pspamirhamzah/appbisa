@@ -3985,33 +3985,56 @@ export default function ModulOperasional({
 
                     {aiTab === 'CHAT' ? (
                         <div className="space-y-4">
-                            {/* 3 Kartu Auto-Insight Ringkas */}
+                            {/* 3 Kartu Auto-Insight Ringkas (seragam 3 baris & klik langsung tanya AI) */}
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-                                    <div className="text-[11px] font-semibold text-slate-500">Capaian Nasional {activeYear}</div>
-                                    <div className="mt-1 flex items-baseline gap-2">
-                                        <span className="text-lg font-extrabold tabular-nums text-[#204473]">{aiInsights.pctCap.toFixed(1)}%</span>
-                                        <span className="text-[11px] text-slate-400">{fmt(aiInsights.totReal)} / {fmt(aiInsights.totAlok)} ton</span>
+                                <button
+                                    type="button"
+                                    onClick={() => handleAskAi('Provinsi capaian terendah')}
+                                    className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-sm active:scale-[0.99]"
+                                >
+                                    <div className="flex w-full items-center justify-between gap-2">
+                                        <span className="truncate text-[11px] font-semibold text-slate-500">Capaian Nasional {activeYear}</span>
+                                        <span className="shrink-0 text-[10px] font-semibold text-[#25A6D9] opacity-0 transition group-hover:opacity-100">Tanya AI →</span>
                                     </div>
-                                </div>
-                                <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-                                    <div className="text-[11px] font-semibold text-slate-500">Stok di Bawah Safety</div>
-                                    <div className="mt-1 flex items-baseline gap-2">
-                                        <span className={`text-lg font-extrabold tabular-nums ${aiInsights.criticalCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                                            {aiInsights.criticalCount} Wilayah
-                                        </span>
-                                        {aiInsights.criticalSample && (
-                                            <span className="truncate text-[11px] text-slate-400">a.l. {aiInsights.criticalSample}</span>
-                                        )}
+                                    <div className="mt-1 text-lg font-extrabold tabular-nums text-[#204473]">
+                                        {aiInsights.pctCap.toFixed(1)}%
                                     </div>
-                                </div>
-                                <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-                                    <div className="text-[11px] font-semibold text-slate-500">Distribusi {activeYear}</div>
-                                    <div className="mt-1 flex items-baseline gap-2">
-                                        <span className="text-lg font-extrabold tabular-nums text-slate-900">{fmt(aiInsights.inbag + aiInsights.curah)} ton</span>
-                                        <span className="truncate text-[11px] text-slate-400">Inbag {fmt(aiInsights.inbag)} · Curah {fmt(aiInsights.curah)}</span>
+                                    <div className="mt-0.5 w-full truncate text-[11px] tabular-nums text-slate-400">
+                                        {fmt(aiInsights.totReal)} / {fmt(aiInsights.totAlok)} ton
                                     </div>
-                                </div>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleAskAi('Cek stok di bawah safety')}
+                                    className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-sm active:scale-[0.99]"
+                                >
+                                    <div className="flex w-full items-center justify-between gap-2">
+                                        <span className="truncate text-[11px] font-semibold text-slate-500">Stok di Bawah Safety</span>
+                                        <span className="shrink-0 text-[10px] font-semibold text-[#25A6D9] opacity-0 transition group-hover:opacity-100">Tanya AI →</span>
+                                    </div>
+                                    <div className={`mt-1 text-lg font-extrabold tabular-nums ${aiInsights.criticalCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                        {aiInsights.criticalCount} Wilayah
+                                    </div>
+                                    <div className="mt-0.5 w-full truncate text-[11px] text-slate-400">
+                                        {aiInsights.criticalSample ? `a.l. ${aiInsights.criticalSample}` : 'Semua wilayah aman'}
+                                    </div>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleAskAi('Ringkasan distribusi truk dan kapal')}
+                                    className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[#25A6D9]/50 hover:shadow-sm active:scale-[0.99]"
+                                >
+                                    <div className="flex w-full items-center justify-between gap-2">
+                                        <span className="truncate text-[11px] font-semibold text-slate-500">Distribusi {activeYear}</span>
+                                        <span className="shrink-0 text-[10px] font-semibold text-[#25A6D9] opacity-0 transition group-hover:opacity-100">Tanya AI →</span>
+                                    </div>
+                                    <div className="mt-1 text-lg font-extrabold tabular-nums text-slate-900">
+                                        {fmt(aiInsights.inbag + aiInsights.curah)} ton
+                                    </div>
+                                    <div className="mt-0.5 w-full truncate text-[11px] tabular-nums text-slate-400">
+                                        Inbag {fmt(aiInsights.inbag)} · Curah {fmt(aiInsights.curah)}
+                                    </div>
+                                </button>
                             </div>
 
                             {/* Chat Box Interaktif */}
