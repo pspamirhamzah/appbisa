@@ -182,7 +182,7 @@ export function getQuickPromptsForPage(page: string): string[] {
     case 'Stok':
       return [
         'Cek stok di bawah safety',
-        'Berapa kuota subsidi Sumatera Barat?',
+        'Berapa alokasi subsidi Sumatera Barat?',
         'Ringkasan distribusi truk dan kapal',
       ]
     case 'Distribusi':
@@ -1117,11 +1117,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     if (sisa > 0) {
       if (remainingMonths <= 1) {
         bullets.push(
-          `**Target Kecepatan:** Sisa kuota ${fmt(sisa)} ton perlu dituntaskan pada bulan terakhir ${qYear}.`,
+          `**Target Kecepatan:** Sisa alokasi ${fmt(sisa)} ton perlu dituntaskan pada bulan terakhir ${qYear}.`,
         )
       } else {
         bullets.push(
-          `**Target Kecepatan:** Sisa kuota ${fmt(sisa)} ton perlu dikejar rata-rata ±${fmt(targetPerMonth)} ton/bulan (sisa ${remainingMonths} bulan efektif di ${qYear}).`,
+          `**Target Kecepatan:** Sisa alokasi ${fmt(sisa)} ton perlu dikejar rata-rata ±${fmt(targetPerMonth)} ton/bulan (sisa ${remainingMonths} bulan efektif di ${qYear}).`,
         )
       }
     } else if (totalAlok > 0) {
@@ -1330,7 +1330,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       notes: scoredNotes,
       sources: [`Data Stok ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
       followUps: [
-        matchedRegion ? `Berapa kuota & realisasi ${toTitle(matchedRegion.name)}?` : 'Berapa kuota subsidi Sumatera Barat?',
+        matchedRegion ? `Berapa alokasi & realisasi ${toTitle(matchedRegion.name)}?` : 'Berapa alokasi subsidi Sumatera Barat?',
         'Ringkasan distribusi truk dan kapal',
       ],
     })
@@ -1398,7 +1398,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       ],
       notes: scoredNotes,
       sources: [`Data Lini 1 ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
-      followUps: ['Ringkasan distribusi truk dan kapal', 'Berapa kuota subsidi Sumatera Barat?'],
+      followUps: ['Ringkasan distribusi truk dan kapal', 'Berapa alokasi subsidi Sumatera Barat?'],
     })
   }
 
@@ -1419,7 +1419,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       bullets: rows.slice(0, 4).map((r) => `**${fmtPeriod(r.PERIODE)} · ${txt(r.PASAR) || 'Global'}:** USD ${fmt(num(r.HARGA))}/ton`),
       notes: scoredNotes,
       sources: [`Harga Global ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
-      followUps: ['Saran agar realisasi tercapai', 'Berapa kuota subsidi Sumatera Barat?'],
+      followUps: ['Saran agar realisasi tercapai', 'Berapa alokasi subsidi Sumatera Barat?'],
     })
   }
 
@@ -1439,6 +1439,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     let totalReal = 0
     const bySector = new Map<string, { name: string; alok: number; real: number }>()
     const byProd = new Map<string, { name: string; alok: number; real: number }>()
+    const bySectorProd = new Map<string, { sectorName: string; prodName: string; alok: number; real: number }>()
     const byProv = new Map<string, { name: string; alok: number; real: number }>()
 
     for (const r of filteredSales) {
@@ -1463,6 +1464,14 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       pCur.real += real
       byProd.set(pid, pCur)
 
+      const spSecId = isKorp ? 'KORPORASI' : txt(r.SEKTOR_ID)
+      const spSecName = isKorp ? 'Korporasi' : sectorName(spSecId)
+      const spKey = `${spSecId}|${pid}`
+      const spCur = bySectorProd.get(spKey) || { sectorName: spSecName, prodName: productName(pid), alok: 0, real: 0 }
+      spCur.alok += alok
+      spCur.real += real
+      bySectorProd.set(spKey, spCur)
+
       const wid = txt(r.WILAYAH_ID)
       if (wid || isKorp) {
         const key = wid || txt(r.PASAR) || 'KORPORASI'
@@ -1477,34 +1486,28 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
     const prodList = [...byProd.values()].sort((a, b) => b.alok - a.alok)
     const sectorList = [...bySector.values()].sort((a, b) => b.alok - a.alok)
-    const hasMultiSector = !matchedSector && !isKorp && sectorList.length > 1
+    const sectorProdList = [...bySectorProd.values()]
+      .filter((sp) => sp.alok > 0 || sp.real > 0)
+      .sort((a, b) => a.sectorName.localeCompare(b.sectorName) || b.alok - a.alok)
+
+    const showPerSectorProductCards = filteredSales.length > 0 && !isRanking && sectorProdList.length > 1
 
     const detailBullets: string[] = []
-    if (hasMultiSector) {
-      detailBullets.push('**Per Sektor:**')
-      for (const s of sectorList) {
-        detailBullets.push(
-          `  - ${toTitle(s.name)}: Alokasi ${fmt(s.alok)} ton · Realisasi ${fmt(s.real)} ton (${fmtPct(
-            s.alok > 0 ? (s.real / s.alok) * 100 : 0,
-          )})`,
-        )
-      }
-      if (prodList.length > 0) {
-        detailBullets.push('**Per Produk:**')
-        for (const pr of prodList) {
+    if (showPerSectorProductCards) {
+      if (sectorProdList.length > 4) {
+        const rest = sectorProdList.slice(4)
+        detailBullets.push('**Rincian Sektor & Produk Lainnya:**')
+        for (const sp of rest) {
+          const spPct = sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0
           detailBullets.push(
-            `  - ${toTitle(pr.name)}: Alokasi ${fmt(pr.alok)} ton · Realisasi ${fmt(pr.real)} ton (${fmtPct(
-              pr.alok > 0 ? (pr.real / pr.alok) * 100 : 0,
-            )})`,
+            `  - ${toTitle(sp.sectorName)} — ${toTitle(sp.prodName)}: Alokasi ${fmt(sp.alok)} ton · Realisasi ${fmt(sp.real)} ton (${fmtPct(spPct)})`,
           )
         }
       }
-    } else {
-      for (const pr of prodList) {
+      const zeroRealPairs = sectorProdList.filter((sp) => sp.alok > 0 && sp.real === 0)
+      if (zeroRealPairs.length > 0) {
         detailBullets.push(
-          `**${toTitle(pr.name)}:** Kuota/Alokasi ${fmt(pr.alok)} ton · Realisasi ${fmt(pr.real)} ton (${fmtPct(
-            pr.alok > 0 ? (pr.real / pr.alok) * 100 : 0,
-          )})`,
+          `**Belum Ada Realisasi:** ${zeroRealPairs.map((sp) => `${toTitle(sp.sectorName)} — ${toTitle(sp.prodName)}`).join(', ')}.`,
         )
       }
     }
@@ -1600,25 +1603,23 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       detailBullets.push(`**Status Wilayah:** ${toTitle(matchedRegion!.name)} ${regionTransCheck.reason}.`)
     }
     if (isSisaAlokasiOnly) {
-      detailBullets.push(`**Catatan Transisi:** Pada ${scopeLabel || qYear} tercatat penyaluran sisa alokasi sebesar ${fmt(totalReal)} ton (tanpa kuota baru di bulan ini).`)
+      detailBullets.push(`**Catatan Transisi:** Pada ${scopeLabel || qYear} tercatat penyaluran sisa alokasi sebesar ${fmt(totalReal)} ton (tanpa alokasi baru di bulan ini).`)
     }
     detailBullets.push(...formatTransitionBullets([qYear]))
 
-    const activeProdList = prodList.filter((pr) => pr.alok > 0 || pr.real > 0)
-    const showPerProductCards = filteredSales.length > 0 && matchedProductIds.size === 0 && !isRanking && activeProdList.length > 0
-    const productGroups = showPerProductCards
-      ? activeProdList.slice(0, 4).map((pr) => {
-          const pSisa = pr.alok - pr.real
-          const pPct = pr.alok > 0 ? (pr.real / pr.alok) * 100 : 0
-          const pSisaAlok = pr.alok === 0 && pr.real > 0
+    const productGroups = showPerSectorProductCards
+      ? sectorProdList.slice(0, 4).map((sp) => {
+          const pSisa = sp.alok - sp.real
+          const pPct = sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0
+          const pSisaAlok = sp.alok === 0 && sp.real > 0
           return {
-            title: toTitle(pr.name),
+            title: `${toTitle(sp.sectorName)} — ${toTitle(sp.prodName)}`,
             metrics: [
-              { label: 'Kuota / Alokasi', value: `${fmt(pr.alok)} ton` },
-              { label: 'Realisasi', value: `${fmt(pr.real)} ton` },
+              { label: 'Alokasi', value: `${fmt(sp.alok)} ton` },
+              { label: 'Realisasi', value: `${fmt(sp.real)} ton` },
               pSisa < 0
                 ? { label: 'Kelebihan', value: `+${fmt(Math.abs(pSisa))} ton` }
-                : { label: 'Sisa Kuota', value: `${fmt(pSisa)} ton` },
+                : { label: 'Sisa Alokasi', value: `${fmt(pSisa)} ton` },
               { label: 'Capaian', value: pSisaAlok ? 'Sisa Alokasi' : fmtPct(pPct) },
             ],
           }
@@ -1629,11 +1630,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       filteredSales.length > 0
         ? isRanking && !matchedRegion
           ? `Peringkat ${isLowest ? 'capaian terendah' : 'capaian tertinggi'} ${scopeLabel || qYear}:`
-          : showPerProductCards
-            ? `Rincian ${scopeLabel || `Alokasi & Realisasi ${qYear}`} per produk (${activeProdList.length} produk):`
+          : showPerSectorProductCards
+            ? `Rincian ${scopeLabel || `Alokasi & Realisasi ${qYear}`} per sektor & produk:`
             : isSisaAlokasiOnly
               ? `${scopeLabel || `Penjualan ${qYear}`}: Realisasi penyaluran tercatat ${fmt(totalReal)} ton (penyaluran sisa alokasi).`
-              : `${scopeLabel || `Penjualan ${qYear}`}: Kuota/Alokasi tercatat ${fmt(totalAlok)} ton dengan Realisasi ${fmt(totalReal)} ton (${fmtPct(pct)}).`
+              : `${scopeLabel || `Penjualan ${qYear}`}: Alokasi tercatat ${fmt(totalAlok)} ton dengan Realisasi ${fmt(totalReal)} ton (${fmtPct(pct)}).`
         : regionTransCheck && regionTransCheck.reason
           ? `Tidak ada data penyaluran untuk ${scopeLabel || qYear} karena ${toTitle(matchedRegion!.name)} ${regionTransCheck.reason}.`
           : `Belum ada angka penjualan/alokasi untuk ${scopeLabel || qYear}.`
@@ -1647,13 +1648,13 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     return withCtx({
       headline,
       metrics:
-        filteredSales.length > 0 && !showPerProductCards
+        filteredSales.length > 0 && !showPerSectorProductCards
           ? [
-              { label: 'Kuota / Alokasi', value: `${fmt(totalAlok)} ton` },
+              { label: 'Alokasi', value: `${fmt(totalAlok)} ton` },
               { label: 'Realisasi', value: `${fmt(totalReal)} ton` },
               sisa < 0
                 ? { label: 'Kelebihan', value: `+${fmt(Math.abs(sisa))} ton` }
-                : { label: 'Sisa Kuota', value: `${fmt(sisa)} ton` },
+                : { label: 'Sisa Alokasi', value: `${fmt(sisa)} ton` },
               { label: 'Capaian', value: isSisaAlokasiOnly ? 'Sisa Alokasi' : fmtPct(pct) },
             ]
           : undefined,
@@ -1673,7 +1674,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       headline: `Ditemukan ${scoredNotes.length} catatan di Informasi yang relevan dengan pertanyaan Anda:`,
       notes: scoredNotes,
       sources: ['Catatan Informasi'],
-      followUps: ['Berapa kuota subsidi Sumatera Barat?', 'Cek stok di bawah safety', 'Ringkasan distribusi truk dan kapal'],
+      followUps: ['Berapa alokasi subsidi Sumatera Barat?', 'Cek stok di bawah safety', 'Ringkasan distribusi truk dan kapal'],
     })
   }
 
@@ -1706,9 +1707,9 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   }
 
   return withCtx({
-    headline: `Saya belum menemukan metrik atau catatan spesifik untuk "${rawQuestion}". Coba sebutkan wilayah, produk, atau metrik (contoh: kuota, realisasi, stok, distribusi).`,
+    headline: `Saya belum menemukan metrik atau catatan spesifik untuk "${rawQuestion}". Coba sebutkan wilayah, produk, atau metrik (contoh: alokasi, realisasi, stok, distribusi).`,
     sources: ['Asisten Lokal APP Bisa'],
-    followUps: ['Berapa kuota subsidi Sumatera Barat?', 'Provinsi capaian terendah', 'Cek stok di bawah safety', 'Ringkasan distribusi truk dan kapal'],
+    followUps: ['Berapa alokasi subsidi Sumatera Barat?', 'Provinsi capaian terendah', 'Cek stok di bawah safety', 'Ringkasan distribusi truk dan kapal'],
   })
 }
 
