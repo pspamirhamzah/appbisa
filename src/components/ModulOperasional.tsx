@@ -3730,7 +3730,7 @@ export default function ModulOperasional({
                                                         {msg.reply?.metrics && msg.reply.metrics.length > 0 && (
                                                             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                                                                 {msg.reply.metrics.map((m) => (
-                                                                    <div key={m.label} className="rounded-xl border border-slate-100 bg-slate-50/80 p-2.5">
+                                                                    <div key={m.label} className="rounded-xl border border-[#F2CE16]/45 bg-[#F2CE16]/12 p-2.5">
                                                                         <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
                                                                         <div className="mt-0.5 text-xs font-extrabold tabular-nums text-[#204473] sm:text-sm">{m.value}</div>
                                                                     </div>
@@ -3768,11 +3768,11 @@ export default function ModulOperasional({
 
                                                         {msg.reply?.notes && msg.reply.notes.length > 0 && (
                                                             <div className="space-y-2 border-t border-slate-100 pt-2.5">
-                                                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#25A6D9]">
+                                                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#204473]">
                                                                     Catatan Terkait dari Informasi
                                                                 </div>
                                                                 {msg.reply.notes.map((n, ni) => (
-                                                                    <div key={ni} className="rounded-xl border border-[#25A6D9]/20 bg-[#25A6D9]/5 p-2.5 text-xs text-slate-700">
+                                                                    <div key={ni} className="rounded-xl border border-[#F2CE16]/40 bg-[#F2CE16]/10 p-2.5 text-xs text-slate-700">
                                                                         <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-semibold text-[#204473]">
                                                                             <span>{n.kategori}</span>
                                                                             <span className="text-slate-400">{n.periode}</span>
@@ -3798,7 +3798,7 @@ export default function ModulOperasional({
                                                                             key={fq}
                                                                             type="button"
                                                                             onClick={() => handleAskAi(fq)}
-                                                                            className="rounded-full border border-[#25A6D9]/30 bg-[#25A6D9]/8 px-2.5 py-1 text-[10px] font-semibold text-[#204473] transition hover:bg-[#25A6D9]/15"
+                                                                            className="rounded-full border border-[#F2CE16]/55 bg-[#F2CE16]/14 px-2.5 py-1 text-[10px] font-semibold text-[#204473] transition hover:bg-[#F2CE16]/25"
                                                                         >
                                                                             {fq}
                                                                         </button>
@@ -3866,7 +3866,7 @@ export default function ModulOperasional({
                                                 key={prompt}
                                                 type="button"
                                                 onClick={() => handleAskAi(prompt)}
-                                                className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-[#25A6D9]/50 hover:bg-[#25A6D9]/10 hover:text-[#204473]"
+                                                className="shrink-0 rounded-full border border-[#F2CE16]/45 bg-[#F2CE16]/10 px-3 py-1 text-[11px] font-semibold text-[#204473] transition hover:border-[#F2CE16]/70 hover:bg-[#F2CE16]/22"
                                             >
                                                 {prompt}
                                             </button>
