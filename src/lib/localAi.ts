@@ -100,6 +100,22 @@ function fmt(n: number, dec = 2): string {
   }).format(n)
 }
 
+function fmtPct(n: number, dec = 1): string {
+  return `${n.toLocaleString('id-ID', { minimumFractionDigits: dec, maximumFractionDigits: dec })}%`
+}
+
+function toTitle(s: string): string {
+  return s
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => {
+      if (['dki', 'di', 'ntb', 'ntt', 'npk'].includes(w)) return w.toUpperCase()
+      return w.charAt(0).toUpperCase() + w.slice(1)
+    })
+    .join(' ')
+}
+
 function yearOf(p: unknown): string {
   const s = txt(p)
   return s.length >= 4 ? s.slice(0, 4) : ''
@@ -197,7 +213,11 @@ export function formatReplyForWhatsApp(reply: LocalAiReply, question?: string): 
   }
   if (reply.bullets && reply.bullets.length > 0) {
     lines.push('')
-    for (const b of reply.bullets) lines.push(`- ${b}`)
+    for (const b of reply.bullets) {
+      const waText = b.replace(/\*\*(.+?)\*\*/g, '*$1*')
+      if (waText.startsWith('  - ')) lines.push(`  ◦ ${waText.slice(4)}`)
+      else lines.push(`• ${waText}`)
+    }
   }
   if (reply.notes && reply.notes.length > 0) {
     lines.push('')
@@ -488,15 +508,18 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         meta: txt(r.WILAYAH_ID) ? regionName(r.WILAYAH_ID) : 'Umum',
       }))
 
+    const totalDistExec = distTruk + distKapal
     const bullets = [
-      `Realisasi Nasional: ${fmt(real)} dari ${fmt(alok)} ton (${pct.toFixed(1)}%). Sisa ${fmt(sisa)} ton (±${fmt(sisa / remMonths)} ton/bln).${lagProv ? ` Tertinggal: ${lagProv.name} (${((lagProv.real / lagProv.alok) * 100).toFixed(1)}%).` : ''}`,
+      `**Realisasi Nasional:** ${fmt(real)} dari ${fmt(alok)} ton (${fmtPct(pct)}). ${remMonths <= 1 ? `Sisa ${fmt(sisa)} ton untuk bulan terakhir ${qYear}.` : `Sisa ${fmt(sisa)} ton (±${fmt(sisa / remMonths)} ton/bln).`}${lagProv ? ` Tertinggal: ${toTitle(lagProv.name)} (${fmtPct((lagProv.real / lagProv.alok) * 100)}).` : ''}`,
       critProvs.length > 0
-        ? `Stok Kritis: ${critProvs.length} provinsi di bawah safety (${critProvs.slice(0, 3).map((c) => c.name).join(', ')}).`
-        : `Stok Nasional Aman: Total aktual ${fmt(stAktual)} ton vs safety ${fmt(stSafety)} ton.`,
-      `Produksi & Distribusi: Lini 1 produksi ${fmt(lini1Prod)} ton; Distribusi ${fmt(distTruk + distKapal)} ton (Truk ${fmt(distTruk)} · Kapal ${fmt(distKapal)}).`,
+        ? `**Stok Kritis:** ${critProvs.length} provinsi di bawah safety (${critProvs.slice(0, 3).map((c) => toTitle(c.name)).join(', ')}).`
+        : `**Stok Nasional Aman:** Total aktual ${fmt(stAktual)} ton vs safety ${fmt(stSafety)} ton.`,
+      totalDistExec > 0
+        ? `**Produksi & Distribusi:** Lini 1 produksi ${fmt(lini1Prod)} ton; Distribusi ${fmt(totalDistExec)} ton (Truk ${fmt(distTruk)} · Kapal ${fmt(distKapal)}).`
+        : `**Produksi Lini 1:** Tercatat ${fmt(lini1Prod)} ton.`,
       hLatest
-        ? `Harga Global (${fmtPeriod(hLatest.PERIODE)}): USD ${fmt(num(hLatest.HARGA))}/ton di ${txt(hLatest.PASAR) || 'Global'}${hDelta !== null ? ` (${hDelta >= 0 ? '+' : ''}${hDelta.toFixed(1)}% MoM)` : ''}.`
-        : `Harga Global: Belum ada pembaruan untuk ${qYear}.`,
+        ? `**Harga Global (${fmtPeriod(hLatest.PERIODE)}):** USD ${fmt(num(hLatest.HARGA))}/ton di ${txt(hLatest.PASAR) || 'Global'}${hDelta !== null ? ` (${hDelta >= 0 ? '+' : ''}${fmtPct(hDelta)} MoM)` : ''}.`
+        : `**Harga Global:** Belum ada pembaruan untuk ${qYear}.`,
     ]
 
     return withCtx({
@@ -718,35 +741,46 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
     const bullets: string[] = []
     if (sisa > 0) {
-      bullets.push(
-        `Target Kecepatan: Sisa kuota ${fmt(sisa)} ton perlu dikejar rata-rata ±${fmt(targetPerMonth)} ton/bulan (sisa ${remainingMonths} bulan efektif di ${qYear}).`,
-      )
+      if (remainingMonths <= 1) {
+        bullets.push(
+          `**Target Kecepatan:** Sisa kuota ${fmt(sisa)} ton perlu dituntaskan pada bulan terakhir ${qYear}.`,
+        )
+      } else {
+        bullets.push(
+          `**Target Kecepatan:** Sisa kuota ${fmt(sisa)} ton perlu dikejar rata-rata ±${fmt(targetPerMonth)} ton/bulan (sisa ${remainingMonths} bulan efektif di ${qYear}).`,
+        )
+      }
     } else if (totalAlok > 0) {
-      bullets.push(`Capaian sudah melampaui 100% (${pct.toFixed(1)}%). Pertahankan ritme pasokan dan jaga stok pengaman.`)
+      bullets.push(`**Target Tercapai:** Capaian sudah melampaui 100% (${fmtPct(pct)}). Pertahankan ritme pasokan dan jaga stok pengaman.`)
     }
 
     if (laggingProvs.length > 0 && !matchedRegion) {
-      const list = laggingProvs
-        .map((w) => `${w.name} (${((w.real / w.alok) * 100).toFixed(1)}%, kurang ${fmt(w.alok - w.real)} ton)`)
-        .join('; ')
-      bullets.push(`Prioritas Wilayah Tertinggal: Fokuskan akselerasi penyaluran di ${list}.`)
+      bullets.push(`**Prioritas Wilayah Tertinggal:** Fokuskan akselerasi penyaluran di:`)
+      for (const w of laggingProvs) {
+        bullets.push(`  - ${toTitle(w.name)} (${fmtPct((w.real / w.alok) * 100)} · kurang ${fmt(w.alok - w.real)} ton)`)
+      }
     }
 
     if (laggingProds.length > 0 && !matchedProduct) {
-      const list = laggingProds
-        .map((pr) => `${pr.name} (${((pr.real / pr.alok) * 100).toFixed(1)}%)`)
-        .join(', ')
-      bullets.push(`Produk Perlu Dorongan: ${list}.`)
+      if (laggingProds.length === 1) {
+        const pr = laggingProds[0]
+        bullets.push(`**Produk Perlu Dorongan:** ${toTitle(pr.name)} (${fmtPct((pr.real / pr.alok) * 100)}).`)
+      } else {
+        bullets.push(`**Produk Perlu Dorongan:**`)
+        for (const pr of laggingProds) {
+          bullets.push(`  - ${toTitle(pr.name)} (${fmtPct((pr.real / pr.alok) * 100)})`)
+        }
+      }
     }
 
     if (stokSafety > 0) {
       if (lowStockLagging.length > 0) {
         bullets.push(
-          `Pasokan & Stok: Stok di ${lowStockLagging.map((w) => w.name).join(', ')} di bawah safety stock — percepat pengiriman dari Lini 1/Distribusi (total kirim tercatat ${fmt(totalDistAdv)} ton).`,
+          `**Pasokan & Stok:** Stok di ${lowStockLagging.map((w) => toTitle(w.name)).join(', ')} di bawah safety stock — percepat pengiriman dari Lini 1/Distribusi${totalDistAdv > 0 ? ` (total kirim tercatat ${fmt(totalDistAdv)} ton)` : ''}.`,
         )
       } else if (stokAktual >= stokSafety) {
         bullets.push(
-          `Pasokan & Stok: Stok aktual (${fmt(stokAktual)} ton) di atas safety (${fmt(stokSafety)} ton) — kendala lebih pada serapan hilir, dorong penebusan distributor/kios.`,
+          `**Pasokan & Stok:** Stok aktual (${fmt(stokAktual)} ton) di atas safety (${fmt(stokSafety)} ton) — kendala lebih pada serapan hilir, dorong penebusan distributor/kios.`,
         )
       }
     }
@@ -756,35 +790,43 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       const hVal = fmt(num(latestHarga.HARGA))
       if (hargaDeltaPct !== null && hargaDeltaPct > 2) {
         bullets.push(
-          `Tren Harga Global (+${hargaDeltaPct.toFixed(1)}% ke USD ${hVal}/ton di ${pasar}): Untuk Non-Subsidi/Korporasi, dorong penguncian kontrak/PO lebih awal sebelum pembeli menunda; untuk Subsidi, jaga kelancaran pasokan Lini 1.`,
+          `**Tren Harga Global (+${fmtPct(hargaDeltaPct)} ke USD ${hVal}/ton di ${pasar}):** Untuk Non-Subsidi/Korporasi, dorong penguncian kontrak/PO lebih awal sebelum pembeli menunda; untuk Subsidi, jaga kelancaran pasokan Lini 1.`,
         )
       } else if (hargaDeltaPct !== null && hargaDeltaPct < -2) {
         bullets.push(
-          `Tren Harga Global (${hargaDeltaPct.toFixed(1)}% ke USD ${hVal}/ton di ${pasar}): Manfaatkan momentum penurunan harga untuk mempercepat serapan komersial Non-Subsidi & Korporasi.`,
+          `**Tren Harga Global (${fmtPct(hargaDeltaPct)} ke USD ${hVal}/ton di ${pasar}):** Manfaatkan momentum penurunan harga untuk mempercepat serapan komersial Non-Subsidi & Korporasi.`,
         )
       } else {
         bullets.push(
-          `Tren Harga Global: Stabil di USD ${hVal}/ton (${pasar}, ${fmtPeriod(latestHarga.PERIODE)}). Fokuskan akselerasi di sisi distribusi dan penebusan wilayah tertinggal.`,
+          `**Tren Harga Global:** Stabil di USD ${hVal}/ton (${pasar}, ${fmtPeriod(latestHarga.PERIODE)}). Fokuskan akselerasi di sisi distribusi dan penebusan wilayah tertinggal.`,
         )
       }
     }
 
-    if (scoredNotes.length > 0) {
-      bullets.push(`Catatan Lapangan: Terdapat ${scoredNotes.length} catatan di menu Informasi terkait konteks ini (lihat daftar di bawah).`)
-    }
-
     if (lini1ProdAdv > 0 || totalDistAdv > 0) {
-      const trukPct = totalDistAdv > 0 ? (distTrukAdv / totalDistAdv) * 100 : 0
-      const kapalPct = totalDistAdv > 0 ? (distKapalAdv / totalDistAdv) * 100 : 0
       const coverNote =
         sisa > 0 && stokAktual + lini1ProdAdv >= sisa
           ? 'kapasitas produksi + stok mencukupi menutup sisa target'
           : sisa > 0
             ? 'perlu penguatan pasokan Lini 1 & percepatan rotasi stok'
             : 'pasokan terjaga'
-      bullets.push(
-        `Alur Lini 1 → Distribusi: Produksi Lini 1 tercatat ${fmt(lini1ProdAdv)} ton (${coverNote}); Distribusi ${fmt(totalDistAdv)} ton (Truk ${trukPct.toFixed(0)}% · Kapal ${kapalPct.toFixed(0)}%).`,
-      )
+      if (lini1ProdAdv > 0 && totalDistAdv > 0) {
+        const trukPct = (distTrukAdv / totalDistAdv) * 100
+        const kapalPct = (distKapalAdv / totalDistAdv) * 100
+        bullets.push(
+          `**Alur Lini 1 → Distribusi:** Produksi Lini 1 tercatat ${fmt(lini1ProdAdv)} ton (${coverNote}); Distribusi ${fmt(totalDistAdv)} ton (Truk ${trukPct.toFixed(0)}% · Kapal ${kapalPct.toFixed(0)}%).`,
+        )
+      } else if (lini1ProdAdv > 0) {
+        bullets.push(`**Pasokan Lini 1:** Produksi Lini 1 tercatat ${fmt(lini1ProdAdv)} ton (${coverNote}).`)
+      } else if (totalDistAdv > 0) {
+        const trukPct = (distTrukAdv / totalDistAdv) * 100
+        const kapalPct = (distKapalAdv / totalDistAdv) * 100
+        bullets.push(`**Distribusi:** Tercatat ${fmt(totalDistAdv)} ton (Truk ${trukPct.toFixed(0)}% · Kapal ${kapalPct.toFixed(0)}%).`)
+      }
+    }
+
+    if (scoredNotes.length > 0) {
+      bullets.push(`**Catatan Lapangan:** Terdapat ${scoredNotes.length} catatan di menu Informasi terkait konteks ini (lihat daftar di bawah).`)
     }
 
     const sources = [
