@@ -138,8 +138,10 @@ function fmtPeriod(p: unknown): string {
 function normalizeAiText(raw: string): string {
   return raw
     .toLowerCase()
+    .replace(/([a-z0-9])[-/]([a-z0-9])/g, '$1 $2')
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\bsumatra\b/g, 'sumatera')
+    .replace(/\blini\s+(satu|i)\b/g, 'lini 1')
     .replace(/\s+/g, ' ')
     .trim()
 }
@@ -270,37 +272,106 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   const isFollowUpCue = hasAny([
     'kalau', 'bagaimana', 'gimana', 'stoknya', 'kuotanya', 'realisasinya', 'distribusinya', 'sarannya', 'harganya', 'itu', 'tersebut',
   ])
+  const nowDate = new Date()
   let qYear = yearsMentioned[0] || activeYear
-
-  let qMonthIdx: number | null = null
-  for (const m of MONTH_KEYWORDS) {
-    if (
-      m.keys.some(
-        (k) =>
-          tokens.includes(k) ||
-          norm.includes(` ${k} `) ||
-          norm.startsWith(`${k} `) ||
-          norm.endsWith(` ${k}`),
-      )
-    ) {
-      qMonthIdx = m.idx
-      break
+  if (yearsMentioned.length === 0) {
+    if (hasAny(['tahun lalu', 'tahun kemarin', 'thn lalu'])) {
+      qYear = String(Number(activeYear || nowDate.getFullYear()) - 1)
+    } else if (hasAny(['tahun ini', 'thn ini'])) {
+      qYear = String(nowDate.getFullYear())
     }
   }
 
+  let qMonths: number[] | null = null
+  let periodCustomLabel = ''
+
+  // 2a. Triwulan / Kuartal / Semester
+  const twMatch = norm.match(/\b(?:triwulan|kuartal|tw|q)\s*(1|2|3|4)\b/)
+  const smMatch = norm.match(/\b(?:semester|sem|sm)\s*(1|2)\b/)
+  if (twMatch) {
+    const q = Number(twMatch[1])
+    qMonths = [(q - 1) * 3, (q - 1) * 3 + 1, (q - 1) * 3 + 2]
+    periodCustomLabel = `TW ${q}`
+  } else if (smMatch) {
+    const sm = Number(smMatch[1])
+    qMonths = sm === 1 ? [0, 1, 2, 3, 4, 5] : [6, 7, 8, 9, 10, 11]
+    periodCustomLabel = `Semester ${sm}`
+  }
+
+  // 2b. Nama bulan (termasuk rentang "januari sampai juli")
+  if (!qMonths) {
+    const foundMonthIdxs: number[] = []
+    for (const m of MONTH_KEYWORDS) {
+      const idxPos = m.keys
+        .map((k) => {
+          const pad = ` ${norm} `
+          return pad.indexOf(` ${k} `)
+        })
+        .find((pos) => pos >= 0)
+      if (idxPos !== undefined) foundMonthIdxs.push(m.idx)
+    }
+    if (foundMonthIdxs.length >= 2 && /\b(sampai|hingga|sd|s d|ke)\b/.test(norm)) {
+      const minM = Math.min(...foundMonthIdxs)
+      const maxM = Math.max(...foundMonthIdxs)
+      qMonths = Array.from({ length: maxM - minM + 1 }, (_, k) => minM + k)
+      periodCustomLabel = `${MONTHS[minM]}–${MONTHS[maxM]}`
+    } else if (foundMonthIdxs.length >= 1) {
+      qMonths = [foundMonthIdxs[0]]
+    }
+  }
+
+  // 2c. Angka bulan ("bulan 7", "bln 07", "bulan ke 7", "2026 07", "07 2026")
+  if (!qMonths) {
+    const numMonthMatch =
+      norm.match(/\b(?:bulan|bln)\s*(?:ke\s*)?(1[0-2]|0?[1-9])\b/) ||
+      norm.match(/\b202[0-9]\s+(1[0-2]|0?[1-9])\b/) ||
+      norm.match(/\b(1[0-2]|0?[1-9])\s+202[0-9]\b/)
+    if (numMonthMatch) {
+      const mNum = Number(numMonthMatch[1])
+      if (mNum >= 1 && mNum <= 12) qMonths = [mNum - 1]
+    }
+  }
+
+  // 2d. Bulan relatif ("bulan ini", "bulan lalu", "bulan kemarin")
+  if (!qMonths) {
+    if (/\b(?:bulan|bln)\s+(?:ini|sekarang)\b/.test(norm)) {
+      qMonths = [nowDate.getMonth()]
+    } else if (/\b(?:bulan|bln)\s+(?:lalu|kemarin|sebelumnya)\b/.test(norm)) {
+      const prevM = nowDate.getMonth() - 1
+      if (prevM < 0) {
+        qMonths = [11]
+        if (yearsMentioned.length === 0) qYear = String(nowDate.getFullYear() - 1)
+      } else {
+        qMonths = [prevM]
+      }
+    }
+  }
+
+  const qMonthIdx: number | null = qMonths && qMonths.length === 1 ? qMonths[0] : null
+  const matchesMonth = (p: unknown) => qMonths === null || qMonths.includes(monthOf(p))
+  const monthLabel = periodCustomLabel || (monthLabel)
+
   const matchedRegions: { id: string; name: string }[] = []
-  for (const r of regions) {
+  let normForReg = ` ${norm} `
+  const sortedRegions = [...regions].sort(
+    (a, b) => normalizeAiText(txt(b.NAMA_WILAYAH)).length - normalizeAiText(txt(a.NAMA_WILAYAH)).length,
+  )
+  for (const r of sortedRegions) {
     const rId = txt(r.WILAYAH_ID)
     const rName = txt(r.NAMA_WILAYAH)
     const rLow = normalizeAiText(rName)
     if (!rLow || rLow === 'nasional' || rLow === 'all') continue
-    let found = norm.includes(rLow)
+    let found = normForReg.includes(` ${rLow} `)
+    if (found) {
+      normForReg = normForReg.replace(` ${rLow} `, ' ')
+    }
     if (!found) {
       for (const aliasList of Object.values(REGION_ALIASES)) {
-        const regionMatchesAlias = aliasList.some((al) => rLow.includes(al))
-        const queryMatchesAlias = aliasList.some((al) => tokens.includes(al) || norm.includes(al))
+        const regionMatchesAlias = aliasList.some((al) => rLow === al || ` ${rLow} `.includes(` ${al} `))
+        const queryMatchesAlias = aliasList.some((al) => normForReg.includes(` ${al} `))
         if (regionMatchesAlias && queryMatchesAlias) {
           found = true
+          for (const al of aliasList) normForReg = normForReg.replace(` ${al} `, ' ')
           break
         }
       }
@@ -318,32 +389,40 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   let matchedRegion: { id: string; name: string } | null = matchedRegions[0] || null
 
   const matchedProducts: { id: string; name: string }[] = []
-  for (const p of products) {
+  let normForProd = ` ${norm} `
+  const sortedProducts = [...products].sort(
+    (a, b) => normalizeAiText(txt(b.NAMA_PRODUK)).length - normalizeAiText(txt(a.NAMA_PRODUK)).length,
+  )
+  for (const p of sortedProducts) {
     const pId = txt(p.PRODUK_ID)
     const pName = txt(p.NAMA_PRODUK)
     const pLow = normalizeAiText(pName)
     if (!pLow) continue
-    const paddedNorm = ` ${norm} `
-    const exactMatch = paddedNorm.includes(` ${pLow} `)
+    const exactMatch = normForProd.includes(` ${pLow} `)
+    const prodTokens = normForProd.trim().split(' ').filter(Boolean)
     const singleWordTokenMatch =
-      !pLow.includes(' ') && tokens.some((tk) => tk === pLow || (tk.length >= 4 && editDistanceAtMostOne(tk, pLow)))
+      !pLow.includes(' ') && prodTokens.some((tk) => tk === pLow || (tk.length >= 4 && editDistanceAtMostOne(tk, pLow)))
     if ((exactMatch || singleWordTokenMatch) && !matchedProducts.some((m) => m.id === pId)) {
       matchedProducts.push({ id: pId, name: pName })
+      normForProd = normForProd.replace(` ${pLow} `, ' ')
     }
   }
   let matchedProduct: { id: string; name: string } | null = matchedProducts[0] || null
 
   let matchedSector: { id: string; name: string } | null = null
-  for (const s of sectors) {
+  const sortedSectors = [...sectors].sort(
+    (a, b) => normalizeAiText(txt(b.NAMA_SEKTOR)).length - normalizeAiText(txt(a.NAMA_SEKTOR)).length,
+  )
+  for (const s of sortedSectors) {
     const sId = txt(s.SEKTOR_ID)
     const sName = txt(s.NAMA_SEKTOR)
     const sLow = normalizeAiText(sName)
-    if (sLow && norm.includes(sLow)) {
+    if (sLow && ` ${norm} `.includes(` ${sLow} `)) {
       matchedSector = { id: sId, name: sName }
       break
     }
   }
-  if (!matchedSector && hasAny(['non subsidi', 'nonsubsidi', 'komersil'])) {
+  if (!matchedSector && hasAny(['non subsidi', 'nonsubsidi', 'komersil', 'komersial', 'retail'])) {
     const found = sectors.find((s) => normalizeAiText(txt(s.NAMA_SEKTOR)).includes('non'))
     if (found) matchedSector = { id: txt(found.SEKTOR_ID), name: txt(found.NAMA_SEKTOR) }
   } else if (!matchedSector && hasAny(['subsidi', 'pso'])) {
@@ -361,7 +440,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   const scoredNotes = infoAiData
     .filter((r) => {
       if (qYear && yearOf(r.PERIODE) !== qYear) return false
-      if (qMonthIdx !== null && monthOf(r.PERIODE) !== qMonthIdx) return false
+      if (!matchesMonth(r.PERIODE)) return false
       return true
     })
     .map((r) => {
@@ -427,20 +506,20 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   const withCtx = (reply: LocalAiReply): LocalAiReply => ({ ...reply, resolvedContext: resolvedCtx })
 
   const isStock = hasAny(['stok', 'persediaan', 'gudang', 'safety', 'kritis', 'tipis', 'buffer'])
-  const isDist = hasAny(['distribusi', 'kirim', 'pengiriman', 'truk', 'kapal', 'inbag', 'curah', 'kantong'])
+  const isDist = hasAny(['distribusi', 'kirim', 'pengiriman', 'truk', 'kapal', 'inbag', 'curah', 'kantong', 'armada', 'angkutan', 'moda', 'pengangkutan'])
   const isLini1 = hasAny(['lini', 'produksi', 'pabrik'])
   const isHarga = hasAny(['harga', 'global', 'fob', 'usd'])
-  const isRanking = hasAny(['tertinggi', 'terbesar', 'terbanyak', 'top', 'terendah', 'terkecil', 'paling', 'juara'])
-  const isLowest = hasAny(['terendah', 'terkecil', 'minim', 'kurang', 'sedikit'])
+  const isRanking = hasAny(['tertinggi', 'terbesar', 'terbanyak', 'top', 'terbaik', 'teratas', 'juara', 'terendah', 'terkecil', 'terbawah', 'paling', 'lambat', 'tertinggal'])
+  const isLowest = hasAny(['terendah', 'terkecil', 'terbawah', 'minim', 'kurang', 'sedikit', 'lambat', 'tertinggal', 'buruk'])
   const isSalesOrQuota = hasAny([
-    'kuota', 'alokasi', 'jatah', 'pagu', 'target', 'rkap', 'realisasi', 'penjualan', 'penyaluran', 'capaian', 'terjual', 'subsidi', 'korporasi',
+    'kuota', 'alokasi', 'jatah', 'pagu', 'target', 'rkap', 'realisasi', 'penjualan', 'penyaluran', 'capaian', 'pencapaian', 'penyerapan', 'serapan', 'persen', 'persentase', 'terjual', 'volume', 'tonase', 'subsidi', 'korporasi',
   ])
   const isAdvice = hasAny([
     'saran', 'solusi', 'strategi', 'rekomendasi', 'tips', 'cara', 'upaya',
     'kejar', 'percepat', 'percepatan', 'akselerasi', 'tercapai', 'genjot',
     'mengapa', 'kenapa', 'penyebab', 'hambatan', 'kendala', 'evaluasi', 'tindakan',
   ])
-  const isCompare = hasAny(['bandingkan', 'perbandingan', 'komparasi', 'dibanding', 'versus', 'yoy']) || /\bvs\b/.test(norm)
+  const isCompare = hasAny(['bandingkan', 'banding', 'perbandingan', 'komparasi', 'dibanding', 'versus', 'selisih', 'perbedaan', 'yoy']) || /\bvs\b/.test(norm)
   const isExecutive =
     hasAny(['eksekutif', 'perhatian', 'briefing', 'keseluruhan', 'overview']) ||
     (hasAny(['ringkasan']) && !isStock && !isDist && !isLini1 && !isHarga && !isSalesOrQuota && !matchedRegion && !matchedProduct)
@@ -450,16 +529,16 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     matchedSector?.name ? toTitle(matchedSector.name) : '',
     matchedProducts.length > 0 ? matchedProducts.map((mp) => toTitle(mp.name)).join(' & ') : '',
     matchedRegion?.name ? toTitle(matchedRegion.name) : '',
-    qMonthIdx !== null ? MONTHS[qMonthIdx] : '',
+    monthLabel,
     qYear,
   ]
     .filter(Boolean)
     .join(' · ')
 
   if (isAudit) {
-    const periodLabel = `${qMonthIdx !== null ? MONTHS[qMonthIdx] + ' ' : ''}${qYear}`
+    const periodLabel = `${monthLabel ? monthLabel + ' ' : ''}${qYear}`
     const matchPeriod = (r: DataRecord) =>
-      (!qYear || yearOf(r.PERIODE) === qYear) && (qMonthIdx === null || monthOf(r.PERIODE) === qMonthIdx)
+      (!qYear || yearOf(r.PERIODE) === qYear) && matchesMonth(r.PERIODE)
 
     const modules: Array<{ name: string; count: number }> = [
       { name: 'Penjualan', count: salesData.filter(matchPeriod).length },
@@ -667,7 +746,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         let rl = 0
         for (const row of srcSales) {
           if (qYear && yearOf(row.PERIODE) !== qYear) continue
-          if (qMonthIdx !== null && monthOf(row.PERIODE) !== qMonthIdx) continue
+          if (!matchesMonth(row.PERIODE)) continue
           if (txt(row.WILAYAH_ID) !== rid) continue
           if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(row.PRODUK_ID))) continue
           if (!isKorpCmp && matchedSector && txt(row.SEKTOR_ID) !== matchedSector.id) continue
@@ -706,7 +785,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       let rl = 0
       for (const row of srcSales) {
         if (yearOf(row.PERIODE) !== yr) continue
-        if (qMonthIdx !== null && monthOf(row.PERIODE) !== qMonthIdx) continue
+        if (!matchesMonth(row.PERIODE)) continue
         if (matchedRegion && txt(row.WILAYAH_ID) !== matchedRegion.id) continue
         if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(row.PRODUK_ID))) continue
         if (!isKorpCmp && matchedSector && txt(row.SEKTOR_ID) !== matchedSector.id) continue
@@ -743,7 +822,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const sourceSalesAdv = isKorpAdv ? korporasiData : salesData
     const filteredSalesAdv = sourceSalesAdv.filter((r) => {
       if (qYear && yearOf(r.PERIODE) !== qYear) return false
-      if (qMonthIdx !== null && monthOf(r.PERIODE) !== qMonthIdx) return false
+      if (!matchesMonth(r.PERIODE)) return false
       if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
       if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) return false
       if (!isKorpAdv && matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) return false
@@ -990,7 +1069,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     let real = 0
     for (const r of srcBoth) {
       if (qYear && yearOf(r.PERIODE) !== qYear) continue
-      if (qMonthIdx !== null && monthOf(r.PERIODE) !== qMonthIdx) continue
+      if (!matchesMonth(r.PERIODE)) continue
       if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) continue
       if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) continue
       if (!isKorpBoth && matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) continue
@@ -1002,7 +1081,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     let safety = 0
     for (const r of stockData) {
       if (qYear && yearOf(r.PERIODE) !== qYear) continue
-      if (qMonthIdx !== null && monthOf(r.PERIODE) !== qMonthIdx) continue
+      if (!matchesMonth(r.PERIODE)) continue
       if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) continue
       if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) continue
       if (matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) continue
@@ -1035,7 +1114,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   if (isStock && !isSalesOrQuota) {
     const rows = stockData.filter((r) => {
       if (qYear && yearOf(r.PERIODE) !== qYear) return false
-      if (qMonthIdx !== null && monthOf(r.PERIODE) !== qMonthIdx) return false
+      if (!matchesMonth(r.PERIODE)) return false
       if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
       if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) return false
       if (matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) return false
@@ -1085,7 +1164,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   if (isDist) {
     const rows = distribusiData.filter((r) => {
       if (qYear && yearOf(r.PERIODE) !== qYear) return false
-      if (qMonthIdx !== null && monthOf(r.PERIODE) !== qMonthIdx) return false
+      if (!matchesMonth(r.PERIODE)) return false
       if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
       if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) return false
       if (matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) return false
@@ -1122,7 +1201,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
   if (isLini1) {
     const rows = lini1Data.filter(
-      (r) => (!qYear || yearOf(r.PERIODE) === qYear) && (qMonthIdx === null || monthOf(r.PERIODE) === qMonthIdx),
+      (r) => (!qYear || yearOf(r.PERIODE) === qYear) && matchesMonth(r.PERIODE),
     )
     let prod = 0
     let curah = 0
@@ -1135,7 +1214,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       nonsub += num(r.NON_SUBSIDI)
     }
     return withCtx({
-      headline: `Ringkasan Lini 1 ${qMonthIdx !== null ? MONTHS[qMonthIdx] + ' ' : ''}${qYear}: Total produksi ${fmt(prod)} ton.`,
+      headline: `Ringkasan Lini 1 ${monthLabel ? monthLabel + ' ' : ''}${qYear}: Total produksi ${fmt(prod)} ton.`,
       metrics: [
         { label: 'Produksi', value: `${fmt(prod)} ton` },
         { label: 'Curah', value: `${fmt(curah)} ton` },
@@ -1150,7 +1229,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
   if (isHarga) {
     const rows = hargaGlobalData
-      .filter((r) => (!qYear || yearOf(r.PERIODE) === qYear) && (qMonthIdx === null || monthOf(r.PERIODE) === qMonthIdx))
+      .filter((r) => (!qYear || yearOf(r.PERIODE) === qYear) && matchesMonth(r.PERIODE))
       .sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
     const latest = rows[0]
     const prev = rows.find((r, i) => i > 0 && txt(r.PASAR) === txt(latest?.PASAR)) || rows[1]
@@ -1173,7 +1252,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   const sourceSales = isKorp ? korporasiData : salesData
   const filteredSales = sourceSales.filter((r) => {
     if (qYear && yearOf(r.PERIODE) !== qYear) return false
-    if (qMonthIdx !== null && monthOf(r.PERIODE) !== qMonthIdx) return false
+    if (!matchesMonth(r.PERIODE)) return false
     if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
     if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) return false
     if (!isKorp && matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) return false
@@ -1276,10 +1355,10 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     })
   }
 
-  if (qMonthIdx !== null || yearsMentioned.length > 0) {
-    const pLabel = `${qMonthIdx !== null ? MONTHS[qMonthIdx] + ' ' : ''}${qYear}`
+  if (qMonths !== null || yearsMentioned.length > 0) {
+    const pLabel = `${monthLabel ? monthLabel + ' ' : ''}${qYear}`
     const matchP = (r: DataRecord) =>
-      (!qYear || yearOf(r.PERIODE) === qYear) && (qMonthIdx === null || monthOf(r.PERIODE) === qMonthIdx)
+      (!qYear || yearOf(r.PERIODE) === qYear) && matchesMonth(r.PERIODE)
     let pAlok = 0
     let pReal = 0
     for (const r of salesData) {
