@@ -670,6 +670,17 @@ function editDistanceAtMostOne(a: string, b: string): boolean {
     return diffs + (a.length - i) + (b.length - j) <= 1
 }
 
+function yearOf(p: unknown): string {
+    const s = txt(p)
+    return s.length >= 4 ? s.slice(0, 4) : ''
+}
+
+function monthOf(p: unknown): number {
+    const s = txt(p)
+    const m = Number(s.slice(5, 7))
+    return Number.isFinite(m) && m >= 1 && m <= 12 ? m - 1 : -1
+}
+
 export default function ModulOperasional({
     modul,
     selectedYear,
@@ -730,6 +741,87 @@ export default function ModulOperasional({
     const [aiThinking, setAiThinking] = useState(false)
     const [aiMessages, setAiMessages] = useState<LocalAiMessage[]>([])
     const aiChatEndRef = useRef<HTMLDivElement | null>(null)
+
+
+    const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+    useEffect(() => {
+        if (!toast) return
+        const timer = window.setTimeout(() => setToast(null), 3200)
+        return () => window.clearTimeout(timer)
+    }, [toast])
+
+
+    const sectorName = (id: unknown) =>
+        txt(sectors.find((i) => txt(i.SEKTOR_ID) === txt(id))?.NAMA_SEKTOR) || txt(id) || '—'
+    const productName = (id: unknown) =>
+        txt(products.find((i) => txt(i.PRODUK_ID) === txt(id))?.NAMA_PRODUK) || txt(id) || '—'
+    const regionName = (id: unknown) =>
+        txt(regions.find((i) => txt(i.WILAYAH_ID) === txt(id))?.NAMA_WILAYAH) || txt(id) || '—'
+
+    const sectorChips = useMemo(() => {
+        if (sectors.length > 0) {
+            return sectors.map((s) => {
+                const rawName = txt(s.NAMA_SEKTOR)
+                const label = rawName ? rawName.charAt(0).toUpperCase() + rawName.slice(1).toLowerCase() : txt(s.SEKTOR_ID)
+                return { id: txt(s.SEKTOR_ID), label }
+            })
+        }
+        return [
+            { id: 'SEC001', label: 'Subsidi' },
+            { id: 'SEC002', label: 'Ritel' },
+            { id: 'SEC003', label: 'Korporasi' },
+        ]
+    }, [sectors])
+
+    const rawRows = useMemo(() => {
+        switch (modul) {
+            case 'Penjualan':
+                return [...salesData, ...korporasiData]
+            case 'Stok':
+                return stockData
+            case 'Distribusi':
+                return distribusiData
+            case 'Lini 1':
+                return lini1Data
+            case 'Harga Global':
+                return hargaGlobalData
+            case 'Informasi AI':
+                return infoAiData
+        }
+    }, [modul, salesData, korporasiData, stockData, distribusiData, lini1Data, hargaGlobalData, infoAiData])
+
+    // =====================================================
+    // FILTER BERTINGKAT (BERDASARKAN DATA YANG TERSEDIA)
+    // =====================================================
+    const availableSectors = useMemo(() => {
+        if (modul === 'Penjualan') return sectorChips
+        const ids = new Set(rawRows.map((r) => txt(r.SEKTOR_ID)).filter(Boolean))
+        return sectors.filter((s) => ids.has(txt(s.SEKTOR_ID)))
+    }, [modul, rawRows, sectors, sectorChips])
+
+    const usesGlobalSector = modul === 'Penjualan' || modul === 'Stok' || modul === 'Distribusi'
+    const activeSector = usesGlobalSector
+        ? selectedSector && sectorChips.some((s) => s.id === selectedSector)
+            ? selectedSector
+            : filterSector && sectorChips.some((s) => s.id === filterSector)
+              ? filterSector
+              : sectorChips[0]?.id ?? 'SEC001'
+        : modul === 'Informasi AI' && filterSector && sectors.some((s) => txt(s.SEKTOR_ID) === filterSector)
+          ? filterSector
+          : ''
+
+    const rowsBySector = useMemo(() => {
+        if (!activeSector) return rawRows
+        return rawRows.filter((r) => txt(r.SEKTOR_ID) === activeSector)
+    }, [rawRows, activeSector])
+
+    const years = useMemo(() => {
+        const set = new Set(rowsBySector.map((r) => txt(r.PERIODE).slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))
+        return [...set].sort((a, b) => Number(b) - Number(a))
+    }, [rowsBySector])
+
+    const activeYear = selectedYear !== undefined ? selectedYear : years[0] ?? ''
 
     const aiInsights = useMemo(() => {
         const y = activeYear
@@ -895,7 +987,7 @@ export default function ModulOperasional({
             matchedSector?.name,
             matchedProduct?.name,
             matchedRegion?.name,
-            qMonthIdx !== null ? MONTH_FULL_NAMES[qMonthIdx] : '',
+            qMonthIdx !== null ? MONTHS[qMonthIdx] : '',
             qYear,
         ].filter(Boolean).join(' · ')
 
@@ -992,7 +1084,7 @@ export default function ModulOperasional({
                 nonsub += num(r.NON_SUBSIDI)
             }
             return {
-                headline: `Ringkasan Lini 1 ${qMonthIdx !== null ? MONTH_FULL_NAMES[qMonthIdx] + ' ' : ''}${qYear}: Total produksi ${fmt(prod)} ton.`,
+                headline: `Ringkasan Lini 1 ${qMonthIdx !== null ? MONTHS[qMonthIdx] + ' ' : ''}${qYear}: Total produksi ${fmt(prod)} ton.`,
                 metrics: [
                     { label: 'Produksi', value: `${fmt(prod)} ton` },
                     { label: 'Curah', value: `${fmt(curah)} ton` },
@@ -1135,85 +1227,6 @@ export default function ModulOperasional({
             setTimeout(() => aiChatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60)
         }, 280)
     }
-    const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
-
-    useEffect(() => {
-        if (!toast) return
-        const timer = window.setTimeout(() => setToast(null), 3200)
-        return () => window.clearTimeout(timer)
-    }, [toast])
-
-
-    const sectorName = (id: unknown) =>
-        txt(sectors.find((i) => txt(i.SEKTOR_ID) === txt(id))?.NAMA_SEKTOR) || txt(id) || '—'
-    const productName = (id: unknown) =>
-        txt(products.find((i) => txt(i.PRODUK_ID) === txt(id))?.NAMA_PRODUK) || txt(id) || '—'
-    const regionName = (id: unknown) =>
-        txt(regions.find((i) => txt(i.WILAYAH_ID) === txt(id))?.NAMA_WILAYAH) || txt(id) || '—'
-
-    const sectorChips = useMemo(() => {
-        if (sectors.length > 0) {
-            return sectors.map((s) => {
-                const rawName = txt(s.NAMA_SEKTOR)
-                const label = rawName ? rawName.charAt(0).toUpperCase() + rawName.slice(1).toLowerCase() : txt(s.SEKTOR_ID)
-                return { id: txt(s.SEKTOR_ID), label }
-            })
-        }
-        return [
-            { id: 'SEC001', label: 'Subsidi' },
-            { id: 'SEC002', label: 'Ritel' },
-            { id: 'SEC003', label: 'Korporasi' },
-        ]
-    }, [sectors])
-
-    const rawRows = useMemo(() => {
-        switch (modul) {
-            case 'Penjualan':
-                return [...salesData, ...korporasiData]
-            case 'Stok':
-                return stockData
-            case 'Distribusi':
-                return distribusiData
-            case 'Lini 1':
-                return lini1Data
-            case 'Harga Global':
-                return hargaGlobalData
-            case 'Informasi AI':
-                return infoAiData
-        }
-    }, [modul, salesData, korporasiData, stockData, distribusiData, lini1Data, hargaGlobalData, infoAiData])
-
-    // =====================================================
-    // FILTER BERTINGKAT (BERDASARKAN DATA YANG TERSEDIA)
-    // =====================================================
-    const availableSectors = useMemo(() => {
-        if (modul === 'Penjualan') return sectorChips
-        const ids = new Set(rawRows.map((r) => txt(r.SEKTOR_ID)).filter(Boolean))
-        return sectors.filter((s) => ids.has(txt(s.SEKTOR_ID)))
-    }, [modul, rawRows, sectors, sectorChips])
-
-    const usesGlobalSector = modul === 'Penjualan' || modul === 'Stok' || modul === 'Distribusi'
-    const activeSector = usesGlobalSector
-        ? selectedSector && sectorChips.some((s) => s.id === selectedSector)
-            ? selectedSector
-            : filterSector && sectorChips.some((s) => s.id === filterSector)
-              ? filterSector
-              : sectorChips[0]?.id ?? 'SEC001'
-        : modul === 'Informasi AI' && filterSector && sectors.some((s) => txt(s.SEKTOR_ID) === filterSector)
-          ? filterSector
-          : ''
-
-    const rowsBySector = useMemo(() => {
-        if (!activeSector) return rawRows
-        return rawRows.filter((r) => txt(r.SEKTOR_ID) === activeSector)
-    }, [rawRows, activeSector])
-
-    const years = useMemo(() => {
-        const set = new Set(rowsBySector.map((r) => txt(r.PERIODE).slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))
-        return [...set].sort((a, b) => Number(b) - Number(a))
-    }, [rowsBySector])
-
-    const activeYear = selectedYear !== undefined ? selectedYear : years[0] ?? ''
 
     const rowsByYear = useMemo(() => {
         if (!activeYear) return rowsBySector
@@ -3879,13 +3892,13 @@ export default function ModulOperasional({
                 <div className="space-y-4 sm:space-y-5">
                     {/* Tab Switcher: Tanya AI | Catatan Insight */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <SlidingTabPill
+                        <SlidingTabPill<'CHAT' | 'NOTES'>
                             activeId={aiTab}
-                            onChange={(id) => setAiTab(id as 'CHAT' | 'NOTES')}
+                            onSelect={setAiTab}
                             isEditorial={isEditorial}
                             items={[
-                                { id: 'CHAT', label: 'Tanya AI Lokal' },
-                                { id: 'NOTES', label: `Catatan Insight (${filtered.length})` },
+                                ['CHAT', 'Tanya AI Lokal'],
+                                ['NOTES', `Catatan Insight (${filtered.length})`],
                             ]}
                         />
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs">
