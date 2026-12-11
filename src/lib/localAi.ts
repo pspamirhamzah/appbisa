@@ -209,29 +209,30 @@ export function getQuickPromptsForPage(page: string): string[] {
 }
 
 export function formatReplyForWhatsApp(reply: LocalAiReply, question?: string): string {
+  const cleanMd = (s: string) => s.replace(/\*\*(.+?)\*\*/g, '$1')
   const lines: string[] = []
-  if (question) lines.push(`*Pertanyaan:* ${question}`)
-  lines.push(`*${reply.headline}*`)
+  if (question) lines.push(`Pertanyaan: ${cleanMd(question)}`)
+  lines.push(cleanMd(reply.headline))
   if (reply.metrics && reply.metrics.length > 0) {
     lines.push('')
-    for (const m of reply.metrics) lines.push(`• ${m.label}: *${m.value}*`)
+    for (const m of reply.metrics) lines.push(`• ${m.label}: ${m.value}`)
   }
   if (reply.bullets && reply.bullets.length > 0) {
     lines.push('')
     for (const b of reply.bullets) {
-      const waText = b.replace(/\*\*(.+?)\*\*/g, '*$1*')
-      if (waText.startsWith('  - ')) lines.push(`  ◦ ${waText.slice(4)}`)
-      else lines.push(`• ${waText}`)
+      const plain = cleanMd(b)
+      if (plain.startsWith('  - ')) lines.push(`  ◦ ${plain.slice(4)}`)
+      else lines.push(`• ${plain}`)
     }
   }
   if (reply.notes && reply.notes.length > 0) {
     lines.push('')
-    lines.push('*Catatan Informasi:*')
-    for (const n of reply.notes.slice(0, 3)) lines.push(`- [${n.periode || '-'}] ${n.kategori}: ${n.text}`)
+    lines.push('Catatan Informasi:')
+    for (const n of reply.notes.slice(0, 3)) lines.push(`• [${n.periode || '-'}] ${n.kategori}: ${n.text}`)
   }
   if (reply.sources.length > 0) {
     lines.push('')
-    lines.push(`_Sumber: ${reply.sources.join(', ')}_`)
+    lines.push(`Sumber: ${reply.sources.join(', ')}`)
   }
   return lines.join('\n')
 }
@@ -357,6 +358,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
   const seenNoteKeys = new Set<string>()
   const scoredNotes = infoAiData
+    .filter((r) => {
+      if (qYear && yearOf(r.PERIODE) !== qYear) return false
+      if (qMonthIdx !== null && monthOf(r.PERIODE) !== qMonthIdx) return false
+      return true
+    })
     .map((r) => {
       const text = txt(r.INFORMASI)
       const kat = txt(r.KATEGORI)
