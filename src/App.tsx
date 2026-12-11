@@ -3282,27 +3282,9 @@ async function loadDashboardData() {
                         </div>
                       </div>
                     ) : (
-                      <div key={msg.id} className="flex justify-start">
+                      <div key={msg.id} className="flex flex-col items-start gap-1">
                         <div className="w-full space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs">
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-xs font-semibold leading-relaxed text-slate-800">{msg.text}</p>
-                            {msg.reply && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (!msg.reply) return
-                                  navigator.clipboard?.writeText(formatReplyForWhatsApp(msg.reply))
-                                  setAiDrawerCopiedId(msg.id)
-                                  setTimeout(() => setAiDrawerCopiedId((cur) => (cur === msg.id ? null : cur)), 1800)
-                                }}
-                                title="Salin ringkasan untuk WhatsApp"
-                                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-500 transition hover:bg-slate-50 hover:text-slate-700"
-                              >
-                                {aiDrawerCopiedId === msg.id ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
-                                {aiDrawerCopiedId === msg.id ? 'Tersalin' : 'Salin'}
-                              </button>
-                            )}
-                          </div>
+                          <p className="text-xs font-semibold leading-relaxed text-slate-800">{msg.text}</p>
 
                           {msg.reply?.metrics && msg.reply.metrics.length > 0 && (
                             <div className="grid grid-cols-2 gap-1.5">
@@ -3329,12 +3311,15 @@ async function loadDashboardData() {
                                   ),
                                 )
                                 return isSub ? (
-                                  <li key={bi} className="ml-3.5 flex items-start gap-1.5 leading-relaxed text-slate-600">
-                                    <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-400" />
-                                    <span>{rendered}</span>
+                                  <li key={bi} className="ml-4 flex items-start gap-2 leading-relaxed text-slate-600">
+                                    <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full border border-slate-400" />
+                                    <span className="min-w-0 flex-1">{rendered}</span>
                                   </li>
                                 ) : (
-                                  <li key={bi} className="leading-relaxed">• {rendered}</li>
+                                  <li key={bi} className="flex items-start gap-2 leading-relaxed">
+                                    <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#204473]/75" />
+                                    <span className="min-w-0 flex-1">{rendered}</span>
+                                  </li>
                                 )
                               })}
                             </ul>
@@ -3372,6 +3357,25 @@ async function loadDashboardData() {
                             </div>
                           )}
                         </div>
+                        {msg.reply && (
+                          <div className="flex items-center gap-1 pl-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!msg.reply) return
+                                navigator.clipboard?.writeText(formatReplyForWhatsApp(msg.reply))
+                                setAiDrawerCopiedId(msg.id)
+                                setTimeout(() => setAiDrawerCopiedId((cur) => (cur === msg.id ? null : cur)), 1800)
+                              }}
+                              title="Salin ringkasan untuk WhatsApp"
+                              aria-label="Salin jawaban"
+                              className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] font-medium text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                            >
+                              {aiDrawerCopiedId === msg.id ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                              {aiDrawerCopiedId === msg.id && <span className="text-emerald-600">Tersalin</span>}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ),
                   )
