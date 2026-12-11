@@ -3320,7 +3320,7 @@ async function loadDashboardData() {
                   <div className="space-y-3">
                     <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-2xs">
                       <p className="font-semibold text-slate-800 sm:text-sm">
-                        Tanyakan apa saja soal kuota/alokasi, realisasi, stok, distribusi, atau catatan kebijakan tanpa pindah halaman.
+                        Tanyakan apa saja soal alokasi, realisasi, stok, distribusi, atau catatan kebijakan tanpa pindah halaman.
                       </p>
                       <p className="mt-1 text-[11px] text-slate-500 sm:text-xs">
                         Pilih salah satu contoh pertanyaan di bawah ini atau ketik/ucap pertanyaanmu sendiri:
@@ -3502,7 +3502,7 @@ async function loadDashboardData() {
                   <input
                     value={aiDrawerInput}
                     onChange={(e) => setAiDrawerInput(e.target.value)}
-                    placeholder={aiDrawerListening ? 'Mendengarkan...' : 'Tanya kuota, realisasi, stok...'}
+                    placeholder={aiDrawerListening ? 'Mendengarkan...' : 'Tanya alokasi, realisasi, stok...'}
                     className="min-w-0 flex-1 bg-transparent text-xs outline-none sm:text-sm"
                   />
                   {aiDrawerInput.trim() ? (
