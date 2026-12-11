@@ -75,8 +75,8 @@ function MarqueePromptChip({
   const isLong = label.length > 26
   const cls =
     variant === 'followup'
-      ? 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/55 bg-[#F2CE16]/14 px-2.5 py-1 text-[11px] font-semibold leading-tight text-[#204473] transition hover:bg-[#F2CE16]/25 active:scale-95'
-      : 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/45 bg-[#F2CE16]/10 px-2.5 py-1 text-[11px] font-semibold leading-tight text-[#204473] transition hover:border-[#F2CE16]/70 hover:bg-[#F2CE16]/22 active:scale-95'
+      ? 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/55 bg-[#F2CE16]/14 px-3 py-1 text-xs font-semibold leading-tight text-[#204473] transition hover:bg-[#F2CE16]/25 active:scale-95'
+      : 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/45 bg-[#F2CE16]/10 px-3 py-1 text-xs font-semibold leading-tight text-[#204473] transition hover:border-[#F2CE16]/70 hover:bg-[#F2CE16]/22 active:scale-95'
   return (
     <button type="button" onClick={onClick} className={cls}>
       <span className={isLong ? 'appbisa-marquee-run inline-block whitespace-nowrap' : 'block whitespace-nowrap'}>
@@ -950,6 +950,15 @@ async function loadDashboardData() {
     void checkSession()
     return () => { mounted = false }
   }, [])
+
+  useEffect(() => {
+    if (!aiDrawerOpen) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [aiDrawerOpen])
 
   useEffect(() => {
     if (user) void loadDashboardData()
@@ -2243,7 +2252,7 @@ async function loadDashboardData() {
               <SlidingPill
                 items={visibleSectorChips.map((s) => ({ id: s.id, label: s.label }))}
                 activeId={sector}
-                onSelect={(id) => { setSector(id); setSelectedProduct('') }}
+                onSelect={(id) => setSector(id)}
                 containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 sm:backdrop-blur-md sm:inline-flex ${
                   isEditorial
                     ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-sm'
@@ -2793,6 +2802,7 @@ async function loadDashboardData() {
             />
           ) : activePage === 'Manajemen Data' ? (
             <ManajemenData
+              onRegionTransitionsUpdated={loadDashboardData}
               allowedTabs={
                 user.username?.toLowerCase() === 'admin' || user.is_super_admin === true
                   ? ALL_DATA_TABS
@@ -3170,7 +3180,7 @@ async function loadDashboardData() {
               </section>
 
               {(user.username?.toLowerCase() === 'admin' || user.is_super_admin === true) && (
-                <Pengaturan currentUserId={user.id} onRegionTransitionsUpdated={loadDashboardData} />
+                <Pengaturan currentUserId={user.id} />
               )}
             </div>
           ) : null}
@@ -3314,7 +3324,7 @@ async function loadDashboardData() {
                   const el = e.currentTarget
                   setAiDrawerShowScrollDown(el.scrollHeight - el.scrollTop - el.clientHeight > 72)
                 }}
-                className="flex-1 space-y-3.5 overflow-y-auto p-3.5 sm:p-4"
+                className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-3.5 sm:p-4"
               >
                 {aiDrawerMessages.length === 0 ? (
                   <div className="space-y-3">
