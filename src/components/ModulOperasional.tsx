@@ -7,6 +7,8 @@ import {
     AlertCircle,
     ArrowDown,
     ArrowDownRight,
+    ArrowRight,
+    ArrowRightLeft,
     ArrowUp,
     ArrowUpDown,
     ArrowUpRight,
@@ -684,12 +686,14 @@ export default function ModulOperasional({
     const [noteModalOpen, setNoteModalOpen] = useState(false)
     const [noteSaving, setNoteSaving] = useState(false)
     const [noteError, setNoteError] = useState('')
-    const [noteYear, setNoteYear] = useState(String(new Date().getFullYear()))
-    const [noteMonth, setNoteMonth] = useState(String(new Date().getMonth() + 1).padStart(2, '0'))
+    const [notePeriode, setNotePeriode] = useState(
+        `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`,
+    )
     const [noteKategori, setNoteKategori] = useState('Kebijakan')
-    const [noteSector, setNoteSector] = useState('')
-    const [noteProduct, setNoteProduct] = useState('')
-    const [noteRegion, setNoteRegion] = useState('')
+    const [noteSectors, setNoteSectors] = useState<string[]>([])
+    const [noteProducts, setNoteProducts] = useState<string[]>([])
+    const [noteRegions, setNoteRegions] = useState<string[]>([])
+    const [noteRegionSearch, setNoteRegionSearch] = useState('')
     const [noteText, setNoteText] = useState('')
     const aiChatEndRef = useRef<HTMLDivElement | null>(null)
     const [aiListening, setAiListening] = useState(false)
@@ -706,12 +710,18 @@ export default function ModulOperasional({
     }, [toast])
 
 
+    const mapMultiId = (id: unknown, finder: (singleId: string) => string, fallback: string) => {
+        const raw = txt(id)
+        if (!raw) return fallback
+        if (!raw.includes(',')) return finder(raw) || raw
+        return raw.split(',').map((s) => s.trim()).filter(Boolean).map((s) => finder(s) || s).join(', ') || fallback
+    }
     const sectorName = (id: unknown) =>
-        txt(sectors.find((i) => txt(i.SEKTOR_ID) === txt(id))?.NAMA_SEKTOR) || txt(id) || '—'
+        mapMultiId(id, (s) => txt(sectors.find((i) => txt(i.SEKTOR_ID) === s)?.NAMA_SEKTOR), '—')
     const productName = (id: unknown) =>
-        txt(products.find((i) => txt(i.PRODUK_ID) === txt(id))?.NAMA_PRODUK) || txt(id) || '—'
+        mapMultiId(id, (s) => txt(products.find((i) => txt(i.PRODUK_ID) === s)?.NAMA_PRODUK), '—')
     const regionName = (id: unknown) =>
-        txt(regions.find((i) => txt(i.WILAYAH_ID) === txt(id))?.NAMA_WILAYAH) || txt(id) || '—'
+        mapMultiId(id, (s) => txt(regions.find((i) => txt(i.WILAYAH_ID) === s)?.NAMA_WILAYAH), '—')
 
     const sectorChips = useMemo(() => {
         if (sectors.length > 0) {
@@ -767,7 +777,9 @@ export default function ModulOperasional({
 
     const rowsBySector = useMemo(() => {
         if (!activeSector) return rawRows
-        return rawRows.filter((r) => txt(r.SEKTOR_ID) === activeSector)
+        return rawRows.filter((r) =>
+            txt(r.SEKTOR_ID).split(',').map((s) => s.trim()).includes(activeSector),
+        )
     }, [rawRows, activeSector])
 
     const years = useMemo(() => {
@@ -869,18 +881,27 @@ export default function ModulOperasional({
     const canAddNote = userRole === 'ADMIN' && (!allowedTabs || allowedTabs.length > 0)
     const noteCategoryOptions = useMemo(() => {
         const tabs = allowedTabs && allowedTabs.length > 0 ? allowedTabs : ['Penjualan', 'Stok', 'Korporasi', 'Distribusi', 'Lini 1', 'Harga Global']
-        const cats = ['Kebijakan', ...tabs.map((tab) => (tab === 'Penjualan' ? 'Kuota & Penjualan' : tab)), 'Lainnya']
+        const cats = [
+            'Kebijakan',
+            'Strategi',
+            ...tabs
+                .filter((tab) => tab !== 'Re-Rayon')
+                .map((tab) => (tab === 'Penjualan' ? 'Kuota & Penjualan' : tab)),
+            'Lainnya',
+        ]
         return [...new Set(cats)]
     }, [allowedTabs])
 
     function openAddNoteModal() {
         setNoteError('')
-        setNoteYear(activeYear || String(new Date().getFullYear()))
-        setNoteMonth(String(new Date().getMonth() + 1).padStart(2, '0'))
+        const yr = activeYear || String(new Date().getFullYear())
+        const mo = String(new Date().getMonth() + 1).padStart(2, '0')
+        setNotePeriode(`${yr}-${mo}`)
         setNoteKategori(noteCategoryOptions[0] || 'Kebijakan')
-        setNoteSector('')
-        setNoteProduct('')
-        setNoteRegion('')
+        setNoteSectors([])
+        setNoteProducts([])
+        setNoteRegions([])
+        setNoteRegionSearch('')
         setNoteText('')
         setNoteModalOpen(true)
     }
@@ -888,6 +909,10 @@ export default function ModulOperasional({
     async function handleSaveNote(e: SyntheticEvent<HTMLFormElement>) {
         e.preventDefault()
         if (!canAddNote) return
+        if (!/^\d{4}-\d{2}$/.test(notePeriode)) {
+            setNoteError('Pilih bulan & tahun catatan terlebih dahulu.')
+            return
+        }
         if (noteText.trim().length < 5) {
             setNoteError('Isi catatan minimal 5 karakter.')
             return
@@ -896,11 +921,11 @@ export default function ModulOperasional({
         setNoteError('')
         try {
             const res = await createInfoAI({
-                PERIODE: `${noteYear}-${noteMonth}`,
+                PERIODE: notePeriode,
                 KATEGORI: noteKategori,
-                SEKTOR_ID: noteSector,
-                PRODUK_ID: noteProduct,
-                WILAYAH_ID: noteRegion,
+                SEKTOR_ID: noteSectors.join(','),
+                PRODUK_ID: noteProducts.join(','),
+                WILAYAH_ID: noteRegions.join(','),
                 INFORMASI: noteText.trim(),
             })
             if (!res.success) throw new Error(res.message || 'Gagal menyimpan catatan.')
@@ -953,7 +978,9 @@ export default function ModulOperasional({
         if (modul === 'Harga Global') {
             return rowsByYear.filter((r) => txt(r.PRODUK).toUpperCase() === activeProduct.toUpperCase())
         }
-        return rowsByYear.filter((r) => txt(r.PRODUK_ID) === activeProduct)
+        return rowsByYear.filter((r) =>
+            txt(r.PRODUK_ID).split(',').map((s) => s.trim()).includes(activeProduct),
+        )
     }, [rowsByYear, activeProduct, modul])
 
 
@@ -3897,6 +3924,85 @@ export default function ModulOperasional({
                                 </div>
                             </section>
 
+                            {(() => {
+                                const q = search.trim().toLowerCase()
+                                const activeSecName = activeSector ? sectorName(activeSector).toLowerCase() : ''
+                                const visibleTransitions = regionTransitions.filter((rule) => {
+                                    if (activeSecName && rule.sectors && rule.sectors.length > 0) {
+                                        const matchSec = rule.sectors.some((s) => s.toLowerCase() === activeSecName)
+                                        if (!matchSec) return false
+                                    }
+                                    if (!q) return true
+                                    const hay = [
+                                        're-rayon',
+                                        rule.effective_month,
+                                        rule.transition_end_month || '',
+                                        ...(rule.sectors || []),
+                                        ...(rule.outgoing_regions || []),
+                                        ...(rule.incoming_regions || []),
+                                        rule.note || '',
+                                    ].join(' ').toLowerCase()
+                                    return hay.includes(q)
+                                })
+                                if (visibleTransitions.length === 0) return null
+                                return (
+                                    <section className="rounded-2xl border border-amber-200/80 bg-amber-50/40 p-4 shadow-2xs sm:p-5">
+                                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2">
+                                                <ArrowRightLeft size={16} className="text-amber-700" />
+                                                <h3 className="text-xs font-bold uppercase tracking-wider text-amber-900">
+                                                    Aturan Re-Rayon Wilayah ({visibleTransitions.length})
+                                                </h3>
+                                            </div>
+                                            <span className="text-[11px] text-amber-800/80">
+                                                Otomatis sinkron dari Manajemen Data → Re-Rayon
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                            {visibleTransitions.map((rule) => (
+                                                <div key={rule.id} className="rounded-xl border border-amber-200/70 bg-white p-3.5 shadow-2xs">
+                                                    <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
+                                                        <span className="rounded-full bg-[#204473]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#204473]">
+                                                            Mulai {fmtPeriod(rule.effective_month)}
+                                                        </span>
+                                                        <div className="flex flex-wrap items-center gap-1">
+                                                            {rule.transition_end_month && (
+                                                                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                                                                    Sisa alokasi s.d. {fmtPeriod(rule.transition_end_month)}
+                                                                </span>
+                                                            )}
+                                                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                                                                {rule.sectors && rule.sectors.length > 0 ? rule.sectors.join(', ') : 'Semua Sektor'}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-700">
+                                                        {(rule.outgoing_regions || []).length > 0 && (
+                                                            <span>
+                                                                <strong className="text-rose-700">Keluar:</strong> {(rule.outgoing_regions || []).join(', ')}
+                                                            </span>
+                                                        )}
+                                                        {(rule.outgoing_regions || []).length > 0 && (rule.incoming_regions || []).length > 0 && (
+                                                            <ArrowRight size={13} className="shrink-0 text-slate-400" />
+                                                        )}
+                                                        {(rule.incoming_regions || []).length > 0 && (
+                                                            <span>
+                                                                <strong className="text-emerald-700">Masuk:</strong> {(rule.incoming_regions || []).join(', ')}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {rule.note && (
+                                                        <p className="mt-2 border-t border-slate-100 pt-2 text-xs text-slate-500">
+                                                            {rule.note}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </section>
+                                )
+                            })()}
+
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                 {visible.map((r, i) => (
                                     <div key={txt(r.INFO_ID) || i} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -5649,34 +5755,19 @@ export default function ModulOperasional({
                                     {noteError}
                                 </div>
                             )}
-                            <div className="grid grid-cols-2 gap-3">
-                                <label className="block text-xs font-semibold text-slate-600">
-                                    Bulan
-                                    <select
-                                        value={noteMonth}
-                                        onChange={(e) => setNoteMonth(e.target.value)}
-                                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal"
-                                    >
-                                        {MONTHS.map((m, idx) => (
-                                            <option key={m} value={String(idx + 1).padStart(2, '0')}>{m}</option>
-                                        ))}
-                                    </select>
-                                </label>
-                                <label className="block text-xs font-semibold text-slate-600">
-                                    Tahun
-                                    <input
-                                        type="text"
-                                        inputMode="numeric"
-                                        maxLength={4}
-                                        value={noteYear}
-                                        onChange={(e) => setNoteYear(e.target.value.replace(/[^0-9]/g, ''))}
-                                        className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal"
-                                    />
-                                </label>
-                            </div>
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <label className="block text-xs font-semibold text-slate-600">
-                                    Kategori (PIC)
+                                    Bulan &amp; Tahun
+                                    <input
+                                        type="month"
+                                        required
+                                        value={notePeriode}
+                                        onChange={(e) => setNotePeriode(e.target.value)}
+                                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal"
+                                    />
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-600">
+                                    Kategori
                                     <select
                                         value={noteKategori}
                                         onChange={(e) => setNoteKategori(e.target.value)}
@@ -5687,47 +5778,147 @@ export default function ModulOperasional({
                                         ))}
                                     </select>
                                 </label>
-                                <label className="block text-xs font-semibold text-slate-600">
-                                    Sektor (Opsional)
-                                    <select
-                                        value={noteSector}
-                                        onChange={(e) => setNoteSector(e.target.value)}
-                                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal"
-                                    >
-                                        <option value="">Semua Sektor</option>
-                                        {sectors.map((s) => (
-                                            <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>{txt(s.NAMA_SEKTOR)}</option>
-                                        ))}
-                                    </select>
-                                </label>
                             </div>
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <label className="block text-xs font-semibold text-slate-600">
-                                    Produk (Opsional)
-                                    <select
-                                        value={noteProduct}
-                                        onChange={(e) => setNoteProduct(e.target.value)}
-                                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal"
+
+                            <div>
+                                <div className="mb-1.5 text-xs font-semibold text-slate-600">
+                                    Sektor ({noteSectors.length === 0 ? 'Semua Sektor' : `${noteSectors.length} dipilih`})
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => setNoteSectors([])}
+                                        className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${
+                                            noteSectors.length === 0
+                                                ? 'border-[#204473] bg-[#204473] text-white'
+                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                        }`}
                                     >
-                                        <option value="">Semua Produk</option>
-                                        {products.map((p) => (
-                                            <option key={txt(p.PRODUK_ID)} value={txt(p.PRODUK_ID)}>{txt(p.NAMA_PRODUK)}</option>
-                                        ))}
-                                    </select>
-                                </label>
-                                <label className="block text-xs font-semibold text-slate-600">
-                                    Wilayah (Opsional)
-                                    <select
-                                        value={noteRegion}
-                                        onChange={(e) => setNoteRegion(e.target.value)}
-                                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal"
+                                        Semua Sektor
+                                    </button>
+                                    {sectors.map((s) => {
+                                        const id = txt(s.SEKTOR_ID)
+                                        if (!id) return null
+                                        const active = noteSectors.includes(id)
+                                        return (
+                                            <button
+                                                key={`nsec-${id}`}
+                                                type="button"
+                                                onClick={() =>
+                                                    setNoteSectors((prev) =>
+                                                        prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+                                                    )
+                                                }
+                                                className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${
+                                                    active
+                                                        ? 'border-[#204473] bg-[#204473] text-white'
+                                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                                }`}
+                                            >
+                                                {txt(s.NAMA_SEKTOR) || id}
+                                            </button>
+                                        )
+                                    })}
+                                </div>
+                            </div>
+
+                            <div>
+                                <div className="mb-1.5 text-xs font-semibold text-slate-600">
+                                    Produk ({noteProducts.length === 0 ? 'Semua Produk' : `${noteProducts.length} dipilih`})
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => setNoteProducts([])}
+                                        className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${
+                                            noteProducts.length === 0
+                                                ? 'border-[#204473] bg-[#204473] text-white'
+                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                        }`}
                                     >
-                                        <option value="">Nasional / Umum</option>
-                                        {regions.map((r) => (
-                                            <option key={txt(r.WILAYAH_ID)} value={txt(r.WILAYAH_ID)}>{txt(r.NAMA_WILAYAH)}</option>
-                                        ))}
-                                    </select>
-                                </label>
+                                        Semua Produk
+                                    </button>
+                                    {products.map((p) => {
+                                        const id = txt(p.PRODUK_ID)
+                                        if (!id) return null
+                                        const active = noteProducts.includes(id)
+                                        return (
+                                            <button
+                                                key={`nprod-${id}`}
+                                                type="button"
+                                                onClick={() =>
+                                                    setNoteProducts((prev) =>
+                                                        prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+                                                    )
+                                                }
+                                                className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${
+                                                    active
+                                                        ? 'border-[#204473] bg-[#204473] text-white'
+                                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                                }`}
+                                            >
+                                                {txt(p.NAMA_PRODUK) || id}
+                                            </button>
+                                        )
+                                    })}
+                                </div>
+                            </div>
+
+                            <div>
+                                <div className="mb-1.5 flex items-center justify-between gap-2">
+                                    <span className="text-xs font-semibold text-slate-600">
+                                        Wilayah ({noteRegions.length === 0 ? 'Nasional / Umum' : `${noteRegions.length} dipilih`})
+                                    </span>
+                                    <input
+                                        type="text"
+                                        value={noteRegionSearch}
+                                        onChange={(e) => setNoteRegionSearch(e.target.value)}
+                                        placeholder="Cari provinsi..."
+                                        className="w-36 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-normal outline-none focus:border-[#25A6D9]"
+                                    />
+                                </div>
+                                <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setNoteRegions([])}
+                                        className={`min-h-[30px] rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
+                                            noteRegions.length === 0
+                                                ? 'border-[#204473] bg-[#204473] text-white'
+                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                                        }`}
+                                    >
+                                        Nasional / Umum
+                                    </button>
+                                    {regions
+                                        .filter((r) => {
+                                            const rq = noteRegionSearch.trim().toLowerCase()
+                                            if (!rq) return true
+                                            return txt(r.NAMA_WILAYAH).toLowerCase().includes(rq)
+                                        })
+                                        .map((r) => {
+                                            const id = txt(r.WILAYAH_ID)
+                                            if (!id) return null
+                                            const active = noteRegions.includes(id)
+                                            return (
+                                                <button
+                                                    key={`nreg-${id}`}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setNoteRegions((prev) =>
+                                                            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+                                                        )
+                                                    }
+                                                    className={`min-h-[30px] rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
+                                                        active
+                                                            ? 'border-[#204473] bg-[#204473] text-white'
+                                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                                                    }`}
+                                                >
+                                                    {txt(r.NAMA_WILAYAH) || id}
+                                                </button>
+                                            )
+                                        })}
+                                </div>
                             </div>
                             <label className="block text-xs font-semibold text-slate-600">
                                 Isi Catatan / Informasi Tambahan
