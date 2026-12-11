@@ -829,8 +829,10 @@ export default function ModulOperasional({
         let totReal = 0
         let totAlok = 0
         for (const r of yrSales) {
-            totReal += num(r.REALISASI)
-            totAlok += num(r.ALOKASI)
+            const jenis = txt(r.JENIS_DATA).toUpperCase()
+            const val = num(r.TONASE)
+            if (jenis === 'REALISASI') totReal += val
+            else if (jenis === 'ALOKASI') totAlok += val
         }
         const pctCap = totAlok > 0 ? (totReal / totAlok) * 100 : 0
 
@@ -1133,8 +1135,10 @@ export default function ModulOperasional({
             const byProv = new Map<string, { name: string; alok: number; real: number }>()
 
             for (const r of filteredSales) {
-                const alok = num(r.ALOKASI)
-                const real = num(r.REALISASI)
+                const jenis = txt(r.JENIS_DATA).toUpperCase()
+                const val = num(r.TONASE)
+                const alok = jenis === 'ALOKASI' ? val : 0
+                const real = jenis === 'REALISASI' ? val : 0
                 totalAlok += alok
                 totalReal += real
                 const pid = txt(r.PRODUK_ID)
@@ -3966,7 +3970,7 @@ export default function ModulOperasional({
                                     {aiMessages.length === 0 ? (
                                         <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-2xs sm:p-5 sm:text-sm">
                                             <p className="font-semibold text-slate-800">
-                                                Halo lur! Tanyakan apa saja soal kuota/alokasi, realisasi, stok, distribusi, atau catatan kebijakan yang tersimpan di APP Bisa.
+                                                Tanyakan apa saja soal kuota/alokasi, realisasi, stok, distribusi, atau catatan kebijakan yang tersimpan di APP Bisa.
                                             </p>
                                             <p className="mt-1 text-xs text-slate-500">
                                                 Contoh: &ldquo;Berapa kuota subsidi Sumatera Barat?&rdquo;, &ldquo;Cek stok di bawah safety&rdquo;, atau &ldquo;Provinsi capaian terendah&rdquo;.
