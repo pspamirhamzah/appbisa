@@ -3744,7 +3744,7 @@ export default function ModulOperasional({
                                         <div className="space-y-3.5">
                                             <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-2xs sm:p-5 sm:text-sm">
                                                 <p className="font-semibold text-slate-800">
-                                                    Tanyakan apa saja soal kuota/alokasi, realisasi, stok, distribusi, atau catatan kebijakan yang tersimpan di APP Bisa.
+                                                    Tanyakan apa saja soal alokasi, realisasi, stok, distribusi, atau catatan kebijakan yang tersimpan di APP Bisa.
                                                 </p>
                                                 <p className="mt-1 text-xs text-slate-500">
                                                     Pilih salah satu contoh pertanyaan di bawah ini atau ketik/ucap pertanyaanmu sendiri:
@@ -3936,7 +3936,7 @@ export default function ModulOperasional({
                                         <input
                                             value={aiInput}
                                             onChange={(e) => setAiInput(e.target.value)}
-                                            placeholder={aiListening ? 'Mendengarkan...' : 'Tanya kuota, realisasi, stok, atau info kebijakan...'}
+                                            placeholder={aiListening ? 'Mendengarkan...' : 'Tanya alokasi, realisasi, stok, atau info kebijakan...'}
                                             className="min-w-0 flex-1 bg-transparent text-sm outline-none"
                                         />
                                         {aiInput.trim() ? (
