@@ -19,21 +19,21 @@ import {
     Globe2,
     LoaderCircle,
     MapPin,
+    Mic,
     Package,
     Plus,
     RotateCcw,
     Save,
     Scale,
     Search,
-    Send,
-    Sparkles,
+    Square,
     Target,
     TrendingUp,
     Warehouse,
     X,
 } from 'lucide-react'
 import { batchSaveClosing, createInfoAI, type DataRecord, type DataTabPermission } from '../lib/api'
-import { answerLocalAi as runLocalAi, type LocalAiMessage } from '../lib/localAi'
+import { answerLocalAi as runLocalAi, startVoiceRecognition, type LocalAiMessage } from '../lib/localAi'
 
 export type ModulType =
     | 'Penjualan'
@@ -41,7 +41,7 @@ export type ModulType =
     | 'Distribusi'
     | 'Lini 1'
     | 'Harga Global'
-    | 'Informasi AI'
+    | 'Informasi'
 
 export type ChartTheme = 'klasik' | 'dot-matrix' | 'kapsul' | 'minimalis'
 export type ColorMode = 'light' | 'dark'
@@ -67,6 +67,14 @@ interface ModulOperasionalProps {
     sectors: DataRecord[]
     products: DataRecord[]
     regions: DataRecord[]
+}
+
+function GeminiStarIcon({ size = 18, className = '' }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+      <path d="M12 1.5C12.35 7.45 16.55 11.65 22.5 12C16.55 12.35 12.35 16.55 12 22.5C11.65 16.55 7.45 12.35 1.5 12C7.45 11.65 11.65 7.45 12 1.5Z" />
+    </svg>
+  )
 }
 
 type SortDir = 'asc' | 'desc'
@@ -657,6 +665,9 @@ export default function ModulOperasional({
     const [noteRegion, setNoteRegion] = useState('')
     const [noteText, setNoteText] = useState('')
     const aiChatEndRef = useRef<HTMLDivElement | null>(null)
+    const [aiListening, setAiListening] = useState(false)
+    const [aiVoiceError, setAiVoiceError] = useState('')
+    const aiStopVoiceRef = useRef<(() => void) | null>(null)
 
 
     const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
@@ -702,7 +713,7 @@ export default function ModulOperasional({
                 return lini1Data
             case 'Harga Global':
                 return hargaGlobalData
-            case 'Informasi AI':
+            case 'Informasi':
                 return infoAiData
         }
     }, [modul, salesData, korporasiData, stockData, distribusiData, lini1Data, hargaGlobalData, infoAiData])
@@ -723,7 +734,7 @@ export default function ModulOperasional({
             : filterSector && sectorChips.some((s) => s.id === filterSector)
               ? filterSector
               : sectorChips[0]?.id ?? 'SEC001'
-        : modul === 'Informasi AI' && filterSector && sectors.some((s) => txt(s.SEKTOR_ID) === filterSector)
+        : modul === 'Informasi' && filterSector && sectors.some((s) => txt(s.SEKTOR_ID) === filterSector)
           ? filterSector
           : ''
 
@@ -820,6 +831,48 @@ export default function ModulOperasional({
         }, 280)
     }
 
+    function toggleAiVoice() {
+        setAiVoiceError('')
+        if (aiListening) {
+            aiStopVoiceRef.current?.()
+            aiStopVoiceRef.current = null
+            setAiListening(false)
+            return
+        }
+        let lastTranscript = ''
+        setAiListening(true)
+        const stop = startVoiceRecognition({
+            onTranscript: (text, isFinal) => {
+                lastTranscript = text
+                setAiInput(text)
+                if (isFinal && text) {
+                    aiStopVoiceRef.current?.()
+                    aiStopVoiceRef.current = null
+                    setAiListening(false)
+                    handleAskAi(text)
+                    lastTranscript = ''
+                }
+            },
+            onEnd: () => {
+                setAiListening(false)
+                aiStopVoiceRef.current = null
+                if (lastTranscript.trim()) {
+                    handleAskAi(lastTranscript.trim())
+                }
+            },
+            onError: (msg) => {
+                setAiVoiceError(msg)
+                setAiListening(false)
+                aiStopVoiceRef.current = null
+            },
+        })
+        if (!stop) {
+            setAiListening(false)
+        } else {
+            aiStopVoiceRef.current = stop
+        }
+    }
+
     const canAddNote = userRole === 'ADMIN' && (!allowedTabs || allowedTabs.length > 0)
     const noteCategoryOptions = useMemo(() => {
         const tabs = allowedTabs && allowedTabs.length > 0 ? allowedTabs : ['Penjualan', 'Stok', 'Korporasi', 'Distribusi', 'Lini 1', 'Harga Global']
@@ -859,7 +912,7 @@ export default function ModulOperasional({
             })
             if (!res.success) throw new Error(res.message || 'Gagal menyimpan catatan.')
             await onDataUpdated?.()
-            setToast({ type: 'success', text: 'Catatan baru berhasil disimpan dan siap dibaca AI.' })
+            setToast({ type: 'success', text: 'Catatan baru berhasil disimpan.' })
             setNoteModalOpen(false)
         } catch (err) {
             setNoteError(err instanceof Error ? err.message : 'Gagal menyimpan catatan.')
@@ -896,7 +949,7 @@ export default function ModulOperasional({
         selectedProductLabel &&
         availableProducts.some((p) => normProd(p.id) === selectedProductLabel)
             ? availableProducts.find((p) => normProd(p.id) === selectedProductLabel)!.id
-            : modul !== 'Informasi AI' && selectedProduct && availableProducts.some((p) => p.id === selectedProduct)
+            : modul !== 'Informasi' && selectedProduct && availableProducts.some((p) => p.id === selectedProduct)
               ? selectedProduct
               : filterProduct && availableProducts.some((p) => p.id === filterProduct)
                 ? filterProduct
@@ -2959,7 +3012,7 @@ export default function ModulOperasional({
             .filter(Boolean)
             .sort((a, b) => b.localeCompare(a))[0]
         return [
-            { label: 'Total Catatan AI', value: filtered.length.toLocaleString('id-ID'), sub: 'Kebijakan & wawasan', icon: Sparkles, tone: 'emerald' },
+            { label: 'Total Catatan', value: filtered.length.toLocaleString('id-ID'), sub: 'Kebijakan & wawasan', icon: GeminiStarIcon, tone: 'emerald' },
             { label: 'Periode Tercatat', value: `${new Set(filtered.map((r) => txt(r.PERIODE))).size}`, unit: 'Bulan', sub: periodSubLabel, icon: CalendarDays, tone: 'slate' },
             { label: 'Kategori', value: `${new Set(filtered.map((r) => txt(r.KATEGORI)).filter(Boolean)).size}`, unit: 'Topik', sub: 'INFO_AI', icon: BarChart3, tone: 'teal' },
             { label: 'Update Terbaru', value: latestPeriod ? fmtPeriod(latestPeriod) : '—', sub: 'Catatan terakhir', icon: Globe2, tone: 'amber' },
@@ -3153,7 +3206,7 @@ export default function ModulOperasional({
     return (
         <div key={`modul-${modul}`} className="appbisa-enter space-y-6">
             {/* KPI Ringkas (2 kolom di mobile, 4 kolom di desktop; disembunyikan di Informasi AI) */}
-            {modul !== 'Informasi AI' && (
+            {modul !== 'Informasi' && (
             <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${summaryCards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                 {summaryCards.map((c, idx) => {
                     const hasYtd = typeof c.ytdGrowth === 'number'
@@ -3224,7 +3277,7 @@ export default function ModulOperasional({
             )}
 
             {/* Filter Bar (khusus Informasi AI tab Catatan) */}
-            {modul === 'Informasi AI' && aiTab === 'NOTES' && (
+            {modul === 'Informasi' && aiTab === 'NOTES' && (
                 <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                     <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${(availableSectors as DataRecord[]).length > 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                         <div className="relative lg:col-span-2">
@@ -3530,7 +3583,7 @@ export default function ModulOperasional({
             )}
 
             {/* Tampilan Khusus Informasi AI (Chat AI Lokal + Catatan Insight) atau Rincian Data */}
-            {modul === 'Informasi AI' ? (
+            {modul === 'Informasi' ? (
                 <div className="space-y-4 sm:space-y-5">
                     {/* Tab Switcher: Tanya AI | Catatan Insight */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3539,7 +3592,7 @@ export default function ModulOperasional({
                             onSelect={setAiTab}
                             isEditorial={isEditorial}
                             items={[
-                                ['CHAT', 'Tanya AI Lokal'],
+                                ['CHAT', 'Tanya'],
                                 ['NOTES', 'Catatan'],
                             ]}
                         />
@@ -3571,7 +3624,7 @@ export default function ModulOperasional({
                                 >
                                     <div className="flex w-full items-center justify-between gap-2">
                                         <span className="truncate text-[11px] font-semibold text-slate-500">Capaian Nasional {activeYear}</span>
-                                        <span className="shrink-0 text-[10px] font-semibold text-[#25A6D9] opacity-0 transition group-hover:opacity-100">Tanya AI →</span>
+                                        <span className="shrink-0 text-[10px] font-semibold text-[#25A6D9] opacity-0 transition group-hover:opacity-100">Tanya →</span>
                                     </div>
                                     <div className="mt-1 text-lg font-extrabold tabular-nums text-[#204473]">
                                         {aiInsights.pctCap.toFixed(1)}%
@@ -3587,7 +3640,7 @@ export default function ModulOperasional({
                                 >
                                     <div className="flex w-full items-center justify-between gap-2">
                                         <span className="truncate text-[11px] font-semibold text-slate-500">Stok di Bawah Safety</span>
-                                        <span className="shrink-0 text-[10px] font-semibold text-[#25A6D9] opacity-0 transition group-hover:opacity-100">Tanya AI →</span>
+                                        <span className="shrink-0 text-[10px] font-semibold text-[#25A6D9] opacity-0 transition group-hover:opacity-100">Tanya →</span>
                                     </div>
                                     <div className={`mt-1 text-lg font-extrabold tabular-nums ${aiInsights.criticalCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
                                         {aiInsights.criticalCount} Wilayah
@@ -3603,7 +3656,7 @@ export default function ModulOperasional({
                                 >
                                     <div className="flex w-full items-center justify-between gap-2">
                                         <span className="truncate text-[11px] font-semibold text-slate-500">Distribusi {activeYear}</span>
-                                        <span className="shrink-0 text-[10px] font-semibold text-[#25A6D9] opacity-0 transition group-hover:opacity-100">Tanya AI →</span>
+                                        <span className="shrink-0 text-[10px] font-semibold text-[#25A6D9] opacity-0 transition group-hover:opacity-100">Tanya →</span>
                                     </div>
                                     <div className="mt-1 text-lg font-extrabold tabular-nums text-slate-900">
                                         {fmt(aiInsights.inbag + aiInsights.curah)} ton
@@ -3618,10 +3671,10 @@ export default function ModulOperasional({
                             <section className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
                                 <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-5">
                                     <div className="flex items-center gap-2.5">
-                                        <Sparkles size={18} className="shrink-0 text-[#204473]" />
+                                        <GeminiStarIcon size={18} className="shrink-0 text-[#204473]" />
                                         <div>
                                             <div className="text-xs font-bold text-slate-900 sm:text-sm">Asisten Data APP Bisa</div>
-                                            <div className="text-[11px] text-slate-400">Gabungan data angka {activeYear} & {infoAiData.length} catatan Informasi AI</div>
+                                            <div className="text-[11px] text-slate-400">Gabungan data angka {activeYear} & {infoAiData.length} catatan Informasi</div>
                                         </div>
                                     </div>
                                     {aiMessages.length > 0 && (
@@ -3681,7 +3734,7 @@ export default function ModulOperasional({
                                                         {msg.reply?.notes && msg.reply.notes.length > 0 && (
                                                             <div className="space-y-2 border-t border-slate-100 pt-2.5">
                                                                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#25A6D9]">
-                                                                    Catatan Terkait dari Informasi AI
+                                                                    Catatan Terkait dari Informasi
                                                                 </div>
                                                                 {msg.reply.notes.map((n, ni) => (
                                                                     <div key={ni} className="rounded-xl border border-[#25A6D9]/20 bg-[#25A6D9]/5 p-2.5 text-xs text-slate-700">
@@ -3753,27 +3806,49 @@ export default function ModulOperasional({
                                             </button>
                                         ))}
                                     </div>
+                                    {aiVoiceError && (
+                                        <p className="mb-1.5 px-1 text-[11px] font-medium text-rose-600">{aiVoiceError}</p>
+                                    )}
                                     <form
                                         onSubmit={(e) => {
                                             e.preventDefault()
                                             handleAskAi(aiInput)
                                         }}
-                                        className="flex items-center gap-2"
+                                        className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50/70 py-1.5 pl-4 pr-1.5 transition focus-within:border-[#25A6D9] focus-within:bg-white"
                                     >
                                         <input
                                             value={aiInput}
                                             onChange={(e) => setAiInput(e.target.value)}
-                                            placeholder="Tanya kuota, realisasi, stok, atau info kebijakan..."
-                                            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm outline-none transition focus:border-[#25A6D9] focus:bg-white"
+                                            placeholder={aiListening ? 'Mendengarkan...' : 'Tanya kuota, realisasi, stok, atau info kebijakan...'}
+                                            className="min-w-0 flex-1 bg-transparent text-sm outline-none"
                                         />
-                                        <button
-                                            type="submit"
-                                            disabled={!aiInput.trim() || aiThinking}
-                                            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#204473] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#19365c] disabled:opacity-50"
-                                        >
-                                            <Send size={14} />
-                                            <span className="hidden sm:inline">Kirim</span>
-                                        </button>
+                                        {aiInput.trim() ? (
+                                            <button
+                                                type="submit"
+                                                disabled={aiThinking}
+                                                aria-label="Kirim pertanyaan"
+                                                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-xs transition active:scale-95 disabled:opacity-50 ${
+                                                    isEditorial ? 'bg-[#121212] hover:bg-[#27272a]' : 'bg-[#204473] hover:bg-[#19365c]'
+                                                }`}
+                                            >
+                                                <ArrowUp size={16} />
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={toggleAiVoice}
+                                                disabled={aiThinking}
+                                                aria-label={aiListening ? 'Hentikan suara' : 'Input suara'}
+                                                title={aiListening ? 'Hentikan suara' : 'Tanya pakai suara'}
+                                                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-50 ${
+                                                    aiListening
+                                                        ? 'animate-pulse bg-rose-600 text-white shadow-sm'
+                                                        : 'bg-slate-200/80 text-slate-700 hover:bg-[#204473] hover:text-white'
+                                                }`}
+                                            >
+                                                {aiListening ? <Square size={13} fill="currentColor" /> : <Mic size={16} />}
+                                            </button>
+                                        )}
                                     </form>
                                 </div>
                             </section>
@@ -3800,7 +3875,7 @@ export default function ModulOperasional({
                             ))}
                             {visible.length === 0 && (
                                 <div className="col-span-full rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">
-                                    Belum ada catatan Informasi AI yang sesuai filter.
+                                    Belum ada catatan Informasi yang sesuai filter.
                                 </div>
                             )}
                         </div>
@@ -5513,7 +5588,7 @@ export default function ModulOperasional({
                     >
                         <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
                             <div>
-                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#25A6D9]">Catatan Informasi AI</div>
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#25A6D9]">Catatan Informasi</div>
                                 <h3 className="text-sm font-bold text-slate-900">Tambah Catatan Baru</h3>
                             </div>
                             <button
@@ -5661,4 +5736,3 @@ export default function ModulOperasional({
         </div>
     )
 }
-            
