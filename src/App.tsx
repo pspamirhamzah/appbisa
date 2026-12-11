@@ -63,6 +63,29 @@ import LogAktivitas from './components/LogAktivitas'
 import Pengaturan from './components/Pengaturan'
 import { answerLocalAi, formatReplyForWhatsApp, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from './lib/localAi'
 
+function MarqueePromptChip({
+  label,
+  onClick,
+  variant = 'followup',
+}: {
+  label: string
+  onClick: () => void
+  variant?: 'followup' | 'quick'
+}) {
+  const isLong = label.length > 26
+  const cls =
+    variant === 'followup'
+      ? 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/55 bg-[#F2CE16]/14 px-2.5 py-1 text-[11px] font-semibold leading-tight text-[#204473] transition hover:bg-[#F2CE16]/25 active:scale-95'
+      : 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/45 bg-[#F2CE16]/10 px-2.5 py-1 text-[11px] font-semibold leading-tight text-[#204473] transition hover:border-[#F2CE16]/70 hover:bg-[#F2CE16]/22 active:scale-95'
+  return (
+    <button type="button" onClick={onClick} className={cls}>
+      <span className={isLong ? 'appbisa-marquee-run inline-block whitespace-nowrap' : 'block whitespace-nowrap'}>
+        {label}
+      </span>
+    </button>
+  )
+}
+
 function GeminiStarIcon({ size = 18, className = '' }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -1031,7 +1054,14 @@ async function loadDashboardData() {
       }
       setAiDrawerMessages((prev) => [...prev, botMsg])
       setAiDrawerThinking(false)
-      setTimeout(() => aiDrawerEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60)
+      setTimeout(() => {
+        const latestBot = aiDrawerScrollRef.current?.querySelector('[data-ai-latest-bot="true"]') as HTMLElement | null
+        if (latestBot) {
+          latestBot.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        } else {
+          aiDrawerEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        }
+      }, 60)
     }, 260)
   }
 
@@ -3311,7 +3341,7 @@ async function loadDashboardData() {
                     </div>
                   </div>
                 ) : (
-                  aiDrawerMessages.map((msg) =>
+                  aiDrawerMessages.map((msg, msgIdx) =>
                     msg.role === 'user' ? (
                       <div key={msg.id} className="flex justify-end">
                         <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#204473] px-3.5 py-2 text-xs font-medium text-white shadow-xs">
@@ -3319,9 +3349,27 @@ async function loadDashboardData() {
                         </div>
                       </div>
                     ) : (
-                      <div key={msg.id} className="flex flex-col items-start gap-1">
+                      <div key={msg.id} data-ai-latest-bot={msgIdx === aiDrawerMessages.length - 1 ? 'true' : undefined} className="flex flex-col items-start gap-1 scroll-mt-2">
                         <div className="w-full space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs">
                           <p className="text-xs font-semibold leading-relaxed text-slate-800">{msg.text}</p>
+
+                          {msg.reply?.productGroups && msg.reply.productGroups.length > 0 && (
+                            <div className="space-y-2">
+                              {msg.reply.productGroups.map((pg) => (
+                                <div key={pg.title} className="rounded-xl border border-[#F2CE16]/50 bg-[#F2CE16]/12 p-2.5">
+                                  <div className="mb-1.5 text-[11px] font-bold text-[#204473]">{pg.title}</div>
+                                  <div className="grid grid-cols-2 gap-1.5">
+                                    {pg.metrics.map((m) => (
+                                      <div key={m.label} className="rounded-lg bg-white/75 px-2 py-1.5">
+                                        <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
+                                        <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-[#204473]">{m.value}</div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
 
                           {msg.reply?.metrics && msg.reply.metrics.length > 0 && (
                             <div className="grid grid-cols-2 gap-1.5">
@@ -3379,17 +3427,10 @@ async function loadDashboardData() {
                             </div>
                           )}
 
-                          {msg.reply && (
-                            <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2.5">
+                          {msg.reply && msg.reply.followUps.length > 0 && (
+                            <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                               {msg.reply.followUps.map((fq) => (
-                                <button
-                                  key={fq}
-                                  type="button"
-                                  onClick={() => handleAskDrawerAi(fq)}
-                                  className="rounded-full border border-[#F2CE16]/55 bg-[#F2CE16]/14 px-3 py-1.5 text-[11px] font-semibold text-[#204473] transition hover:bg-[#F2CE16]/25 active:scale-95 sm:text-xs"
-                                >
-                                  {fq}
-                                </button>
+                                <MarqueePromptChip key={fq} label={fq} onClick={() => handleAskDrawerAi(fq)} variant="followup" />
                               ))}
                             </div>
                           )}
@@ -3442,16 +3483,9 @@ async function loadDashboardData() {
 
               <div className="shrink-0 border-t border-slate-100 bg-white p-3">
                 {aiDrawerMessages.length > 0 && (
-                  <div className="mb-2.5 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <div className="mb-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     {getQuickPromptsForPage(activePage).map((prompt) => (
-                      <button
-                        key={prompt}
-                        type="button"
-                        onClick={() => handleAskDrawerAi(prompt)}
-                        className="shrink-0 rounded-full border border-[#F2CE16]/45 bg-[#F2CE16]/10 px-3 py-1.5 text-[11px] font-semibold text-[#204473] transition hover:border-[#F2CE16]/70 hover:bg-[#F2CE16]/22 active:scale-95"
-                      >
-                        {prompt}
-                      </button>
+                      <MarqueePromptChip key={prompt} label={prompt} onClick={() => handleAskDrawerAi(prompt)} variant="quick" />
                     ))}
                   </div>
                 )}
@@ -3504,6 +3538,21 @@ async function loadDashboardData() {
           </div>,
           document.body,
         )}
+      <style>{`
+        @keyframes appbisaMarquee {
+          0%, 15% { transform: translateX(0%); }
+          55%, 70% { transform: translateX(calc(-100% + 150px)); }
+          100% { transform: translateX(0%); }
+        }
+        .appbisa-marquee-run {
+          animation: appbisaMarquee 8.5s ease-in-out infinite;
+          will-change: transform;
+        }
+        button:hover .appbisa-marquee-run,
+        button:active .appbisa-marquee-run {
+          animation-play-state: paused;
+        }
+      `}</style>
     </div>
   )
 }
