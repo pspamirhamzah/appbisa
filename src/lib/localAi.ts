@@ -1,4 +1,4 @@
-import type { DataRecord } from './api'
+import type { DataRecord, RegionTransitionRule } from './api'
 
 export interface LocalAiLastContext {
   regionId?: string
@@ -36,6 +36,7 @@ export interface LocalAiContext {
   products: DataRecord[]
   regions: DataRecord[]
   activeYear: string
+  regionTransitions?: RegionTransitionRule[]
   lastContext?: LocalAiLastContext
 }
 
@@ -253,6 +254,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     products,
     regions,
     activeYear,
+    regionTransitions = [],
     lastContext,
   } = ctx
 
@@ -535,6 +537,147 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     .filter(Boolean)
     .join(' · ')
 
+  const ymOf = (p: unknown): string => {
+    const y = yearOf(p)
+    const m = monthOf(p)
+    if (!y || m < 0) return ''
+    return `${y}-${String(m + 1).padStart(2, '0')}`
+  }
+
+  const regionDataWindow = new Map<string, { minYm: string; maxYm: string }>()
+  for (const row of [...salesData, ...stockData, ...distribusiData]) {
+    const wid = txt(row.WILAYAH_ID)
+    const ym = ymOf(row.PERIODE)
+    if (!wid || !ym) continue
+    if (qYear && !ym.startsWith(qYear)) continue
+    const cur = regionDataWindow.get(wid) || { minYm: ym, maxYm: ym }
+    if (ym < cur.minYm) cur.minYm = ym
+    if (ym > cur.maxYm) cur.maxYm = ym
+    regionDataWindow.set(wid, cur)
+  }
+
+  const matchesRuleRegion = (list: string[], regId: string, regName: string) => {
+    const idNorm = normalizeAiText(regId)
+    const nmNorm = normalizeAiText(regName)
+    return list.some((item) => {
+      const it = normalizeAiText(item)
+      return Boolean(it && (it === idNorm || it === nmNorm))
+    })
+  }
+
+  const getRegionTransitionStatus = (
+    regId: string,
+    regName: string,
+    yr: string,
+    months: number[] | null,
+  ): { expectedActive: boolean; status: 'normal' | 'transition' | 'exited' | 'not_started'; reason?: string } => {
+    type EventStatus = { expectedActive: boolean; status: 'normal' | 'transition' | 'exited' | 'not_started'; reason?: string }
+
+    const timeline = regionTransitions
+      .map((rule) => {
+        const eff = txt(rule.effective_month)
+        if (!eff) return null
+        const isOut = matchesRuleRegion(rule.outgoing_regions || [], regId, regName)
+        const isIn = matchesRuleRegion(rule.incoming_regions || [], regId, regName)
+        if (!isOut && !isIn) return null
+        return {
+          eff,
+          end: txt(rule.transition_end_month) || eff,
+          type: isIn ? ('in' as const) : ('out' as const),
+          incoming: rule.incoming_regions || [],
+          createdAt: txt(rule.created_at),
+        }
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x))
+      .sort((a, b) => a.eff.localeCompare(b.eff) || a.createdAt.localeCompare(b.createdAt))
+
+    const evalSingleMonth = (ym: string): EventStatus => {
+      let latestBefore: (typeof timeline)[number] | null = null
+      let earliestAfter: (typeof timeline)[number] | null = null
+
+      for (const ev of timeline) {
+        if (ev.eff <= ym) latestBefore = ev
+        else if (!earliestAfter) earliestAfter = ev
+      }
+
+      if (!latestBefore) {
+        if (earliestAfter && earliestAfter.type === 'in') {
+          return {
+            expectedActive: false,
+            status: 'not_started',
+            reason: `baru bergabung melalui re-rayon efektif ${earliestAfter.eff}`,
+          }
+        }
+        return { expectedActive: true, status: 'normal' }
+      }
+
+      if (latestBefore.type === 'in') {
+        return { expectedActive: true, status: 'normal' }
+      }
+
+      if (ym <= latestBefore.end) {
+        return {
+          expectedActive: false,
+          status: 'transition',
+          reason: `masa transisi sisa alokasi (${latestBefore.eff} s.d. ${latestBefore.end})`,
+        }
+      }
+
+      return {
+        expectedActive: false,
+        status: 'exited',
+        reason: `re-rayon keluar efektif ${latestBefore.eff}${latestBefore.end !== latestBefore.eff ? ` (sisa alokasi s.d. ${latestBefore.end})` : ''}${latestBefore.incoming.length ? `, digantikan ${latestBefore.incoming.map(toTitle).join(', ')}` : ''}`,
+      }
+    }
+
+    const targetYms = yr
+      ? (months && months.length > 0
+          ? months.map((m) => `${yr}-${String(m + 1).padStart(2, '0')}`)
+          : Array.from({ length: 12 }, (_, m) => `${yr}-${String(m + 1).padStart(2, '0')}`))
+      : []
+
+    if (timeline.length > 0 && targetYms.length > 0) {
+      const states = targetYms.map(evalSingleMonth)
+      if (states.some((s) => s.status === 'normal')) {
+        return { expectedActive: true, status: 'normal' }
+      }
+      const trans = states.find((s) => s.status === 'transition')
+      if (trans) return trans
+      return states[states.length - 1]
+    }
+
+    if (yr && months && months.length > 0) {
+      const win = regionDataWindow.get(regId)
+      if (win && targetYms.every((ym) => ym < win.minYm)) {
+        return {
+          expectedActive: false,
+          status: 'not_started',
+          reason: `data transaksi di ${yr} baru dimulai pada ${win.minYm}`,
+        }
+      }
+    }
+
+    return { expectedActive: true, status: 'normal' }
+  }
+
+  const formatTransitionBullets = (yearsToCheck: string[]): string[] => {
+    if (!regionTransitions.length) return []
+    const yrs = new Set(yearsToCheck.filter(Boolean))
+    const matched = regionTransitions.filter((r) => {
+      if (yrs.size === 0) return true
+      const effY = txt(r.effective_month).slice(0, 4)
+      const endY = txt(r.transition_end_month).slice(0, 4) || effY
+      return [...yrs].some((y) => (y >= effY && y <= endY) || y === effY || (Number(y) > Number(effY) && yrs.has(effY)))
+    })
+    return matched.map((r) => {
+      const outStr = (r.outgoing_regions || []).map(toTitle).join(', ')
+      const inStr = (r.incoming_regions || []).map(toTitle).join(', ')
+      const endStr = r.transition_end_month ? ` (sisa alokasi s.d. ${r.transition_end_month})` : ''
+      const noteStr = r.note ? ` — ${r.note}` : ''
+      return `**Catatan Re-Rayon (${r.effective_month}):** ${outStr ? `Keluar: ${outStr}${endStr}` : ''}${outStr && inStr ? ' → ' : ''}${inStr ? `Masuk: ${inStr}` : ''}${noteStr}.`
+    })
+  }
+
   if (isAudit) {
     const periodLabel = `${monthLabel ? monthLabel + ' ' : ''}${qYear}`
     const matchPeriod = (r: DataRecord) =>
@@ -554,8 +697,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const filledModules = modules.filter((m) => m.count > 0)
 
     const activeRegions = regions.filter((r) => {
-      const nm = normalizeAiText(txt(r.NAMA_WILAYAH))
-      return nm && nm !== 'nasional' && nm !== 'all'
+      const wid = txt(r.WILAYAH_ID)
+      const rawName = txt(r.NAMA_WILAYAH)
+      const nm = normalizeAiText(rawName)
+      if (!nm || nm === 'nasional' || nm === 'all') return false
+      return getRegionTransitionStatus(wid, rawName, qYear, qMonths).expectedActive
     })
 
     const salesPeriodRows = salesData.filter(matchPeriod)
@@ -607,6 +753,8 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       )
     }
 
+    bullets.push(...formatTransitionBullets([qYear]))
+
     return withCtx({
       headline:
         missingModules.length > 0
@@ -650,8 +798,13 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const pct = alok > 0 ? (real / alok) * 100 : 0
     const sisa = Math.max(0, alok - real)
     const remMonths = maxM >= 0 ? Math.max(1, 11 - maxM) : 1
-    const lagProv = [...byProv.values()]
-      .filter((w) => w.alok > 0 && w.real < w.alok)
+    const lagProv = [...byProv.entries()]
+      .filter(([wid, w]) => {
+        if (w.alok <= 0 || w.real >= w.alok) return false
+        const st = getRegionTransitionStatus(wid, w.name, qYear, null)
+        return st.status === 'normal'
+      })
+      .map(([, w]) => w)
       .sort((a, b) => a.real / a.alok - b.real / b.alok)[0]
 
     const stockYear = stockData.filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
@@ -720,6 +873,8 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         : `**Harga Global:** Belum ada pembaruan untuk ${qYear}.`,
     ]
 
+    bullets.push(...formatTransitionBullets([qYear]))
+
     return withCtx({
       headline: `Ringkasan Eksekutif APP Bisa ${qYear}: Realisasi ${pct.toFixed(1)}% · ${critProvs.length} wilayah stok di bawah safety.`,
       metrics: [
@@ -771,6 +926,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           `${rA.name}: Realisasi ${fmt(dA.real)} ton dari Alokasi ${fmt(dA.alok)} ton (${dA.pct.toFixed(1)}%).`,
           `${rB.name}: Realisasi ${fmt(dB.real)} ton dari Alokasi ${fmt(dB.alok)} ton (${dB.pct.toFixed(1)}%).`,
           `Selisih Realisasi: ${diffReal >= 0 ? rA.name : rB.name} lebih tinggi ${fmt(Math.abs(diffReal))} ton.`,
+          ...formatTransitionBullets([qYear]),
         ],
         notes: scoredNotes,
         sources: [`${isKorpCmp ? 'Korporasi' : 'Penjualan'} ${qYear}`],
@@ -810,6 +966,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       bullets: [
         `Tahun ${yA}: Realisasi ${fmt(dA.real)} ton dari Alokasi ${fmt(dA.alok)} ton (${dA.pct.toFixed(1)}%).`,
         `Tahun ${yB}: Realisasi ${fmt(dB.real)} ton dari Alokasi ${fmt(dB.alok)} ton (${dB.pct.toFixed(1)}%).`,
+        ...formatTransitionBullets([yA, yB]),
       ],
       notes: scoredNotes,
       sources: [`${isKorpCmp ? 'Korporasi' : 'Penjualan'} ${yA} & ${yB}`],
@@ -867,7 +1024,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const targetPerMonth = sisa / remainingMonths
 
     const laggingProvs = [...byProv.values()]
-      .filter((w) => w.alok > 0 && w.real < w.alok)
+      .filter((w) => {
+        if (w.alok <= 0 || w.real >= w.alok) return false
+        const st = getRegionTransitionStatus(w.id, w.name, qYear, qMonths)
+        return st.status === 'normal'
+      })
       .sort((a, b) => (a.real / a.alok) - (b.real / b.alok) || (b.alok - b.real) - (a.alok - a.real))
       .slice(0, 3)
 
@@ -1416,12 +1577,29 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           )})`,
       )
 
+    const regionTransCheck = matchedRegion
+      ? getRegionTransitionStatus(matchedRegion.id, matchedRegion.name, qYear, qMonths)
+      : null
+    const isSisaAlokasiOnly = filteredSales.length > 0 && totalAlok === 0 && totalReal > 0
+
+    if (filteredSales.length === 0 && regionTransCheck && regionTransCheck.reason) {
+      detailBullets.push(`**Status Wilayah:** ${toTitle(matchedRegion!.name)} ${regionTransCheck.reason}.`)
+    }
+    if (isSisaAlokasiOnly) {
+      detailBullets.push(`**Catatan Transisi:** Pada ${scopeLabel || qYear} tercatat penyaluran sisa alokasi sebesar ${fmt(totalReal)} ton (tanpa kuota baru di bulan ini).`)
+    }
+    detailBullets.push(...formatTransitionBullets([qYear]))
+
     const headline =
       filteredSales.length > 0
         ? isRanking && !matchedRegion
           ? `Peringkat ${isLowest ? 'capaian terendah' : 'capaian tertinggi'} ${scopeLabel || qYear} (Total Realisasi ${fmt(totalReal)} ton dari Kuota ${fmt(totalAlok)} ton):`
-          : `${scopeLabel || `Penjualan ${qYear}`}: Kuota/Alokasi tercatat ${fmt(totalAlok)} ton dengan Realisasi ${fmt(totalReal)} ton (${fmtPct(pct)}).`
-        : `Belum ada angka penjualan/alokasi untuk ${scopeLabel || qYear}.`
+          : isSisaAlokasiOnly
+            ? `${scopeLabel || `Penjualan ${qYear}`}: Realisasi penyaluran tercatat ${fmt(totalReal)} ton (penyaluran sisa alokasi).`
+            : `${scopeLabel || `Penjualan ${qYear}`}: Kuota/Alokasi tercatat ${fmt(totalAlok)} ton dengan Realisasi ${fmt(totalReal)} ton (${fmtPct(pct)}).`
+        : regionTransCheck && regionTransCheck.reason
+          ? `Tidak ada data penyaluran untuk ${scopeLabel || qYear} karena ${toTitle(matchedRegion!.name)} ${regionTransCheck.reason}.`
+          : `Belum ada angka penjualan/alokasi untuk ${scopeLabel || qYear}.`
 
     const baseFollowUps = [
       matchedRegion ? `Cek stok ${toTitle(matchedRegion.name)}` : 'Provinsi capaian terendah',
@@ -1439,7 +1617,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
               sisa < 0
                 ? { label: 'Kelebihan', value: `+${fmt(Math.abs(sisa))} ton` }
                 : { label: 'Sisa Kuota', value: `${fmt(sisa)} ton` },
-              { label: 'Capaian', value: fmtPct(pct) },
+              { label: 'Capaian', value: isSisaAlokasiOnly ? 'Sisa Alokasi' : fmtPct(pct) },
             ]
           : undefined,
       bullets: isRanking && !matchedRegion ? provSorted : detailBullets,
