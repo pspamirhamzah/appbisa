@@ -306,7 +306,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)
     .map(({ r }) => ({
-      kategori: txt(r.KATEGORI) || 'Catatan AI',
+      kategori: txt(r.KATEGORI) || 'Catatan',
       periode: fmtPeriod(r.PERIODE),
       text: txt(r.INFORMASI),
       meta: `${sectorName(r.SEKTOR_ID)} · ${productName(r.PRODUK_ID)} · ${regionName(r.WILAYAH_ID)}`,
@@ -374,7 +374,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           ? ['Wilayah dengan stok di bawah safety:', ...bullets]
           : ['Semua wilayah pada filter ini berada di atas batas safety stok.'],
       notes: scoredNotes,
-      sources: [`Data Stok ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi AI`] : [])],
+      sources: [`Data Stok ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
       followUps: [
         matchedRegion ? `Berapa kuota & realisasi ${matchedRegion.name}?` : 'Berapa kuota subsidi Sumatera Barat?',
         'Ringkasan distribusi truk dan kapal',
@@ -412,7 +412,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         { label: 'Curah', value: `${fmt(curah)} ton` },
       ],
       notes: scoredNotes,
-      sources: [`Data Distribusi ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi AI`] : [])],
+      sources: [`Data Distribusi ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
       followUps: [
         matchedRegion ? `Cek stok ${matchedRegion.name}` : 'Cek stok di bawah safety',
         'Provinsi capaian terendah',
@@ -443,7 +443,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         { label: 'Non Subsidi', value: `${fmt(nonsub)} ton` },
       ],
       notes: scoredNotes,
-      sources: [`Data Lini 1 ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi AI`] : [])],
+      sources: [`Data Lini 1 ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
       followUps: ['Ringkasan distribusi truk dan kapal', 'Berapa kuota subsidi Sumatera Barat?'],
     }
   }
@@ -459,7 +459,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         : `Belum ada data Harga Global untuk tahun ${qYear}.`,
       bullets: rows.slice(0, 4).map((r) => `${fmtPeriod(r.PERIODE)} · ${txt(r.PASAR) || 'Global'}: USD ${fmt(num(r.HARGA))}/ton`),
       notes: scoredNotes,
-      sources: [`Harga Global ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi AI`] : [])],
+      sources: [`Harga Global ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
       followUps: ['Berapa kuota subsidi Sumatera Barat?', 'Cek stok di bawah safety'],
     }
   }
@@ -553,7 +553,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       notes: scoredNotes,
       sources: [
         `${isKorp ? 'Korporasi' : 'Penjualan'} ${qYear}`,
-        ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi AI`] : []),
+        ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : []),
       ],
       followUps: [
         matchedRegion ? `Cek stok ${matchedRegion.name}` : 'Provinsi capaian terendah',
@@ -564,9 +564,9 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
   if (scoredNotes.length > 0) {
     return {
-      headline: `Ditemukan ${scoredNotes.length} catatan di Informasi AI yang relevan dengan pertanyaan Anda:`,
+      headline: `Ditemukan ${scoredNotes.length} catatan di Informasi yang relevan dengan pertanyaan Anda:`,
       notes: scoredNotes,
-      sources: ['Catatan Informasi AI'],
+      sources: ['Catatan Informasi'],
       followUps: ['Berapa kuota subsidi Sumatera Barat?', 'Cek stok di bawah safety', 'Ringkasan distribusi truk dan kapal'],
     }
   }
@@ -575,5 +575,88 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     headline: `Saya belum menemukan metrik atau catatan spesifik untuk "${rawQuestion}". Coba sebutkan wilayah, produk, atau metrik (contoh: kuota, realisasi, stok, distribusi).`,
     sources: ['Asisten Lokal APP Bisa'],
     followUps: ['Berapa kuota subsidi Sumatera Barat?', 'Provinsi capaian terendah', 'Cek stok di bawah safety', 'Ringkasan distribusi truk dan kapal'],
+  }
+}
+
+export function isVoiceSupported(): boolean {
+  if (typeof window === 'undefined') return false
+  const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown }
+  return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition)
+}
+
+export function startVoiceRecognition(handlers: {
+  onTranscript: (text: string, isFinal: boolean) => void
+  onEnd: () => void
+  onError: (msg: string) => void
+}): (() => void) | null {
+  if (typeof window === 'undefined') return null
+  const w = window as unknown as {
+    SpeechRecognition?: new () => {
+      lang: string
+      interimResults: boolean
+      maxAlternatives: number
+      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }> }) => void) | null
+      onerror: ((ev: { error?: string }) => void) | null
+      onend: (() => void) | null
+      start: () => void
+      stop: () => void
+    }
+    webkitSpeechRecognition?: new () => {
+      lang: string
+      interimResults: boolean
+      maxAlternatives: number
+      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }> }) => void) | null
+      onerror: ((ev: { error?: string }) => void) | null
+      onend: (() => void) | null
+      start: () => void
+      stop: () => void
+    }
+  }
+  const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition
+  if (!Ctor) {
+    handlers.onError('Browser ini belum mendukung input suara.')
+    return null
+  }
+  const rec = new Ctor()
+  rec.lang = 'id-ID'
+  rec.interimResults = true
+  rec.maxAlternatives = 1
+
+  rec.onresult = (ev) => {
+    let text = ''
+    let isFinal = false
+    for (let i = 0; i < ev.results.length; i++) {
+      const res = ev.results[i]
+      if (res && res[0]) text += res[0].transcript
+      if (res?.isFinal) isFinal = true
+    }
+    handlers.onTranscript(text.trim(), isFinal)
+  }
+
+  rec.onerror = (ev) => {
+    const code = ev?.error || ''
+    if (code === 'not-allowed' || code === 'service-not-allowed') {
+      handlers.onError('Izin mikrofon ditolak oleh browser.')
+    } else if (code !== 'aborted' && code !== 'no-speech') {
+      handlers.onError('Gagal menangkap suara, coba lagi.')
+    }
+  }
+
+  rec.onend = () => {
+    handlers.onEnd()
+  }
+
+  try {
+    rec.start()
+  } catch {
+    handlers.onError('Mikrofon sedang sibuk, coba lagi.')
+    return null
+  }
+  return () => {
+    try {
+      rec.stop()
+    } catch {
+      // ignore
+    }
   }
 }
