@@ -165,15 +165,15 @@ export function getQuickPromptsForPage(page: string): string[] {
     case 'Harga Global':
       return [
         'Update harga global terbaru',
+        'Saran agar realisasi tercapai',
         'Provinsi capaian terendah',
-        'Berapa kuota subsidi Sumatera Barat?',
       ]
     default:
       return [
+        'Saran agar realisasi tercapai',
         'Berapa kuota subsidi Sumatera Barat?',
         'Provinsi capaian terendah',
         'Cek stok di bawah safety',
-        'Ringkasan distribusi truk dan kapal',
       ]
   }
 }
@@ -321,6 +321,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   const isSalesOrQuota = hasAny([
     'kuota', 'alokasi', 'jatah', 'pagu', 'target', 'rkap', 'realisasi', 'penjualan', 'penyaluran', 'capaian', 'terjual', 'subsidi', 'korporasi',
   ])
+  const isAdvice = hasAny([
+    'saran', 'solusi', 'strategi', 'rekomendasi', 'tips', 'cara', 'upaya',
+    'kejar', 'percepat', 'percepatan', 'akselerasi', 'tercapai', 'genjot',
+    'mengapa', 'kenapa', 'penyebab', 'hambatan', 'kendala', 'evaluasi', 'tindakan',
+  ])
 
   const scopeLabel = [
     matchedSector?.name,
@@ -331,6 +336,202 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   ]
     .filter(Boolean)
     .join(' · ')
+
+  if (isAdvice && (!isStock && !isDist && !isLini1 && !isHarga || isSalesOrQuota)) {
+    const isKorpAdv = matchedSector?.name.toLowerCase().includes('korporasi')
+    const sourceSalesAdv = isKorpAdv ? korporasiData : salesData
+    const filteredSalesAdv = sourceSalesAdv.filter((r) => {
+      if (qYear && yearOf(r.PERIODE) !== qYear) return false
+      if (qMonthIdx !== null && monthOf(r.PERIODE) !== qMonthIdx) return false
+      if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
+      if (matchedProduct && txt(r.PRODUK_ID) !== matchedProduct.id) return false
+      if (!isKorpAdv && matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) return false
+      return true
+    })
+
+    let totalAlok = 0
+    let totalReal = 0
+    let maxMonthIdx = -1
+    const byProd = new Map<string, { name: string; alok: number; real: number }>()
+    const byProv = new Map<string, { id: string; name: string; alok: number; real: number }>()
+
+    for (const r of filteredSalesAdv) {
+      const jenis = txt(r.JENIS_DATA).toUpperCase()
+      const val = num(r.TONASE)
+      const alok = jenis === 'ALOKASI' ? val : 0
+      const real = jenis === 'REALISASI' ? val : 0
+      totalAlok += alok
+      totalReal += real
+      const mIdx = monthOf(r.PERIODE)
+      if (real > 0 && mIdx >= 0 && mIdx > maxMonthIdx) maxMonthIdx = mIdx
+
+      const pid = txt(r.PRODUK_ID)
+      const pCur = byProd.get(pid) || { name: productName(pid), alok: 0, real: 0 }
+      pCur.alok += alok
+      pCur.real += real
+      byProd.set(pid, pCur)
+
+      const wid = txt(r.WILAYAH_ID)
+      if (wid || isKorpAdv) {
+        const key = wid || txt(r.PASAR) || 'KORPORASI'
+        const wCur = byProv.get(key) || { id: wid, name: wid ? regionName(wid) : txt(r.PASAR) || 'Korporasi', alok: 0, real: 0 }
+        wCur.alok += alok
+        wCur.real += real
+        byProv.set(key, wCur)
+      }
+    }
+
+    const sisa = Math.max(0, totalAlok - totalReal)
+    const pct = totalAlok > 0 ? (totalReal / totalAlok) * 100 : 0
+    const remainingMonths = maxMonthIdx >= 0 ? Math.max(1, 11 - maxMonthIdx) : 1
+    const targetPerMonth = sisa / remainingMonths
+
+    const laggingProvs = [...byProv.values()]
+      .filter((w) => w.alok > 0 && w.real < w.alok)
+      .sort((a, b) => (a.real / a.alok) - (b.real / b.alok) || (b.alok - b.real) - (a.alok - a.real))
+      .slice(0, 3)
+
+    const laggingProds = [...byProd.values()]
+      .filter((pr) => pr.alok > 0 && pr.real < pr.alok)
+      .sort((a, b) => (a.real / a.alok) - (b.real / b.alok))
+      .slice(0, 2)
+
+    // Cross-check Stok & Distribusi
+    const stockRowsAdv = stockData.filter((r) => {
+      if (qYear && yearOf(r.PERIODE) !== qYear) return false
+      if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
+      if (matchedProduct && txt(r.PRODUK_ID) !== matchedProduct.id) return false
+      if (matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) return false
+      return true
+    })
+    let stokAktual = 0
+    let stokSafety = 0
+    const stockByProv = new Map<string, { aktual: number; safety: number }>()
+    for (const r of stockRowsAdv) {
+      const wid = txt(r.WILAYAH_ID)
+      const sc = stockByProv.get(wid) || { aktual: 0, safety: 0 }
+      if (txt(r.JENIS_STOK).toUpperCase() === 'SAFETY') {
+        stokSafety += num(r.TONASE)
+        sc.safety += num(r.TONASE)
+      } else {
+        stokAktual += num(r.TONASE)
+        sc.aktual += num(r.TONASE)
+      }
+      stockByProv.set(wid, sc)
+    }
+    const lowStockLagging = laggingProvs.filter((w) => {
+      const st = stockByProv.get(w.id)
+      return st && st.safety > 0 && st.aktual < st.safety
+    })
+
+    const distRowsAdv = distribusiData.filter((r) => {
+      if (qYear && yearOf(r.PERIODE) !== qYear) return false
+      if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
+      if (matchedProduct && txt(r.PRODUK_ID) !== matchedProduct.id) return false
+      return true
+    })
+    let totalDistAdv = 0
+    for (const r of distRowsAdv) totalDistAdv += num(r.TRUK) + num(r.KAPAL)
+
+    // Cross-check Harga Global terbaru vs bulan sebelumnya
+    const hargaRowsAdv = hargaGlobalData
+      .filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
+      .sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
+    const latestHarga = hargaRowsAdv[0]
+    const prevHarga = hargaRowsAdv.find((r, idx) => idx > 0 && txt(r.PASAR) === txt(latestHarga?.PASAR)) || hargaRowsAdv[1]
+    const hargaDeltaPct =
+      latestHarga && prevHarga && num(prevHarga.HARGA) > 0
+        ? ((num(latestHarga.HARGA) - num(prevHarga.HARGA)) / num(prevHarga.HARGA)) * 100
+        : null
+
+    const bullets: string[] = []
+    if (sisa > 0) {
+      bullets.push(
+        `Target Kecepatan: Sisa kuota ${fmt(sisa)} ton perlu dikejar rata-rata ±${fmt(targetPerMonth)} ton/bulan (sisa ${remainingMonths} bulan efektif di ${qYear}).`,
+      )
+    } else if (totalAlok > 0) {
+      bullets.push(`Capaian sudah melampaui 100% (${pct.toFixed(1)}%). Pertahankan ritme pasokan dan jaga stok pengaman.`)
+    }
+
+    if (laggingProvs.length > 0 && !matchedRegion) {
+      const list = laggingProvs
+        .map((w) => `${w.name} (${((w.real / w.alok) * 100).toFixed(1)}%, kurang ${fmt(w.alok - w.real)} ton)`)
+        .join('; ')
+      bullets.push(`Prioritas Wilayah Tertinggal: Fokuskan akselerasi penyaluran di ${list}.`)
+    }
+
+    if (laggingProds.length > 0 && !matchedProduct) {
+      const list = laggingProds
+        .map((pr) => `${pr.name} (${((pr.real / pr.alok) * 100).toFixed(1)}%)`)
+        .join(', ')
+      bullets.push(`Produk Perlu Dorongan: ${list}.`)
+    }
+
+    if (stokSafety > 0) {
+      if (lowStockLagging.length > 0) {
+        bullets.push(
+          `Pasokan & Stok: Stok di ${lowStockLagging.map((w) => w.name).join(', ')} di bawah safety stock — percepat pengiriman dari Lini 1/Distribusi (total kirim tercatat ${fmt(totalDistAdv)} ton).`,
+        )
+      } else if (stokAktual >= stokSafety) {
+        bullets.push(
+          `Pasokan & Stok: Stok aktual (${fmt(stokAktual)} ton) di atas safety (${fmt(stokSafety)} ton) — kendala lebih pada serapan hilir, dorong penebusan distributor/kios.`,
+        )
+      }
+    }
+
+    if (latestHarga) {
+      const pasar = txt(latestHarga.PASAR) || 'Pasar Global'
+      const hVal = fmt(num(latestHarga.HARGA))
+      if (hargaDeltaPct !== null && hargaDeltaPct > 2) {
+        bullets.push(
+          `Tren Harga Global (+${hargaDeltaPct.toFixed(1)}% ke USD ${hVal}/ton di ${pasar}): Untuk Non-Subsidi/Korporasi, dorong penguncian kontrak/PO lebih awal sebelum pembeli menunda; untuk Subsidi, jaga kelancaran pasokan Lini 1.`,
+        )
+      } else if (hargaDeltaPct !== null && hargaDeltaPct < -2) {
+        bullets.push(
+          `Tren Harga Global (${hargaDeltaPct.toFixed(1)}% ke USD ${hVal}/ton di ${pasar}): Manfaatkan momentum penurunan harga untuk mempercepat serapan komersial Non-Subsidi & Korporasi.`,
+        )
+      } else {
+        bullets.push(
+          `Tren Harga Global: Stabil di USD ${hVal}/ton (${pasar}, ${fmtPeriod(latestHarga.PERIODE)}). Fokuskan akselerasi di sisi distribusi dan penebusan wilayah tertinggal.`,
+        )
+      }
+    }
+
+    if (scoredNotes.length > 0) {
+      bullets.push(`Catatan Lapangan: Terdapat ${scoredNotes.length} catatan di menu Informasi terkait konteks ini (lihat daftar di bawah).`)
+    }
+
+    const sources = [
+      `${isKorpAdv ? 'Korporasi' : 'Penjualan'} ${qYear}`,
+      ...(stokSafety > 0 ? [`Stok ${qYear}`] : []),
+      ...(latestHarga ? [`Harga Global ${qYear}`] : []),
+      ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : []),
+    ]
+
+    return {
+      headline:
+        filteredSalesAdv.length > 0
+          ? `Rekomendasi Strategi Pencapaian Realisasi ${scopeLabel || qYear} (Capaian saat ini ${pct.toFixed(1)}% · ${fmt(totalReal)} dari ${fmt(totalAlok)} ton):`
+          : `Belum ada data penjualan untuk menyusun saran pada ${scopeLabel || qYear}.`,
+      metrics:
+        filteredSalesAdv.length > 0
+          ? [
+              { label: 'Capaian Saat Ini', value: `${pct.toFixed(1)}%` },
+              { label: 'Sisa Target', value: `${fmt(sisa)} ton` },
+              { label: 'Target / Bulan', value: `±${fmt(targetPerMonth)} ton` },
+              { label: 'Stok Aktual', value: `${fmt(stokAktual)} ton` },
+            ]
+          : undefined,
+      bullets,
+      notes: scoredNotes,
+      sources,
+      followUps: [
+        'Provinsi capaian terendah',
+        'Cek stok di bawah safety',
+        'Update harga global terbaru',
+      ],
+    }
+  }
 
   if (isStock && !isSalesOrQuota) {
     const rows = stockData.filter((r) => {
