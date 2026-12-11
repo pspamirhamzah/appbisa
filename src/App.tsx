@@ -5,6 +5,7 @@ import {
   Activity,
   ArrowLeft,
   ArrowRight,
+  ArrowDown,
   ArrowUp,
   RotateCcw,
   CalendarDays,
@@ -767,6 +768,8 @@ function App() {
   const [aiDrawerThinking, setAiDrawerThinking] = useState(false)
   const [aiDrawerMessages, setAiDrawerMessages] = useState<LocalAiMessage[]>([])
   const [aiDrawerCopiedId, setAiDrawerCopiedId] = useState<string | null>(null)
+  const [aiDrawerShowScrollDown, setAiDrawerShowScrollDown] = useState(false)
+  const aiDrawerScrollRef = useRef<HTMLDivElement | null>(null)
   const aiDrawerEndRef = useRef<HTMLDivElement | null>(null)
   const [aiDrawerListening, setAiDrawerListening] = useState(false)
   const [aiDrawerVoiceError, setAiDrawerVoiceError] = useState('')
@@ -3245,7 +3248,7 @@ async function loadDashboardData() {
                   {aiDrawerMessages.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => setAiDrawerMessages([])}
+                      onClick={() => { setAiDrawerMessages([]); setAiDrawerShowScrollDown(false) }}
                       title="Reset chat"
                       className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50"
                     >
@@ -3263,7 +3266,15 @@ async function loadDashboardData() {
                 </div>
               </div>
 
-              <div className="flex-1 space-y-3.5 overflow-y-auto bg-slate-50/50 p-3.5 sm:p-4">
+              <div className="relative flex min-h-0 flex-1 flex-col bg-slate-50/50">
+              <div
+                ref={aiDrawerScrollRef}
+                onScroll={(e) => {
+                  const el = e.currentTarget
+                  setAiDrawerShowScrollDown(el.scrollHeight - el.scrollTop - el.clientHeight > 72)
+                }}
+                className="flex-1 space-y-3.5 overflow-y-auto p-3.5 sm:p-4"
+              >
                 {aiDrawerMessages.length === 0 ? (
                   <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-2xs">
                     <p className="font-semibold text-slate-800">
@@ -3367,12 +3378,13 @@ async function loadDashboardData() {
                                 setAiDrawerCopiedId(msg.id)
                                 setTimeout(() => setAiDrawerCopiedId((cur) => (cur === msg.id ? null : cur)), 1800)
                               }}
-                              title="Salin ringkasan untuk WhatsApp"
                               aria-label="Salin jawaban"
-                              className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] font-medium text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 active:scale-95"
                             >
                               {aiDrawerCopiedId === msg.id ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
-                              {aiDrawerCopiedId === msg.id && <span className="text-emerald-600">Tersalin</span>}
+                              <span className={aiDrawerCopiedId === msg.id ? 'text-emerald-600' : ''}>
+                                {aiDrawerCopiedId === msg.id ? 'Disalin' : 'Salin'}
+                              </span>
                             </button>
                           </div>
                         )}
@@ -3389,6 +3401,17 @@ async function loadDashboardData() {
                   </div>
                 )}
                 <div ref={aiDrawerEndRef} />
+              </div>
+              {aiDrawerShowScrollDown && (
+                <button
+                  type="button"
+                  onClick={() => aiDrawerScrollRef.current?.scrollTo({ top: aiDrawerScrollRef.current.scrollHeight, behavior: 'smooth' })}
+                  aria-label="Gulir ke bawah"
+                  className="absolute bottom-3 left-1/2 z-10 inline-flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-[#204473] shadow-md backdrop-blur-xs transition hover:bg-slate-50 active:scale-95"
+                >
+                  <ArrowDown size={15} />
+                </button>
+              )}
               </div>
 
               <div className="shrink-0 border-t border-slate-100 bg-white p-3">
