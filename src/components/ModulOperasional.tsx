@@ -618,11 +618,6 @@ function SlidingTabPill<T extends string>({
     )
 }
 
-function yearOf(p: unknown): string {
-    const s = txt(p)
-    return s.length >= 4 ? s.slice(0, 4) : ''
-}
-
 export default function ModulOperasional({
     modul,
     selectedYear,
