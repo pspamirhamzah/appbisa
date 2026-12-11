@@ -22,6 +22,8 @@ import {
     Mic,
     Package,
     Plus,
+    Check,
+    Copy,
     RotateCcw,
     Save,
     Scale,
@@ -33,7 +35,7 @@ import {
     X,
 } from 'lucide-react'
 import { batchSaveClosing, createInfoAI, type DataRecord, type DataTabPermission } from '../lib/api'
-import { answerLocalAi as runLocalAi, startVoiceRecognition, type LocalAiMessage } from '../lib/localAi'
+import { answerLocalAi as runLocalAi, formatReplyForWhatsApp, startVoiceRecognition, type LocalAiMessage } from '../lib/localAi'
 
 export type ModulType =
     | 'Penjualan'
@@ -654,6 +656,7 @@ export default function ModulOperasional({
     const [aiInput, setAiInput] = useState('')
     const [aiThinking, setAiThinking] = useState(false)
     const [aiMessages, setAiMessages] = useState<LocalAiMessage[]>([])
+    const [aiCopiedId, setAiCopiedId] = useState<string | null>(null)
     const [noteModalOpen, setNoteModalOpen] = useState(false)
     const [noteSaving, setNoteSaving] = useState(false)
     const [noteError, setNoteError] = useState('')
@@ -795,6 +798,7 @@ export default function ModulOperasional({
     }, [salesData, stockData, distribusiData, activeYear, regions])
 
     function answerLocalAi(rawQuestion: string) {
+        const lastAssistant = [...aiMessages].reverse().find((m) => m.role === 'assistant' && m.reply?.resolvedContext)
         return runLocalAi(rawQuestion, {
             salesData,
             stockData,
@@ -807,6 +811,7 @@ export default function ModulOperasional({
             products,
             regions,
             activeYear,
+            lastContext: lastAssistant?.reply?.resolvedContext,
         })
     }
 
@@ -3710,7 +3715,25 @@ export default function ModulOperasional({
                                             ) : (
                                                 <div key={msg.id} className="flex justify-start">
                                                     <div className="w-full max-w-[95%] space-y-3 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs sm:max-w-[85%] sm:p-4">
-                                                        <p className="text-xs font-semibold leading-relaxed text-slate-800 sm:text-sm">{msg.text}</p>
+                                                        <div className="flex items-start justify-between gap-2">
+                                                            <p className="text-xs font-semibold leading-relaxed text-slate-800 sm:text-sm">{msg.text}</p>
+                                                            {msg.reply && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        if (!msg.reply) return
+                                                                        navigator.clipboard?.writeText(formatReplyForWhatsApp(msg.reply))
+                                                                        setAiCopiedId(msg.id)
+                                                                        setTimeout(() => setAiCopiedId((cur) => (cur === msg.id ? null : cur)), 1800)
+                                                                    }}
+                                                                    title="Salin ringkasan untuk WhatsApp"
+                                                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-500 transition hover:bg-slate-50 hover:text-slate-700"
+                                                                >
+                                                                    {aiCopiedId === msg.id ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                                                                    {aiCopiedId === msg.id ? 'Tersalin' : 'Salin'}
+                                                                </button>
+                                                            )}
+                                                        </div>
 
                                                         {msg.reply?.metrics && msg.reply.metrics.length > 0 && (
                                                             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -5736,4 +5759,3 @@ export default function ModulOperasional({
         </div>
     )
 }
-            
