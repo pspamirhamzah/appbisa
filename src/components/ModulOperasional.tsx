@@ -37,7 +37,7 @@ import {
     X,
 } from 'lucide-react'
 import { batchSaveClosing, createInfoAI, type DataRecord, type DataTabPermission, type RegionTransitionRule } from '../lib/api'
-import { answerLocalAi as runLocalAi, downloadChatLog, formatReplyForWhatsApp, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from '../lib/localAi'
+import { answerLocalAi as runLocalAi, appendChatAuditEntry, formatReplyForWhatsApp, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from '../lib/localAi'
 
 export type ModulType =
     | 'Penjualan'
@@ -56,6 +56,7 @@ interface ModulOperasionalProps {
     selectedSector?: string
     selectedProduct?: string
     userRole?: 'ADMIN' | 'USER'
+    userUsername?: string
     isSuperAdmin?: boolean
     allowedTabs?: DataTabPermission[]
     chartTheme?: ChartTheme
@@ -627,7 +628,7 @@ export default function ModulOperasional({
     selectedSector,
     selectedProduct,
     userRole,
-    isSuperAdmin = false,
+    userUsername = '',
     allowedTabs,
     chartTheme = 'kapsul',
     colorMode = 'light',
@@ -841,6 +842,14 @@ export default function ModulOperasional({
                 reply,
                 timestamp: new Date().toISOString(),
             }
+            appendChatAuditEntry({
+                username: userUsername || 'unknown',
+                userRole,
+                page: 'Informasi',
+                activeYear,
+                question: clean,
+                reply,
+            })
             setAiMessages((prev) => [...prev, botMsg])
             setAiThinking(false)
             setTimeout(() => {
@@ -3614,35 +3623,13 @@ export default function ModulOperasional({
                                         </div>
                                     </div>
                                     {aiMessages.length > 0 && (
-                                        <div className="flex items-center gap-1.5">
-                                            {isSuperAdmin && (
-                                                <>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => downloadChatLog(aiMessages, 'txt', { page: 'Informasi', activeYear })}
-                                                        title="Simpan log chat (.txt)"
-                                                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
-                                                    >
-                                                        <Download size={12} /> Log .txt
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => downloadChatLog(aiMessages, 'json', { page: 'Informasi', activeYear })}
-                                                        title="Simpan log chat (.json)"
-                                                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
-                                                    >
-                                                        <Download size={12} /> Log .json
-                                                    </button>
-                                                </>
-                                            )}
-                                            <button
-                                                type="button"
-                                                onClick={() => { setAiMessages([]); setAiShowScrollDown(false) }}
-                                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
-                                            >
-                                                <RotateCcw size={12} /> Reset
-                                            </button>
-                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => { setAiMessages([]); setAiShowScrollDown(false) }}
+                                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                                        >
+                                            <RotateCcw size={12} /> Reset
+                                        </button>
                                     )}
                                 </div>
 

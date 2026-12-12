@@ -1,4 +1,4 @@
-import type { DataRecord } from './api'
+import { saveAiChatLog, type DataRecord } from './api'
 import {
   MONTHS,
   normalizeAiText,
@@ -10,6 +10,7 @@ import {
   finalizeReply,
   type LocalAiReply,
   type LocalAiMessage,
+  type LocalAiAuditEntry,
   type LocalAiContext,
 } from './local-ai'
 
@@ -17,6 +18,7 @@ export type {
   LocalAiLastContext,
   LocalAiReply,
   LocalAiMessage,
+  LocalAiAuditEntry,
   LocalAiContext,
 } from './local-ai'
 
@@ -701,11 +703,101 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   }
 
   if (isCompare && (yearsMentioned.length >= 2 || matchedRegions.length >= 2 || yearsMentioned.length === 1)) {
-    const isKorpCmp = matchedSector?.name.toLowerCase().includes('korporasi')
-    const srcSales = isKorpCmp ? korporasiData : salesData
+    const isKorpCmp = Boolean(matchedSector?.name.toLowerCase().includes('korporasi'))
+    const includeKorpCmp = !isKorpCmp && !matchedSector && !matchedRegion && matchedRegions.length < 2
+    const srcSales = isKorpCmp
+      ? korporasiData
+      : includeKorpCmp
+        ? [...salesData, ...korporasiData]
+        : salesData
+    const SECTOR_ORDER_CMP = ['subsidi', 'ritel', 'korporasi']
+    const sectorRankCmp = (name: string) => {
+      const idx = SECTOR_ORDER_CMP.indexOf(name.trim().toLowerCase())
+      return idx >= 0 ? idx : 99
+    }
+    const needBreakdownCmp = !matchedSector || !matchedProduct
 
     if (matchedRegions.length >= 2) {
       const [rA, rB] = matchedRegions
+      if (needBreakdownCmp) {
+        const spMap = new Map<
+          string,
+          { secName: string; prodName: string; aA: number; rA: number; aB: number; rB: number }
+        >()
+        for (const row of srcSales) {
+          if (qYear && yearOf(row.PERIODE) !== qYear) continue
+          if (!matchesMonth(row.PERIODE)) continue
+          const wid = txt(row.WILAYAH_ID)
+          if (wid !== rA.id && wid !== rB.id) continue
+          if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(row.PRODUK_ID))) continue
+          if (!isKorpCmp && matchedSector && txt(row.SEKTOR_ID) !== matchedSector.id) continue
+          const secId = txt(row.SEKTOR_ID)
+          const secLabel = sectorName(secId)
+          const pid = txt(row.PRODUK_ID)
+          const spKey = `${secId}|${pid}`
+          const cur = spMap.get(spKey) || { secName: secLabel, prodName: productName(pid), aA: 0, rA: 0, aB: 0, rB: 0 }
+          const j = txt(row.JENIS_DATA).toUpperCase()
+          const v = num(row.TONASE)
+          if (wid === rA.id) {
+            if (j === 'ALOKASI') cur.aA += v
+            else if (j === 'REALISASI') cur.rA += v
+          } else {
+            if (j === 'ALOKASI') cur.aB += v
+            else if (j === 'REALISASI') cur.rB += v
+          }
+          spMap.set(spKey, cur)
+        }
+        const pairs = [...spMap.values()].filter((p) => p.aA > 0 || p.rA > 0 || p.aB > 0 || p.rB > 0)
+        const secGroups = new Map<string, typeof pairs>()
+        for (const item of pairs) {
+          const sLabel = toTitle(item.secName)
+          const arr = secGroups.get(sLabel) || []
+          arr.push(item)
+          secGroups.set(sLabel, arr)
+        }
+        const sortedSecs = [...secGroups.entries()].sort(
+          ([a], [b]) => sectorRankCmp(a) - sectorRankCmp(b) || a.localeCompare(b),
+        )
+        const cmpSectorCards = sortedSecs.map(([secLabel, items]) => ({
+          sector: secLabel,
+          products: items
+            .sort((a, b) => b.aA + b.aB - (a.aA + a.aB))
+            .map((p) => {
+              const pA = p.aA > 0 ? (p.rA / p.aA) * 100 : 0
+              const pB = p.aB > 0 ? (p.rB / p.aB) * 100 : 0
+              return {
+                name: toTitle(p.prodName),
+                metrics: [
+                  { label: rA.name, value: `${fmt(p.rA)} ton` },
+                  { label: `Capaian ${rA.name}`, value: `${pA.toFixed(1)}%` },
+                  { label: rB.name, value: `${fmt(p.rB)} ton` },
+                  { label: `Capaian ${rB.name}`, value: `${pB.toFixed(1)}%` },
+                ],
+              }
+            }),
+        }))
+        const cmpBullets: string[] = []
+        for (const [secLabel, items] of sortedSecs) {
+          for (const p of items.sort((a, b) => b.aA + b.aB - (a.aA + a.aB))) {
+            const pA = p.aA > 0 ? (p.rA / p.aA) * 100 : 0
+            const pB = p.aB > 0 ? (p.rB / p.aB) * 100 : 0
+            const diff = p.rA - p.rB
+            cmpBullets.push(
+              `**${secLabel} — ${toTitle(p.prodName)}:** ${rA.name} ${fmt(p.rA)} / ${fmt(p.aA)} ton (${pA.toFixed(1)}%) vs ${rB.name} ${fmt(p.rB)} / ${fmt(p.aB)} ton (${pB.toFixed(1)}%) · Selisih ${diff >= 0 ? rA.name : rB.name} +${fmt(Math.abs(diff))} ton.`,
+            )
+          }
+        }
+        cmpBullets.push(...formatTransitionBullets([qYear]))
+        return withCtx({
+          headline: `Perbandingan ${rA.name} vs ${rB.name} (${qYear}) per sektor & produk:`,
+          sectorCards: cmpSectorCards,
+          bullets: cmpBullets,
+          notes: scoredNotes,
+          sources: [`${isKorpCmp ? 'Korporasi' : 'Penjualan'} ${qYear}`],
+          followUps: [`Saran agar realisasi ${rA.name} tercapai`, `Cek stok ${rB.name}`],
+        })
+      }
+
       const calcReg = (rid: string) => {
         let a = 0
         let rl = 0
@@ -746,6 +838,92 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
     const yB = yearsMentioned.length >= 2 ? yearsMentioned[1] : qYear
     const yA = yearsMentioned.length >= 2 ? yearsMentioned[0] : String(Number(qYear) - 1)
+    if (needBreakdownCmp) {
+      const spMap = new Map<
+        string,
+        { secName: string; prodName: string; aA: number; rA: number; aB: number; rB: number }
+      >()
+      for (const row of srcSales) {
+        const yr = yearOf(row.PERIODE)
+        if (yr !== yA && yr !== yB) continue
+        if (!matchesMonth(row.PERIODE)) continue
+        const wid = txt(row.WILAYAH_ID)
+        const isKorpRow = isKorpCmp || (!wid && Boolean(txt(row.PASAR)))
+        if (matchedRegion && wid !== matchedRegion.id) continue
+        if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(row.PRODUK_ID))) continue
+        if (!isKorpCmp && matchedSector && txt(row.SEKTOR_ID) !== matchedSector.id) continue
+        if (!includeKorpCmp && !isKorpCmp && isKorpRow) continue
+        const secId = isKorpRow ? 'KORPORASI' : txt(row.SEKTOR_ID)
+        const secLabel = isKorpRow ? 'Korporasi' : sectorName(secId)
+        const pid = txt(row.PRODUK_ID)
+        const spKey = `${secId}|${pid}`
+        const cur = spMap.get(spKey) || { secName: secLabel, prodName: productName(pid), aA: 0, rA: 0, aB: 0, rB: 0 }
+        const j = txt(row.JENIS_DATA).toUpperCase()
+        const v = num(row.TONASE)
+        if (yr === yA) {
+          if (j === 'ALOKASI') cur.aA += v
+          else if (j === 'REALISASI') cur.rA += v
+        } else {
+          if (j === 'ALOKASI') cur.aB += v
+          else if (j === 'REALISASI') cur.rB += v
+        }
+        spMap.set(spKey, cur)
+      }
+      const pairs = [...spMap.values()].filter((p) => p.aA > 0 || p.rA > 0 || p.aB > 0 || p.rB > 0)
+      const secGroups = new Map<string, typeof pairs>()
+      for (const item of pairs) {
+        const sLabel = toTitle(item.secName)
+        const arr = secGroups.get(sLabel) || []
+        arr.push(item)
+        secGroups.set(sLabel, arr)
+      }
+      const sortedSecs = [...secGroups.entries()].sort(
+        ([a], [b]) => sectorRankCmp(a) - sectorRankCmp(b) || a.localeCompare(b),
+      )
+      const cmpSectorCards = sortedSecs.map(([secLabel, items]) => ({
+        sector: secLabel,
+        products: items
+          .sort((a, b) => b.aB + b.rB - (a.aB + a.rB))
+          .map((p) => {
+            const diff = p.rB - p.rA
+            const yoy = p.rA > 0 ? (diff / p.rA) * 100 : 0
+            return {
+              name: toTitle(p.prodName),
+              metrics: [
+                { label: `Realisasi ${yA}`, value: `${fmt(p.rA)} ton` },
+                { label: `Realisasi ${yB}`, value: `${fmt(p.rB)} ton` },
+                { label: 'Selisih YoY', value: `${diff >= 0 ? '+' : ''}${fmt(diff)} ton` },
+                { label: 'Pertumbuhan', value: `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` },
+              ],
+            }
+          }),
+      }))
+      const cmpBullets: string[] = []
+      for (const [secLabel, items] of sortedSecs) {
+        for (const p of items.sort((a, b) => b.aB + b.rB - (a.aB + a.rB))) {
+          const pA = p.aA > 0 ? (p.rA / p.aA) * 100 : 0
+          const pB = p.aB > 0 ? (p.rB / p.aB) * 100 : 0
+          const diff = p.rB - p.rA
+          const yoy = p.rA > 0 ? (diff / p.rA) * 100 : 0
+          cmpBullets.push(
+            `**${secLabel} — ${toTitle(p.prodName)}:** ${yA} ${fmt(p.rA)} / ${fmt(p.aA)} ton (${pA.toFixed(1)}%) → ${yB} ${fmt(p.rB)} / ${fmt(p.aB)} ton (${pB.toFixed(1)}%) · YoY ${diff >= 0 ? '+' : ''}${fmt(diff)} ton (${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%).`,
+          )
+        }
+      }
+      cmpBullets.push(...formatTransitionBullets([yA, yB]))
+      return withCtx({
+        headline: `Perbandingan ${yA} vs ${yB}${matchedRegion ? ` (${matchedRegion.name})` : ''} per sektor & produk:`,
+        sectorCards: cmpSectorCards,
+        bullets: cmpBullets,
+        notes: scoredNotes,
+        sources: [
+          `${isKorpCmp ? 'Korporasi' : 'Penjualan'} ${yA} & ${yB}`,
+          ...(includeKorpCmp && cmpSectorCards.some((sc) => sc.sector === 'Korporasi') ? [`Korporasi ${yA} & ${yB}`] : []),
+        ],
+        followUps: [`Saran agar realisasi ${yB} tercapai`, 'Ringkasan eksekutif'],
+      })
+    }
+
     const calcYear = (yr: string) => {
       let a = 0
       let rl = 0
@@ -1171,9 +1349,110 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     })
   }
 
+  const SECTOR_ORDER_MID = ['subsidi', 'ritel', 'korporasi']
+  const sectorRankMid = (name: string) => {
+    const idx = SECTOR_ORDER_MID.indexOf(name.trim().toLowerCase())
+    return idx >= 0 ? idx : 99
+  }
+
   if (isStock && isSalesOrQuota) {
-    const isKorpBoth = matchedSector?.name.toLowerCase().includes('korporasi')
-    const srcBoth = isKorpBoth ? korporasiData : salesData
+    const isKorpBoth = Boolean(matchedSector?.name.toLowerCase().includes('korporasi'))
+    const includeKorpBoth = !isKorpBoth && !matchedSector && !matchedRegion
+    const srcBoth = isKorpBoth
+      ? korporasiData
+      : includeKorpBoth
+        ? [...salesData, ...korporasiData]
+        : salesData
+
+    if (!matchedSector || !matchedProduct) {
+      const spSalesMap = new Map<string, { secId: string; secName: string; pid: string; prodName: string; alok: number; real: number }>()
+      for (const r of srcBoth) {
+        if (qYear && yearOf(r.PERIODE) !== qYear) continue
+        if (!matchesMonth(r.PERIODE)) continue
+        const wid = txt(r.WILAYAH_ID)
+        const isKorpRow = isKorpBoth || (!wid && Boolean(txt(r.PASAR)))
+        if (matchedRegion && wid !== matchedRegion.id) continue
+        if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) continue
+        if (!isKorpBoth && matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) continue
+        if (!includeKorpBoth && !isKorpBoth && isKorpRow) continue
+        const secId = isKorpRow ? 'KORPORASI' : txt(r.SEKTOR_ID)
+        const secLabel = isKorpRow ? 'Korporasi' : sectorName(secId)
+        const pid = txt(r.PRODUK_ID)
+        const spKey = `${secId}|${pid}`
+        const cur = spSalesMap.get(spKey) || { secId, secName: secLabel, pid, prodName: productName(pid), alok: 0, real: 0 }
+        const j = txt(r.JENIS_DATA).toUpperCase()
+        if (j === 'ALOKASI') cur.alok += num(r.TONASE)
+        else if (j === 'REALISASI') cur.real += num(r.TONASE)
+        spSalesMap.set(spKey, cur)
+      }
+
+      const pairs = [...spSalesMap.values()].filter((p) => p.alok > 0 || p.real > 0)
+      const secGroups = new Map<string, typeof pairs>()
+      for (const item of pairs) {
+        const sLabel = toTitle(item.secName)
+        const arr = secGroups.get(sLabel) || []
+        arr.push(item)
+        secGroups.set(sLabel, arr)
+      }
+      const sortedSecs = [...secGroups.entries()].sort(
+        ([a], [b]) => sectorRankMid(a) - sectorRankMid(b) || a.localeCompare(b),
+      )
+      const bullets: string[] = []
+      const sectorCards = sortedSecs.map(([secLabel, items]) => ({
+        sector: secLabel,
+        products: items
+          .sort((a, b) => b.alok - a.alok || b.real - a.real)
+          .map((p) => {
+            const pct = p.alok > 0 ? (p.real / p.alok) * 100 : 0
+            const isKorpItem = p.secId === 'KORPORASI'
+            const snap = isKorpItem
+              ? null
+              : analyzeStockSnapshot(stockData, {
+                  period,
+                  matchedRegionIds,
+                  matchedProductIds: new Set([p.pid]),
+                  matchedSectorId: p.secId,
+                  regionName,
+                })
+            if (snap && (snap.aktual > 0 || snap.safety > 0)) {
+              bullets.push(
+                `**${secLabel} — ${toTitle(p.prodName)}:** Realisasi ${fmt(p.real)} / ${fmt(p.alok)} ton (${fmtPct(pct)}) · Stok Aktual ${fmt(snap.aktual)} ton vs Safety ${fmt(snap.safety)} ton (${snap.aktual >= snap.safety ? 'aman' : 'di bawah safety'}).`,
+              )
+            } else {
+              bullets.push(
+                `**${secLabel} — ${toTitle(p.prodName)}:** Realisasi ${fmt(p.real)} / ${fmt(p.alok)} ton (${fmtPct(pct)}).`,
+              )
+            }
+            return {
+              name: toTitle(p.prodName),
+              metrics: [
+                { label: 'Alokasi', value: `${fmt(p.alok)} ton` },
+                { label: 'Realisasi', value: `${fmt(p.real)} ton (${fmtPct(pct)})` },
+                { label: 'Stok Aktual', value: snap ? `${fmt(snap.aktual)} ton` : '—' },
+                { label: 'Safety Stok', value: snap ? `${fmt(snap.safety)} ton (${fmtPct(snap.rasio)})` : '—' },
+              ],
+            }
+          }),
+      }))
+
+      return withCtx({
+        headline: `Ringkasan Stok & Realisasi ${scopeLabel || qYear} (rincian per sektor & produk):`,
+        sectorCards,
+        bullets,
+        notes: scoredNotes,
+        sources: [
+          `Penjualan ${qYear}`,
+          `Stok ${qYear}`,
+          ...(includeKorpBoth && sectorCards.some((sc) => sc.sector === 'Korporasi') ? [`Korporasi ${qYear}`] : []),
+          ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : []),
+        ],
+        followUps: [
+          matchedRegion ? `Saran agar realisasi ${toTitle(matchedRegion.name)} tercapai` : 'Saran agar realisasi tercapai',
+          'Ringkasan distribusi truk dan kapal',
+        ],
+      })
+    }
+
     let alok = 0
     let real = 0
     for (const r of srcBoth) {
@@ -1219,6 +1498,86 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   }
 
   if (isStock && !isSalesOrQuota) {
+    if (!matchedSector || !matchedProduct) {
+      const spKeys = new Map<string, { secId: string; secName: string; pid: string; prodName: string }>()
+      for (const r of stockData) {
+        if (!period.matchesPeriod(r.PERIODE)) continue
+        if (matchedRegionIds.size > 0 && !matchedRegionIds.has(txt(r.WILAYAH_ID))) continue
+        if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) continue
+        if (matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) continue
+        const secId = txt(r.SEKTOR_ID)
+        const pid = txt(r.PRODUK_ID)
+        if (!secId || !pid) continue
+        const key = `${secId}|${pid}`
+        if (!spKeys.has(key)) {
+          spKeys.set(key, { secId, secName: sectorName(secId), pid, prodName: productName(pid) })
+        }
+      }
+      const secGroups = new Map<string, Array<{ secId: string; secName: string; pid: string; prodName: string }>>()
+      for (const item of spKeys.values()) {
+        const sLabel = toTitle(item.secName)
+        const arr = secGroups.get(sLabel) || []
+        arr.push(item)
+        secGroups.set(sLabel, arr)
+      }
+      const sortedSecs = [...secGroups.entries()].sort(
+        ([a], [b]) => sectorRankMid(a) - sectorRankMid(b) || a.localeCompare(b),
+      )
+      const bullets: string[] = []
+      let latestYmGlobal = ''
+      const sectorCards = sortedSecs.map(([secLabel, items]) => ({
+        sector: secLabel,
+        products: items
+          .sort((a, b) => a.prodName.localeCompare(b.prodName))
+          .map((item) => {
+            const snap = analyzeStockSnapshot(stockData, {
+              period,
+              matchedRegionIds,
+              matchedProductIds: new Set([item.pid]),
+              matchedSectorId: item.secId,
+              regionName,
+            })
+            if (snap.latestYm && snap.latestYm > latestYmGlobal) latestYmGlobal = snap.latestYm
+            if (snap.criticalProvs.length > 0) {
+              bullets.push(
+                `**${secLabel} — ${toTitle(item.prodName)} (${snap.criticalProvs.length} titik di bawah safety):** ${snap.criticalProvs
+                  .slice(0, 4)
+                  .map((c) => `${toTitle(c.name)} (${fmt(c.aktual)} vs ${fmt(c.safety)} ton)`)
+                  .join(', ')}.`,
+              )
+            } else {
+              bullets.push(
+                `**${secLabel} — ${toTitle(item.prodName)}:** Aktual ${fmt(snap.aktual)} ton vs Safety ${fmt(snap.safety)} ton (${fmtPct(snap.rasio)}) — semua wilayah di atas safety.`,
+              )
+            }
+            return {
+              name: toTitle(item.prodName),
+              metrics: [
+                { label: 'Stok Aktual', value: `${fmt(snap.aktual)} ton` },
+                { label: 'Safety Stok', value: `${fmt(snap.safety)} ton` },
+                { label: 'Rasio Aman', value: fmtPct(snap.rasio) },
+                { label: 'Wilayah Kritis', value: `${snap.criticalProvs.length} prov` },
+              ],
+            }
+          }),
+      }))
+      const snapLabel = latestYmGlobal ? ` (posisi ${fmtPeriod(latestYmGlobal)})` : ''
+      return withCtx({
+        headline: `Ringkasan Stok ${scopeLabel || qYear}${snapLabel} per sektor & produk:`,
+        sectorCards: sectorCards.length > 0 ? sectorCards : undefined,
+        bullets:
+          bullets.length > 0
+            ? bullets
+            : ['**Status Stok:** Belum ada data stok untuk filter ini.'],
+        notes: scoredNotes,
+        sources: [`Data Stok ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
+        followUps: [
+          matchedRegion ? `Berapa alokasi & realisasi ${toTitle(matchedRegion.name)}?` : 'Berapa alokasi subsidi Sumatera Barat?',
+          'Ringkasan distribusi truk dan kapal',
+        ],
+      })
+    }
+
     const stockSnap = analyzeStockSnapshot(stockData, {
       period,
       matchedRegionIds,
@@ -1264,6 +1623,66 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       if (matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) return false
       return true
     })
+    if (!matchedSector || !matchedProduct) {
+      const spMap = new Map<string, { secName: string; prodName: string; truk: number; kapal: number; inbag: number; curah: number }>()
+      for (const r of rows) {
+        const secId = txt(r.SEKTOR_ID) || 'LAINNYA'
+        const secLabel = secId === 'LAINNYA' ? 'Lainnya' : sectorName(secId)
+        const pid = txt(r.PRODUK_ID)
+        const spKey = `${secId}|${pid}`
+        const cur = spMap.get(spKey) || { secName: secLabel, prodName: productName(pid), truk: 0, kapal: 0, inbag: 0, curah: 0 }
+        const v = num(r.TONASE)
+        if (txt(r.TRANSPORTASI).toUpperCase() === 'KAPAL') cur.kapal += v
+        else cur.truk += v
+        if (txt(r.KEMASAN).toUpperCase() === 'CURAH') cur.curah += v
+        else cur.inbag += v
+        spMap.set(spKey, cur)
+      }
+      const secGroups = new Map<string, Array<{ secName: string; prodName: string; truk: number; kapal: number; inbag: number; curah: number }>>()
+      for (const item of spMap.values()) {
+        if (item.truk + item.kapal <= 0) continue
+        const sLabel = toTitle(item.secName)
+        const arr = secGroups.get(sLabel) || []
+        arr.push(item)
+        secGroups.set(sLabel, arr)
+      }
+      const sortedSecs = [...secGroups.entries()].sort(
+        ([a], [b]) => sectorRankMid(a) - sectorRankMid(b) || a.localeCompare(b),
+      )
+      const bullets: string[] = []
+      const sectorCards = sortedSecs.map(([secLabel, items]) => ({
+        sector: secLabel,
+        products: items
+          .sort((a, b) => b.truk + b.kapal - (a.truk + a.kapal))
+          .map((item) => {
+            const tot = item.truk + item.kapal
+            bullets.push(
+              `**${secLabel} — ${toTitle(item.prodName)}:** Total ${fmt(tot)} ton (Truk ${fmt(item.truk)} · Kapal ${fmt(item.kapal)} · Inbag ${fmt(item.inbag)} · Curah ${fmt(item.curah)}).`,
+            )
+            return {
+              name: toTitle(item.prodName),
+              metrics: [
+                { label: 'Total Distribusi', value: `${fmt(tot)} ton` },
+                { label: 'Truk / Kapal', value: `${fmt(item.truk)} / ${fmt(item.kapal)}` },
+                { label: 'Inbag', value: `${fmt(item.inbag)} ton` },
+                { label: 'Curah', value: `${fmt(item.curah)} ton` },
+              ],
+            }
+          }),
+      }))
+      return withCtx({
+        headline: `Rincian Distribusi ${scopeLabel || qYear} per sektor & produk:`,
+        sectorCards: sectorCards.length > 0 ? sectorCards : undefined,
+        bullets: bullets.length > 0 ? bullets : ['Belum ada data distribusi pada filter ini.'],
+        notes: scoredNotes,
+        sources: [`Data Distribusi ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
+        followUps: [
+          matchedRegion ? `Cek stok ${matchedRegion.name}` : 'Cek stok di bawah safety',
+          'Provinsi capaian terendah',
+        ],
+      })
+    }
+
     let truk = 0
     let kapal = 0
     let inbag = 0
@@ -1295,8 +1714,56 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
   if (isLini1) {
     const rows = lini1Data.filter(
-      (r) => (!qYear || yearOf(r.PERIODE) === qYear) && matchesMonth(r.PERIODE),
+      (r) =>
+        (!qYear || yearOf(r.PERIODE) === qYear) &&
+        matchesMonth(r.PERIODE) &&
+        (matchedProductIds.size === 0 || matchedProductIds.has(txt(r.PRODUK_ID))),
     )
+    if (!matchedProduct) {
+      const byProdLini = new Map<string, { prodName: string; prod: number; curah: number; sub: number; nonsub: number }>()
+      for (const r of rows) {
+        const pid = txt(r.PRODUK_ID) || 'LAINNYA'
+        const pLabel = pid === 'LAINNYA' ? 'Produksi' : productName(pid)
+        const cur = byProdLini.get(pid) || { prodName: pLabel, prod: 0, curah: 0, sub: 0, nonsub: 0 }
+        cur.prod += num(r.PRODUKSI)
+        cur.curah += num(r.CURAH)
+        cur.sub += num(r.SUBSIDI)
+        cur.nonsub += num(r.NON_SUBSIDI)
+        byProdLini.set(pid, cur)
+      }
+      const prodItems = [...byProdLini.values()]
+        .filter((p) => p.prod > 0 || p.curah > 0 || p.sub > 0 || p.nonsub > 0)
+        .sort((a, b) => b.prod - a.prod)
+      const bullets = prodItems.map(
+        (p) =>
+          `**${toTitle(p.prodName)}:** Produksi ${fmt(p.prod)} ton (Subsidi ${fmt(p.sub)} · Non Subsidi ${fmt(p.nonsub)} · Curah ${fmt(p.curah)} ton).`,
+      )
+      return withCtx({
+        headline: `Rincian Produksi Lini 1 ${monthLabel ? monthLabel + ' ' : ''}${qYear} per produk:`,
+        sectorCards:
+          prodItems.length > 0
+            ? [
+                {
+                  sector: 'Produksi Lini 1',
+                  products: prodItems.map((p) => ({
+                    name: toTitle(p.prodName),
+                    metrics: [
+                      { label: 'Produksi', value: `${fmt(p.prod)} ton` },
+                      { label: 'Curah', value: `${fmt(p.curah)} ton` },
+                      { label: 'Subsidi', value: `${fmt(p.sub)} ton` },
+                      { label: 'Non Subsidi', value: `${fmt(p.nonsub)} ton` },
+                    ],
+                  })),
+                },
+              ]
+            : undefined,
+        bullets: bullets.length > 0 ? bullets : ['Belum ada data produksi Lini 1 pada periode ini.'],
+        notes: scoredNotes,
+        sources: [`Data Lini 1 ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
+        followUps: ['Ringkasan distribusi truk dan kapal', 'Berapa alokasi subsidi Sumatera Barat?'],
+      })
+    }
+
     let prod = 0
     let curah = 0
     let sub = 0
@@ -1308,7 +1775,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       nonsub += num(r.NON_SUBSIDI)
     }
     return withCtx({
-      headline: `Ringkasan Lini 1 ${monthLabel ? monthLabel + ' ' : ''}${qYear}: Total produksi ${fmt(prod)} ton.`,
+      headline: `Ringkasan Lini 1 ${scopeLabel || `${monthLabel ? monthLabel + ' ' : ''}${qYear}`}: Total produksi ${fmt(prod)} ton.`,
       metrics: [
         { label: 'Produksi', value: `${fmt(prod)} ton` },
         { label: 'Curah', value: `${fmt(curah)} ton` },
@@ -1922,6 +2389,196 @@ export function downloadChatLog(
   const a = document.createElement('a')
   a.href = url
   a.download = `appbisa-ai-log-${stamp}.${format}`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+const AI_AUDIT_STORAGE_KEY = 'appbisa_ai_chat_audit_log_v1'
+
+export function getChatAuditLog(): LocalAiAuditEntry[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(AI_AUDIT_STORAGE_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? (parsed as LocalAiAuditEntry[]) : []
+  } catch {
+    return []
+  }
+}
+
+export function appendChatAuditEntry(
+  entry: Omit<LocalAiAuditEntry, 'id' | 'timestamp'>,
+): void {
+  if (typeof window === 'undefined') return
+  try {
+    const existing = getChatAuditLog()
+    const next: LocalAiAuditEntry = {
+      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: new Date().toISOString(),
+      ...entry,
+    }
+    const merged = [...existing, next].slice(-500)
+    localStorage.setItem(AI_AUDIT_STORAGE_KEY, JSON.stringify(merged))
+    void saveAiChatLog({
+      page: entry.page,
+      active_year: entry.activeYear,
+      question: entry.question,
+      reply: entry.reply,
+    }).catch(() => {})
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearChatAuditLog(): void {
+  if (typeof window === 'undefined') return
+  try {
+    localStorage.removeItem(AI_AUDIT_STORAGE_KEY)
+  } catch {
+    // ignore
+  }
+}
+
+export interface DeduplicatedAuditGroup {
+  normalizedQuestion: string
+  question: string
+  count: number
+  firstSeen: string
+  lastSeen: string
+  users: string[]
+  pages: string[]
+  activeYears: string[]
+  formattedReply: string
+  reply: LocalAiReply
+}
+
+export function deduplicateAndSortAuditLogs(entries: LocalAiAuditEntry[]): DeduplicatedAuditGroup[] {
+  const groups = new Map<string, DeduplicatedAuditGroup>()
+  const questionTotalCount = new Map<string, number>()
+
+  for (const entry of entries) {
+    const normQ = entry.question.trim().toLowerCase().replace(/\s+/g, ' ')
+    const formatted = formatReplyForWhatsApp(entry.reply)
+    const replyKey = `${entry.reply.headline}||${entry.reply.debug?.intent || ''}||${entry.reply.debug?.year || ''}||${formatted}`
+    const compositeKey = `${normQ}||${replyKey}`
+
+    questionTotalCount.set(normQ, (questionTotalCount.get(normQ) || 0) + 1)
+
+    const existing = groups.get(compositeKey)
+    if (!existing) {
+      groups.set(compositeKey, {
+        normalizedQuestion: normQ,
+        question: entry.question.trim(),
+        count: 1,
+        firstSeen: entry.timestamp,
+        lastSeen: entry.timestamp,
+        users: entry.username ? [entry.username] : [],
+        pages: entry.page ? [entry.page] : [],
+        activeYears: entry.activeYear ? [entry.activeYear] : [],
+        formattedReply: formatted,
+        reply: entry.reply,
+      })
+    } else {
+      existing.count += 1
+      if (entry.timestamp < existing.firstSeen) existing.firstSeen = entry.timestamp
+      if (entry.timestamp > existing.lastSeen) existing.lastSeen = entry.timestamp
+      if (entry.username && !existing.users.includes(entry.username)) existing.users.push(entry.username)
+      if (entry.page && !existing.pages.includes(entry.page)) existing.pages.push(entry.page)
+      if (entry.activeYear && !existing.activeYears.includes(entry.activeYear)) existing.activeYears.push(entry.activeYear)
+    }
+  }
+
+  return [...groups.values()].sort((a, b) => {
+    const totA = questionTotalCount.get(a.normalizedQuestion) || a.count
+    const totB = questionTotalCount.get(b.normalizedQuestion) || b.count
+    if (totB !== totA) return totB - totA
+    const qCmp = a.normalizedQuestion.localeCompare(b.normalizedQuestion)
+    if (qCmp !== 0) return qCmp
+    if (b.count !== a.count) return b.count - a.count
+    return b.lastSeen.localeCompare(a.lastSeen)
+  })
+}
+
+export function formatAuditLogAsText(entries: LocalAiAuditEntry[]): string {
+  const exportedAt = new Date().toISOString()
+  const grouped = deduplicateAndSortAuditLogs(entries)
+  const lines: string[] = [
+    '=== APP BISA INTELLIGENCE — AUDIT LOG PERCAKAPAN (TERDEDUPLIKASI) ===',
+    `Diekspor          : ${exportedAt}`,
+    `Total Percakapan  : ${entries.length} kali`,
+    `Pola Unik         : ${grouped.length} pasang tanya-jawab`,
+    '=====================================================================',
+    '',
+  ]
+  grouped.forEach((g, idx) => {
+    lines.push(
+      `[#${idx + 1}] Ditanyakan ${g.count}x | User: ${g.users.join(', ') || '-'} | Halaman: ${g.pages.join(', ') || '-'}${g.activeYears.length ? ` | Tahun: ${g.activeYears.join(', ')}` : ''} | Terakhir: ${g.lastSeen}`,
+    )
+    lines.push(`PERTANYAAN: ${g.question}`)
+    lines.push('JAWABAN:')
+    lines.push(g.formattedReply)
+    if (g.reply.debug) {
+      const d = g.reply.debug
+      const parts = [
+        `intent=${d.intent}`,
+        d.isRanking ? `ranking=${d.isLowest ? 'terendah' : 'tertinggi'}` : '',
+        `tahun=${d.year}`,
+        d.monthLabel ? `bulan=${d.monthLabel}` : '',
+        d.matchedSector ? `sektor=${d.matchedSector}` : '',
+        d.matchedProducts?.length ? `produk=${d.matchedProducts.join(',')}` : '',
+        d.matchedRegions?.length ? `wilayah=${d.matchedRegions.join(',')}` : '',
+      ].filter(Boolean)
+      lines.push(`[Debug: ${parts.join(' | ')}]`)
+    }
+    lines.push('')
+    lines.push('---------------------------------------------------------------------')
+    lines.push('')
+  })
+  return lines.join('\n')
+}
+
+export function formatAuditLogAsJson(entries: LocalAiAuditEntry[]): string {
+  const grouped = deduplicateAndSortAuditLogs(entries)
+  return JSON.stringify(
+    {
+      app: 'APP Bisa Intelligence',
+      type: 'chat_audit_log_deduplicated',
+      exportedAt: new Date().toISOString(),
+      totalRawEntries: entries.length,
+      totalUniqueGroups: grouped.length,
+      entries: grouped.map((g, idx) => ({
+        index: idx + 1,
+        count: g.count,
+        firstSeen: g.firstSeen,
+        lastSeen: g.lastSeen,
+        users: g.users,
+        pages: g.pages,
+        activeYears: g.activeYears,
+        question: g.question,
+        formattedReply: g.formattedReply,
+        reply: g.reply,
+      })),
+    },
+    null,
+    2,
+  )
+}
+
+export function downloadChatAuditLog(format: 'txt' | 'json', externalEntries?: LocalAiAuditEntry[]): void {
+  const entries = externalEntries ?? getChatAuditLog()
+  if (entries.length === 0 || typeof window === 'undefined') return
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+  const content = format === 'json' ? formatAuditLogAsJson(entries) : formatAuditLogAsText(entries)
+  const mime = format === 'json' ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8'
+  const blob = new Blob([content], { type: mime })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `appbisa-ai-audit-log-${stamp}.${format}`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)

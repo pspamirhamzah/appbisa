@@ -898,3 +898,41 @@ export async function migrateSheetToD1(
     body: JSON.stringify({ sheet }),
   });
 }
+
+// =====================================================
+// 14. LOG PERCAKAPAN APP BISA INTELLIGENCE (D1)
+// =====================================================
+
+export interface AiChatLogRow {
+  id: string;
+  created_at: string;
+  username: string;
+  user_role?: string | null;
+  page: string;
+  active_year?: string | null;
+  question: string;
+  reply_json: string;
+}
+
+export async function saveAiChatLog(payload: {
+  page: string;
+  active_year?: string;
+  question: string;
+  reply: unknown;
+}): Promise<ApiResponse> {
+  return request<ApiResponse>('/api/ai-logs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getAiChatLogs(): Promise<ApiResponse<AiChatLogRow[]>> {
+  return request<ApiResponse<AiChatLogRow[]>>('/api/admin/ai-logs');
+}
+
+export async function clearAiChatLogs(): Promise<ApiResponse> {
+  return request<ApiResponse>('/api/admin/ai-logs', {
+    method: 'DELETE',
+  });
+}

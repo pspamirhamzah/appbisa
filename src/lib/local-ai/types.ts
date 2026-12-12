@@ -159,3 +159,14 @@ export interface QueryPlan {
   resolvedContext: LocalAiLastContext
   scopeLabel: string
 }
+
+export interface LocalAiAuditEntry {
+  id: string
+  timestamp: string
+  username: string
+  userRole?: string
+  page: string
+  activeYear?: string
+  question: string
+  reply: LocalAiReply
+}

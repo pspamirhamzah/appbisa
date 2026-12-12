@@ -12,7 +12,6 @@ import {
   ChevronDown,
   ClipboardList,
   Database,
-  Download,
   Eye,
   EyeOff,
   Factory,
@@ -34,7 +33,6 @@ import {
   Check,
   Copy,
   Moon,
-  Palette,
   Square,
   Sun,
   X,
@@ -62,7 +60,7 @@ import ManajemenData from './components/ManajemenData'
 import ModulOperasional, { type ModulType, type ChartTheme, type ColorMode } from './components/ModulOperasional'
 import LogAktivitas from './components/LogAktivitas'
 import Pengaturan from './components/Pengaturan'
-import { answerLocalAi, downloadChatLog, formatReplyForWhatsApp, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from './lib/localAi'
+import { answerLocalAi, appendChatAuditEntry, formatReplyForWhatsApp, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from './lib/localAi'
 
 function MarqueePromptChip({
   label,
@@ -1078,6 +1076,14 @@ async function loadDashboardData() {
         reply,
         timestamp: new Date().toISOString(),
       }
+      appendChatAuditEntry({
+        username: user?.username || 'unknown',
+        userRole: user?.role,
+        page: activePage,
+        activeYear,
+        question: clean,
+        reply,
+      })
       setAiDrawerMessages((prev) => [...prev, botMsg])
       setAiDrawerThinking(false)
       setTimeout(() => {
@@ -2359,7 +2365,7 @@ async function loadDashboardData() {
               </div>
 
               <div key={`dash-${activePage}`} className="appbisa-enter">
-              <div className={`-mx-4 mb-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 ${kpiCards.length >= 4 ? 'xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : ''}`}>
+              <div className={`-mx-4 mb-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:grid lg:gap-4 lg:overflow-visible lg:px-0 lg:pb-0 ${kpiCards.length >= 4 ? 'lg:grid-cols-2 xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
                 {kpiCards.map((item, kpiIdx) => {
                   const data = item.data
                   const growth = data.growth
@@ -2377,19 +2383,19 @@ async function loadDashboardData() {
                   return (
                     <section
                       key={item.title}
-                      className={`relative flex h-full w-[74%] shrink-0 snap-start min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-4 shadow-sm transition-shadow duration-200 sm:w-auto sm:transition-all sm:hover:-translate-y-0.5 sm:hover:shadow-md sm:shrink sm:p-6 ${
+                      className={`relative flex h-full w-[74%] shrink-0 snap-start min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-4 shadow-sm transition-shadow duration-200 lg:w-auto lg:transition-all lg:hover:-translate-y-0.5 lg:hover:shadow-md lg:shrink lg:p-6 ${
                         isEditorial ? editorialToneClass : 'border-slate-200 bg-white'
                       }`}
                     >
 
                       <div className="relative z-10 flex min-w-0 items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className={`truncate text-xs font-bold sm:text-sm sm:font-semibold ${isHeroDark ? 'text-zinc-300' : 'text-slate-600 sm:text-slate-500'}`}>
+                          <p className={`truncate text-xs font-bold lg:text-sm lg:font-semibold ${isHeroDark ? 'text-zinc-300' : 'text-slate-600 lg:text-slate-500'}`}>
                             {item.title}
                           </p>
-                          <p className={`mt-0.5 text-[10px] sm:mt-1 sm:text-[11px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>
-                            <span className="sm:hidden">{ytdMobileLabel}</span>
-                            <span className="hidden sm:inline">{ytdLabel}</span>
+                          <p className={`mt-0.5 text-[10px] lg:mt-1 lg:text-[11px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>
+                            <span className="lg:hidden">{ytdMobileLabel}</span>
+                            <span className="hidden lg:inline">{ytdLabel}</span>
                           </p>
                         </div>
                         {!dataLoading && (
@@ -2404,29 +2410,29 @@ async function loadDashboardData() {
                         )}
                       </div>
 
-                      <div className="mt-3 sm:mt-5">
-                        <div className="flex flex-wrap items-baseline gap-1 sm:gap-2">
-                          <span className={`font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums sm:text-4xl ${isHeroDark ? 'text-white' : 'text-slate-900'}`}>
+                      <div className="mt-3 lg:mt-5">
+                        <div className="flex flex-wrap items-baseline gap-1 lg:gap-2">
+                          <span className={`font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums lg:text-4xl ${isHeroDark ? 'text-white' : 'text-slate-900'}`}>
                             {dataLoading ? (
-                              <span className="appbisa-shimmer inline-block h-6 w-24 rounded-lg align-middle sm:h-9 sm:w-36" />
+                              <span className="appbisa-shimmer inline-block h-6 w-24 rounded-lg align-middle lg:h-9 lg:w-36" />
                             ) : data.available ? (
                               <AnimatedNumber value={data.realisasi} formatter={formatTonRounded} />
                             ) : (
                               '—'
                             )}
                           </span>
-                          <span className={`text-[11px] font-medium sm:text-sm ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
+                          <span className={`text-[11px] font-medium lg:text-sm ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
                         </div>
-                        <p className={`mt-0.5 text-[10px] sm:mt-1 sm:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Total realisasi penjualan</p>
+                        <p className={`mt-0.5 text-[10px] lg:mt-1 lg:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Total realisasi penjualan</p>
                       </div>
 
-                      <div className="mt-3.5 sm:mt-6">
-                        <div className="mb-1.5 flex items-center justify-between gap-1.5 sm:mb-2 sm:gap-2">
-                          <span className={`text-[10px] font-medium sm:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-500'}`}>
-                            <span className="sm:hidden">Capaian</span>
-                            <span className="hidden sm:inline">Pencapaian alokasi</span>
+                      <div className="mt-3.5 lg:mt-6">
+                        <div className="mb-1.5 flex items-center justify-between gap-1.5 lg:mb-2 lg:gap-2">
+                          <span className={`text-[10px] font-medium lg:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-500'}`}>
+                            <span className="lg:hidden">Capaian</span>
+                            <span className="hidden lg:inline">Pencapaian alokasi</span>
                           </span>
-                          <span className={`text-xs font-bold tabular-nums sm:text-sm ${isHeroDark ? 'text-white' : isEditorial ? 'text-zinc-900' : 'text-[#204473]'}`}>
+                          <span className={`text-xs font-bold tabular-nums lg:text-sm ${isHeroDark ? 'text-white' : isEditorial ? 'text-zinc-900' : 'text-[#204473]'}`}>
                             {dataLoading ? (
                               <span className="appbisa-shimmer inline-block h-4 w-12 rounded-md align-middle" />
                             ) : data.available ? (
@@ -2451,7 +2457,7 @@ async function loadDashboardData() {
                       </div>
 
                       {/* Mobile (< sm): 2 baris ringkas agar angka tidak berhimpitan */}
-                      <div className={`mt-3 space-y-1.5 border-t pt-2.5 sm:hidden ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
+                      <div className={`mt-3 space-y-1.5 border-t pt-2.5 lg:hidden ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
                         <div className="flex items-center justify-between gap-2 text-[11px]">
                           <span className={`font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Alokasi</span>
                           <span className={`font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>
@@ -2467,7 +2473,7 @@ async function loadDashboardData() {
                       </div>
 
                       {/* Desktop (sm+): Kiri rata kiri (Alokasi), Kanan rata kanan (Growth YoY) */}
-                      <div className={`mt-5 hidden items-start justify-between gap-4 border-t pt-4 sm:flex ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
+                      <div className={`mt-5 hidden items-start justify-between gap-4 border-t pt-4 lg:flex ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
                         <div className="min-w-0">
                           <p className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Alokasi</p>
                           <p className={`mt-1 break-words text-base font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>{dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}</p>
@@ -2797,6 +2803,7 @@ async function loadDashboardData() {
               selectedSector={sector}
               selectedProduct={activeProduct}
               userRole={user.role}
+              userUsername={user.username}
               isSuperAdmin={user.username?.toLowerCase() === 'admin' || user.is_super_admin === true}
               allowedTabs={
                 user.username?.toLowerCase() === 'admin' || user.is_super_admin === true
@@ -2844,19 +2851,14 @@ async function loadDashboardData() {
             <div className="space-y-6">
               <section className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6">
                 <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
-                  <div className="flex items-center gap-3">
-                    <div className="appbisa-icon-badge flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#25A6D9]/15 text-[#204473]">
-                      <Palette size={20} />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base font-bold text-slate-900">Tampilan & Tema Grafik</h2>
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        Tersimpan otomatis
+                      </span>
                     </div>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-base font-bold text-slate-900">Tampilan & Tema Grafik</h2>
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                          Tersimpan otomatis
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500">Sesuaikan gaya visual dashboard, grafik, serta mode terang atau gelap</p>
-                    </div>
+                    <p className="text-xs text-slate-500">Sesuaikan gaya visual dashboard, grafik, serta mode terang atau gelap</p>
                   </div>
                   <button
                     type="button"
@@ -3201,7 +3203,10 @@ async function loadDashboardData() {
               </section>
 
               {(user.username?.toLowerCase() === 'admin' || user.is_super_admin === true) && (
-                <Pengaturan currentUserId={user.id} />
+                <Pengaturan
+                  currentUserId={user.id}
+                  isSuperAdmin={user.username?.toLowerCase() === 'admin' || user.is_super_admin === true}
+                />
               )}
             </div>
           ) : null}
@@ -3318,36 +3323,14 @@ async function loadDashboardData() {
                 </div>
                 <div className="flex items-center gap-1.5">
                   {aiDrawerMessages.length > 0 && (
-                    <>
-                      {(user?.username?.toLowerCase() === 'admin' || user?.is_super_admin === true) && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => downloadChatLog(aiDrawerMessages, 'txt', { page: activePage, activeYear })}
-                            title="Simpan log chat (.txt)"
-                            className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 px-1.5 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"
-                          >
-                            <Download size={11} /> TXT
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => downloadChatLog(aiDrawerMessages, 'json', { page: activePage, activeYear })}
-                            title="Simpan log chat (.json)"
-                            className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 px-1.5 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"
-                          >
-                            <Download size={11} /> JSON
-                          </button>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => { setAiDrawerMessages([]); setAiDrawerShowScrollDown(false) }}
-                        title="Reset chat"
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50"
-                      >
-                        <RotateCcw size={13} />
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => { setAiDrawerMessages([]); setAiDrawerShowScrollDown(false) }}
+                      title="Reset chat"
+                      className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50"
+                    >
+                      <RotateCcw size={13} />
+                    </button>
                   )}
                   <button
                     type="button"

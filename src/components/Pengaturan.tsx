@@ -1,17 +1,22 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
-    AlertCircle, CheckCircle2, KeyRound, LoaderCircle, Plus,
-    RefreshCw, Shield, SlidersHorizontal, UserCheck, UserPlus, UserX, X,
+    AlertCircle, CheckCircle2, Download, KeyRound, LoaderCircle, Plus,
+    RefreshCw, Shield, SlidersHorizontal, Trash2, UserCheck, UserPlus, Users, UserX, X,
 } from 'lucide-react'
 import {
     ALL_DATA_TABS,
     getUsers, createUserAccount, toggleUserStatus, resetUserPassword, updateUserPermissions,
+    getAiChatLogs, clearAiChatLogs,
     type DataTabPermission,
     type ManagedUser,
 } from '../lib/api'
+import {
+    getChatAuditLog, clearChatAuditLog, downloadChatAuditLog, deduplicateAndSortAuditLogs,
+    type LocalAiAuditEntry,
+} from '../lib/localAi'
 
-export default function Pengaturan({ currentUserId }: { currentUserId: string }) {
+export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { currentUserId: string; isSuperAdmin?: boolean }) {
     const [users, setUsers] = useState<ManagedUser[]>([])
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
@@ -31,6 +36,52 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
 
     const [resetTarget, setResetTarget] = useState<ManagedUser | null>(null)
     const [newPassword, setNewPassword] = useState('')
+    const [aiLogs, setAiLogs] = useState<LocalAiAuditEntry[]>(() => getChatAuditLog())
+    const [aiLogsLoading, setAiLogsLoading] = useState(false)
+
+    async function loadAiLogs() {
+        setAiLogsLoading(true)
+        const local = getChatAuditLog()
+        try {
+            const res = await getAiChatLogs()
+            if (res.success && Array.isArray(res.data)) {
+                const remote: LocalAiAuditEntry[] = res.data.map((row) => {
+                    let parsedReply = { headline: '', sources: [], followUps: [] }
+                    try {
+                        parsedReply = JSON.parse(row.reply_json)
+                    } catch {
+                        // ignore invalid json
+                    }
+                    return {
+                        id: row.id,
+                        timestamp: row.created_at,
+                        username: row.username || 'unknown',
+                        userRole: row.user_role || undefined,
+                        page: row.page || 'Umum',
+                        activeYear: row.active_year || undefined,
+                        question: row.question,
+                        reply: parsedReply,
+                    }
+                })
+                const seen = new Set<string>()
+                const merged: LocalAiAuditEntry[] = []
+                for (const item of [...remote, ...local]) {
+                    const key = `${item.timestamp.slice(0, 19)}|${item.username}|${item.question}`
+                    if (seen.has(key)) continue
+                    seen.add(key)
+                    merged.push(item)
+                }
+                merged.sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+                setAiLogs(merged)
+                return
+            }
+        } catch {
+            // fallback to local logs
+        } finally {
+            setAiLogsLoading(false)
+        }
+        setAiLogs(local)
+    }
 
 
     async function loadUsers() {
@@ -49,7 +100,8 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
 
     useEffect(() => {
         void loadUsers()
-    }, [])
+        if (isSuperAdmin) void loadAiLogs()
+    }, [isSuperAdmin])
 
     function toggleTabSelection(
         tab: DataTabPermission,
@@ -242,7 +294,7 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
 
             <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                 <div className="border-b border-slate-100 px-5 py-4">
-                    <h2 className="text-sm font-bold text-slate-800">Daftar Akun Pengguna ({users.length})</h2>
+                    <h2 className="flex items-center gap-2 text-sm font-bold text-slate-800"><Users size={17} className="shrink-0 text-[#204473]" /> Daftar Akun Pengguna ({users.length})</h2>
                 </div>
                 {loading ? (
                     <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
@@ -608,6 +660,67 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                     </div>
                 </div>,
                 document.body
+            )}
+
+
+            {isSuperAdmin && (
+                <section className="rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+                    <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                        <div>
+                            <h2 className="text-sm font-bold text-slate-900">Log Percakapan APP Bisa Intelligence</h2>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                                Rekaman otomatis seluruh chat pengguna — {aiLogs.length} percakapan ({deduplicateAndSortAuditLogs(aiLogs).length} pola unik).
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                                type="button"
+                                onClick={() => void loadAiLogs()}
+                                disabled={aiLogsLoading}
+                                title="Muat ulang log"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                            >
+                                <RefreshCw size={13} className={aiLogsLoading ? 'animate-spin' : ''} /> Muat Ulang
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => downloadChatAuditLog('json', aiLogs)}
+                                disabled={aiLogs.length === 0}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#204473] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#19365c] disabled:opacity-40"
+                            >
+                                <Download size={13} /> Export Log
+                            </button>
+                            {aiLogs.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => { clearChatAuditLog(); void clearAiChatLogs(); setAiLogs([]) }}
+                                    title="Bersihkan seluruh log"
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
+                                >
+                                    <Trash2 size={13} /> Bersihkan
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                    <div className="p-4 sm:p-5">
+                        {aiLogs.length === 0 ? (
+                            <p className="text-xs text-slate-400">Belum ada riwayat percakapan chat yang terekam.</p>
+                        ) : (
+                            <div className="space-y-2">
+                                {[...aiLogs].reverse().slice(0, 5).map((entry) => (
+                                    <div key={entry.id} className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                                            <span className="font-semibold text-slate-700">@{entry.username} · {entry.page}</span>
+                                            <span>{new Date(entry.timestamp).toLocaleString('id-ID')}</span>
+                                        </div>
+                                        <p className="mt-1 font-medium text-slate-800">{entry.question}</p>
+                                        <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">{entry.reply.headline}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </section>
             )}
 
             {resetTarget && createPortal(
