@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
-import { AlertCircle, RefreshCw, RotateCcw, Search } from 'lucide-react'
-import { getAuditLogs, type AuditLogItem } from '../lib/api'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AlertCircle, Download, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react'
+import { getAuditLogs, getAiChatLogs, clearAiChatLogs, type AuditLogItem } from '../lib/api'
+import {
+    getChatAuditLog, clearChatAuditLog, downloadChatAuditLog, deduplicateAndSortAuditLogs,
+    type LocalAiAuditEntry,
+} from '../lib/localAi'
 
 const PAGE_SIZE = 25
 
@@ -34,6 +38,66 @@ export default function LogAktivitas() {
     const [filterAction, setFilterAction] = useState('')
     const [filterEntity, setFilterEntity] = useState('')
     const [page, setPage] = useState(1)
+    const [activeTab, setActiveTab] = useState<'SISTEM' | 'CHAT'>('SISTEM')
+    const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+    const [tabIndicator, setTabIndicator] = useState<{ left: number; width: number; ready: boolean }>({
+        left: 0,
+        width: 0,
+        ready: false,
+    })
+
+    useLayoutEffect(() => {
+        const btn = tabBtnRefs.current[activeTab]
+        if (!btn) return
+        setTabIndicator({ left: btn.offsetLeft, width: btn.offsetWidth, ready: true })
+    }, [activeTab])
+    const [aiLogs, setAiLogs] = useState<LocalAiAuditEntry[]>(() => getChatAuditLog())
+    const [aiLogsLoading, setAiLogsLoading] = useState(false)
+    const [exporting, setExporting] = useState(false)
+
+    async function loadAiLogs() {
+        setAiLogsLoading(true)
+        const local = getChatAuditLog()
+        try {
+            const res = await getAiChatLogs()
+            if (res.success && Array.isArray(res.data)) {
+                const remote: LocalAiAuditEntry[] = res.data.map((row) => {
+                    let parsedReply = { headline: '', sources: [], followUps: [] }
+                    try {
+                        parsedReply = JSON.parse(row.reply_json)
+                    } catch {
+                        // ignore invalid json
+                    }
+                    return {
+                        id: row.id,
+                        timestamp: row.created_at,
+                        username: row.username || 'unknown',
+                        userRole: row.user_role || undefined,
+                        page: row.page || 'Umum',
+                        activeYear: row.active_year || undefined,
+                        question: row.question,
+                        reply: parsedReply,
+                    }
+                })
+                const seen = new Set<string>()
+                const merged: LocalAiAuditEntry[] = []
+                for (const item of [...remote, ...local]) {
+                    const key = `${item.timestamp.slice(0, 19)}|${item.username}|${item.question}`
+                    if (seen.has(key)) continue
+                    seen.add(key)
+                    merged.push(item)
+                }
+                merged.sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+                setAiLogs(merged)
+                return
+            }
+        } catch {
+            // fallback to local logs
+        } finally {
+            setAiLogsLoading(false)
+        }
+        setAiLogs(local)
+    }
 
     async function loadLogs() {
         setLoading(true)
@@ -51,6 +115,7 @@ export default function LogAktivitas() {
 
     useEffect(() => {
         void loadLogs()
+        void loadAiLogs()
     }, [])
 
     const actions = useMemo(() => [...new Set(logs.map((l) => l.action).filter((a) => Boolean(a) && !String(a).toUpperCase().includes('MIGRATE_D1')))], [logs])
@@ -105,21 +170,119 @@ export default function LogAktivitas() {
 
     return (
         <div className="space-y-4 sm:space-y-5">
-            {/* Header Bersih Tanpa Icon Judul */}
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#25A6D9]">Audit Sistem</div>
-                    <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Log Aktivitas</h1>
+            {/* Bar Kontrol: Tab Switch (Kiri) + Tombol Aksi Sejajar (Kanan) */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="relative inline-flex rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-xs">
+                    {tabIndicator.ready && (
+                        <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute top-1 bottom-1 rounded-full bg-[#204473] shadow-xs transition-all duration-300 ease-out"
+                            style={{ left: tabIndicator.left, width: tabIndicator.width }}
+                        />
+                    )}
+                    {([
+                        ['SISTEM', 'Log Akun'],
+                        ['CHAT', 'Log Chat'],
+                    ] as const).map(([id, label]) => (
+                        <button
+                            key={id}
+                            ref={(el) => { tabBtnRefs.current[id] = el }}
+                            type="button"
+                            onClick={() => setActiveTab(id)}
+                            className={`relative z-10 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors duration-200 ${
+                                activeTab === id ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                        >
+                            {label}
+                        </button>
+                    ))}
                 </div>
-                <button
-                    type="button"
-                    onClick={() => void loadLogs()}
-                    disabled={loading}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-[#204473]/30 hover:text-[#204473] active:scale-[0.99] disabled:opacity-60 sm:w-auto"
-                >
-                    <RefreshCw size={15} className={loading ? 'animate-spin text-[#204473]' : ''} /> Muat Ulang
-                </button>
+
+                {activeTab === 'SISTEM' ? (
+                    <button
+                        type="button"
+                        onClick={() => void loadLogs()}
+                        disabled={loading}
+                        title="Refresh log akun"
+                        aria-label="Refresh log akun"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-[#204473]/30 hover:text-[#204473] active:scale-95 disabled:opacity-50 sm:px-3.5 sm:py-2"
+                    >
+                        <RefreshCw size={14} className={loading ? 'animate-spin text-[#204473]' : ''} />
+                        <span className="hidden sm:inline">Refresh</span>
+                    </button>
+                ) : (
+                    <div className="flex items-center gap-1.5">
+                        <button
+                            type="button"
+                            onClick={() => void loadAiLogs()}
+                            disabled={aiLogsLoading}
+                            title="Refresh log chat"
+                            aria-label="Refresh log chat"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-[#204473]/30 hover:text-[#204473] active:scale-95 disabled:opacity-50 sm:px-3.5 sm:py-2"
+                        >
+                            <RefreshCw size={14} className={aiLogsLoading ? 'animate-spin text-[#204473]' : ''} />
+                            <span className="hidden sm:inline">Refresh</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setExporting(true)
+                                downloadChatAuditLog('json', aiLogs)
+                                setTimeout(() => setExporting(false), 600)
+                            }}
+                            disabled={aiLogs.length === 0}
+                            title="Export log chat"
+                            aria-label="Export log chat"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-[#204473]/30 hover:text-[#204473] active:scale-95 disabled:opacity-40 sm:px-3.5 sm:py-2"
+                        >
+                            <Download size={14} className={exporting ? 'animate-bounce text-[#204473]' : ''} />
+                            <span className="hidden sm:inline">Export</span>
+                        </button>
+                        {aiLogs.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => { clearChatAuditLog(); void clearAiChatLogs(); setAiLogs([]) }}
+                                title="Hapus seluruh log chat"
+                                aria-label="Hapus seluruh log chat"
+                                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white p-2 text-xs font-semibold text-rose-600 shadow-xs transition hover:bg-rose-50 active:scale-95 sm:px-3.5 sm:py-2"
+                            >
+                                <Trash2 size={14} />
+                                <span className="hidden sm:inline">Hapus</span>
+                            </button>
+                        )}
+                    </div>
+                )}
             </div>
+
+            {activeTab === 'CHAT' ? (
+                <section className="rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+                    <div className="border-b border-slate-100 p-4 sm:p-5">
+                        <h2 className="text-sm font-bold text-slate-900">Log Percakapan APP Bisa Intelligence</h2>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                            Rekaman otomatis seluruh chat pengguna — {aiLogs.length} percakapan ({deduplicateAndSortAuditLogs(aiLogs).length} pola unik).
+                        </p>
+                    </div>
+                    <div className="p-4 sm:p-5">
+                        {aiLogs.length === 0 ? (
+                            <p className="text-xs text-slate-400">Belum ada riwayat percakapan chat yang terekam.</p>
+                        ) : (
+                            <div className="space-y-2.5">
+                                {aiLogs.map((entry) => (
+                                    <div key={entry.id} className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                                            <span className="font-semibold text-slate-700">@{entry.username} · {entry.page}</span>
+                                            <span>{new Date(entry.timestamp).toLocaleString('id-ID')}</span>
+                                        </div>
+                                        <p className="mt-1 font-medium text-slate-800">{entry.question}</p>
+                                        <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">{entry.reply.headline}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </section>
+            ) : (
+                <>
 
             {error && (
                 <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
@@ -322,6 +485,8 @@ export default function LogAktivitas() {
                     </div>
                 </div>
             </section>
+                </>
+            )}
         </div>
     )
 }

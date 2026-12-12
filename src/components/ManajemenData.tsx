@@ -47,6 +47,7 @@ import {
   batchSaveClosing,
   getRegionTransitions,
   createRegionTransition,
+  updateRegionTransition,
   deleteRegionTransition,
   createInfoAI,
   type DataRecord,
@@ -295,17 +296,21 @@ export default function ManajemenData({
     }
     setRrSaving(true)
     try {
-      const res = await createRegionTransition({
+      const payload = {
         effective_month: rrEffectiveMonth,
         transition_end_month: rrEndMonth || undefined,
         outgoing_regions: rrOutgoing,
         incoming_regions: rrIncoming,
         sectors: rrSectors,
         note: rrNote.trim() || undefined,
-      })
+      }
+      const res = editingRuleId
+        ? await updateRegionTransition(editingRuleId, payload)
+        : await createRegionTransition(payload)
       if (!res.success) throw new Error(res.message || 'Gagal menyimpan aturan re-rayon.')
-      setRrNotice(res.message || 'Aturan re-rayon berhasil disimpan.')
-      setRrModalOpen(false)
+      setRrNotice(res.message || (editingRuleId ? 'Aturan re-rayon diperbarui.' : 'Aturan re-rayon berhasil disimpan.'))
+      setEditingRuleId(null)
+      setMode('DAFTAR')
       setRrOutgoing([])
       setRrIncoming([])
       setRrSectors([])
@@ -318,6 +323,19 @@ export default function ManajemenData({
     } finally {
       setRrSaving(false)
     }
+  }
+
+  function startEditTransition(rule: RegionTransitionRule) {
+    setRrError('')
+    setRrNotice('')
+    setEditingRuleId(rule.id)
+    setRrEffectiveMonth(rule.effective_month || '2026-04')
+    setRrEndMonth(rule.transition_end_month || '')
+    setRrOutgoing(Array.isArray(rule.outgoing_regions) ? rule.outgoing_regions : [])
+    setRrIncoming(Array.isArray(rule.incoming_regions) ? rule.incoming_regions : [])
+    setRrSectors(Array.isArray(rule.sectors) ? rule.sectors : [])
+    setRrNote(rule.note || '')
+    setMode('CLOSING')
   }
 
   async function handleDeleteTransition(id: string) {
@@ -337,9 +355,9 @@ export default function ManajemenData({
   const [transitions, setTransitions] = useState<RegionTransitionRule[]>([])
   const [rrLoading, setRrLoading] = useState(false)
   const [rrSaving, setRrSaving] = useState(false)
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null)
   const [rrError, setRrError] = useState('')
   const [rrNotice, setRrNotice] = useState('')
-  const [rrModalOpen, setRrModalOpen] = useState(false)
   const [rrEffectiveMonth, setRrEffectiveMonth] = useState('2026-04')
   const [rrEndMonth, setRrEndMonth] = useState('')
   const [rrOutgoing, setRrOutgoing] = useState<string[]>([])
@@ -1837,18 +1855,16 @@ export default function ManajemenData({
         </div>
 
         <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
-          {activeTab !== 'Re-Rayon' && (
-            <SlidingMgmtPill
-              items={[
-                { id: 'DAFTAR', label: 'Data' },
-                { id: 'CLOSING', label: 'Input' },
-              ]}
-              activeId={mode}
-              onSelect={setMode}
-              containerClass="grid flex-1 grid-cols-2 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-xs sm:inline-flex sm:flex-none"
-              buttonClass="px-4 py-1.5 text-center text-xs font-semibold"
-            />
-          )}
+          <SlidingMgmtPill
+            items={[
+              { id: 'DAFTAR', label: 'Data' },
+              { id: 'CLOSING', label: 'Input' },
+            ]}
+            activeId={mode}
+            onSelect={setMode}
+            containerClass="grid flex-1 grid-cols-2 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-xs sm:inline-flex sm:flex-none"
+            buttonClass="px-4 py-1.5 text-center text-xs font-semibold"
+          />
           <button
             type="button"
             onClick={() => (activeTab === 'Re-Rayon' ? void loadRegionTransitions() : void loadAll())}
@@ -1933,22 +1949,15 @@ export default function ManajemenData({
         </section>
       ) : activeTab === 'Re-Rayon' ? (
         <section>
-          {canManageReRayon && (
+          {canManageReRayon && mode === 'DAFTAR' && (
             <div className="rounded-2xl border border-slate-200/90 bg-white shadow-sm">
-              <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+              <div className="flex flex-col gap-1 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">Aturan Re-Rayon Wilayah</h3>
+                  <h3 className="text-sm font-bold text-slate-900">Aturan Re-Rayon Wilayah ({transitions.length})</h3>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Atur perpindahan provinsi rayon & masa penyaluran sisa alokasi langsung dari menu Input.
+                    Daftar aturan perpindahan provinsi rayon yang aktif. Gunakan switch <span className="font-semibold text-slate-700">Input</span> di atas untuk menambah aturan baru.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => { setRrError(''); setRrNotice(''); setRrModalOpen(true) }}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#204473] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#19365c] sm:w-auto"
-                >
-                  <Plus size={15} /> Tambah Aturan Re-Rayon
-                </button>
               </div>
 
               <div className="space-y-3 p-4 sm:p-5">
@@ -1971,7 +1980,7 @@ export default function ManajemenData({
                   </div>
                 ) : transitions.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center text-xs text-slate-500">
-                    Belum ada aturan re-rayon tersimpan. Klik <span className="font-semibold text-slate-700">Tambah Aturan Re-Rayon</span> untuk mengatur perpindahan wilayah agar analisa AI & audit kelengkapan tetap akurat.
+                    Belum ada aturan re-rayon tersimpan. Pindah ke tab <span className="font-semibold text-slate-700">Input</span> untuk menambahkan aturan baru.
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -2034,13 +2043,22 @@ export default function ManajemenData({
 
                         <div className="flex items-center justify-between border-t border-slate-200/70 pt-2.5 text-[11px] text-slate-400">
                           <span>Oleh: {rule.created_by || 'admin'}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteTransition(rule.id)}
-                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold text-rose-600 transition hover:bg-rose-50"
-                          >
-                            <Trash2 size={13} /> Hapus
-                          </button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => startEditTransition(rule)}
+                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold text-[#204473] transition hover:bg-[#204473]/10"
+                            >
+                              <Pencil size={13} /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTransition(rule.id)}
+                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold text-rose-600 transition hover:bg-rose-50"
+                            >
+                              <Trash2 size={13} /> Hapus
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -2050,21 +2068,23 @@ export default function ManajemenData({
             </div>
           )}
 
-          {rrModalOpen && createPortal(
-            <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-900/20 p-0 backdrop-blur-xs sm:items-center sm:p-4">
-              <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-slate-200/90 bg-white shadow-lg shadow-slate-900/10 sm:rounded-2xl">
-                <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
-                  <div>
-                    <div className="font-bold text-slate-900">Tambah Aturan Re-Rayon Wilayah</div>
-                    <div className="text-[11px] text-slate-500">Tap nama provinsi untuk memilih (nyaman di HP & desktop)</div>
-                  </div>
-                  <button type="button" onClick={() => setRrModalOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
-                    <X size={18} />
-                  </button>
+          {canManageReRayon && mode === 'CLOSING' && (
+            <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+              <div className="border-b border-slate-100 px-5 py-4">
+                <div className="text-sm font-bold text-slate-900">
+                  {editingRuleId ? 'Edit Aturan Re-Rayon Wilayah' : 'Tambah Aturan Re-Rayon Wilayah'}
                 </div>
+                <div className="mt-0.5 text-xs text-slate-500">Tap nama provinsi untuk memilih (nyaman di HP &amp; desktop)</div>
+              </div>
 
-                <form onSubmit={handleCreateTransition} className="flex min-h-0 flex-1 flex-col">
-                  <div className="space-y-4 overflow-y-auto p-5">
+              <form onSubmit={handleCreateTransition} className="flex flex-col">
+                <div className="space-y-4 p-5">
+                  {rrError && (
+                    <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+                      <AlertCircle size={15} className="mt-0.5 shrink-0" />
+                      <span>{rrError}</span>
+                    </div>
+                  )}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <label className="block text-xs font-semibold text-slate-600">
                         Bulan Efektif Re-Rayon
@@ -2185,18 +2205,16 @@ export default function ManajemenData({
                     </label>
                   </div>
 
-                  <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 bg-white px-5 py-3.5">
-                    <button type="button" onClick={() => setRrModalOpen(false)} disabled={rrSaving} className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-600">
-                      Batal
+                  <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5">
+                    <button type="button" onClick={() => { setEditingRuleId(null); setMode('DAFTAR') }} disabled={rrSaving} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                      Kembali ke Data
                     </button>
-                    <button type="submit" disabled={rrSaving} className="inline-flex items-center gap-2 rounded-lg bg-[#204473] px-5 py-2 text-sm font-semibold text-white hover:bg-[#19365c]">
-                      {rrSaving && <LoaderCircle size={15} className="animate-spin" />} Simpan Aturan
+                    <button type="submit" disabled={rrSaving} className="inline-flex items-center gap-2 rounded-xl bg-[#204473] px-5 py-2 text-xs font-bold text-white hover:bg-[#19365c] disabled:opacity-50">
+                      {rrSaving && <LoaderCircle size={14} className="animate-spin" />} Simpan Aturan
                     </button>
                   </div>
                 </form>
-              </div>
-            </div>,
-            document.body
+            </div>
           )}
 
         </section>

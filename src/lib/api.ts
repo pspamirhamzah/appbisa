@@ -852,6 +852,21 @@ export async function createRegionTransition(
   });
 }
 
+export async function updateRegionTransition(
+  id: string,
+  data: CreateRegionTransitionInput
+): Promise<ApiResponse<RegionTransitionRule>> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse<RegionTransitionRule>>('/api/admin/region-transitions/update', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify({ id, ...data }),
+  });
+}
+
 export async function deleteRegionTransition(id: string): Promise<ApiResponse> {
   const csrfToken = await getCsrfToken();
   return request<ApiResponse>('/api/admin/region-transitions/delete', {

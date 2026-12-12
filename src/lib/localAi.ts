@@ -279,6 +279,32 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     })
   }
 
+  // Domain Knowledge Handler: Aturan Alokasi Subsidi (bukan Target)
+  const asksSubsidiRule =
+    /\b(subsidi|alokasi)\b/.test(qCreatorNorm) &&
+    /\b(tidak ada target|tanpa target|bukan target|bedanya|dibayar|melebihi|lebih dari alokasi|aturan|ketentuan|prinsip|kenapa tidak|kenapa alokasi)\b/.test(
+      qCreatorNorm,
+    ) &&
+    !matchedRegion &&
+    !intent.isRanking &&
+    !intent.isStock &&
+    !intent.isDist &&
+    !intent.isLini1 &&
+    !intent.isHarga
+  if (asksSubsidiRule) {
+    return withCtx({
+      headline:
+        'Untuk sektor Subsidi tidak ada istilah Target — yang berlaku adalah Alokasi (pagu batas maksimal dari pemerintah).',
+      bullets: [
+        '**Batas Maksimal Pemerintah:** Alokasi merupakan kuota/batasan penyaluran yang ditetapkan oleh pemerintah.',
+        '**Konsekuensi Kelebihan Penyaluran:** Jika penyaluran melebihi alokasi yang diberikan, kelebihannya **tidak dibayar oleh pemerintah**.',
+        '**Peran Produsen:** Produsen pupuk hanya menyalurkan pupuk bersubsidi **sesuai dengan alokasi** yang telah ditetapkan pemerintah (bukan mengejar target di atas pagu).',
+      ],
+      sources: ['Aturan Penyaluran Pupuk Bersubsidi'],
+      followUps: ['Ringkasan eksekutif', 'Cek stok di bawah safety', 'Produk subsidi apa saja di Jambi?'],
+    })
+  }
+
   const {
     isStock,
     isDist,
@@ -762,7 +788,128 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     })
   }
 
-  if (isCompare && (yearsMentioned.length >= 2 || matchedRegions.length >= 2 || yearsMentioned.length === 1)) {
+  const compareMonthTokens = (() => {
+    const mAliases: Array<[RegExp, number]> = [
+      [/\b(januari|jan)\b/, 0],
+      [/\b(februari|feb)\b/, 1],
+      [/\b(maret|mar)\b/, 2],
+      [/\b(april|apr)\b/, 3],
+      [/\b(mei|may)\b/, 4],
+      [/\b(juni|jun)\b/, 5],
+      [/\b(juli|jul)\b/, 6],
+      [/\b(agustus|agu|agt|aug)\b/, 7],
+      [/\b(september|sep|sept)\b/, 8],
+      [/\b(oktober|okt|oct)\b/, 9],
+      [/\b(november|nov)\b/, 10],
+      [/\b(desember|des|dec)\b/, 11],
+    ]
+    const qCmpLow = normalizeAiText(rawQuestion)
+    const found: Array<{ idx: number; pos: number }> = []
+    for (const [re, idx] of mAliases) {
+      const m = re.exec(qCmpLow)
+      if (m) found.push({ idx, pos: m.index })
+    }
+    found.sort((a, b) => a.pos - b.pos)
+    const uniq: number[] = []
+    for (const f of found) {
+      if (!uniq.includes(f.idx)) uniq.push(f.idx)
+    }
+    return uniq
+  })()
+
+  if (isCompare && compareMonthTokens.length >= 2 && matchedRegions.length < 2 && yearsMentioned.length <= 1) {
+    const mA = compareMonthTokens[0]
+    const mB = compareMonthTokens[1]
+    const mALabel = `${MONTHS[mA]} ${qYear}`
+    const mBLabel = `${MONTHS[mB]} ${qYear}`
+    const isKorpMC = Boolean(matchedSector?.name.toLowerCase().includes('korporasi'))
+    const includeKorpMC = !isKorpMC && !matchedSector && !matchedRegion
+    const srcMC = isKorpMC ? korporasiData : includeKorpMC ? [...salesData, ...korporasiData] : salesData
+    const spMapMC = new Map<string, { secName: string; prodName: string; aA: number; rA: number; aB: number; rB: number }>()
+    for (const row of srcMC) {
+      if (qYear && yearOf(row.PERIODE) !== qYear) continue
+      const mIdx = monthOf(row.PERIODE)
+      if (mIdx !== mA && mIdx !== mB) continue
+      const wid = txt(row.WILAYAH_ID)
+      if (matchedRegion && wid !== matchedRegion.id) continue
+      if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(row.PRODUK_ID))) continue
+      if (!isKorpMC && matchedSector && txt(row.SEKTOR_ID) !== matchedSector.id) continue
+      const isKorpRow = isKorpMC || (!wid && Boolean(txt(row.PASAR)))
+      if (!includeKorpMC && !isKorpMC && isKorpRow) continue
+      const secId = isKorpRow ? 'KORPORASI' : txt(row.SEKTOR_ID)
+      const secLabel = isKorpRow ? 'Korporasi' : sectorName(secId)
+      const pid = txt(row.PRODUK_ID)
+      const spKey = `${secId}|${pid}`
+      const cur = spMapMC.get(spKey) || { secName: secLabel, prodName: productName(pid), aA: 0, rA: 0, aB: 0, rB: 0 }
+      const j = txt(row.JENIS_DATA).toUpperCase()
+      const v = num(row.TONASE)
+      if (mIdx === mA) {
+        if (j === 'ALOKASI') cur.aA += v
+        else if (j === 'REALISASI') cur.rA += v
+      } else {
+        if (j === 'ALOKASI') cur.aB += v
+        else if (j === 'REALISASI') cur.rB += v
+      }
+      spMapMC.set(spKey, cur)
+    }
+    const SECTOR_ORDER_MC = ['subsidi', 'ritel', 'korporasi']
+    const sectorRankMC = (name: string) => {
+      const idx = SECTOR_ORDER_MC.indexOf(name.trim().toLowerCase())
+      return idx >= 0 ? idx : 99
+    }
+    const pairsMC = [...spMapMC.values()].filter((p) => p.aA > 0 || p.rA > 0 || p.aB > 0 || p.rB > 0)
+    const secGroupsMC = new Map<string, typeof pairsMC>()
+    for (const item of pairsMC) {
+      const sLabel = toTitle(item.secName)
+      const arr = secGroupsMC.get(sLabel) || []
+      arr.push(item)
+      secGroupsMC.set(sLabel, arr)
+    }
+    const sortedSecsMC = [...secGroupsMC.entries()].sort(
+      ([a], [b]) => sectorRankMC(a) - sectorRankMC(b) || a.localeCompare(b),
+    )
+    const mcSectorCards = sortedSecsMC.map(([secLabel, items]) => ({
+      sector: secLabel,
+      products: items
+        .sort((a, b) => b.aA + b.aB - (a.aA + a.aB))
+        .map((p) => {
+          const diff = p.rB - p.rA
+          const pctDiff = p.rA > 0 ? (diff / p.rA) * 100 : 0
+          return {
+            name: toTitle(p.prodName),
+            metrics: [
+              { label: mALabel, value: `${fmt(p.rA)} ton` },
+              { label: mBLabel, value: `${fmt(p.rB)} ton` },
+              { label: 'Selisih', value: `${diff >= 0 ? '+' : ''}${fmt(diff)} ton` },
+              { label: 'Perubahan', value: `${pctDiff >= 0 ? '+' : ''}${pctDiff.toFixed(1)}%` },
+            ],
+          }
+        }),
+    }))
+    const mcBullets: string[] = []
+    for (const [secLabel, items] of sortedSecsMC) {
+      for (const p of items.sort((a, b) => b.aA + b.aB - (a.aA + a.aB))) {
+        const diff = p.rB - p.rA
+        const pctDiff = p.rA > 0 ? (diff / p.rA) * 100 : 0
+        mcBullets.push(
+          `**${secLabel} — ${toTitle(p.prodName)}:** ${mALabel} ${fmt(p.rA)} ton → ${mBLabel} ${fmt(p.rB)} ton · Selisih ${diff >= 0 ? '+' : ''}${fmt(diff)} ton (${pctDiff >= 0 ? '+' : ''}${pctDiff.toFixed(1)}%).`,
+        )
+      }
+    }
+    return withCtx({
+      headline:
+        mcSectorCards.length > 0
+          ? `Perbandingan realisasi ${mALabel} vs ${mBLabel}${scopeLabel ? ` (${scopeLabel})` : ''}:`
+          : `Belum ada data perbandingan untuk ${mALabel} vs ${mBLabel}.`,
+      sectorCards: mcSectorCards.length > 0 ? mcSectorCards : undefined,
+      bullets: mcBullets,
+      notes: scoredNotes,
+      sources: [`${isKorpMC ? 'Korporasi' : 'Penjualan'} ${qYear}`],
+      followUps: ['Saran agar realisasi tercapai', 'Ringkasan eksekutif'],
+    })
+  }
+
+    if (isCompare && (yearsMentioned.length >= 2 || matchedRegions.length >= 2 || yearsMentioned.length === 1)) {
     const isKorpCmp = Boolean(matchedSector?.name.toLowerCase().includes('korporasi'))
     const includeKorpCmp = !isKorpCmp && !matchedSector && !matchedRegion && matchedRegions.length < 2
     const srcSales = isKorpCmp
@@ -1207,6 +1354,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ? ((num(latestHarga.HARGA) - num(prevHarga.HARGA)) / num(prevHarga.HARGA)) * 100
         : null
 
+    const isSubsidiAdvScope = Boolean(matchedSector && isSubsidiSec(matchedSector.id, matchedSector.name))
     const bullets: string[] = []
     if (showAdvSectorCards && trendDiag.orderedSectors.length > 0) {
       const momParts = trendDiag.orderedSectors
@@ -1235,21 +1383,38 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
       if (trendDiag.orderedSectors.length > 1 && !matchedSector) {
         bullets.push(
-          `**Kontribusi per Sektor:** ${trendDiag.orderedSectors.map((s) => `${toTitle(s.name)} ${fmtPct(s.pct)}`).join(' · ')}${trendDiag.worstSectorName ? ` — tekanan capaian terbesar di sektor ${toTitle(trendDiag.worstSectorName)}` : ''}.`,
+          `**Kontribusi per Sektor:** ${trendDiag.orderedSectors.map((s) => `${toTitle(s.name)} ${fmtPct(s.pct)}`).join(' · ')}${trendDiag.worstSectorName ? ` — tekanan serapan terbesar di sektor ${toTitle(trendDiag.worstSectorName)}` : ''}.`,
         )
       }
 
+      const hasSubsidiInMix = trendDiag.orderedSectors.some((s) => isSubsidiSec('', s.name))
       const secTargets = trendDiag.orderedSectors
         .map((s) => {
           const sSisa = Math.max(0, s.alok - s.real)
-          if (sSisa <= 0) return `${toTitle(s.name)} tercapai (${fmtPct(s.pct)})`
+          const isSubSecItem = isSubsidiSec('', s.name)
+          if (sSisa <= 0) {
+            return isSubSecItem
+              ? `${toTitle(s.name)} alokasi terserap penuh (${fmtPct(s.pct)})`
+              : `${toTitle(s.name)} tercapai (${fmtPct(s.pct)})`
+          }
+          if (isSubSecItem) {
+            return remainingMonths <= 1
+              ? `${toTitle(s.name)} sisa alokasi ${fmt(sSisa)} ton`
+              : `${toTitle(s.name)} maks ±${fmt(sSisa / remainingMonths)} ton/bln (sisa alokasi ${fmt(sSisa)} ton)`
+          }
           return remainingMonths <= 1
             ? `${toTitle(s.name)} sisa ${fmt(sSisa)} ton`
             : `${toTitle(s.name)} ±${fmt(sSisa / remainingMonths)} ton/bln (sisa ${fmt(sSisa)} ton)`
         })
       if (secTargets.length > 0) {
+        const paceLabel = hasSubsidiInMix ? 'Sisa Alokasi & Ritme Penyaluran' : 'Target Kecepatan'
         bullets.push(
-          `**Target Kecepatan${remainingMonths <= 1 ? ` (bulan terakhir ${qYear})` : ` (sisa ${remainingMonths} bln efektif ${qYear})`}:** ${secTargets.join(' · ')}.`,
+          `**${paceLabel}${remainingMonths <= 1 ? ` (bulan terakhir ${qYear})` : ` (sisa ${remainingMonths} bln efektif ${qYear})`}:** ${secTargets.join(' · ')}.`,
+        )
+      }
+      if (hasSubsidiInMix) {
+        bullets.push(
+          '**Catatan Sektor Subsidi:** Subsidi tidak mengenal target; alokasi adalah batas maksimal pemerintah (kelebihan penyaluran tidak dibayar pemerintah), sehingga penyaluran hanya mengikuti pagu alokasi.',
         )
       }
     } else {
@@ -1265,7 +1430,23 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           `**Perbandingan YoY (vs ${trendDiag.yoyPrevYear} periode sama):** Realisasi ${trendDiag.yoyDeltaTon >= 0 ? 'naik' : 'turun'} ${sign}${fmt(trendDiag.yoyDeltaTon)} ton (${sign}${fmtPct(trendDiag.yoyDeltaPct)}).`,
         )
       }
-      if (sisa > 0) {
+      if (isSubsidiAdvScope) {
+        if (sisa > 0) {
+          if (remainingMonths <= 1) {
+            bullets.push(
+              `**Sisa Alokasi & Ritme Penyaluran:** Sisa alokasi ${fmt(sisa)} ton pada bulan terakhir ${qYear} — salurkan sesuai batas alokasi pemerintah (kelebihan penyaluran tidak dibayar pemerintah).`,
+            )
+          } else {
+            bullets.push(
+              `**Sisa Alokasi & Ritme Penyaluran:** Sisa alokasi ${fmt(sisa)} ton atau rata-rata maks ±${fmt(targetPerMonth)} ton/bulan (sisa ${remainingMonths} bulan efektif di ${qYear}) — ikuti batas alokasi pemerintah.`,
+            )
+          }
+        } else if (totalAlok > 0) {
+          bullets.push(
+            `**Batas Alokasi Terpenuhi:** Penyaluran mencapai ${fmtPct(pct)} dari pagu alokasi. Jaga ketertiban penyaluran agar tidak melampaui alokasi pemerintah karena kelebihannya tidak dibayar.`,
+          )
+        }
+      } else if (sisa > 0) {
         if (remainingMonths <= 1) {
           bullets.push(
             `**Target Kecepatan:** Sisa alokasi ${fmt(sisa)} ton perlu dituntaskan pada bulan terakhir ${qYear}.`,
@@ -1327,7 +1508,48 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       }
     }
 
-    if (latestHarga) {
+    // Peringatan Dini Over-Alokasi Subsidi (>= 95% atau > 100%)
+    if (!matchedSector || isSubsidiAdvScope) {
+      const subProvMap = new Map<string, { name: string; alok: number; real: number }>()
+      for (const r of sourceSalesAdv) {
+        if (qYear && yearOf(r.PERIODE) !== qYear) continue
+        if (!matchesMonth(r.PERIODE)) continue
+        const wid = txt(r.WILAYAH_ID)
+        if (!wid) continue
+        if (matchedRegion && wid !== matchedRegion.id) continue
+        if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) continue
+        if (!isSubsidiSec(txt(r.SEKTOR_ID), sectorName(r.SEKTOR_ID))) continue
+        const cur = subProvMap.get(wid) || { name: regionName(wid), alok: 0, real: 0 }
+        const j = txt(r.JENIS_DATA).toUpperCase()
+        if (j === 'ALOKASI') cur.alok += num(r.TONASE)
+        else if (j === 'REALISASI') cur.real += num(r.TONASE)
+        subProvMap.set(wid, cur)
+      }
+      const overProvs = [...subProvMap.values()]
+        .filter((w) => w.alok > 0 && w.real > w.alok)
+        .sort((a, b) => b.real / b.alok - a.real / a.alok)
+      const nearLimitProvs = [...subProvMap.values()]
+        .filter((w) => w.alok > 0 && w.real <= w.alok && w.real / w.alok >= 0.95)
+        .sort((a, b) => b.real / b.alok - a.real / a.alok)
+      if (overProvs.length > 0) {
+        bullets.push(
+          `**Peringatan Over-Alokasi Subsidi (>100%):** ${overProvs
+            .slice(0, 3)
+            .map((w) => `${toTitle(w.name)} (${fmtPct((w.real / w.alok) * 100)} · +${fmt(w.real - w.alok)} ton)`)
+            .join(', ')} — kelebihan penyaluran tidak dibayar pemerintah, kendalikan agar tidak melebihi pagu.`,
+        )
+      }
+      if (nearLimitProvs.length > 0) {
+        bullets.push(
+          `**Mendekati Batas Alokasi Subsidi (≥95%):** ${nearLimitProvs
+            .slice(0, 3)
+            .map((w) => `${toTitle(w.name)} (${fmtPct((w.real / w.alok) * 100)} · sisa ${fmt(w.alok - w.real)} ton)`)
+            .join(', ')} — pantau ketat penyaluran agar tidak melampaui alokasi.`,
+        )
+      }
+    }
+
+    if (latestHarga && !isSubsidiAdvScope) {
       const pasar = txt(latestHarga.PASAR) || 'Pasar Global'
       const hVal = fmt(num(latestHarga.HARGA))
       const scopeSubject = matchedRegion ? 'wilayah ini' : 'secara nasional'
@@ -1349,7 +1571,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     if (lini1ProdAdv > 0 || totalDistAdv > 0) {
       const coverNote =
         sisa > 0 && stokAktual + lini1ProdAdv >= sisa
-          ? 'kapasitas produksi + stok mencukupi menutup sisa target'
+          ? 'kapasitas produksi + stok mencukupi memenuhi sisa alokasi'
           : sisa > 0
             ? 'perlu penguatan pasokan Lini 1 & percepatan rotasi stok'
             : 'pasokan terjaga'
@@ -1386,7 +1608,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       ...(stokSafety > 0 ? [`Stok ${qYear}`] : []),
       ...(lini1ProdAdv > 0 ? [`Lini 1 ${qYear}`] : []),
       ...(totalDistAdv > 0 ? [`Distribusi ${qYear}`] : []),
-      ...(latestHarga ? [`Harga Global ${qYear}`] : []),
+      ...(latestHarga && !isSubsidiAdvScope ? [`Harga Global ${qYear}`] : []),
       ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : []),
     ]
 
@@ -1394,17 +1616,24 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       headline:
         filteredSalesAdv.length > 0
           ? showAdvSectorCards
-            ? `${isCausal && !isAdviceOnly ? 'Analisis Penyebab & Strategi' : 'Rekomendasi Strategi Pencapaian'} Realisasi ${scopeLabel || qYear} (rincian per sektor & produk):`
-            : `${isCausal && !isAdviceOnly ? 'Analisis Penyebab & Strategi' : 'Rekomendasi Strategi Pencapaian'} Realisasi ${scopeLabel || qYear} (Capaian saat ini ${fmtPct(pct)} · ${fmt(totalReal)} dari ${fmt(totalAlok)} ton):`
+            ? `${isCausal && !isAdviceOnly ? 'Analisis Penyebab & Strategi' : isSubsidiAdvScope ? 'Rekomendasi Optimalisasi Penyaluran Alokasi' : 'Rekomendasi Strategi Pencapaian'} ${isSubsidiAdvScope ? '' : 'Realisasi '}${scopeLabel || qYear} (rincian per sektor & produk):`
+            : `${isCausal && !isAdviceOnly ? 'Analisis Penyebab & Strategi' : isSubsidiAdvScope ? 'Rekomendasi Optimalisasi Penyaluran Alokasi' : 'Rekomendasi Strategi Pencapaian'} ${isSubsidiAdvScope ? '' : 'Realisasi '}${scopeLabel || qYear} (${isSubsidiAdvScope ? 'Serapan' : 'Capaian'} saat ini ${fmtPct(pct)} · ${fmt(totalReal)} dari ${fmt(totalAlok)} ton):`
           : `Belum ada data penjualan untuk menyusun saran pada ${scopeLabel || qYear}.`,
       metrics:
         filteredSalesAdv.length > 0 && !showAdvSectorCards
-          ? [
-              { label: 'Capaian Saat Ini', value: fmtPct(pct) },
-              { label: 'Sisa Target', value: `${fmt(sisa)} ton` },
-              { label: 'Target / Bulan', value: `±${fmt(targetPerMonth)} ton` },
-              { label: 'Stok Aktual', value: `${fmt(stokAktual)} ton` },
-            ]
+          ? isSubsidiAdvScope
+            ? [
+                { label: 'Serapan Alokasi', value: fmtPct(pct) },
+                { label: 'Sisa Alokasi', value: `${fmt(sisa)} ton` },
+                { label: 'Pagu / Bulan', value: `±${fmt(targetPerMonth)} ton` },
+                { label: 'Stok Aktual', value: `${fmt(stokAktual)} ton` },
+              ]
+            : [
+                { label: 'Capaian Saat Ini', value: fmtPct(pct) },
+                { label: 'Sisa Target', value: `${fmt(sisa)} ton` },
+                { label: 'Target / Bulan', value: `±${fmt(targetPerMonth)} ton` },
+                { label: 'Stok Aktual', value: `${fmt(stokAktual)} ton` },
+              ]
           : undefined,
       sectorCards: advSectorCards,
       bullets,
@@ -2002,8 +2231,19 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       .filter((sp) => sp.alok > 0 || sp.real > 0)
       .sort((a, b) => sectorRankSales(a.sectorName) - sectorRankSales(b.sectorName) || b.alok - a.alok)
 
+    const qSalesNorm = normalizeAiText(rawQuestion)
+    const asksProductList =
+      /\b(produk|pupuk|komoditas|jenis)\b.*\b(apa saja|apa aja|mana saja|daftar|list|tersedia|disalurkan|ada di)\b|\b(apa saja|apa aja)\b.*\b(produk|pupuk|komoditas)\b/.test(
+        qSalesNorm,
+      )
+    const asksRegionList =
+      /\b(wilayah|provinsi|daerah|mana saja|dimana saja|di mana saja)\b/.test(qSalesNorm) &&
+      /\b(apa saja|apa aja|mana saja|dimana saja|di mana saja|daftar|list|disalurkan|terima|dapat|cakupan)\b/.test(
+        qSalesNorm,
+      ) &&
+      !matchedRegion
     const showPerSectorProductCards =
-      filteredSales.length > 0 && (sectorProdList.length > 1 || (!matchedSector && !matchedProduct))
+      filteredSales.length > 0 && (asksProductList || sectorProdList.length > 1 || (!matchedSector && !matchedProduct))
 
     const sectorMapSales = new Map<string, typeof sectorProdList>()
     for (const sp of sectorProdList) {
@@ -2040,6 +2280,29 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       : undefined
 
     const detailBullets: string[] = []
+    if (asksProductList && matchedRegion && !matchedProduct) {
+      const natSecProds = new Map<string, { prodName: string; regions: Set<string> }>()
+      for (const r of sourceSales) {
+        if (!period.matchesPeriod(r.PERIODE)) continue
+        const wid = txt(r.WILAYAH_ID)
+        if (!wid) continue
+        if (!isKorp && matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) continue
+        if (num(r.TONASE) <= 0) continue
+        const pid = txt(r.PRODUK_ID)
+        if (!pid) continue
+        const cur = natSecProds.get(pid) || { prodName: productName(pid), regions: new Set<string>() }
+        cur.regions.add(regionName(wid))
+        natSecProds.set(pid, cur)
+      }
+      const presentProdNames = new Set(prodList.map((p) => p.name.toUpperCase()))
+      const absentProds = [...natSecProds.values()].filter((np) => !presentProdNames.has(np.prodName.toUpperCase()))
+      for (const ap of absentProds) {
+        const regList = [...ap.regions].map(toTitle).sort()
+        detailBullets.push(
+          `**Cakupan ${toTitle(ap.prodName)}${matchedSector ? ` ${toTitle(matchedSector.name)}` : ''}:** Tidak disalurkan di ${toTitle(matchedRegion.name)}; berdasarkan data ${qYear}, penyalurannya hanya di **${regList.join(', ')}**.`,
+        )
+      }
+    }
     if (showPerSectorProductCards) {
       const zeroRealPairs = sectorProdList.filter((sp) => sp.alok > 0 && sp.real === 0)
       if (zeroRealPairs.length > 0) {
@@ -2174,8 +2437,31 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       : null
     const isSisaAlokasiOnly = filteredSales.length > 0 && totalAlok === 0 && totalReal > 0
 
-    if (filteredSales.length === 0 && regionTransCheck && regionTransCheck.reason) {
-      detailBullets.push(`**Status Wilayah:** ${toTitle(matchedRegion!.name)} ${regionTransCheck.reason}.`)
+    if (asksRegionList && byProv.size > 0) {
+      const allActiveProvs = [...byProv.values()]
+        .filter((w) => w.alok > 0 || w.real > 0)
+        .sort((a, b) => b.alok - a.alok || b.real - a.real)
+      if (allActiveProvs.length > 0) {
+        detailBullets.push(`**Daftar Wilayah Penyaluran (${allActiveProvs.length} wilayah):**`)
+        for (const w of allActiveProvs) {
+          const wPct = w.alok > 0 ? (w.real / w.alok) * 100 : 0
+          detailBullets.push(`  - ${toTitle(w.name)}: Realisasi ${fmt(w.real)} / Alokasi ${fmt(w.alok)} ton (${fmtPct(wPct)})`)
+        }
+      }
+    }
+    if (matchedSector && isSubsidiSec(matchedSector.id, matchedSector.name) && byProv.size > 0) {
+      const overSub = [...byProv.values()].filter((w) => w.alok > 0 && w.real > w.alok)
+      if (overSub.length > 0) {
+        detailBullets.push(
+          `**Peringatan Over-Alokasi Subsidi:** ${overSub
+            .slice(0, 3)
+            .map((w) => `${toTitle(w.name)} (${fmtPct((w.real / w.alok) * 100)} · +${fmt(w.real - w.alok)} ton)`)
+            .join(', ')} melampaui pagu alokasi pemerintah (kelebihannya tidak dibayar pemerintah).`,
+        )
+      }
+    }
+    if (regionTransCheck && regionTransCheck.reason && (filteredSales.length === 0 || regionTransCheck.status !== 'normal')) {
+      detailBullets.push(`**Status Re-Rayon Wilayah:** ${toTitle(matchedRegion!.name)} ${regionTransCheck.reason}.`)
     }
     if (isSisaAlokasiOnly) {
       detailBullets.push(`**Catatan Transisi:** Pada ${scopeLabel || qYear} tercatat penyaluran sisa alokasi sebesar ${fmt(totalReal)} ton (tanpa alokasi baru di bulan ini).`)
@@ -2192,15 +2478,20 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
 
 
+    const singleProdSuffix = !matchedProduct && prodList.length === 1 ? ` (${toTitle(prodList[0].name)})` : ''
     const headline =
       filteredSales.length > 0
-        ? isRanking && !matchedRegion
-          ? `Peringkat ${isLowest ? 'capaian terendah' : 'capaian tertinggi'} ${scopeLabel || qYear}${showPerSectorProductCards ? ' (rincian per sektor & produk)' : ''}:`
-          : showPerSectorProductCards
-            ? `Rincian ${scopeLabel || `Alokasi & Realisasi ${qYear}`} per sektor & produk:`
-            : isSisaAlokasiOnly
-              ? `${scopeLabel || `Penjualan ${qYear}`}: Realisasi penyaluran tercatat ${fmt(totalReal)} ton (penyaluran sisa alokasi).`
-              : `${scopeLabel || `Penjualan ${qYear}`}: Alokasi tercatat ${fmt(totalAlok)} ton dengan Realisasi ${fmt(totalReal)} ton (${fmtPct(pct)}).`
+        ? asksProductList
+          ? `Produk ${matchedSector ? `${toTitle(matchedSector.name)} ` : ''}${matchedRegion ? `di ${toTitle(matchedRegion.name)} ` : ''}(${qYear}) berdasarkan data penyaluran: ${prodList.map((p) => toTitle(p.name)).join(', ')} (${prodList.length} produk):`
+          : asksRegionList && byProv.size > 0
+            ? `Wilayah penyaluran ${scopeLabel || qYear} berdasarkan data (${byProv.size} wilayah): ${[...byProv.values()].sort((a, b) => b.alok - a.alok).slice(0, 5).map((w) => toTitle(w.name)).join(', ')}${byProv.size > 5 ? ', dll.' : ''}:`
+          : isRanking && !matchedRegion
+            ? `Peringkat ${isLowest ? 'capaian terendah' : 'capaian tertinggi'} ${scopeLabel || qYear}${showPerSectorProductCards ? ' (rincian per sektor & produk)' : ''}:`
+            : showPerSectorProductCards
+              ? `Rincian ${scopeLabel || `Alokasi & Realisasi ${qYear}`} per sektor & produk:`
+              : isSisaAlokasiOnly
+                ? `${scopeLabel || `Penjualan ${qYear}`}${singleProdSuffix}: Realisasi penyaluran tercatat ${fmt(totalReal)} ton (penyaluran sisa alokasi).`
+                : `${scopeLabel || `Penjualan ${qYear}`}${singleProdSuffix}: Alokasi tercatat ${fmt(totalAlok)} ton dengan Realisasi ${fmt(totalReal)} ton (${fmtPct(pct)}).`
         : regionTransCheck && regionTransCheck.reason
           ? `Tidak ada data penyaluran untuk ${scopeLabel || qYear} karena ${toTitle(matchedRegion!.name)} ${regionTransCheck.reason}.`
           : `Belum ada angka penjualan/alokasi untuk ${scopeLabel || qYear}.`

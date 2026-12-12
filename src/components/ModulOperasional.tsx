@@ -3612,13 +3612,11 @@ export default function ModulOperasional({
                         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                             <div className="mb-4 flex items-start justify-between gap-3 sm:items-center">
                                 <div>
-                                    <h2 className="text-sm font-bold text-slate-800">Perbandingan Harga per Pasar</h2>
+                                    <h2 className="text-sm font-bold text-slate-800">Harga per Pasar</h2>
                                     <p className="mt-0.5 text-xs text-slate-400">Posisi harga bulan terakhir (USD/ton) · {periodSubLabel}</p>
                                 </div>
 
-                                <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#25A6D9]/15 p-2 text-[#204473]">
-                                    <Activity size={18} />
-                                </div>
+                                <Activity size={18} className={`shrink-0 ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`} />
                             </div>
 
                             {horizontalChartOption ? (
@@ -3642,7 +3640,7 @@ export default function ModulOperasional({
             {modul === 'Informasi' ? (
                 <div className="space-y-4 sm:space-y-5">
                     {/* Tab Switcher: Tanya AI | Catatan Insight */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2">
                         <SlidingTabPill<'CHAT' | 'NOTES'>
                             activeId={aiTab}
                             onSelect={setAiTab}
@@ -3652,20 +3650,26 @@ export default function ModulOperasional({
                                 ['NOTES', 'Catatan'],
                             ]}
                         />
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-2">
                             {aiTab === 'NOTES' && canAddNote && (
                                 <button
                                     type="button"
                                     onClick={openAddNoteModal}
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#19365c] active:scale-[0.99]"
+                                    title="Tambah Catatan"
+                                    aria-label="Tambah Catatan"
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] p-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#19365c] active:scale-[0.99] sm:px-3.5 sm:py-2"
                                 >
-                                    <Plus size={14} /> Tambah Catatan
+                                    <Plus size={15} className="sm:h-3.5 sm:w-3.5" />
+                                    <span className="hidden sm:inline">Tambah Catatan</span>
                                 </button>
                             )}
-                            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs">
-                                <span className="h-2 w-2 rounded-full bg-[#25A6D9]" />
-                                100% Lokal · Data Aman di Browser
-                            </span>
+                            {aiTab === 'CHAT' && (
+                                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs sm:px-3">
+                                    <span className="h-2 w-2 rounded-full bg-[#25A6D9]" />
+                                    <span>100% Lokal</span>
+                                    <span className="hidden sm:inline"> · Data Aman di Browser</span>
+                                </span>
+                            )}
                         </div>
                     </div>
 

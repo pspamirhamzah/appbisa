@@ -778,6 +778,20 @@ function App() {
   const [logoutLoading, setLogoutLoading] = useState(false)
 
   const [activePage, setActivePage] = useState('Dashboard')
+  const [settingsTab, setSettingsTab] = useState<'TEMA' | 'AKUN'>('TEMA')
+  const settingsTabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const [settingsTabIndicator, setSettingsTabIndicator] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  })
+
+  useLayoutEffect(() => {
+    if (activePage !== 'Pengaturan') return
+    const btn = settingsTabBtnRefs.current[settingsTab]
+    if (!btn) return
+    setSettingsTabIndicator({ left: btn.offsetLeft, width: btn.offsetWidth, ready: true })
+  }, [activePage, settingsTab])
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const sidebarNavRef = useRef<HTMLElement | null>(null)
   const sidebarBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
@@ -3111,7 +3125,36 @@ async function loadDashboardData() {
               </div>
             )
           ) : activePage === 'Pengaturan' ? (
-            <div className="space-y-6">
+            <div className="space-y-5">
+              {(user.username?.toLowerCase() === 'admin' || user.is_super_admin === true) && (
+                <div className="relative inline-flex rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-xs">
+                  {settingsTabIndicator.ready && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1 bottom-1 rounded-full bg-[#204473] shadow-xs transition-all duration-300 ease-out"
+                      style={{ left: settingsTabIndicator.left, width: settingsTabIndicator.width }}
+                    />
+                  )}
+                  {([
+                    ['TEMA', 'Tema'],
+                    ['AKUN', 'Akun'],
+                  ] as const).map(([id, label]) => (
+                    <button
+                      key={id}
+                      ref={(el) => { settingsTabBtnRefs.current[id] = el }}
+                      type="button"
+                      onClick={() => setSettingsTab(id)}
+                      className={`relative z-10 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors duration-200 ${
+                        settingsTab === id ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {(settingsTab === 'TEMA' || !(user.username?.toLowerCase() === 'admin' || user.is_super_admin === true)) && (
               <section className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6">
                 <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
                   <div>
@@ -3464,8 +3507,9 @@ async function loadDashboardData() {
                   </div>
                 </div>
               </section>
+              )}
 
-              {(user.username?.toLowerCase() === 'admin' || user.is_super_admin === true) && (
+              {settingsTab === 'AKUN' && (user.username?.toLowerCase() === 'admin' || user.is_super_admin === true) && (
                 <Pengaturan
                   currentUserId={user.id}
                   isSuperAdmin={user.username?.toLowerCase() === 'admin' || user.is_super_admin === true}
