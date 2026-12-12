@@ -48,6 +48,7 @@ import {
   getRegionTransitions,
   createRegionTransition,
   deleteRegionTransition,
+  createInfoAI,
   type DataRecord,
   type DataTabPermission,
   type RegionTransitionRule,
@@ -422,6 +423,16 @@ export default function ManajemenData({
   const [editingRow, setEditingRow] = useState<DataRecord | null>(null)
   const [editForm, setEditForm] = useState<Record<string, string>>({})
   const [editSaving, setEditSaving] = useState(false)
+  const [closingRevisiChecked, setClosingRevisiChecked] = useState(false)
+  const [closingRevisiNote, setClosingRevisiNote] = useState('')
+  const [editOriginalTonase, setEditOriginalTonase] = useState(0)
+  const [editRowRevisiChecked, setEditRowRevisiChecked] = useState(false)
+  const [editRowRevisiNote, setEditRowRevisiNote] = useState('')
+
+  useEffect(() => {
+    setClosingRevisiChecked(false)
+    setClosingRevisiNote('')
+  }, [activeTab, periode, sektorId, produkId, jenisData])
 
   async function loadAll() {
     setLoading(true)
@@ -1544,6 +1555,25 @@ export default function ManajemenData({
     try {
       const res = await batchSaveClosing(sheetMap[activeTab], items)
       if (!res.success) throw new Error(res.message || 'Gagal menyimpan closing.')
+      if ((activeTab === 'Penjualan' || activeTab === 'Korporasi') && jenisData === 'ALOKASI' && closingRevisiChecked && closingAlokChanges.length > 0) {
+        const secLabel = activeTab === 'Korporasi' ? 'Korporasi' : sectorName(sektorId)
+        const prodLabel = productName(produkId)
+        const details = closingAlokChanges
+          .map((c) => `${c.label} ${c.diff > 0 ? `+${fmt(c.diff)}` : `-${fmt(Math.abs(c.diff))}`} ton (dari ${fmt(c.orig)} menjadi ${fmt(c.val)})`)
+          .join('; ')
+        const extra = closingRevisiNote.trim()
+        const infoText = `Revisi alokasi ${secLabel} ${prodLabel} (TMT ${fmtPeriod(periode)}): ${details}${extra ? ` — ${extra}` : '.'}`
+        await createInfoAI({
+          PERIODE: periode,
+          KATEGORI: 'Revisi Alokasi',
+          SEKTOR_ID: activeTab === 'Korporasi' ? 'SEC003' : sektorId,
+          PRODUK_ID: produkId,
+          WILAYAH_ID: closingAlokChanges.length === 1 && activeTab === 'Penjualan' ? closingAlokChanges[0].key : 'ALL',
+          INFORMASI: infoText,
+        }).catch(() => null)
+        setClosingRevisiChecked(false)
+        setClosingRevisiNote('')
+      }
       setSuccess(res.message || 'Data closing berhasil disimpan.')
       await loadAll()
     } catch (err) {
@@ -1574,6 +1604,30 @@ export default function ManajemenData({
     return { filled, total, unit: activeTab === 'Harga Global' ? 'USD akumulasi' : 'ton' }
   }, [activeTab, valueMap, lini1Map])
 
+  const closingAlokChanges = useMemo(() => {
+    if ((activeTab !== 'Penjualan' && activeTab !== 'Korporasi') || jenisData !== 'ALOKASI') return []
+    const changes: Array<{ key: string; label: string; orig: number; val: number; diff: number; isHuge: boolean }> = []
+    entityRows.forEach((ent) => {
+      const rawVal = valueMap[ent.key] ?? ''
+      if (rawVal.trim() === '') return
+      const val = num(rawVal)
+      const existing = existingRecordByKey[ent.key]
+      const orig = existing ? num(existing.TONASE) : 0
+      const diff = val - orig
+      if (diff !== 0) {
+        changes.push({
+          key: ent.key,
+          label: ent.label,
+          orig,
+          val,
+          diff,
+          isHuge: orig > 0 && Math.abs(diff) / orig > 0.5,
+        })
+      }
+    })
+    return changes
+  }, [activeTab, jenisData, entityRows, valueMap, existingRecordByKey])
+
   // Daftar + Edit + Hapus
   const historyRows = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -1600,6 +1654,9 @@ export default function ManajemenData({
 
   function openEditModal(row: DataRecord) {
     setEditingRow(row)
+    setEditOriginalTonase(num(row.TONASE))
+    setEditRowRevisiChecked(false)
+    setEditRowRevisiNote('')
     setEditForm({
       PERIODE: txt(row.PERIODE),
       SEKTOR_ID: txt(row.SEKTOR_ID),
@@ -1631,14 +1688,30 @@ export default function ManajemenData({
     setSuccess('')
     try {
       if (activeTab === 'Penjualan') {
+        const newTonase = num(editForm.TONASE)
         await updatePenjualan(id, {
           PERIODE: editForm.PERIODE,
           SEKTOR_ID: editForm.SEKTOR_ID,
           PRODUK_ID: editForm.PRODUK_ID,
           WILAYAH_ID: editForm.WILAYAH_ID,
           JENIS_DATA: editForm.JENIS_DATA as 'ALOKASI' | 'REALISASI',
-          TONASE: num(editForm.TONASE),
+          TONASE: newTonase,
         })
+        if (editForm.JENIS_DATA === 'ALOKASI' && editRowRevisiChecked && newTonase !== editOriginalTonase) {
+          const diffVal = newTonase - editOriginalTonase
+          const actionWord = diffVal > 0 ? 'Penambahan' : 'Pengurangan'
+          const signStr = diffVal > 0 ? `+${fmt(diffVal)}` : `-${fmt(Math.abs(diffVal))}`
+          const extra = editRowRevisiNote.trim()
+          const infoText = `${actionWord} alokasi ${sectorName(editForm.SEKTOR_ID)} ${productName(editForm.PRODUK_ID)} di ${regionName(editForm.WILAYAH_ID)} sebesar ${signStr} ton (dari ${fmt(editOriginalTonase)} menjadi ${fmt(newTonase)} ton, TMT ${fmtPeriod(editForm.PERIODE)})${extra ? ` — ${extra}` : '.'}`
+          await createInfoAI({
+            PERIODE: editForm.PERIODE,
+            KATEGORI: 'Revisi Alokasi',
+            SEKTOR_ID: editForm.SEKTOR_ID,
+            PRODUK_ID: editForm.PRODUK_ID,
+            WILAYAH_ID: editForm.WILAYAH_ID,
+            INFORMASI: infoText,
+          }).catch(() => null)
+        }
       } else if (activeTab === 'Stok') {
         await updateStok(id, {
           PERIODE: editForm.PERIODE,
@@ -1649,14 +1722,30 @@ export default function ManajemenData({
           TONASE: num(editForm.TONASE),
         })
       } else if (activeTab === 'Korporasi') {
+        const newTonase = num(editForm.TONASE)
         await updateKorporasi(id, {
           PERIODE: editForm.PERIODE,
           SEKTOR_ID: 'SEC003',
           PASAR: editForm.PASAR,
           PRODUK_ID: editForm.PRODUK_ID,
           JENIS_DATA: editForm.JENIS_DATA as 'ALOKASI' | 'REALISASI',
-          TONASE: num(editForm.TONASE),
+          TONASE: newTonase,
         })
+        if (editForm.JENIS_DATA === 'ALOKASI' && editRowRevisiChecked && newTonase !== editOriginalTonase) {
+          const diffVal = newTonase - editOriginalTonase
+          const actionWord = diffVal > 0 ? 'Penambahan' : 'Pengurangan'
+          const signStr = diffVal > 0 ? `+${fmt(diffVal)}` : `-${fmt(Math.abs(diffVal))}`
+          const extra = editRowRevisiNote.trim()
+          const infoText = `${actionWord} alokasi Korporasi ${productName(editForm.PRODUK_ID)} di ${editForm.PASAR || 'Korporasi'} sebesar ${signStr} ton (dari ${fmt(editOriginalTonase)} menjadi ${fmt(newTonase)} ton, TMT ${fmtPeriod(editForm.PERIODE)})${extra ? ` — ${extra}` : '.'}`
+          await createInfoAI({
+            PERIODE: editForm.PERIODE,
+            KATEGORI: 'Revisi Alokasi',
+            SEKTOR_ID: 'SEC003',
+            PRODUK_ID: editForm.PRODUK_ID,
+            WILAYAH_ID: 'ALL',
+            INFORMASI: infoText,
+          }).catch(() => null)
+        }
       } else if (activeTab === 'Distribusi') {
         await updateDistribusi(id, {
           PERIODE: editForm.PERIODE,
@@ -2939,6 +3028,48 @@ export default function ManajemenData({
               )}
             </div>
 
+            {(activeTab === 'Penjualan' || activeTab === 'Korporasi') && jenisData === 'ALOKASI' && (
+              <div className="space-y-2 border-t border-slate-200 bg-slate-50/60 px-5 py-3.5">
+                {closingAlokChanges.some((c) => c.isHuge) && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
+                    Perubahan cukup besar (&gt;50%) terdeteksi pada:{' '}
+                    {closingAlokChanges
+                      .filter((c) => c.isHuge)
+                      .map((c) => `${c.label} (${c.diff > 0 ? `+${fmt(c.diff)}` : `-${fmt(Math.abs(c.diff))}`} ton)`)
+                      .join(', ')}
+                    . Pastikan bukan salah ketik.
+                  </div>
+                )}
+                <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={closingRevisiChecked}
+                    onChange={(e) => setClosingRevisiChecked(e.target.checked)}
+                    className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#204473]"
+                  />
+                  <span>
+                    Catat sebagai <strong>Revisi Alokasi</strong> ke Informasi{' '}
+                    {closingAlokChanges.length > 0 ? (
+                      <span className="text-slate-600">
+                        ({closingAlokChanges.map((c) => `${c.label} ${c.diff > 0 ? `+${fmt(c.diff)}` : `-${fmt(Math.abs(c.diff))}`} ton`).join(', ')})
+                      </span>
+                    ) : (
+                      <span className="text-slate-400">(ubah angka untuk hitung selisih)</span>
+                    )}
+                  </span>
+                </label>
+                {closingRevisiChecked && (
+                  <input
+                    type="text"
+                    value={closingRevisiNote}
+                    onChange={(e) => setClosingRevisiNote(e.target.value)}
+                    placeholder="Keterangan tambahan, misal: SK TMT Nov 2026 (opsional)"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-[#25A6D9]"
+                  />
+                )}
+              </div>
+            )}
+
             <div className="flex flex-col justify-between gap-3 border-t border-slate-200 bg-slate-50/90 px-5 py-4 sm:flex-row sm:items-center">
               <div className="text-xs text-slate-600">
                 <strong className="text-slate-900">{closingStats.filled}</strong> baris terisi · Total:{' '}
@@ -3173,6 +3304,47 @@ export default function ManajemenData({
                 </div>
               )}
             </div>
+
+            {(activeTab === 'Penjualan' || activeTab === 'Korporasi') && editForm.JENIS_DATA === 'ALOKASI' && (() => {
+              const parsedEdit = num(editForm.TONASE)
+              const diff = parsedEdit - editOriginalTonase
+              const isHuge = diff !== 0 && editOriginalTonase > 0 && Math.abs(diff) / editOriginalTonase > 0.5
+              const sign = diff > 0 ? `+${fmt(diff)}` : `-${fmt(Math.abs(diff))}`
+              return (
+                <div className="mt-4 space-y-2">
+                  {isHuge && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
+                      Perubahan cukup besar ({sign} ton). Pastikan bukan salah ketik.
+                    </div>
+                  )}
+                  <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={editRowRevisiChecked}
+                      onChange={(e) => setEditRowRevisiChecked(e.target.checked)}
+                      className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#204473]"
+                    />
+                    <span>
+                      Catat sebagai <strong>Revisi Alokasi</strong> ke Informasi{' '}
+                      {diff !== 0 ? (
+                        <span>({sign} ton)</span>
+                      ) : (
+                        <span className="text-slate-400">(ubah angka untuk hitung selisih)</span>
+                      )}
+                    </span>
+                  </label>
+                  {editRowRevisiChecked && (
+                    <input
+                      type="text"
+                      value={editRowRevisiNote}
+                      onChange={(e) => setEditRowRevisiNote(e.target.value)}
+                      placeholder="Keterangan tambahan, misal: SK TMT Nov 2026 (opsional)"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-[#25A6D9]"
+                    />
+                  )}
+                </div>
+              )
+            })()}
 
             <div className="mt-6 flex justify-end gap-2 border-t border-slate-100 pt-4">
               <button

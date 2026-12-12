@@ -671,12 +671,15 @@ export default function ModulOperasional({
         isKorporasi: boolean
         monthIdx: number
         recordId: string
+        originalVal: number
         kemasan?: string
         transportasi?: 'TRUK' | 'KAPAL'
         lini1Field?: 'PRODUKSI' | 'CURAH' | 'SUBSIDI' | 'NON_SUBSIDI'
         anchorRect?: { top: number; bottom: number; left: number; right: number }
     } | null>(null)
     const [editTonase, setEditTonase] = useState('')
+    const [editRevisiChecked, setEditRevisiChecked] = useState(false)
+    const [editRevisiNote, setEditRevisiNote] = useState('')
     const [editSaving, setEditSaving] = useState(false)
     const [editError, setEditError] = useState('')
     const [aiTab, setAiTab] = useState<'CHAT' | 'NOTES'>('CHAT')
@@ -913,6 +916,7 @@ export default function ModulOperasional({
         const tabs = allowedTabs && allowedTabs.length > 0 ? allowedTabs : ['Penjualan', 'Stok', 'Korporasi', 'Distribusi', 'Lini 1', 'Harga Global']
         const cats = [
             'Kebijakan',
+            'Revisi Alokasi',
             'Strategi',
             ...tabs
                 .filter((tab) => tab !== 'Re-Rayon')
@@ -3134,6 +3138,8 @@ export default function ModulOperasional({
         const rect = anchorEl?.getBoundingClientRect()
         setEditError('')
         setEditTonase(currentVal > 0 ? String(currentVal) : '')
+        setEditRevisiChecked(false)
+        setEditRevisiNote('')
         setEditingCell({
             label: row.label,
             wilayahId: row.wilayahId,
@@ -3141,6 +3147,7 @@ export default function ModulOperasional({
             isKorporasi: Boolean(row.isKorporasi),
             monthIdx,
             recordId,
+            originalVal: currentVal,
             kemasan: distTab === 'CURAH' ? 'CURAH' : distTab === 'INBAG' ? 'INBAG' : row.kemasan || 'INBAG',
             transportasi: distTab === 'KAPAL' ? 'KAPAL' : 'TRUK',
             lini1Field: row.lini1Field,
@@ -3240,6 +3247,25 @@ export default function ModulOperasional({
         try {
             const res = await batchSaveClosing(sheet, [item])
             if (!res.success) throw new Error(res.message || 'Gagal menyimpan perubahan.')
+            const isAlokEdit = (modul === 'Penjualan' || editingCell.isKorporasi) && salesTab === 'ALOKASI'
+            const diffVal = parsed - editingCell.originalVal
+            if (isAlokEdit && editRevisiChecked && diffVal !== 0) {
+                const secLabel = editingCell.isKorporasi ? 'Korporasi' : sectorName(activeSector)
+                const prodLabel = productName(activeProduct)
+                const regLabel = editingCell.isKorporasi ? (editingCell.pasar || editingCell.label) : editingCell.label
+                const actionWord = diffVal > 0 ? 'Penambahan' : 'Pengurangan'
+                const signStr = diffVal > 0 ? `+${fmt(diffVal)}` : `-${fmt(Math.abs(diffVal))}`
+                const extra = editRevisiNote.trim()
+                const infoText = `${actionWord} alokasi ${secLabel} ${prodLabel} di ${regLabel} sebesar ${signStr} ton (dari ${fmt(editingCell.originalVal)} menjadi ${fmt(parsed)} ton, TMT ${MONTHS[editingCell.monthIdx]} ${activeYear})${extra ? ` — ${extra}` : '.'}`
+                await createInfoAI({
+                    PERIODE: periodeStr,
+                    KATEGORI: 'Revisi Alokasi',
+                    SEKTOR_ID: editingCell.isKorporasi ? 'SEC003' : activeSector,
+                    PRODUK_ID: activeProduct,
+                    WILAYAH_ID: editingCell.isKorporasi ? '' : editingCell.wilayahId,
+                    INFORMASI: infoText,
+                }).catch(() => {})
+            }
             await onDataUpdated?.()
             setToast({
                 type: 'success',
@@ -5726,6 +5752,49 @@ export default function ModulOperasional({
                                 placeholder="0"
                                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-right text-base font-bold tabular-nums text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
                             />
+                            {(() => {
+                                const isAlokEdit = (modul === 'Penjualan' || editingCell.isKorporasi) && salesTab === 'ALOKASI'
+                                if (!isAlokEdit) return null
+                                const parsedPreview = editTonase.trim() === '' ? 0 : Number(editTonase.replace(',', '.'))
+                                const validNum = Number.isFinite(parsedPreview) && parsedPreview >= 0
+                                const diff = validNum ? parsedPreview - editingCell.originalVal : 0
+                                const isHuge = diff !== 0 && editingCell.originalVal > 0 && Math.abs(diff) / editingCell.originalVal > 0.5
+                                const sign = diff > 0 ? `+${fmt(diff)}` : `-${fmt(Math.abs(diff))}`
+                                return (
+                                    <div className="mt-3 space-y-2">
+                                        {isHuge && (
+                                            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
+                                                Perubahan cukup besar ({sign} ton). Pastikan bukan salah ketik.
+                                            </div>
+                                        )}
+                                        <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs text-slate-700">
+                                            <input
+                                                type="checkbox"
+                                                checked={editRevisiChecked}
+                                                onChange={(e) => setEditRevisiChecked(e.target.checked)}
+                                                className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#204473]"
+                                            />
+                                            <span>
+                                                Catat sebagai <strong>Revisi Alokasi</strong> ke Informasi{' '}
+                                                {diff !== 0 ? (
+                                                    <span>({sign} ton)</span>
+                                                ) : (
+                                                    <span className="text-slate-400">(ubah angka untuk hitung selisih)</span>
+                                                )}
+                                            </span>
+                                        </label>
+                                        {editRevisiChecked && (
+                                            <input
+                                                type="text"
+                                                value={editRevisiNote}
+                                                onChange={(e) => setEditRevisiNote(e.target.value)}
+                                                placeholder="Keterangan tambahan, misal: SK TMT Nov 2026 (opsional)"
+                                                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-[#25A6D9]"
+                                            />
+                                        )}
+                                    </div>
+                                )
+                            })()}
                         </div>
 
                         {editError && (

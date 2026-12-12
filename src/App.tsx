@@ -22,7 +22,9 @@ import {
   LogOut,
   Package,
   MapPin,
+  Maximize2,
   Mic,
+  Minimize2,
   Settings,
   ShieldCheck,
   ShoppingCart,
@@ -790,6 +792,8 @@ function App() {
   const [sectorExpanded, setSectorExpanded] = useState(false)
   const [productExpanded, setProductExpanded] = useState(false)
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false)
+  const [aiDrawerExpanded, setAiDrawerExpanded] = useState(false)
+  const aiDrawerTouchStartY = useRef<number | null>(null)
   const [aiDrawerInput, setAiDrawerInput] = useState('')
   const [aiDrawerThinking, setAiDrawerThinking] = useState(false)
   const [aiDrawerMessages, setAiDrawerMessages] = useState<LocalAiMessage[]>(() => {
@@ -1660,13 +1664,67 @@ async function loadDashboardData() {
     const hgGrandAvg =
       marketAvgs.length > 0 ? marketAvgs.reduce((s, m) => s + m.avg, 0) / marketAvgs.length : 0
 
+    // 5. Korporasi (Bauran Pasar, Serapan Alokasi, & Rata-rata / Puncak Bulanan)
+    let korpReal = 0
+    let korpAlok = 0
+    let korpDom = 0
+    let korpEks = 0
+    let korpAmonia = 0
+    const korpByMonth = Array.from({ length: 12 }, () => 0)
+    scopedSales.forEach((r) => {
+      const val = parseNumber(r.TONASE)
+      const jenis = getText(r.JENIS_DATA).toUpperCase()
+      if (jenis === 'ALOKASI') {
+        korpAlok += val
+        return
+      }
+      if (jenis !== 'REALISASI') return
+      korpReal += val
+      const m = getMonthFromPeriod(getText(r.PERIODE))
+      if (m >= 1 && m <= 12) korpByMonth[m - 1] += val
+      const pasar = getText(r.PASAR).toUpperCase()
+      if (pasar.includes('EKSPOR') || pasar.includes('EXPORT')) korpEks += val
+      else korpDom += val
+      const pName = normProd(productName(getText(r.PRODUK_ID)))
+      if (pName.includes('AMONIA')) korpAmonia += val
+    })
+    const korpDomPct = korpReal > 0 ? (korpDom / korpReal) * 100 : 0
+    const korpEksPct = korpReal > 0 ? (korpEks / korpReal) * 100 : 0
+    const korpAlokPct = korpAlok > 0 ? (korpReal / korpAlok) * 100 : 0
+    const korpAmoniaPct = korpReal > 0 ? (korpAmonia / korpReal) * 100 : 0
+    const korpActiveMonths = korpByMonth.filter((v) => v > 0).length
+    const korpMonthlyAvg = korpActiveMonths > 0 ? korpReal / korpActiveMonths : 0
+    let korpPeakVal = 0
+    let korpPeakIdx = -1
+    korpByMonth.forEach((v, idx) => {
+      if (v > korpPeakVal) {
+        korpPeakVal = v
+        korpPeakIdx = idx
+      }
+    })
+    const korpPeakLabel = korpPeakIdx >= 0 ? `${MONTH_SHORT_NAMES[korpPeakIdx]} ${activeYear}` : '—'
+    const korpAvgVsPeakPct = korpPeakVal > 0 ? (korpMonthlyAvg / korpPeakVal) * 100 : 0
+
     return {
       stok: { aktual: stokAktual, safety: stokSafety, pct: stokPct, monthLabel: stokMonthLabel },
       dist: { total: distTotal, truk: distTruk, kapal: distKapal, trukPct, kapalPct },
       lini1: { prod: l1Prod, exp: l1Exp, pct: l1Pct },
       harga: { avg: hgGrandAvg, markets: marketAvgs.slice(0, 3), totalMarkets: marketAvgs.length },
+      korp: {
+        totalReal: korpReal,
+        totalAlok: korpAlok,
+        pctAlok: korpAlokPct,
+        domPct: korpDomPct,
+        eksPct: korpEksPct,
+        amoniaPct: korpAmoniaPct,
+        monthlyAvg: korpMonthlyAvg,
+        peakVal: korpPeakVal,
+        peakLabel: korpPeakLabel,
+        activeMonths: korpActiveMonths,
+        avgVsPeakPct: korpAvgVsPeakPct,
+      },
     }
-  }, [stockData, distribusiData, lini1Data, hargaGlobalData, activeYear, sector, activeProduct, productData])
+  }, [stockData, distribusiData, lini1Data, hargaGlobalData, scopedSales, activeYear, sector, activeProduct, productData])
 
   const sectorChips = useMemo(
     () =>
@@ -2584,7 +2642,121 @@ async function loadDashboardData() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+                {isKorporasiSector ? (
+                  <>
+                    {/* 1. Snapshot Bauran Pasar Korporasi */}
+                    <button
+                      type="button"
+                      onClick={() => setActivePage('Penjualan')}
+                      className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
+                        isEditorial
+                          ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
+                          : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                      }`}
+                    >
+                      <div className="relative z-10 w-full">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-xs font-bold ${isEditorial ? 'text-white' : 'text-[#204473]'}`}>
+                            Bauran Pasar
+                          </span>
+                          <span className={`inline-flex items-center gap-1 text-[11px] font-semibold transition ${isEditorial ? 'text-zinc-400 group-hover:text-white' : 'text-slate-400 group-hover:text-[#204473]'}`}>
+                            {activeYear || '—'} <ArrowRight size={12} />
+                          </span>
+                        </div>
+                        <div className="mt-3 flex items-end justify-between gap-2">
+                          <div className="flex items-baseline gap-1.5">
+                            <span className={`font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums ${isEditorial ? 'text-white' : 'text-slate-900'}`}>
+                              {formatTonRounded(operationalSnapshots.korp.totalReal)}
+                            </span>
+                            <span className={`text-xs font-medium ${isEditorial ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
+                          </div>
+                          <div className="flex h-7 items-end gap-1" aria-hidden="true">
+                            <span className={`w-2 rounded-sm ${isEditorial ? 'bg-white' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, operationalSnapshots.korp.domPct)}%` }} />
+                            <span className={`w-2 rounded-sm ${isEditorial ? 'bg-zinc-400' : 'bg-[#204473]'}`} style={{ height: `${Math.max(25, operationalSnapshots.korp.eksPct)}%` }} />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-3.5 w-full space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className={`font-medium ${isEditorial ? 'text-zinc-300' : 'text-[#25A6D9]'}`}>
+                            Domestik {formatPercent(operationalSnapshots.korp.domPct)}
+                          </span>
+                          <span className={`font-medium ${isEditorial ? 'text-zinc-400' : 'text-[#204473]'}`}>
+                            Ekspor {formatPercent(operationalSnapshots.korp.eksPct)}
+                          </span>
+                        </div>
+                        <div className={`flex h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-white/15' : 'bg-slate-100'}`}>
+                          <div className={isEditorial ? 'h-full bg-white' : 'h-full bg-[#25A6D9]'} style={{ width: `${operationalSnapshots.korp.domPct}%` }} />
+                          <div className={isEditorial ? 'h-full bg-zinc-500' : 'h-full bg-[#204473]'} style={{ width: `${operationalSnapshots.korp.eksPct}%` }} />
+                        </div>
+                      </div>
+                    </button>
+
+                    {/* 2. Snapshot Serapan Alokasi Korporasi */}
+                    <button
+                      type="button"
+                      onClick={() => setActivePage('Penjualan')}
+                      className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
+                        isEditorial
+                          ? 'border-black/[0.07] bg-[#fcfcfb]'
+                          : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                      }`}
+                    >
+                      <div className="relative z-10 w-full">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                            Serapan Alokasi
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                            {isAllScope ? 'Semua Pasar' : activeProvince} <ArrowRight size={12} />
+                          </span>
+                        </div>
+                        <div className="mt-3 flex items-end justify-between gap-2">
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                              {operationalSnapshots.korp.totalAlok > 0 ? formatPercent(operationalSnapshots.korp.pctAlok) : '—'}
+                            </span>
+                            <span className="text-xs font-medium text-slate-400">capaian</span>
+                          </div>
+                          {operationalSnapshots.korp.totalAlok > 0 && (
+                            <svg width="32" height="32" viewBox="0 0 32 32" className="-rotate-90 shrink-0" aria-hidden="true">
+                              <circle cx="16" cy="16" r="12" fill="none" stroke={isEditorial ? 'rgba(0,0,0,0.1)' : 'rgba(37,166,217,0.22)'} strokeWidth="3.5" />
+                              <circle
+                                cx="16"
+                                cy="16"
+                                r="12"
+                                fill="none"
+                                stroke={isEditorial ? '#121212' : '#204473'}
+                                strokeWidth="3.5"
+                                strokeLinecap="round"
+                                strokeDasharray={2 * Math.PI * 12}
+                                strokeDashoffset={2 * Math.PI * 12 * (1 - Math.min(Math.max(operationalSnapshots.korp.pctAlok, 0), 100) / 100)}
+                              />
+                            </svg>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-3.5 w-full space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-400">Alokasi: {formatTonRounded(operationalSnapshots.korp.totalAlok)} t</span>
+                          <span className="font-bold tabular-nums text-[#204473]">
+                            Amonia {formatPercent(operationalSnapshots.korp.amoniaPct)}
+                          </span>
+                        </div>
+                        <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-black/10' : 'bg-slate-100'}`}>
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-[#121212]' : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'}`}
+                            style={{ width: `${Math.min(Math.max(operationalSnapshots.korp.pctAlok, 0), 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </button>
+                  </>
+                ) : (
+                  <>
                 {/* 1. Snapshot Stok */}
                 <button
                   type="button"
@@ -2696,55 +2868,107 @@ async function loadDashboardData() {
                     </div>
                   </div>
                 </button>
+                  </>
+                )}
 
-                {/* 3. Snapshot Lini 1 */}
-                <button
-                  type="button"
-                  onClick={() => setActivePage('Lini 1')}
-                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
-                    isEditorial
-                      ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
-                      : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
-                  }`}
-                >
-                  <div className="relative z-10 w-full">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
-                        Produksi Lini 1
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
-                        {activeYear || '—'} <ArrowRight size={12} />
-                      </span>
-                    </div>
-                    <div className="mt-3 flex items-end justify-between gap-2">
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
-                          {formatTonRounded(operationalSnapshots.lini1.prod)}
+                {/* 3. Snapshot Korporasi (Rata-rata & Puncak Bulanan) atau Lini 1 */}
+                {isKorporasiSector ? (
+                  <button
+                    type="button"
+                    onClick={() => setActivePage('Penjualan')}
+                    className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
+                      isEditorial
+                        ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
+                        : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                    }`}
+                  >
+                    <div className="relative z-10 w-full">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                          Rata-rata Bulanan
                         </span>
-                        <span className="text-xs font-medium text-slate-400">ton</span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                          {operationalSnapshots.korp.activeMonths} bln <ArrowRight size={12} />
+                        </span>
                       </div>
-                      <div className="flex h-7 items-end gap-1" aria-hidden="true">
-                        <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}`} style={{ height: '90%' }} />
-                        <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-zinc-500' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, Math.min(operationalSnapshots.lini1.pct, 100))}%` }} />
+                      <div className="mt-3 flex items-end justify-between gap-2">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                            {formatTonRounded(operationalSnapshots.korp.monthlyAvg)}
+                          </span>
+                          <span className="text-xs font-medium text-slate-400">t/bln</span>
+                        </div>
+                        <div className="flex h-7 items-end gap-1" aria-hidden="true">
+                          <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-zinc-500' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, Math.min(operationalSnapshots.korp.avgVsPeakPct, 100))}%` }} />
+                          <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}`} style={{ height: '95%' }} />
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="mt-3.5 w-full space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400">Keluar: {formatTonRounded(operationalSnapshots.lini1.exp)} t</span>
-                      <span className="font-bold tabular-nums text-[#204473]">
-                        {operationalSnapshots.lini1.prod > 0 ? formatPercent(operationalSnapshots.lini1.pct) : '—'}
-                      </span>
+                    <div className="mt-3.5 w-full space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-slate-400">Puncak: {operationalSnapshots.korp.peakLabel}</span>
+                        <span className="font-bold tabular-nums text-[#204473]">
+                          {formatTonRounded(operationalSnapshots.korp.peakVal)} t
+                        </span>
+                      </div>
+                      <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-black/10' : 'bg-slate-100'}`}>
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-[#121212]' : 'bg-gradient-to-r from-[#25A6D9] to-[#204473]'}`}
+                          style={{ width: `${Math.min(Math.max(operationalSnapshots.korp.avgVsPeakPct, 0), 100)}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-black/10' : 'bg-slate-100'}`}>
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-[#121212]' : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'}`}
-                        style={{ width: `${Math.min(Math.max(operationalSnapshots.lini1.pct, 0), 100)}%` }}
-                      />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActivePage('Lini 1')}
+                    className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
+                      isEditorial
+                        ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
+                        : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                    }`}
+                  >
+                    <div className="relative z-10 w-full">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                          Produksi Lini 1
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                          {activeYear || '—'} <ArrowRight size={12} />
+                        </span>
+                      </div>
+                      <div className="mt-3 flex items-end justify-between gap-2">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                            {formatTonRounded(operationalSnapshots.lini1.prod)}
+                          </span>
+                          <span className="text-xs font-medium text-slate-400">ton</span>
+                        </div>
+                        <div className="flex h-7 items-end gap-1" aria-hidden="true">
+                          <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}`} style={{ height: '90%' }} />
+                          <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-zinc-500' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, Math.min(operationalSnapshots.lini1.pct, 100))}%` }} />
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </button>
+
+                    <div className="mt-3.5 w-full space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-slate-400">Keluar: {formatTonRounded(operationalSnapshots.lini1.exp)} t</span>
+                        <span className="font-bold tabular-nums text-[#204473]">
+                          {operationalSnapshots.lini1.prod > 0 ? formatPercent(operationalSnapshots.lini1.pct) : '—'}
+                        </span>
+                      </div>
+                      <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-black/10' : 'bg-slate-100'}`}>
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-[#121212]' : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'}`}
+                          style={{ width: `${Math.min(Math.max(operationalSnapshots.lini1.pct, 0), 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  </button>
+                )}
 
                 {/* 4. Snapshot Harga Global */}
                 <button
@@ -3312,34 +3536,65 @@ async function loadDashboardData() {
             }}
             className="fixed inset-0 z-[120] flex items-end justify-center bg-slate-900/10 p-0 backdrop-blur-xs sm:justify-end sm:p-4"
           >
-            <div className="appbisa-modal flex h-[82dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200/90 bg-white shadow-xl shadow-slate-900/15 sm:h-[calc(100dvh-2rem)] sm:max-w-[400px] sm:rounded-3xl">
-              <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-5">
-                <div className="flex items-center gap-2.5">
-                  <GeminiStarIcon size={18} className="shrink-0 text-[#204473]" />
-                  <div>
-                    <div className="text-xs font-bold text-slate-900 sm:text-sm">APP Bisa Intelligence</div>
-                    <div className="text-[10px] text-slate-400">100% Lokal · Konteks {activePage} ({activeYear})</div>
-                  </div>
+            <div className={`appbisa-modal flex w-full flex-col overflow-hidden border border-slate-200/90 bg-white shadow-xl shadow-slate-900/15 transition-all duration-200 sm:h-[calc(100dvh-2rem)] sm:max-w-[400px] sm:rounded-3xl ${aiDrawerExpanded ? 'h-[100dvh] rounded-none' : 'h-[82dvh] rounded-t-3xl'}`}>
+              <div
+                onTouchStart={(e) => {
+                  aiDrawerTouchStartY.current = e.touches[0]?.clientY ?? null
+                }}
+                onTouchEnd={(e) => {
+                  if (aiDrawerTouchStartY.current === null) return
+                  const endY = e.changedTouches[0]?.clientY ?? aiDrawerTouchStartY.current
+                  const deltaY = endY - aiDrawerTouchStartY.current
+                  aiDrawerTouchStartY.current = null
+                  if (deltaY < -35) setAiDrawerExpanded(true)
+                  else if (deltaY > 95 && !aiDrawerExpanded) setAiDrawerOpen(false)
+                  else if (deltaY > 35 && aiDrawerExpanded) setAiDrawerExpanded(false)
+                }}
+                className="shrink-0 border-b border-slate-100"
+              >
+                <div
+                  onClick={() => setAiDrawerExpanded((v) => !v)}
+                  className="flex cursor-pointer justify-center pt-2 pb-1 sm:hidden"
+                  aria-label="Ubah tinggi chat"
+                >
+                  <span className="h-1 w-10 rounded-full bg-slate-300" />
                 </div>
-                <div className="flex items-center gap-1.5">
-                  {aiDrawerMessages.length > 0 && (
+                <div className="flex items-center justify-between px-4 pt-1.5 pb-3 sm:px-5 sm:py-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <GeminiStarIcon size={18} className="shrink-0 text-[#204473]" />
+                    <div>
+                      <div className="text-xs font-bold text-slate-900 sm:text-sm">APP Bisa Intelligence</div>
+                      <div className="text-[10px] text-slate-400">100% Lokal · Konteks {activePage} ({activeYear})</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => { setAiDrawerMessages([]); setAiDrawerShowScrollDown(false) }}
-                      title="Reset chat"
-                      className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50"
+                      onClick={() => setAiDrawerExpanded((v) => !v)}
+                      title={aiDrawerExpanded ? 'Ukuran normal' : 'Perbesar layar penuh'}
+                      className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 sm:hidden"
                     >
-                      <RotateCcw size={13} />
+                      {aiDrawerExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setAiDrawerOpen(false)}
-                    aria-label="Tutup Tanya"
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                  >
-                    <X size={17} />
-                  </button>
+                    {aiDrawerMessages.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => { setAiDrawerMessages([]); setAiDrawerShowScrollDown(false) }}
+                        title="Reset chat"
+                        className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50"
+                      >
+                        <RotateCcw size={13} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => { setAiDrawerOpen(false); setAiDrawerExpanded(false) }}
+                      aria-label="Tutup Tanya"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                    >
+                      <X size={17} />
+                    </button>
+                  </div>
                 </div>
               </div>
 

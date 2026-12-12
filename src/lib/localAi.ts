@@ -179,6 +179,40 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     mapMultiId(id, (s) => txt(sectors.find((x) => txt(x.SEKTOR_ID) === s)?.NAMA_SEKTOR), 'Umum')
   const productName = (id: unknown) =>
     mapMultiId(id, (s) => txt(products.find((x) => txt(x.PRODUK_ID) === s)?.NAMA_PRODUK), 'Umum')
+  const isSubsidiSec = (secId: string, secNameStr?: string) => {
+    const idClean = txt(secId).toUpperCase()
+    const nmClean = normalizeAiText(secNameStr || sectorName(secId))
+    return idClean === 'SEC001' || nmClean.includes('subsidi')
+  }
+
+  const detectAllocationShiftBullets = (rows: DataRecord[]): string[] => {
+    const byYm = new Map<string, number>()
+    for (const r of rows) {
+      if (txt(r.JENIS_DATA).toUpperCase() !== 'ALOKASI') continue
+      const p = txt(r.PERIODE).slice(0, 7)
+      if (!/^\d{4}-\d{2}$/.test(p)) continue
+      byYm.set(p, (byYm.get(p) || 0) + num(r.TONASE))
+    }
+    const sorted = [...byYm.entries()].sort(([a], [b]) => a.localeCompare(b))
+    if (sorted.length < 3) return []
+    const shifts: string[] = []
+    for (let i = 2; i < sorted.length; i++) {
+      const [ym, val] = sorted[i]
+      const prevVals = sorted.slice(0, i).map((x) => x[1]).filter((v) => v > 0)
+      if (prevVals.length === 0) continue
+      const avgPrev = prevVals.reduce((s, v) => s + v, 0) / prevVals.length
+      if (avgPrev <= 0) continue
+      const diff = val - avgPrev
+      const pctDiff = (diff / avgPrev) * 100
+      if (Math.abs(pctDiff) >= 25 && Math.abs(diff) >= 50) {
+        shifts.push(
+          `**Perubahan Alokasi (${fmtPeriod(ym)}):** Tercatat ${diff > 0 ? 'penambahan' : 'pengurangan'} alokasi ${diff > 0 ? '+' : '-'}${fmt(Math.abs(diff))} ton (${diff > 0 ? '+' : ''}${fmtPct(pctDiff)}) dibanding rata-rata bulan sebelumnya.`,
+        )
+      }
+    }
+    return shifts.slice(-2)
+  }
+
   const regionName = (id: unknown) =>
     mapMultiId(id, (s) => txt(regions.find((x) => txt(x.WILAYAH_ID) === s)?.NAMA_WILAYAH), 'Nasional')
 
@@ -1249,7 +1283,8 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       }
     }
 
-    if (stokSafety > 0) {
+    const allowSafetyAdv = !matchedSector || isSubsidiSec(matchedSector.id, matchedSector.name)
+    if (allowSafetyAdv && stokSafety > 0) {
       const snapPeriodLbl = stockSnapAdv.latestYm ? fmtPeriod(stockSnapAdv.latestYm) : qYear
       const critNote =
         !matchedRegion && stockSnapAdv.criticalProvs.length > 0
@@ -1307,6 +1342,14 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       }
     }
 
+    const revisiNotes = scoredNotes.filter((n) => n.kategori.toLowerCase().includes('revisi'))
+    if (revisiNotes.length > 0) {
+      for (const rn of revisiNotes.slice(0, 2)) {
+        bullets.push(`**Revisi Alokasi Resmi (${rn.periode}):** ${rn.text}`)
+      }
+    } else {
+      bullets.push(...detectAllocationShiftBullets(filteredSalesAdv))
+    }
     if (scoredNotes.length > 0) {
       bullets.push(`**Catatan Lapangan:** Terdapat ${scoredNotes.length} catatan di menu Informasi terkait konteks ini (lihat daftar di bawah).`)
     }
@@ -1414,9 +1457,14 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
                   matchedSectorId: p.secId,
                   regionName,
                 })
-            if (snap && (snap.aktual > 0 || snap.safety > 0)) {
+            const isSub = isSubsidiSec(p.secId, secLabel)
+            if (snap && isSub && (snap.aktual > 0 || snap.safety > 0)) {
               bullets.push(
                 `**${secLabel} — ${toTitle(p.prodName)}:** Realisasi ${fmt(p.real)} / ${fmt(p.alok)} ton (${fmtPct(pct)}) · Stok Aktual ${fmt(snap.aktual)} ton vs Safety ${fmt(snap.safety)} ton (${snap.aktual >= snap.safety ? 'aman' : 'di bawah safety'}).`,
+              )
+            } else if (snap && !isSub && snap.aktual > 0) {
+              bullets.push(
+                `**${secLabel} — ${toTitle(p.prodName)}:** Realisasi ${fmt(p.real)} / ${fmt(p.alok)} ton (${fmtPct(pct)}) · Stok Aktual ${fmt(snap.aktual)} ton.`,
               )
             } else {
               bullets.push(
@@ -1429,7 +1477,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
                 { label: 'Alokasi', value: `${fmt(p.alok)} ton` },
                 { label: 'Realisasi', value: `${fmt(p.real)} ton (${fmtPct(pct)})` },
                 { label: 'Stok Aktual', value: snap ? `${fmt(snap.aktual)} ton` : '—' },
-                { label: 'Safety Stok', value: snap ? `${fmt(snap.safety)} ton (${fmtPct(snap.rasio)})` : '—' },
+                ...(isSub
+                  ? [{ label: 'Safety Stok', value: snap ? `${fmt(snap.safety)} ton (${fmtPct(snap.rasio)})` : '—' }]
+                  : snap?.latestYm
+                    ? [{ label: 'Posisi Stok', value: fmtPeriod(snap.latestYm) }]
+                    : []),
               ],
             }
           }),
@@ -1476,17 +1528,22 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const safety = stockSnapBoth.safety
     const pct = alok > 0 ? (real / alok) * 100 : 0
     const rasio = stockSnapBoth.rasio
+    const isSubSingleBoth = matchedSector ? isSubsidiSec(matchedSector.id, matchedSector.name) : true
     return withCtx({
       headline: `Ringkasan Stok & Realisasi ${scopeLabel || qYear}: Realisasi ${fmtPct(pct)} (${fmt(real)} ton) · Stok Aktual ${fmt(aktual)} ton.`,
       metrics: [
         { label: 'Alokasi', value: `${fmt(alok)} ton` },
         { label: 'Realisasi', value: `${fmt(real)} ton (${fmtPct(pct)})` },
         { label: 'Stok Aktual', value: `${fmt(aktual)} ton` },
-        { label: 'Safety Stok', value: `${fmt(safety)} ton (${fmtPct(rasio)})` },
+        ...(isSubSingleBoth
+          ? [{ label: 'Safety Stok', value: `${fmt(safety)} ton (${fmtPct(rasio)})` }]
+          : [{ label: 'Posisi Stok', value: stockSnapBoth.latestYm ? fmtPeriod(stockSnapBoth.latestYm) : qYear }]),
       ],
       bullets: [
         `**Penjualan:** Tercatat realisasi ${fmt(real)} ton dari alokasi ${fmt(alok)} ton (${fmtPct(pct)}).`,
-        `**Stok:** Posisi aktual ${fmt(aktual)} ton dibanding batas safety ${fmt(safety)} ton (${aktual >= safety ? 'di atas safety' : 'di bawah safety'}).`,
+        isSubSingleBoth
+          ? `**Stok:** Posisi aktual ${fmt(aktual)} ton dibanding batas safety ${fmt(safety)} ton (${aktual >= safety ? 'di atas safety' : 'di bawah safety'}).`
+          : `**Stok:** Posisi aktual ${fmt(aktual)} ton (sektor non-subsidi tidak menggunakan batas safety stok).`,
       ],
       notes: scoredNotes,
       sources: [`Penjualan ${qYear}`, `Stok ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
@@ -1538,6 +1595,19 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
               regionName,
             })
             if (snap.latestYm && snap.latestYm > latestYmGlobal) latestYmGlobal = snap.latestYm
+            const isSub = isSubsidiSec(item.secId, secLabel)
+            if (!isSub) {
+              bullets.push(
+                `**${secLabel} — ${toTitle(item.prodName)}:** Stok aktual ${fmt(snap.aktual)} ton${snap.latestYm ? ` (posisi ${fmtPeriod(snap.latestYm)})` : ''} — sektor non-subsidi tidak menggunakan batas safety stok.`,
+              )
+              return {
+                name: toTitle(item.prodName),
+                metrics: [
+                  { label: 'Stok Aktual', value: `${fmt(snap.aktual)} ton` },
+                  { label: 'Posisi', value: snap.latestYm ? fmtPeriod(snap.latestYm) : qYear },
+                ],
+              }
+            }
             if (snap.criticalProvs.length > 0) {
               bullets.push(
                 `**${secLabel} — ${toTitle(item.prodName)} (${snap.criticalProvs.length} titik di bawah safety):** ${snap.criticalProvs
@@ -1593,18 +1663,27 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const bullets = critical
       .slice(0, 5)
       .map((c) => `  - **${toTitle(c.name)}:** Aktual ${fmt(c.aktual)} ton vs Safety ${fmt(c.safety)} ton`)
+    const isSubStockSingle = matchedSector ? isSubsidiSec(matchedSector.id, matchedSector.name) : true
     return withCtx({
-      headline: `Ringkasan Stok ${scopeLabel || qYear}${snapLabel}: Aktual ${fmt(aktual)} ton dibanding Safety ${fmt(safety)} ton (${fmtPct(rasio)}).`,
-      metrics: [
-        { label: 'Stok Aktual', value: `${fmt(aktual)} ton` },
-        { label: 'Safety Stok', value: `${fmt(safety)} ton` },
-        { label: 'Rasio Aman', value: fmtPct(rasio) },
-        { label: 'Wilayah Kritis', value: `${critical.length} prov` },
-      ],
-      bullets:
-        bullets.length > 0
+      headline: isSubStockSingle
+        ? `Ringkasan Stok ${scopeLabel || qYear}${snapLabel}: Aktual ${fmt(aktual)} ton dibanding Safety ${fmt(safety)} ton (${fmtPct(rasio)}).`
+        : `Ringkasan Stok ${scopeLabel || qYear}${snapLabel}: Stok Aktual tercatat ${fmt(aktual)} ton.`,
+      metrics: isSubStockSingle
+        ? [
+            { label: 'Stok Aktual', value: `${fmt(aktual)} ton` },
+            { label: 'Safety Stok', value: `${fmt(safety)} ton` },
+            { label: 'Rasio Aman', value: fmtPct(rasio) },
+            { label: 'Wilayah Kritis', value: `${critical.length} prov` },
+          ]
+        : [
+            { label: 'Stok Aktual', value: `${fmt(aktual)} ton` },
+            { label: 'Posisi', value: stockSnap.latestYm ? fmtPeriod(stockSnap.latestYm) : qYear },
+          ],
+      bullets: isSubStockSingle
+        ? bullets.length > 0
           ? ['**Wilayah dengan stok di bawah safety:**', ...bullets]
-          : ['**Status Stok:** Semua wilayah pada filter ini berada di atas batas safety stok.'],
+          : ['**Status Stok:** Semua wilayah pada filter ini berada di atas batas safety stok.']
+        : ['**Catatan:** Sektor non-subsidi tidak menggunakan batas safety stok maupun status wilayah kritis.'],
       notes: scoredNotes,
       sources: [`Data Stok ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
       followUps: [
@@ -2067,6 +2146,14 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     }
     if (isSisaAlokasiOnly) {
       detailBullets.push(`**Catatan Transisi:** Pada ${scopeLabel || qYear} tercatat penyaluran sisa alokasi sebesar ${fmt(totalReal)} ton (tanpa alokasi baru di bulan ini).`)
+    }
+    const salesRevisiNotes = scoredNotes.filter((n) => n.kategori.toLowerCase().includes('revisi'))
+    if (salesRevisiNotes.length > 0) {
+      for (const rn of salesRevisiNotes.slice(0, 2)) {
+        detailBullets.push(`**Revisi Alokasi (${rn.periode}):** ${rn.text}`)
+      }
+    } else if (matchedRegion && matchedSector && matchedProduct) {
+      detailBullets.push(...detectAllocationShiftBullets(filteredSales))
     }
     detailBullets.push(...formatTransitionBullets([qYear]))
 

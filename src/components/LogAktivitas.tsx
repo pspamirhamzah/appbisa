@@ -53,7 +53,7 @@ export default function LogAktivitas() {
         void loadLogs()
     }, [])
 
-    const actions = useMemo(() => [...new Set(logs.map((l) => l.action).filter(Boolean))], [logs])
+    const actions = useMemo(() => [...new Set(logs.map((l) => l.action).filter((a) => Boolean(a) && !String(a).toUpperCase().includes('MIGRATE_D1')))], [logs])
     const entities = useMemo(() => [...new Set(logs.map((l) => l.entity).filter(Boolean))], [logs])
 
     const stats = useMemo(() => {
