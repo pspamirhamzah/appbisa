@@ -67,22 +67,19 @@ import { answerLocalAi, appendChatAuditEntry, formatReplyForWhatsApp, getQuickPr
 function MarqueePromptChip({
   label,
   onClick,
-  variant = 'followup',
 }: {
   label: string
   onClick: () => void
   variant?: 'followup' | 'quick'
 }) {
-  const isLong = label.length > 26
-  const cls =
-    variant === 'followup'
-      ? 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/55 bg-[#F2CE16]/14 px-3 py-1 text-xs font-semibold leading-tight text-[#204473] transition hover:bg-[#F2CE16]/25 active:scale-95'
-      : 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/45 bg-[#F2CE16]/10 px-3 py-1 text-xs font-semibold leading-tight text-[#204473] transition hover:border-[#F2CE16]/70 hover:bg-[#F2CE16]/22 active:scale-95'
   return (
-    <button type="button" onClick={onClick} className={cls}>
-      <span className={isLong ? 'appbisa-marquee-run inline-block whitespace-nowrap' : 'block whitespace-nowrap'}>
-        {label}
-      </span>
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50/90 px-3 py-1.5 text-xs font-semibold leading-tight text-[#204473] transition hover:border-[#25A6D9]/60 hover:bg-[#25A6D9]/8 active:scale-95"
+    >
+      <span>{label}</span>
+      <span className="text-[#25A6D9]" aria-hidden="true">→</span>
     </button>
   )
 }
@@ -1595,7 +1592,13 @@ async function loadDashboardData() {
       const id = getText(row.PRODUK_ID)
       if (id) totals[id] = (totals[id] ?? 0) + parseNumber(row.TONASE)
     })
-    const data = Object.entries(totals).map(([id, value]) => ({ name: productName(id), value })).filter((i) => i.value > 0)
+    const data = Object.entries(totals)
+      .map(([id, value]) => {
+        const name = productName(id)
+        const isAmonia = name.toUpperCase().includes('AMONIA') || name.toUpperCase().includes('AMMONIA')
+        return isAmonia ? { name, value, itemStyle: { color: '#F2CE16' } } : { name, value }
+      })
+      .filter((i) => i.value > 0)
     return {
       color: ['#204473', '#25A6D9', '#55A63F', '#F2A341', '#94a3b8'],
       tooltip: {
@@ -3653,10 +3656,10 @@ async function loadDashboardData() {
                   <div className="space-y-3">
                     <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-2xs">
                       <p className="font-semibold text-slate-800 sm:text-sm">
-                        Tanyakan apa saja soal alokasi, realisasi, stok, distribusi, atau catatan kebijakan tanpa pindah halaman.
+                        Mau cek data apa hari ini?
                       </p>
                       <p className="mt-1 text-[11px] text-slate-500 sm:text-xs">
-                        Pilih salah satu contoh pertanyaan di bawah ini atau ketik/ucap pertanyaanmu sendiri:
+                        Pilih contoh di bawah atau ketik langsung pertanyaanmu.
                       </p>
                     </div>
                     <div className="grid grid-cols-1 gap-2">
@@ -3665,10 +3668,10 @@ async function loadDashboardData() {
                           key={prompt}
                           type="button"
                           onClick={() => handleAskDrawerAi(prompt)}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-[#F2CE16]/45 bg-[#F2CE16]/10 px-3.5 py-2.5 text-left text-xs font-semibold text-[#204473] transition hover:border-[#F2CE16]/75 hover:bg-[#F2CE16]/20 active:scale-[0.99]"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-[#204473] transition hover:border-[#25A6D9]/60 hover:bg-[#25A6D9]/6 active:scale-[0.99]"
                         >
                           <span className="leading-snug">{prompt}</span>
-                          <span className="shrink-0 text-[#204473]/60">→</span>
+                          <span className="shrink-0 text-[#25A6D9]">→</span>
                         </button>
                       ))}
                     </div>
@@ -3817,8 +3820,8 @@ async function loadDashboardData() {
                             </div>
                           )}
 
-                          {msg.reply && msg.reply.followUps.length > 0 && (
-                            <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                          {msg.reply && !isStreamingMsg && msgIdx === aiDrawerMessages.length - 1 && msg.reply.followUps.length > 0 && (
+                            <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                               {msg.reply.followUps.map((fq) => (
                                 <MarqueePromptChip key={fq} label={fq} onClick={() => handleAskDrawerAi(fq)} variant="followup" />
                               ))}
@@ -3873,13 +3876,6 @@ async function loadDashboardData() {
               </div>
 
               <div className="shrink-0 border-t border-slate-100 bg-white p-3">
-                {aiDrawerMessages.length > 0 && (
-                  <div className="mb-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    {getQuickPromptsForPage(activePage).map((prompt) => (
-                      <MarqueePromptChip key={prompt} label={prompt} onClick={() => handleAskDrawerAi(prompt)} variant="quick" />
-                    ))}
-                  </div>
-                )}
                 {aiDrawerVoiceError && (
                   <p className="mb-1.5 px-1 text-[11px] font-medium text-rose-600">{aiDrawerVoiceError}</p>
                 )}

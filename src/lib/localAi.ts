@@ -1424,7 +1424,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     return idx >= 0 ? idx : 99
   }
 
-  if (isStock && isSalesOrQuota) {
+  if (isStock && isSalesOrQuota && !isLini1) {
     const isKorpBoth = Boolean(matchedSector?.name.toLowerCase().includes('korporasi'))
     const includeKorpBoth = !isKorpBoth && !matchedSector && !matchedRegion
     const srcBoth = isKorpBoth
@@ -1580,7 +1580,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     })
   }
 
-  if (isStock && !isSalesOrQuota) {
+  if (isStock && !isSalesOrQuota && !isLini1) {
     if (!matchedSector || !matchedProduct) {
       const spKeys = new Map<string, { secId: string; secName: string; pid: string; prodName: string }>()
       for (const r of stockData) {
@@ -1608,18 +1608,22 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       )
       const bullets: string[] = []
       let latestYmGlobal = ''
-      const sectorCards = sortedSecs.map(([secLabel, items]) => ({
-        sector: secLabel,
-        products: items
-          .sort((a, b) => a.prodName.localeCompare(b.prodName))
-          .map((item) => {
-            const snap = analyzeStockSnapshot(stockData, {
+      const sectorCards = sortedSecs.map(([secLabel, items]) => {
+        const enriched = items
+          .map((item) => ({
+            item,
+            snap: analyzeStockSnapshot(stockData, {
               period,
               matchedRegionIds,
               matchedProductIds: new Set([item.pid]),
               matchedSectorId: item.secId,
               regionName,
-            })
+            }),
+          }))
+          .sort((a, b) => b.snap.aktual - a.snap.aktual || a.item.prodName.localeCompare(b.item.prodName))
+        return {
+        sector: secLabel,
+        products: enriched.map(({ item, snap }) => {
             if (snap.latestYm && snap.latestYm > latestYmGlobal) latestYmGlobal = snap.latestYm
             const isSub = isSubsidiSec(item.secId, secLabel)
             if (!isSub) {
@@ -1656,7 +1660,8 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
               ],
             }
           }),
-      }))
+        }
+      })
       const snapLabel = latestYmGlobal ? ` (posisi ${fmtPeriod(latestYmGlobal)})` : ''
       return withCtx({
         headline: `Ringkasan Stok ${scopeLabel || qYear}${snapLabel} per sektor & produk:`,
@@ -1844,7 +1849,9 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           `**${toTitle(p.prodName)}:** Produksi ${fmt(p.prod)} ton (Subsidi ${fmt(p.sub)} · Non Subsidi ${fmt(p.nonsub)} · Curah ${fmt(p.curah)} ton).`,
       )
       return withCtx({
-        headline: `Rincian Produksi Lini 1 ${monthLabel ? monthLabel + ' ' : ''}${qYear} per produk:`,
+        headline: isStock
+        ? `Data Lini 1 mencatat Produksi & Pengeluaran pabrik (bukan stok gudang wilayah). Berikut rincian Lini 1 ${monthLabel ? monthLabel + ' ' : ''}${qYear} per produk:`
+        : `Rincian Produksi Lini 1 ${monthLabel ? monthLabel + ' ' : ''}${qYear} per produk:`,
         sectorCards:
           prodItems.length > 0
             ? [

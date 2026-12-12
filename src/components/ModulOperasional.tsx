@@ -79,22 +79,19 @@ interface ModulOperasionalProps {
 function MarqueePromptChip({
   label,
   onClick,
-  variant = 'followup',
 }: {
   label: string
   onClick: () => void
   variant?: 'followup' | 'quick'
 }) {
-  const isLong = label.length > 26
-  const cls =
-    variant === 'followup'
-      ? 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/55 bg-[#F2CE16]/14 px-3 py-1 text-xs font-semibold leading-tight text-[#204473] transition hover:bg-[#F2CE16]/25 active:scale-95'
-      : 'shrink-0 max-w-[185px] sm:max-w-[220px] overflow-hidden rounded-full border border-[#F2CE16]/45 bg-[#F2CE16]/10 px-3 py-1 text-xs font-semibold leading-tight text-[#204473] transition hover:border-[#F2CE16]/70 hover:bg-[#F2CE16]/22 active:scale-95'
   return (
-    <button type="button" onClick={onClick} className={cls}>
-      <span className={isLong ? 'appbisa-marquee-run inline-block whitespace-nowrap' : 'block whitespace-nowrap'}>
-        {label}
-      </span>
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50/90 px-3 py-1.5 text-xs font-semibold leading-tight text-[#204473] transition hover:border-[#25A6D9]/60 hover:bg-[#25A6D9]/8 active:scale-95"
+    >
+      <span>{label}</span>
+      <span className="text-[#25A6D9]" aria-hidden="true">→</span>
     </button>
   )
 }
@@ -3676,10 +3673,10 @@ export default function ModulOperasional({
                         <div className="space-y-4">
                             {/* Chat Box Interaktif */}
                             <section className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-                                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-5">
-                                    <div className="flex items-center gap-2.5">
+                                <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5">
+                                    <div className="flex min-w-0 items-center gap-2.5">
                                         <GeminiStarIcon size={18} className="shrink-0 text-[#204473]" />
-                                        <div>
+                                        <div className="min-w-0">
                                             <div className="text-xs font-bold text-slate-900 sm:text-sm">APP Bisa Intelligence</div>
                                             <div className="text-[11px] text-slate-400">Membaca data, memahami cerita di balik angka</div>
                                         </div>
@@ -3688,9 +3685,12 @@ export default function ModulOperasional({
                                         <button
                                             type="button"
                                             onClick={() => { setAiMessages([]); setAiShowScrollDown(false) }}
-                                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                                            title="Reset chat"
+                                            aria-label="Reset chat"
+                                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 p-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 sm:px-2.5 sm:py-1"
                                         >
-                                            <RotateCcw size={12} /> Reset
+                                            <RotateCcw size={13} className="sm:h-3 sm:w-3" />
+                                            <span className="hidden sm:inline">Reset</span>
                                         </button>
                                     )}
                                 </div>
@@ -3709,10 +3709,10 @@ export default function ModulOperasional({
                                         <div className="space-y-3.5">
                                             <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-2xs sm:p-5 sm:text-sm">
                                                 <p className="font-semibold text-slate-800">
-                                                    Tanyakan apa saja soal alokasi, realisasi, stok, distribusi, atau catatan kebijakan yang tersimpan di APP Bisa.
+                                                    Mau cek data apa hari ini?
                                                 </p>
                                                 <p className="mt-1 text-xs text-slate-500">
-                                                    Pilih salah satu contoh pertanyaan di bawah ini atau ketik/ucap pertanyaanmu sendiri:
+                                                    Pilih contoh di bawah atau ketik langsung pertanyaanmu.
                                                 </p>
                                             </div>
                                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -3721,10 +3721,10 @@ export default function ModulOperasional({
                                                         key={prompt}
                                                         type="button"
                                                         onClick={() => handleAskAi(prompt)}
-                                                        className="flex items-center justify-between gap-2 rounded-xl border border-[#F2CE16]/45 bg-[#F2CE16]/10 px-3.5 py-2.5 text-left text-xs font-semibold text-[#204473] transition hover:border-[#F2CE16]/75 hover:bg-[#F2CE16]/20 active:scale-[0.99] sm:text-[13px]"
+                                                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-[#204473] transition hover:border-[#25A6D9]/60 hover:bg-[#25A6D9]/6 active:scale-[0.99] sm:text-[13px]"
                                                     >
                                                         <span className="leading-snug">{prompt}</span>
-                                                        <span className="shrink-0 text-[#204473]/60">→</span>
+                                                        <span className="shrink-0 text-[#25A6D9]">→</span>
                                                     </button>
                                                 ))}
                                             </div>
@@ -3873,7 +3873,7 @@ export default function ModulOperasional({
                                                             </div>
                                                         )}
 
-                                                        {msg.reply && (
+                                                        {msg.reply && !isStreamingMsg && (
                                                             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
                                                                 <div className="flex flex-wrap gap-1.5">
                                                                     {msg.reply.sources.map((s) => (
@@ -3882,11 +3882,13 @@ export default function ModulOperasional({
                                                                         </span>
                                                                     ))}
                                                                 </div>
-                                                                <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                                                                    {msg.reply.followUps.map((fq) => (
-                                                                        <MarqueePromptChip key={fq} label={fq} onClick={() => handleAskAi(fq)} variant="followup" />
-                                                                    ))}
-                                                                </div>
+                                                                {msgIdx === aiMessages.length - 1 && msg.reply.followUps.length > 0 && (
+                                                                    <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pt-0.5 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible">
+                                                                        {msg.reply.followUps.map((fq) => (
+                                                                            <MarqueePromptChip key={fq} label={fq} onClick={() => handleAskAi(fq)} variant="followup" />
+                                                                        ))}
+                                                                    </div>
+                                                                )}
                                                             </div>
                                                         )}
                                                     </div>
@@ -3939,13 +3941,6 @@ export default function ModulOperasional({
 
                                 {/* Quick Prompts + Input Bar (Ramah HP & Desktop) */}
                                 <div className="border-t border-slate-100 bg-white p-3 sm:p-4">
-                                    {aiMessages.length > 0 && (
-                                        <div className="mb-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                                            {getQuickPromptsForPage('Informasi').map((prompt) => (
-                                                <MarqueePromptChip key={prompt} label={prompt} onClick={() => handleAskAi(prompt)} variant="quick" />
-                                            ))}
-                                        </div>
-                                    )}
                                     {aiVoiceError && (
                                         <p className="mb-1.5 px-1 text-[11px] font-medium text-rose-600">{aiVoiceError}</p>
                                     )}
