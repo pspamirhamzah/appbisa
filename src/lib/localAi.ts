@@ -253,6 +253,32 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       plan,
     )
 
+  // Creator / Developer Credit Handler
+  const qCreatorNorm = normalizeAiText(rawQuestion)
+  const asksCreator =
+    /(siapa|who|pembuat|creator|developer|author|perancang|pengembang)/.test(qCreatorNorm) &&
+    /(buat|bikin|bangun|rancang|kembang|develop|create|app bisa|appbisa|aplikasi|sistem|dashboard|web|ini|pembuat|developer|pengembang|creator)/.test(
+      qCreatorNorm,
+    )
+  const asksDirectCreator =
+    /\b(created by|made by|pembuatnya|developernya|pengembangnya|siapa yang buat|siapa yang bikin|yang buat siapa|yang bikin siapa)\b/.test(
+      qCreatorNorm,
+    )
+  if ((asksCreator || asksDirectCreator) && !/(alokasi|realisasi|stok|distribusi|harga|urea|npk|amonia)/.test(qCreatorNorm)) {
+    return withCtx({
+      headline:
+        'APP Bisa V2 dirancang dan dikembangkan oleh Amir Hamzah (Badge 6000034 — Departemen Administrasi Pemasaran dan Penjualan).',
+      bullets: [
+        '**Pengembang:** Amir Hamzah',
+        '**Badge:** 6000034',
+        '**Unit Kerja:** Departemen Administrasi Pemasaran dan Penjualan',
+        '**Cakupan Sistem:** Dashboard eksekutif lintas sektor, manajemen data operasional, sinkronisasi cloud, serta asisten analisis **APP Bisa Intelligence (100% Lokal)** untuk membantu tim dan pimpinan membaca cerita di balik angka.',
+      ],
+      sources: ['Tentang APP Bisa V2'],
+      followUps: ['Ringkasan penjualan tahun ini', 'Cek wilayah stok kritis', 'Tren harga global tahun ini'],
+    })
+  }
+
   const {
     isStock,
     isDist,

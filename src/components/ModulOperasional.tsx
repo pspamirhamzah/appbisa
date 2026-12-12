@@ -685,6 +685,14 @@ export default function ModulOperasional({
     const [aiTab, setAiTab] = useState<'CHAT' | 'NOTES'>('CHAT')
     const [aiInput, setAiInput] = useState('')
     const [aiThinking, setAiThinking] = useState(false)
+    const [aiStream, setAiStream] = useState<{ msgId: string; wordCount: number; done: boolean } | null>(null)
+    const aiStreamTimerRef = useRef<number | null>(null)
+
+    useEffect(() => {
+        return () => {
+            if (aiStreamTimerRef.current) window.clearInterval(aiStreamTimerRef.current)
+        }
+    }, [])
     const [aiMessages, setAiMessages] = useState<LocalAiMessage[]>(() => {
         try {
             const raw = localStorage.getItem('appbisa_ai_chat_informasi_v1')
@@ -853,6 +861,34 @@ export default function ModulOperasional({
                 question: clean,
                 reply,
             })
+            const totalStreamWords = [botMsg.text, ...(botMsg.reply?.bullets ?? [])]
+                .join(' ')
+                .trim()
+                .split(/\s+/)
+                .filter(Boolean).length
+            if (aiStreamTimerRef.current) {
+                window.clearInterval(aiStreamTimerRef.current)
+                aiStreamTimerRef.current = null
+            }
+            if (totalStreamWords > 3) {
+                const stepSize = Math.max(2, Math.ceil(totalStreamWords / 24))
+                let currentCount = stepSize
+                setAiStream({ msgId: botMsg.id, wordCount: currentCount, done: false })
+                aiStreamTimerRef.current = window.setInterval(() => {
+                    currentCount += stepSize
+                    if (currentCount >= totalStreamWords) {
+                        if (aiStreamTimerRef.current) {
+                            window.clearInterval(aiStreamTimerRef.current)
+                            aiStreamTimerRef.current = null
+                        }
+                        setAiStream({ msgId: botMsg.id, wordCount: totalStreamWords, done: true })
+                    } else {
+                        setAiStream({ msgId: botMsg.id, wordCount: currentCount, done: false })
+                    }
+                }, 22)
+            } else {
+                setAiStream(null)
+            }
             setAiMessages((prev) => [...prev, botMsg])
             setAiThinking(false)
             setTimeout(() => {
@@ -3645,7 +3681,7 @@ export default function ModulOperasional({
                                         <GeminiStarIcon size={18} className="shrink-0 text-[#204473]" />
                                         <div>
                                             <div className="text-xs font-bold text-slate-900 sm:text-sm">APP Bisa Intelligence</div>
-                                            <div className="text-[11px] text-slate-400">Gabungan data angka {activeYear} & {infoAiData.length} catatan Informasi</div>
+                                            <div className="text-[11px] text-slate-400">Membaca data, memahami cerita di balik angka</div>
                                         </div>
                                     </div>
                                     {aiMessages.length > 0 && (
@@ -3701,10 +3737,39 @@ export default function ModulOperasional({
                                                         {msg.text}
                                                     </div>
                                                 </div>
-                                            ) : (
+                                            ) : (() => {
+                                                const isStreamingMsg = Boolean(aiStream && aiStream.msgId === msg.id && !aiStream.done)
+                                                let remWords = isStreamingMsg && aiStream ? aiStream.wordCount : Number.MAX_SAFE_INTEGER
+                                                const headWords = msg.text.trim().split(/\s+/).filter(Boolean)
+                                                const visibleHead = isStreamingMsg
+                                                    ? headWords.slice(0, Math.max(0, remWords)).join(' ')
+                                                    : msg.text
+                                                if (isStreamingMsg) remWords = Math.max(0, remWords - headWords.length)
+                                                const visibleBullets: string[] = []
+                                                if (msg.reply?.bullets) {
+                                                    for (const b of msg.reply.bullets) {
+                                                        if (!isStreamingMsg) {
+                                                            visibleBullets.push(b)
+                                                            continue
+                                                        }
+                                                        if (remWords <= 0) break
+                                                        const isSub = b.startsWith('  - ')
+                                                        const body = isSub ? b.slice(4) : b
+                                                        const bWords = body.trim().split(/\s+/).filter(Boolean)
+                                                        let sliced = bWords.slice(0, remWords).join(' ')
+                                                        if ((sliced.match(/\*\*/g)?.length ?? 0) % 2 === 1) sliced += '**'
+                                                        visibleBullets.push(isSub ? `  - ${sliced}` : sliced)
+                                                        remWords = Math.max(0, remWords - bWords.length)
+                                                    }
+                                                }
+                                                const showHeadCursor = isStreamingMsg && visibleBullets.length === 0
+                                                return (
                                                 <div key={msg.id} data-ai-latest-bot={msgIdx === aiMessages.length - 1 ? 'true' : undefined} className="flex flex-col items-start gap-1 scroll-mt-2">
                                                     <div className="w-full max-w-[95%] space-y-3 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs sm:max-w-[85%] sm:p-4">
-                                                        <p className="text-xs font-semibold leading-relaxed text-slate-800 sm:text-sm">{msg.text}</p>
+                                                        <p className="text-xs font-semibold leading-relaxed text-slate-800 sm:text-sm">
+                                                            {visibleHead}
+                                                            {showHeadCursor && <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-[#25A6D9] align-middle" />}
+                                                        </p>
 
                                                         {msg.reply?.sectorCards && msg.reply.sectorCards.length > 0 && (
                                                             <div className="space-y-2.5">
@@ -3763,9 +3828,9 @@ export default function ModulOperasional({
                                                             </div>
                                                         )}
 
-                                                        {msg.reply?.bullets && msg.reply.bullets.length > 0 && (
+                                                        {visibleBullets.length > 0 && (
                                                             <ul className="space-y-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
-                                                                {msg.reply.bullets.map((b, bi) => {
+                                                                {visibleBullets.map((b, bi) => {
                                                                     const isSub = b.startsWith('  - ')
                                                                     const rawLine = isSub ? b.slice(4) : b
                                                                     const parts = rawLine.split(/(\*\*.+?\*\*)/g)
@@ -3825,7 +3890,7 @@ export default function ModulOperasional({
                                                             </div>
                                                         )}
                                                     </div>
-                                                    {msg.reply && (
+                                                    {msg.reply && !isStreamingMsg && (
                                                         <div className="flex items-center gap-1 pl-1">
                                                             <button
                                                                 type="button"
@@ -3846,7 +3911,8 @@ export default function ModulOperasional({
                                                         </div>
                                                     )}
                                                 </div>
-                                            ),
+                                                )
+                                            })(),
                                         )
                                     )}
                                     {aiThinking && (
@@ -3893,7 +3959,7 @@ export default function ModulOperasional({
                                         <input
                                             value={aiInput}
                                             onChange={(e) => setAiInput(e.target.value)}
-                                            placeholder={aiListening ? 'Mendengarkan...' : 'Tanya alokasi, realisasi, stok, atau info kebijakan...'}
+                                            placeholder={aiListening ? 'Mendengarkan...' : 'Kepoin angka & ceritanya...'}
                                             className="min-w-0 flex-1 bg-transparent text-sm outline-none"
                                         />
                                         {aiInput.trim() ? (

@@ -796,6 +796,14 @@ function App() {
   const aiDrawerTouchStartY = useRef<number | null>(null)
   const [aiDrawerInput, setAiDrawerInput] = useState('')
   const [aiDrawerThinking, setAiDrawerThinking] = useState(false)
+  const [aiDrawerStream, setAiDrawerStream] = useState<{ msgId: string; wordCount: number; done: boolean } | null>(null)
+  const aiDrawerStreamTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (aiDrawerStreamTimerRef.current) window.clearInterval(aiDrawerStreamTimerRef.current)
+    }
+  }, [])
   const [aiDrawerMessages, setAiDrawerMessages] = useState<LocalAiMessage[]>(() => {
     try {
       const raw = localStorage.getItem('appbisa_ai_chat_drawer_v1')
@@ -1088,6 +1096,34 @@ async function loadDashboardData() {
         question: clean,
         reply,
       })
+      const totalStreamWords = [botMsg.text, ...(botMsg.reply?.bullets ?? [])]
+        .join(' ')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean).length
+      if (aiDrawerStreamTimerRef.current) {
+        window.clearInterval(aiDrawerStreamTimerRef.current)
+        aiDrawerStreamTimerRef.current = null
+      }
+      if (totalStreamWords > 3) {
+        const stepSize = Math.max(2, Math.ceil(totalStreamWords / 24))
+        let currentCount = stepSize
+        setAiDrawerStream({ msgId: botMsg.id, wordCount: currentCount, done: false })
+        aiDrawerStreamTimerRef.current = window.setInterval(() => {
+          currentCount += stepSize
+          if (currentCount >= totalStreamWords) {
+            if (aiDrawerStreamTimerRef.current) {
+              window.clearInterval(aiDrawerStreamTimerRef.current)
+              aiDrawerStreamTimerRef.current = null
+            }
+            setAiDrawerStream({ msgId: botMsg.id, wordCount: totalStreamWords, done: true })
+          } else {
+            setAiDrawerStream({ msgId: botMsg.id, wordCount: currentCount, done: false })
+          }
+        }, 22)
+      } else {
+        setAiDrawerStream(null)
+      }
       setAiDrawerMessages((prev) => [...prev, botMsg])
       setAiDrawerThinking(false)
       setTimeout(() => {
@@ -3564,7 +3600,13 @@ async function loadDashboardData() {
                     <GeminiStarIcon size={18} className="shrink-0 text-[#204473]" />
                     <div>
                       <div className="text-xs font-bold text-slate-900 sm:text-sm">APP Bisa Intelligence</div>
-                      <div className="text-[10px] text-slate-400">100% Lokal · Konteks {activePage} ({activeYear})</div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-semibold text-slate-600">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#25A6D9]" />
+                          100% Lokal
+                        </span>
+                        <span>Cerita di balik angka</span>
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -3639,10 +3681,39 @@ async function loadDashboardData() {
                           {msg.text}
                         </div>
                       </div>
-                    ) : (
+                    ) : (() => {
+                      const isStreamingMsg = Boolean(aiDrawerStream && aiDrawerStream.msgId === msg.id && !aiDrawerStream.done)
+                      let remWords = isStreamingMsg && aiDrawerStream ? aiDrawerStream.wordCount : Number.MAX_SAFE_INTEGER
+                      const headWords = msg.text.trim().split(/\s+/).filter(Boolean)
+                      const visibleHead = isStreamingMsg
+                        ? headWords.slice(0, Math.max(0, remWords)).join(' ')
+                        : msg.text
+                      if (isStreamingMsg) remWords = Math.max(0, remWords - headWords.length)
+                      const visibleBullets: string[] = []
+                      if (msg.reply?.bullets) {
+                        for (const b of msg.reply.bullets) {
+                          if (!isStreamingMsg) {
+                            visibleBullets.push(b)
+                            continue
+                          }
+                          if (remWords <= 0) break
+                          const isSub = b.startsWith('  - ')
+                          const body = isSub ? b.slice(4) : b
+                          const bWords = body.trim().split(/\s+/).filter(Boolean)
+                          let sliced = bWords.slice(0, remWords).join(' ')
+                          if ((sliced.match(/\*\*/g)?.length ?? 0) % 2 === 1) sliced += '**'
+                          visibleBullets.push(isSub ? `  - ${sliced}` : sliced)
+                          remWords = Math.max(0, remWords - bWords.length)
+                        }
+                      }
+                      const showHeadCursor = isStreamingMsg && visibleBullets.length === 0
+                      return (
                       <div key={msg.id} data-ai-latest-bot={msgIdx === aiDrawerMessages.length - 1 ? 'true' : undefined} className="flex flex-col items-start gap-1 scroll-mt-2">
                         <div className="w-full space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs">
-                          <p className="text-xs font-semibold leading-relaxed text-slate-800">{msg.text}</p>
+                          <p className="text-xs font-semibold leading-relaxed text-slate-800">
+                            {visibleHead}
+                            {showHeadCursor && <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-[#25A6D9] align-middle" />}
+                          </p>
 
                           {msg.reply?.sectorCards && msg.reply.sectorCards.length > 0 && (
                             <div className="space-y-2.5">
@@ -3701,9 +3772,9 @@ async function loadDashboardData() {
                             </div>
                           )}
 
-                          {msg.reply?.bullets && msg.reply.bullets.length > 0 && (
+                          {visibleBullets.length > 0 && (
                             <ul className="space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
-                              {msg.reply.bullets.map((b, bi) => {
+                              {visibleBullets.map((b, bi) => {
                                 const isSub = b.startsWith('  - ')
                                 const rawLine = isSub ? b.slice(4) : b
                                 const parts = rawLine.split(/(\*\*.+?\*\*)/g)
@@ -3754,7 +3825,7 @@ async function loadDashboardData() {
                             </div>
                           )}
                         </div>
-                        {msg.reply && (
+                        {msg.reply && !isStreamingMsg && (
                           <div className="flex items-center gap-1 pl-1">
                             <button
                               type="button"
@@ -3775,7 +3846,8 @@ async function loadDashboardData() {
                           </div>
                         )}
                       </div>
-                    ),
+                      )
+                    })(),
                   )
                 )}
                 {aiDrawerThinking && (
@@ -3821,7 +3893,7 @@ async function loadDashboardData() {
                   <input
                     value={aiDrawerInput}
                     onChange={(e) => setAiDrawerInput(e.target.value)}
-                    placeholder={aiDrawerListening ? 'Mendengarkan...' : 'Tanya alokasi, realisasi, stok...'}
+                    placeholder={aiDrawerListening ? 'Mendengarkan...' : 'Kepoin angka & ceritanya...'}
                     className="min-w-0 flex-1 bg-transparent text-xs outline-none sm:text-sm"
                   />
                   {aiDrawerInput.trim() ? (
