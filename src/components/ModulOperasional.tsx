@@ -37,7 +37,7 @@ import {
     X,
 } from 'lucide-react'
 import { batchSaveClosing, createInfoAI, type DataRecord, type DataTabPermission, type RegionTransitionRule } from '../lib/api'
-import { answerLocalAi as runLocalAi, formatReplyForWhatsApp, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from '../lib/localAi'
+import { answerLocalAi as runLocalAi, downloadChatLog, formatReplyForWhatsApp, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from '../lib/localAi'
 
 export type ModulType =
     | 'Penjualan'
@@ -56,6 +56,7 @@ interface ModulOperasionalProps {
     selectedSector?: string
     selectedProduct?: string
     userRole?: 'ADMIN' | 'USER'
+    isSuperAdmin?: boolean
     allowedTabs?: DataTabPermission[]
     chartTheme?: ChartTheme
     colorMode?: ColorMode
@@ -626,6 +627,7 @@ export default function ModulOperasional({
     selectedSector,
     selectedProduct,
     userRole,
+    isSuperAdmin = false,
     allowedTabs,
     chartTheme = 'kapsul',
     colorMode = 'light',
@@ -679,7 +681,22 @@ export default function ModulOperasional({
     const [aiTab, setAiTab] = useState<'CHAT' | 'NOTES'>('CHAT')
     const [aiInput, setAiInput] = useState('')
     const [aiThinking, setAiThinking] = useState(false)
-    const [aiMessages, setAiMessages] = useState<LocalAiMessage[]>([])
+    const [aiMessages, setAiMessages] = useState<LocalAiMessage[]>(() => {
+        try {
+            const raw = localStorage.getItem('appbisa_ai_chat_informasi_v1')
+            return raw ? (JSON.parse(raw) as LocalAiMessage[]) : []
+        } catch {
+            return []
+        }
+    })
+    useEffect(() => {
+        try {
+            if (aiMessages.length === 0) localStorage.removeItem('appbisa_ai_chat_informasi_v1')
+            else localStorage.setItem('appbisa_ai_chat_informasi_v1', JSON.stringify(aiMessages.slice(-40)))
+        } catch {
+            // ignore storage quota errors
+        }
+    }, [aiMessages])
     const [aiCopiedId, setAiCopiedId] = useState<string | null>(null)
     const [aiShowScrollDown, setAiShowScrollDown] = useState(false)
     const aiChatScrollRef = useRef<HTMLDivElement | null>(null)
@@ -811,7 +828,7 @@ export default function ModulOperasional({
     function handleAskAi(questionText: string) {
         const clean = questionText.trim()
         if (!clean || aiThinking) return
-        const userMsg: LocalAiMessage = { id: `u-${Date.now()}`, role: 'user', text: clean }
+        const userMsg: LocalAiMessage = { id: `u-${Date.now()}`, role: 'user', text: clean, timestamp: new Date().toISOString() }
         setAiMessages((prev) => [...prev, userMsg])
         setAiInput('')
         setAiThinking(true)
@@ -822,15 +839,19 @@ export default function ModulOperasional({
                 role: 'assistant',
                 text: reply.headline,
                 reply,
+                timestamp: new Date().toISOString(),
             }
             setAiMessages((prev) => [...prev, botMsg])
             setAiThinking(false)
             setTimeout(() => {
-                const latestBot = aiChatScrollRef.current?.querySelector('[data-ai-latest-bot="true"]') as HTMLElement | null
+                const container = aiChatScrollRef.current
+                if (!container) return
+                const latestBot = container.querySelector('[data-ai-latest-bot="true"]') as HTMLElement | null
                 if (latestBot) {
-                    latestBot.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    const top = latestBot.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 12
+                    container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
                 } else {
-                    aiChatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+                    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
                 }
             }, 60)
         }, 280)
@@ -3588,18 +3609,40 @@ export default function ModulOperasional({
                                     <div className="flex items-center gap-2.5">
                                         <GeminiStarIcon size={18} className="shrink-0 text-[#204473]" />
                                         <div>
-                                            <div className="text-xs font-bold text-slate-900 sm:text-sm">Asisten Data APP Bisa</div>
+                                            <div className="text-xs font-bold text-slate-900 sm:text-sm">APP Bisa Intelligence</div>
                                             <div className="text-[11px] text-slate-400">Gabungan data angka {activeYear} & {infoAiData.length} catatan Informasi</div>
                                         </div>
                                     </div>
                                     {aiMessages.length > 0 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => { setAiMessages([]); setAiShowScrollDown(false) }}
-                                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
-                                        >
-                                            <RotateCcw size={12} /> Reset
-                                        </button>
+                                        <div className="flex items-center gap-1.5">
+                                            {isSuperAdmin && (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => downloadChatLog(aiMessages, 'txt', { page: 'Informasi', activeYear })}
+                                                        title="Simpan log chat (.txt)"
+                                                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                                                    >
+                                                        <Download size={12} /> Log .txt
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => downloadChatLog(aiMessages, 'json', { page: 'Informasi', activeYear })}
+                                                        title="Simpan log chat (.json)"
+                                                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                                                    >
+                                                        <Download size={12} /> Log .json
+                                                    </button>
+                                                </>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => { setAiMessages([]); setAiShowScrollDown(false) }}
+                                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                                            >
+                                                <RotateCcw size={12} /> Reset
+                                            </button>
+                                        </div>
                                     )}
                                 </div>
 

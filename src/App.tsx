@@ -12,6 +12,7 @@ import {
   ChevronDown,
   ClipboardList,
   Database,
+  Download,
   Eye,
   EyeOff,
   Factory,
@@ -61,7 +62,7 @@ import ManajemenData from './components/ManajemenData'
 import ModulOperasional, { type ModulType, type ChartTheme, type ColorMode } from './components/ModulOperasional'
 import LogAktivitas from './components/LogAktivitas'
 import Pengaturan from './components/Pengaturan'
-import { answerLocalAi, formatReplyForWhatsApp, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from './lib/localAi'
+import { answerLocalAi, downloadChatLog, formatReplyForWhatsApp, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from './lib/localAi'
 
 function MarqueePromptChip({
   label,
@@ -793,7 +794,22 @@ function App() {
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false)
   const [aiDrawerInput, setAiDrawerInput] = useState('')
   const [aiDrawerThinking, setAiDrawerThinking] = useState(false)
-  const [aiDrawerMessages, setAiDrawerMessages] = useState<LocalAiMessage[]>([])
+  const [aiDrawerMessages, setAiDrawerMessages] = useState<LocalAiMessage[]>(() => {
+    try {
+      const raw = localStorage.getItem('appbisa_ai_chat_drawer_v1')
+      return raw ? (JSON.parse(raw) as LocalAiMessage[]) : []
+    } catch {
+      return []
+    }
+  })
+  useEffect(() => {
+    try {
+      if (aiDrawerMessages.length === 0) localStorage.removeItem('appbisa_ai_chat_drawer_v1')
+      else localStorage.setItem('appbisa_ai_chat_drawer_v1', JSON.stringify(aiDrawerMessages.slice(-40)))
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [aiDrawerMessages])
   const [aiDrawerCopiedId, setAiDrawerCopiedId] = useState<string | null>(null)
   const [aiDrawerShowScrollDown, setAiDrawerShowScrollDown] = useState(false)
   const aiDrawerScrollRef = useRef<HTMLDivElement | null>(null)
@@ -1034,7 +1050,7 @@ async function loadDashboardData() {
   function handleAskDrawerAi(questionText: string) {
     const clean = questionText.trim()
     if (!clean || aiDrawerThinking) return
-    const userMsg: LocalAiMessage = { id: `du-${Date.now()}`, role: 'user', text: clean }
+    const userMsg: LocalAiMessage = { id: `du-${Date.now()}`, role: 'user', text: clean, timestamp: new Date().toISOString() }
     setAiDrawerMessages((prev) => [...prev, userMsg])
     setAiDrawerInput('')
     setAiDrawerThinking(true)
@@ -1060,15 +1076,19 @@ async function loadDashboardData() {
         role: 'assistant',
         text: reply.headline,
         reply,
+        timestamp: new Date().toISOString(),
       }
       setAiDrawerMessages((prev) => [...prev, botMsg])
       setAiDrawerThinking(false)
       setTimeout(() => {
-        const latestBot = aiDrawerScrollRef.current?.querySelector('[data-ai-latest-bot="true"]') as HTMLElement | null
+        const container = aiDrawerScrollRef.current
+        if (!container) return
+        const latestBot = container.querySelector('[data-ai-latest-bot="true"]') as HTMLElement | null
         if (latestBot) {
-          latestBot.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          const top = latestBot.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 12
+          container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
         } else {
-          aiDrawerEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+          container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
         }
       }, 60)
     }, 260)
@@ -2777,6 +2797,7 @@ async function loadDashboardData() {
               selectedSector={sector}
               selectedProduct={activeProduct}
               userRole={user.role}
+              isSuperAdmin={user.username?.toLowerCase() === 'admin' || user.is_super_admin === true}
               allowedTabs={
                 user.username?.toLowerCase() === 'admin' || user.is_super_admin === true
                   ? ALL_DATA_TABS
@@ -3291,20 +3312,42 @@ async function loadDashboardData() {
                 <div className="flex items-center gap-2.5">
                   <GeminiStarIcon size={18} className="shrink-0 text-[#204473]" />
                   <div>
-                    <div className="text-xs font-bold text-slate-900 sm:text-sm">Asisten Data APP Bisa</div>
+                    <div className="text-xs font-bold text-slate-900 sm:text-sm">APP Bisa Intelligence</div>
                     <div className="text-[10px] text-slate-400">100% Lokal · Konteks {activePage} ({activeYear})</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">
                   {aiDrawerMessages.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => { setAiDrawerMessages([]); setAiDrawerShowScrollDown(false) }}
-                      title="Reset chat"
-                      className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50"
-                    >
-                      <RotateCcw size={13} />
-                    </button>
+                    <>
+                      {(user?.username?.toLowerCase() === 'admin' || user?.is_super_admin === true) && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => downloadChatLog(aiDrawerMessages, 'txt', { page: activePage, activeYear })}
+                            title="Simpan log chat (.txt)"
+                            className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 px-1.5 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"
+                          >
+                            <Download size={11} /> TXT
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => downloadChatLog(aiDrawerMessages, 'json', { page: activePage, activeYear })}
+                            title="Simpan log chat (.json)"
+                            className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 px-1.5 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"
+                          >
+                            <Download size={11} /> JSON
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => { setAiDrawerMessages([]); setAiDrawerShowScrollDown(false) }}
+                        title="Reset chat"
+                        className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50"
+                      >
+                        <RotateCcw size={13} />
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"

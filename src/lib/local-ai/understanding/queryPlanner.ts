@@ -1,0 +1,126 @@
+import { resolveConversationContext } from '../conversation/conversationMemory'
+import { normalizeAiText } from '../language/normalize'
+import { tokenizeQuery } from '../language/tokenizer'
+import type { ComparisonPlan, LocalAiContext, QueryPlan } from '../types'
+import { resolveEntities } from './entityResolver'
+import { classifyIntent } from './intentEngine'
+import { parsePeriod, yearOf } from './periodParser'
+
+function txt(v: unknown): string {
+  return String(v ?? '').trim()
+}
+
+function toTitle(s: string): string {
+  return s
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => {
+      if (['dki', 'di', 'ntb', 'ntt', 'npk'].includes(w)) return w.toUpperCase()
+      return w.charAt(0).toUpperCase() + w.slice(1)
+    })
+    .join(' ')
+}
+
+/**
+ * Menyusun rencana analisis (QueryPlan) secara berurutan:
+ * Language Engine -> Period Parser -> Entity Resolver -> Conversation Memory -> Intent & Comparison Plan.
+ */
+export function buildQueryPlan(rawQuestion: string, ctx: LocalAiContext, nowDate: Date = new Date()): QueryPlan {
+  const {
+    salesData,
+    stockData,
+    korporasiData,
+    distribusiData,
+    lini1Data,
+    hargaGlobalData,
+    sectors,
+    products,
+    regions,
+    activeYear,
+    lastContext,
+  } = ctx
+
+  const dynamicVocab = [
+    ...regions.map((r) => normalizeAiText(txt(r.NAMA_WILAYAH))),
+    ...products.map((p) => normalizeAiText(txt(p.NAMA_PRODUK))),
+    ...sectors.map((s) => normalizeAiText(txt(s.NAMA_SEKTOR))),
+  ]
+    .flatMap((s) => s.split(' '))
+    .filter((w) => w.length >= 4)
+
+  const lang = tokenizeQuery(rawQuestion, dynamicVocab)
+
+  const currentCalendarYear = String(nowDate.getFullYear())
+  const hasCurrentYearData = [
+    ...salesData,
+    ...stockData,
+    ...korporasiData,
+    ...distribusiData,
+    ...lini1Data,
+    ...hargaGlobalData,
+  ].some((r) => yearOf(r.PERIODE) === currentCalendarYear)
+  const defaultYear = hasCurrentYearData ? currentCalendarYear : activeYear
+
+  const period = parsePeriod(lang, defaultYear, nowDate)
+  const entities = resolveEntities(lang, { regions, products, sectors })
+  const preliminaryIntent = classifyIntent(lang, entities, period)
+
+  // Fase 3: Conversation Memory (multi-turn context + reset topik otomatis) sebelum analisis
+  const { isFollowUpApplied, resolvedContext } = resolveConversationContext(
+    lang,
+    entities,
+    period,
+    preliminaryIntent,
+    lastContext,
+    { regions, products, sectors },
+  )
+
+  const intent = classifyIntent(lang, entities, period)
+
+  let comparisonPlan: ComparisonPlan | null = null
+  if (intent.isCompare) {
+    if (entities.regions.length >= 2) {
+      comparisonPlan = {
+        mode: 'regions',
+        regionA: entities.regions[0],
+        regionB: entities.regions[1],
+      }
+    } else if (period.yearsMentioned.length >= 2) {
+      comparisonPlan = {
+        mode: 'years',
+        yearA: period.yearsMentioned[0],
+        yearB: period.yearsMentioned[1],
+      }
+    } else if (period.yearsMentioned.length === 1 || lang.hasAny(['tahun lalu', 'tahun kemarin', 'yoy'])) {
+      const yB = period.year
+      const yA = String(Number(yB) - 1)
+      comparisonPlan = {
+        mode: 'years',
+        yearA: yA,
+        yearB: yB,
+      }
+    }
+  }
+
+  const scopeLabel = [
+    entities.sector?.name ? toTitle(entities.sector.name) : '',
+    entities.products.length > 0 ? entities.products.map((mp) => toTitle(mp.name)).join(' & ') : '',
+    entities.regions.length > 0 ? entities.regions.map((mr) => toTitle(mr.name)).join(' & ') : '',
+    period.monthLabel,
+    period.ymRange ? '' : period.year,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  return {
+    lang,
+    period,
+    entities,
+    intent,
+    comparisonPlan,
+    isFollowUpApplied,
+    resolvedContext,
+    scopeLabel,
+  }
+}

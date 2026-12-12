@@ -1,14 +1,12 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
-    AlertCircle, CheckCircle2, Database, KeyRound, LoaderCircle, Plus,
+    AlertCircle, CheckCircle2, KeyRound, LoaderCircle, Plus,
     RefreshCw, Shield, SlidersHorizontal, UserCheck, UserPlus, UserX, X,
 } from 'lucide-react'
 import {
     ALL_DATA_TABS,
     getUsers, createUserAccount, toggleUserStatus, resetUserPassword, updateUserPermissions,
-    getD1MigrationStatus, migrateSheetToD1,
-    type D1SheetStatus,
     type DataTabPermission,
     type ManagedUser,
 } from '../lib/api'
@@ -34,13 +32,6 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
     const [resetTarget, setResetTarget] = useState<ManagedUser | null>(null)
     const [newPassword, setNewPassword] = useState('')
 
-    const [d1Sheets, setD1Sheets] = useState<D1SheetStatus[]>([])
-    const [d1Loading, setD1Loading] = useState(false)
-    const [d1MigratingSheet, setD1MigratingSheet] = useState<string | null>(null)
-    const [d1MigratingAll, setD1MigratingAll] = useState(false)
-    const [d1Error, setD1Error] = useState('')
-    const [d1Notice, setD1Notice] = useState('')
-
 
     async function loadUsers() {
         setLoading(true)
@@ -56,63 +47,8 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
         }
     }
 
-    async function loadD1Status() {
-        setD1Loading(true)
-        setD1Error('')
-        try {
-            const res = await getD1MigrationStatus()
-            if (!res.success) throw new Error(res.message || 'Gagal memuat status D1.')
-            setD1Sheets(res.sheets ?? [])
-        } catch (err) {
-            setD1Error(err instanceof Error ? err.message : 'Gagal memuat status database D1.')
-        } finally {
-            setD1Loading(false)
-        }
-    }
-
-    async function handleMigrateSingle(sheetName: string) {
-        setD1MigratingSheet(sheetName)
-        setD1Error('')
-        setD1Notice('')
-        try {
-            const res = await migrateSheetToD1(sheetName)
-            if (!res.success) throw new Error(res.message || `Gagal migrasi ${sheetName}.`)
-            setD1Notice(res.message || `${sheetName} berhasil dimigrasi ke D1.`)
-            await loadD1Status()
-        } catch (err) {
-            setD1Error(err instanceof Error ? err.message : `Gagal migrasi ${sheetName}.`)
-        } finally {
-            setD1MigratingSheet(null)
-        }
-    }
-
-    async function handleMigrateAll() {
-        if (d1Sheets.length === 0) return
-        setD1MigratingAll(true)
-        setD1Error('')
-        setD1Notice('')
-        let totalRows = 0
-        try {
-            for (const item of d1Sheets) {
-                setD1MigratingSheet(item.sheet)
-                const res = await migrateSheetToD1(item.sheet)
-                if (!res.success) throw new Error(res.message || `Gagal migrasi ${item.sheet}.`)
-                totalRows += res.row_count ?? 0
-            }
-            setD1Notice(`Seluruh ${d1Sheets.length} tabel berhasil dimigrasi ke Cloudflare D1 (${totalRows.toLocaleString('id-ID')} baris).`)
-            await loadD1Status()
-        } catch (err) {
-            setD1Error(err instanceof Error ? err.message : 'Migrasi massal terhenti.')
-            await loadD1Status()
-        } finally {
-            setD1MigratingSheet(null)
-            setD1MigratingAll(false)
-        }
-    }
-
     useEffect(() => {
         void loadUsers()
-        void loadD1Status()
     }, [])
 
     function toggleTabSelection(
@@ -673,96 +609,6 @@ export default function Pengaturan({ currentUserId }: { currentUserId: string })
                 </div>,
                 document.body
             )}
-
-            <section className="rounded-2xl border border-slate-200/90 bg-white shadow-sm">
-                <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-                    <div className="flex items-start gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#204473]/10 text-[#204473]">
-                            <Database size={18} />
-                        </div>
-                        <div>
-                            <h2 className="text-sm font-bold text-slate-900">Database Cloudflare D1 (Migrasi dari Google Sheets)</h2>
-                            <p className="mt-0.5 text-xs text-slate-500">
-                                Salin data dari Google Sheets ke D1 agar baca/tulis &amp; batch closing jauh lebih cepat. Google Sheets tetap aman sebagai arsip.
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => void loadD1Status()}
-                            disabled={d1Loading || d1MigratingAll}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
-                        >
-                            <RefreshCw size={14} className={d1Loading ? 'animate-spin' : ''} /> Cek Status
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => void handleMigrateAll()}
-                            disabled={d1MigratingAll || Boolean(d1MigratingSheet) || d1Sheets.length === 0}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#19365c] disabled:opacity-50"
-                        >
-                            {d1MigratingAll ? <LoaderCircle size={14} className="animate-spin" /> : <Database size={14} />}
-                            {d1MigratingAll ? `Menyalin ${d1MigratingSheet || '...'}...` : 'Migrasi Semua ke D1'}
-                        </button>
-                    </div>
-                </div>
-
-                <div className="space-y-3 p-4 sm:p-5">
-                    {d1Error && (
-                        <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
-                            <AlertCircle size={15} className="mt-0.5 shrink-0" />
-                            <span>{d1Error}</span>
-                        </div>
-                    )}
-                    {d1Notice && (
-                        <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-700">
-                            <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
-                            <span>{d1Notice}</span>
-                        </div>
-                    )}
-
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                        {d1Sheets.map((item) => {
-                            const isBusy = d1MigratingSheet === item.sheet
-                            return (
-                                <div
-                                    key={item.sheet}
-                                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-2.5"
-                                >
-                                    <div className="min-w-0">
-                                        <div className="flex items-center gap-1.5">
-                                            <span className="truncate text-xs font-bold text-slate-800">{item.sheet}</span>
-                                            <span
-                                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                                    item.migrated
-                                                        ? 'bg-emerald-100 text-emerald-700'
-                                                        : 'bg-amber-100 text-amber-700'
-                                                }`}
-                                            >
-                                                {item.migrated ? 'Aktif D1' : 'Sheets'}
-                                            </span>
-                                        </div>
-                                        <div className="mt-0.5 text-[11px] text-slate-500">
-                                            {item.migrated
-                                                ? `${item.row_count.toLocaleString('id-ID')} baris tersalin`
-                                                : 'Belum dimigrasi (auto-fallback Sheets)'}
-                                        </div>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => void handleMigrateSingle(item.sheet)}
-                                        disabled={d1MigratingAll || Boolean(d1MigratingSheet)}
-                                        className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:border-[#25A6D9] hover:text-[#204473] disabled:opacity-50"
-                                    >
-                                        {isBusy ? 'Menyalin...' : item.migrated ? 'Sinkron' : 'Migrasi'}
-                                    </button>
-                                </div>
-                            )
-                        })}
-                    </div>
-                </div>
-            </section>
 
             {resetTarget && createPortal(
                 <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-900/5 p-0 backdrop-blur-xs sm:items-center sm:p-4">
