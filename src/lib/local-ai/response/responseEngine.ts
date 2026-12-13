@@ -37,5 +37,6 @@ export function finalizeReply(
     sources: [...new Set(reply.sources.filter(Boolean))],
     followUps: [...new Set(reply.followUps.filter(Boolean))].slice(0, 6),
     resolvedContext: reply.resolvedContext ?? plan.resolvedContext,
+    confidence,
   }
 }

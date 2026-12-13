@@ -142,24 +142,24 @@ export function parsePeriod(
     return qMonths === null || qMonths.includes(monthOf(periode))
   }
 
-  const matchesPeriod = (periode: unknown, yearOverride?: string): boolean => {
-    if (ymRange && !yearOverride) {
-      const ym = ymOf(periode)
-      return Boolean(ym && ym >= ymRange.startYm && ym <= ymRange.endYm)
-    }
-    const targetYear = yearOverride ?? qYear
-    if (targetYear && yearOf(periode) !== targetYear) return false
-    return qMonths === null || qMonths.includes(monthOf(periode))
-  }
-
-  return {
+  const periodObj: ParsedPeriod = {
     yearsMentioned,
     year: qYear,
     months: qMonths,
     singleMonthIdx,
     monthLabel,
     ymRange,
-    matchesPeriod,
+    matchesPeriod: (periode: unknown, yearOverride?: string): boolean => {
+      if (ymRange && !yearOverride) {
+        const ym = ymOf(periode)
+        return Boolean(ym && ym >= ymRange.startYm && ym <= ymRange.endYm)
+      }
+      const targetYear = yearOverride ?? periodObj.year
+      if (targetYear && yearOf(periode) !== targetYear) return false
+      return qMonths === null || qMonths.includes(monthOf(periode))
+    },
     matchesMonthOnly,
   }
+
+  return periodObj
 }

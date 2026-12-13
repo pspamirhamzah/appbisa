@@ -858,6 +858,7 @@ function App() {
   const [aiDrawerInput, setAiDrawerInput] = useState('')
   const [aiDrawerThinking, setAiDrawerThinking] = useState(false)
   const [aiDrawerStream, setAiDrawerStream] = useState<{ msgId: string; wordCount: number; done: boolean } | null>(null)
+  const [aiCollapsedOverrides, setAiCollapsedOverrides] = useState<Record<string, boolean>>({})
   const aiDrawerStreamTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -4307,21 +4308,53 @@ async function loadDashboardData() {
                         }
                       }
                       const showHeadCursor = isStreamingMsg && visibleBullets.length === 0
+                      const isOlderTurn = lastUserIdx > 0 && msgIdx < lastUserIdx
+                      const hasCollapsibleDetail = Boolean(
+                        !isStreamingMsg &&
+                          (visibleBullets.length > 0 ||
+                            (msg.reply?.metrics && msg.reply.metrics.length > 0) ||
+                            (msg.reply?.productGroups && msg.reply.productGroups.length > 0) ||
+                            (msg.reply?.sectorCards && msg.reply.sectorCards.length > 0) ||
+                            (msg.reply?.notes && msg.reply.notes.length > 0)),
+                      )
+                      const isCollapsed = hasCollapsibleDetail
+                        ? aiCollapsedOverrides[msg.id] !== undefined
+                          ? aiCollapsedOverrides[msg.id]
+                          : isOlderTurn
+                        : false
                       return (
                       <div key={msg.id} data-ai-latest-bot={msgIdx === aiDrawerMessages.length - 1 ? 'true' : undefined} className="flex flex-col items-start gap-1 scroll-mt-2">
                         <div className="w-full space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs">
-                          <p className="text-xs font-semibold leading-relaxed text-slate-800">
-                            {visibleHead.split(/(\*\*.+?\*\*|\*[^*]+?\*)/g).map((part, pi) =>
-                              part.startsWith('**') && part.endsWith('**') ? (
-                                <strong key={pi} className="font-bold">{part.slice(2, -2)}</strong>
-                              ) : part.startsWith('*') && part.endsWith('*') && part.length > 2 ? (
-                                <em key={pi} className="italic">{part.slice(1, -1)}</em>
-                              ) : (
-                                <span key={pi}>{part}</span>
-                              ),
+                          <div className="flex items-start justify-between gap-2">
+                            <p className={`min-w-0 flex-1 text-xs font-semibold leading-relaxed text-slate-800 ${isCollapsed ? 'line-clamp-2' : ''}`}>
+                              {visibleHead.split(/(\*\*.+?\*\*|\*[^*]+?\*)/g).map((part, pi) =>
+                                part.startsWith('**') && part.endsWith('**') ? (
+                                  <strong key={pi} className="font-bold">{part.slice(2, -2)}</strong>
+                                ) : part.startsWith('*') && part.endsWith('*') && part.length > 2 ? (
+                                  <em key={pi} className="italic">{part.slice(1, -1)}</em>
+                                ) : (
+                                  <span key={pi}>{part}</span>
+                                ),
+                              )}
+                              {showHeadCursor && <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-[#25A6D9] align-middle" />}
+                            </p>
+                            {hasCollapsibleDetail && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setAiCollapsedOverrides((prev) => ({ ...prev, [msg.id]: !isCollapsed }))
+                                }
+                                title={isCollapsed ? 'Tampilkan detail jawaban' : 'Ringkas jawaban'}
+                                aria-label={isCollapsed ? 'Tampilkan detail jawaban' : 'Ringkas jawaban'}
+                                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-[#204473] active:scale-95"
+                              >
+                                <ChevronDown size={14} className={`transition-transform duration-200 ${isCollapsed ? '' : 'rotate-180'}`} />
+                              </button>
                             )}
-                            {showHeadCursor && <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-[#25A6D9] align-middle" />}
-                          </p>
+                          </div>
+
+                          {!isCollapsed && (
+                            <>
 
                           {msg.reply?.sectorCards && msg.reply.sectorCards.length > 0 && (
                             <div className="space-y-2.5">
@@ -4439,6 +4472,8 @@ async function loadDashboardData() {
                                 <MarqueePromptChip key={fq} label={fq} onClick={() => handleAskDrawerAi(fq)} variant="followup" />
                               ))}
                             </div>
+                          )}
+                            </>
                           )}
                         </div>
                         {msg.reply && !isStreamingMsg && (

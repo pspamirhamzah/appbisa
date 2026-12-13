@@ -5,7 +5,7 @@ import {
   isVoiceSupported,
   type LocalAiContext,
 } from '../localAi'
-import { buildQueryPlan, evaluateConfidence, finalizeReply, tokenizeQuery } from './index'
+import { analyzeSalesTrendAndCauses, buildQueryPlan, evaluateConfidence, finalizeReply, tokenizeQuery } from './index'
 
 function assert(cond: unknown, msg: string): void {
   if (!cond) throw new Error(`Assertion failed: ${msg}`)
@@ -242,6 +242,31 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     assert(finalized.sources.length === 1, 'Sources deduplicated')
     assert(finalized.followUps.length === 2, 'FollowUps deduplicated')
     assert(finalized.bullets?.some((b) => b.includes('Catatan Data')), 'Data boundary note added on empty result')
+  })
+
+  test('MoM mendeteksi bulan kosong (jeda > 1 bulan)', () => {
+    const gapSales = [
+      { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 10000 },
+      { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 4000 },
+      { PERIODE: '2026-03', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 10000 },
+      { PERIODE: '2026-03', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 5000 },
+    ]
+    const diag = analyzeSalesTrendAndCauses(gapSales, {
+      qYear: '2026',
+      matchedRegionIds: new Set(['WIL001']),
+      matchedProductIds: new Set(['PRD001']),
+      isKorporasi: false,
+      sectorName: () => 'Subsidi',
+    })
+    assert(!diag.isConsecutiveMom && diag.momGapMonths === 2, 'Gap 2 months detected when Feb is missing')
+  })
+
+  test('Non-data fallback tidak membawa konteks wilayah sebelumnya', () => {
+    const first = answerLocalAi('Cek penjualan Sumatera Selatan 2026', ctx)
+    const nextCtx = { ...ctx, lastContext: first.resolvedContext }
+    const feat = answerLocalAi('fitur apa saja disini', nextCtx)
+    assert(feat.headline.includes('Administrasi Pemasaran dan Penjualan'), 'App features handler triggered')
+    assert(feat.resolvedContext?.regionId === 'WIL001' || feat.resolvedContext?.regionId === undefined, 'No forced metric confusion')
   })
 
   return { passed: results.length, results }

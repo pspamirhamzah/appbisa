@@ -1,6 +1,7 @@
 import { resolveConversationContext } from '../conversation/conversationMemory'
 import { normalizeAiText } from '../language/normalize'
 import { tokenizeQuery } from '../language/tokenizer'
+import type { DataRecord } from '../../api'
 import type { ComparisonPlan, LocalAiContext, QueryPlan } from '../types'
 import { resolveEntities } from './entityResolver'
 import { classifyIntent } from './intentEngine'
@@ -26,6 +27,32 @@ function toTitle(s: string): string {
  * Menyusun rencana analisis (QueryPlan) secara berurutan:
  * Language Engine -> Period Parser -> Entity Resolver -> Conversation Memory -> Intent & Comparison Plan.
  */
+const vocabCache = new WeakMap<DataRecord[], string[]>()
+const yearSetCache = new WeakMap<DataRecord[], Set<string>>()
+
+function extractVocabWords(rows: DataRecord[], field: string): string[] {
+  const cached = vocabCache.get(rows)
+  if (cached) return cached
+  const words = rows
+    .map((r) => normalizeAiText(txt(r[field])))
+    .flatMap((s) => s.split(' '))
+    .filter((w) => w.length >= 4)
+  vocabCache.set(rows, words)
+  return words
+}
+
+function getYearSet(rows: DataRecord[]): Set<string> {
+  const cached = yearSetCache.get(rows)
+  if (cached) return cached
+  const set = new Set<string>()
+  for (const r of rows) {
+    const y = yearOf(r.PERIODE)
+    if (y) set.add(y)
+  }
+  yearSetCache.set(rows, set)
+  return set
+}
+
 export function buildQueryPlan(rawQuestion: string, ctx: LocalAiContext, nowDate: Date = new Date()): QueryPlan {
   const {
     salesData,
@@ -42,24 +69,22 @@ export function buildQueryPlan(rawQuestion: string, ctx: LocalAiContext, nowDate
   } = ctx
 
   const dynamicVocab = [
-    ...regions.map((r) => normalizeAiText(txt(r.NAMA_WILAYAH))),
-    ...products.map((p) => normalizeAiText(txt(p.NAMA_PRODUK))),
-    ...sectors.map((s) => normalizeAiText(txt(s.NAMA_SEKTOR))),
+    ...extractVocabWords(regions, 'NAMA_WILAYAH'),
+    ...extractVocabWords(products, 'NAMA_PRODUK'),
+    ...extractVocabWords(sectors, 'NAMA_SEKTOR'),
   ]
-    .flatMap((s) => s.split(' '))
-    .filter((w) => w.length >= 4)
 
   const lang = tokenizeQuery(rawQuestion, dynamicVocab)
 
   const currentCalendarYear = String(nowDate.getFullYear())
   const hasCurrentYearData = [
-    ...salesData,
-    ...stockData,
-    ...korporasiData,
-    ...distribusiData,
-    ...lini1Data,
-    ...hargaGlobalData,
-  ].some((r) => yearOf(r.PERIODE) === currentCalendarYear)
+    salesData,
+    stockData,
+    korporasiData,
+    distribusiData,
+    lini1Data,
+    hargaGlobalData,
+  ].some((rows) => getYearSet(rows).has(currentCalendarYear))
   const defaultYear = hasCurrentYearData ? currentCalendarYear : activeYear
 
   const period = parsePeriod(lang, defaultYear, nowDate)

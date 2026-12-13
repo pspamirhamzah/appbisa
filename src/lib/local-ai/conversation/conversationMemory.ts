@@ -46,9 +46,13 @@ export function resolveConversationContext(
     period.yearsMentioned.length === 0 &&
     lang.hasAny(['tahun sebelumnya', 'tahun kemarin', 'tahun lalu'])
 
+  const isNonDataShortQuery =
+    intent.primary === 'fallback' && !intent.isFollowUpCue && !asksPreviousYearFromCtx
+
   const shouldCarryContext =
     Boolean(lastContext) &&
     !isGlobalTopicReset &&
+    !isNonDataShortQuery &&
     (intent.isFollowUpCue || lang.contentTokens.length <= 3 || asksPreviousYearFromCtx)
 
   if (shouldCarryContext && lastContext) {

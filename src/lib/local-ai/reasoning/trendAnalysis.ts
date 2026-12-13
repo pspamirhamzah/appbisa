@@ -31,6 +31,8 @@ export interface SectorTrendItem {
 export interface TrendAndSectorDiagnostics {
   momDeltaTon: number | null
   momDeltaPct: number | null
+  isConsecutiveMom: boolean
+  momGapMonths: number
   latestYm: string
   prevYm: string
   yoyDeltaTon: number | null
@@ -111,11 +113,17 @@ export function analyzeSalesTrendAndCauses(
   const sortedYms = [...byYm.keys()].sort()
   let momDeltaTon: number | null = null
   let momDeltaPct: number | null = null
+  let isConsecutiveMom = false
+  let momGapMonths = 0
   let latestYmRaw = ''
   let prevYmRaw = ''
   if (sortedYms.length >= 2) {
     latestYmRaw = sortedYms[sortedYms.length - 1]
     prevYmRaw = sortedYms[sortedYms.length - 2]
+    const latestIdx = Number(latestYmRaw.slice(0, 4)) * 12 + monthOf(latestYmRaw)
+    const prevIdx = Number(prevYmRaw.slice(0, 4)) * 12 + monthOf(prevYmRaw)
+    momGapMonths = Number.isFinite(latestIdx - prevIdx) ? latestIdx - prevIdx : 0
+    isConsecutiveMom = momGapMonths === 1
     const vLatest = byYm.get(latestYmRaw) || 0
     const vPrev = byYm.get(prevYmRaw) || 0
     momDeltaTon = vLatest - vPrev
@@ -187,6 +195,8 @@ export function analyzeSalesTrendAndCauses(
   return {
     momDeltaTon,
     momDeltaPct,
+    isConsecutiveMom,
+    momGapMonths,
     latestYm: latestYmRaw ? `${MONTHS[monthOf(latestYmRaw)] ?? ''} ${latestYmRaw.slice(0, 4)}`.trim() : '',
     prevYm: prevYmRaw ? `${MONTHS[monthOf(prevYmRaw)] ?? ''} ${prevYmRaw.slice(0, 4)}`.trim() : '',
     yoyDeltaTon,

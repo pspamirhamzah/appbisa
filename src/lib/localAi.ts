@@ -852,7 +852,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
                 pSisa < 0
                   ? { label: 'Kelebihan', value: `+${fmt(Math.abs(pSisa))} ton` }
                   : { label: isSubsidiSec('', secLabel) ? 'Sisa Alokasi' : 'Sisa RKAP', value: `${fmt(pSisa)} ton` },
-                { label: 'Capaian', value: pSisaAlok ? 'Sisa Alokasi' : fmtPct(pPct) },
+                { label: 'Capaian', value: pSisaAlok ? (isSubsidiSec('', secLabel) ? 'Tanpa Alokasi' : 'Tanpa RKAP') : fmtPct(pPct) },
               ],
             }
           }),
@@ -1463,7 +1463,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
                     pSisa < 0
                       ? { label: 'Kelebihan', value: `+${fmt(Math.abs(pSisa))} ton` }
                       : { label: isSubsidiSec('', secLabel) ? 'Sisa Alokasi' : 'Sisa RKAP', value: `${fmt(pSisa)} ton` },
-                    { label: 'Capaian', value: pSisaAlok ? 'Sisa Alokasi' : fmtPct(pPct) },
+                    { label: 'Capaian', value: pSisaAlok ? (isSubsidiSec('', secLabel) ? 'Tanpa Alokasi' : 'Tanpa RKAP') : fmtPct(pPct) },
                   ],
                 }
               }),
@@ -1640,8 +1640,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
       // Sisa Alokasi & Ritme Penyaluran per produk
       const prodTargets = sortedAdvProds.map((sp) => {
+        if (sp.alok <= 0) {
+          return `${toTitle(sp.prodName)} tanpa ${isSubsidiAdvScope ? 'alokasi' : 'RKAP'} (realisasi ${fmt(sp.real)} ton)`
+        }
         const pSisa = Math.max(0, sp.alok - sp.real)
-        const pPct = sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0
+        const pPct = (sp.real / sp.alok) * 100
         if (pSisa <= 0) {
           return isSubsidiAdvScope
             ? `${toTitle(sp.prodName)} alokasi terserap penuh (${fmtPct(pPct)})`
@@ -1759,13 +1762,15 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           const secProds = advPairs
             .filter((sp) => toTitle(sp.sectorName) === toTitle(s.name) && (sp.alok > 0 || sp.real > 0))
             .sort((a, b) => b.alok - a.alok || b.real - a.real)
+          const secZeroLabel = isSubsidiSec('', s.name) ? 'Tanpa Alokasi' : 'Tanpa RKAP'
+          const secPctLabel = s.alok > 0 ? fmtPct(s.pct) : secZeroLabel
           if (secProds.length > 0) {
             const prodPctStr = secProds
-              .map((sp) => `${toTitle(sp.prodName)} ${fmtPct(sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0)}`)
+              .map((sp) => `${toTitle(sp.prodName)} ${sp.alok > 0 ? fmtPct((sp.real / sp.alok) * 100) : secZeroLabel}`)
               .join(' · ')
-            bullets.push(`  - **${toTitle(s.name)} (${fmtPct(s.pct)}):** ${prodPctStr}`)
+            bullets.push(`  - **${toTitle(s.name)} (${secPctLabel}):** ${prodPctStr}`)
           } else {
-            bullets.push(`  - **${toTitle(s.name)}:** ${fmtPct(s.pct)}`)
+            bullets.push(`  - **${toTitle(s.name)}:** ${secPctLabel}`)
           }
         }
       }
@@ -1781,8 +1786,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         if (secProds.length > 0) {
           const prodItemsStr = secProds
             .map((sp) => {
+              if (sp.alok <= 0) {
+                return `${toTitle(sp.prodName)} tanpa ${isSubSecItem ? 'alokasi' : 'RKAP'} (realisasi ${fmt(sp.real)} ton)`
+              }
               const pSisa = Math.max(0, sp.alok - sp.real)
-              const pPct = sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0
+              const pPct = (sp.real / sp.alok) * 100
               if (pSisa <= 0) return `${toTitle(sp.prodName)} terserap penuh (${fmtPct(pPct)})`
               if (remainingMonths <= 1) return `${toTitle(sp.prodName)} ${fmt(pSisa)} ton`
               return `${toTitle(sp.prodName)} ±${fmt(pSisa / remainingMonths)} ton/bln (sisa ${fmt(pSisa)} ton)`
@@ -1808,8 +1816,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     } else {
       if (trendDiag.momDeltaTon !== null && trendDiag.momDeltaPct !== null) {
         const sign = trendDiag.momDeltaTon >= 0 ? '+' : ''
+        const momLabel = trendDiag.isConsecutiveMom
+          ? `${sign}${fmtPct(trendDiag.momDeltaPct)} MoM`
+          : `${sign}${fmtPct(trendDiag.momDeltaPct)}, jeda ${trendDiag.momGapMonths} bulan karena bulan antara kosong`
         bullets.push(
-          `**Tren Bulanan (${fmtMonthRange(trendDiag.prevYm, trendDiag.latestYm)}):** Realisasi ${trendDiag.momDeltaTon >= 0 ? 'naik' : 'turun'} ${sign}${fmt(trendDiag.momDeltaTon)} ton (${sign}${fmtPct(trendDiag.momDeltaPct)} MoM).`,
+          `**Tren Bulanan (${fmtMonthRange(trendDiag.prevYm, trendDiag.latestYm)}):** Realisasi ${trendDiag.momDeltaTon >= 0 ? 'naik' : 'turun'} ${sign}${fmt(trendDiag.momDeltaTon)} ton (${momLabel}).`,
         )
       }
       if (trendDiag.yoyDeltaTon !== null && trendDiag.yoyDeltaPct !== null) {
@@ -2746,7 +2757,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
                     pSisa < 0
                       ? { label: 'Kelebihan', value: `+${fmt(Math.abs(pSisa))} ton` }
                       : { label: isSubsidiSec('', secLabel) ? 'Sisa Alokasi' : 'Sisa RKAP', value: `${fmt(pSisa)} ton` },
-                    { label: 'Capaian', value: pSisaAlok ? 'Sisa Alokasi' : fmtPct(pPct) },
+                    { label: 'Capaian', value: pSisaAlok ? (isSubsidiSec('', secLabel) ? 'Tanpa Alokasi' : 'Tanpa RKAP') : fmtPct(pPct) },
                   ],
                 }
               }),

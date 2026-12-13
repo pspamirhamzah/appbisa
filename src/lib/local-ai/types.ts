@@ -33,6 +33,11 @@ export interface LocalAiReply {
   sources: string[]
   followUps: string[]
   resolvedContext?: LocalAiLastContext
+  confidence?: {
+    score: number
+    level: 'tinggi' | 'sedang' | 'rendah'
+    reasons: string[]
+  }
   debug?: LocalAiDebugInfo
 }
 

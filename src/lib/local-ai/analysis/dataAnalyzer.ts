@@ -25,6 +25,7 @@ function toTitle(s: string): string {
 }
 
 export interface StockSnapshotResult {
+  matchedRows: number
   aktual: number
   safety: number
   rasio: number
@@ -121,6 +122,7 @@ export function analyzeStockSnapshot(
   const rasio = safety > 0 ? (aktual / safety) * 100 : 0
 
   return {
+    matchedRows: filtered.length,
     aktual,
     safety,
     rasio,
