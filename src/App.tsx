@@ -2673,7 +2673,7 @@ async function loadDashboardData() {
                       <h2 className="text-sm font-bold text-slate-800">Komposisi Produk</h2>
                       <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{activeProvinceName}</p>
                     </div>
-                    <Activity className="text-[#25A6D9]" size={21} />
+                    <Activity className={isEditorial ? 'text-[#121212]' : 'text-[#204473]'} size={21} />
                   </div>
                   {dataLoading && scopedSalesBySector.length === 0 ? (
                     <div className="flex h-[300px] flex-col items-center justify-center gap-4">
@@ -3723,32 +3723,32 @@ async function loadDashboardData() {
                 </div>
               </div>
 
-              <div className="relative flex min-h-0 flex-1 flex-col bg-slate-50/50">
+              <div className="relative flex min-h-0 flex-1 flex-col bg-gradient-to-b from-white via-slate-50/40 to-slate-50/80">
               <div
                 ref={aiDrawerScrollRef}
                 onScroll={(e) => {
                   const el = e.currentTarget
                   setAiDrawerShowScrollDown(el.scrollHeight - el.scrollTop - el.clientHeight > 72)
                 }}
-                className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-3.5 sm:p-4"
+                className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4 sm:p-5"
               >
                 {aiDrawerMessages.length === 0 ? (
-                  <div className="space-y-3">
-                    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-2xs">
-                      <p className="font-semibold text-slate-800 sm:text-sm">
+                  <div className="flex min-h-full flex-col justify-end pb-1 pt-8">
+                    <div className="px-0.5">
+                      <h3 className="font-['Plus_Jakarta_Sans'] text-[22px] font-bold leading-snug tracking-tight text-slate-800 sm:text-2xl">
                         Mau cek data apa hari ini?
-                      </p>
-                      <p className="mt-1 text-[11px] text-slate-500 sm:text-xs">
-                        Pilih contoh di bawah atau ketik langsung pertanyaanmu.
+                      </h3>
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                        Tanya realisasi, stok, distribusi, atau saran strategi wilayah.
                       </p>
                     </div>
-                    <div className="grid grid-cols-1 gap-2">
+                    <div className="mt-5 flex flex-wrap gap-2">
                       {getQuickPromptsForPage(activePage).map((prompt) => (
                         <button
                           key={prompt}
                           type="button"
                           onClick={() => handleAskDrawerAi(prompt)}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-[#204473] transition hover:border-[#25A6D9]/60 hover:bg-[#25A6D9]/6 active:scale-[0.99]"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/85 px-3.5 py-2 text-left text-xs font-medium text-[#204473] shadow-2xs transition hover:border-[#25A6D9]/60 hover:bg-[#25A6D9]/8 active:scale-[0.98]"
                         >
                           <span className="leading-snug">{prompt}</span>
                           <span className="shrink-0 text-[#25A6D9]">→</span>
