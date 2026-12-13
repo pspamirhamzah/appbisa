@@ -370,7 +370,7 @@ function KpiMiniVisual({
         ? '#f4f4f5'
         : '#111111'
       : isDark
-        ? '#38bdf8'
+        ? '#F2CE16'
         : '#204473'
   const secondary = isHero
     ? 'rgba(255,255,255,0.28)'
@@ -379,9 +379,9 @@ function KpiMiniVisual({
         ? 'rgba(244,244,245,0.2)'
         : 'rgba(17,17,17,0.16)'
       : isDark
-        ? 'rgba(56,189,248,0.22)'
+        ? 'rgba(242,206,22,0.22)'
         : 'rgba(37,166,217,0.25)'
-  const accent = isHero ? '#e4e4e7' : isEditorial ? (isDark ? '#a1a1aa' : '#52525b') : '#25A6D9'
+  const accent = isHero ? '#e4e4e7' : isEditorial ? (isDark ? '#a1a1aa' : '#52525b') : isDark ? '#F2CE16' : '#25A6D9'
 
   // Variant 0: Mini 3-bar comparison (Realisasi vs Alokasi vs Tahun Lalu)
   if (variant === 0) {
@@ -503,10 +503,10 @@ function applyDashboardChartTheme(
 ) {
   if (!option) return option
   const isDark = colorMode === 'dark'
-  const axisLabelColor = isDark ? '#94a3b8' : '#64748b'
-  const axisLineColor = isDark ? 'rgba(148,163,184,0.2)' : '#e2e8f0'
-  const splitLineColor = isDark ? 'rgba(148,163,184,0.1)' : '#f1f5f9'
-  const trackBg = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.16)'
+  const axisLabelColor = isDark ? '#9e9e9e' : '#64748b'
+  const axisLineColor = isDark ? 'rgba(255,255,255,0.10)' : '#e2e8f0'
+  const splitLineColor = isDark ? 'rgba(255,255,255,0.06)' : '#f1f5f9'
+  const trackBg = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(148,163,184,0.16)'
 
   const isEditorial = chartTheme === 'klasik'
   const editorialHighlight = isDark
@@ -521,11 +521,39 @@ function applyDashboardChartTheme(
         ...s,
         ...(isEditorial
           ? { color: isDark ? ['#f4f4f5', '#a1a1aa', '#52525b', '#27272a'] : ['#111111', '#52525b', '#a1a1aa', '#e4e4e7'] }
-          : {}),
-        itemStyle: { ...s.itemStyle, borderColor: isEditorial ? (isDark ? '#141416' : '#ffffff') : (isDark ? '#111a2e' : '#ffffff') },
+          : isDark
+            ? { color: ['#F2CE16', '#38bdf8', '#4ade80', '#fb923c', '#a3a3a3'] }
+            : {}),
+        itemStyle: { ...s.itemStyle, borderColor: isEditorial ? (isDark ? '#141416' : '#ffffff') : (isDark ? '#2a2a2a' : '#ffffff') },
       }
     }
-    const baseColor = s.itemStyle?.color || s.lineStyle?.color || '#25A6D9'
+    const rawBaseColor = s.itemStyle?.color || s.lineStyle?.color || '#25A6D9'
+    const rawBaseStr = typeof rawBaseColor === 'string' ? rawBaseColor : '#25A6D9'
+    const baseColor =
+      !isEditorial && isDark
+        ? rawBaseStr === '#25A6D9'
+          ? '#F2CE16'
+          : rawBaseStr === '#204473'
+            ? '#a3a3a3'
+            : rawBaseStr
+        : rawBaseStr
+    const resolvedBarColor =
+      !isEditorial && isDark
+        ? typeof rawBaseColor === 'object' && rawBaseColor !== null && rawBaseColor.type === 'linear' && Array.isArray(rawBaseColor.colorStops)
+          ? {
+              ...rawBaseColor,
+              colorStops: rawBaseColor.colorStops.map((stop: { offset: number; color: string }) => ({
+                ...stop,
+                color:
+                  stop.color === '#204473'
+                    ? '#a16207'
+                    : stop.color === '#25A6D9'
+                      ? '#F2CE16'
+                      : stop.color,
+              })),
+            }
+          : baseColor
+        : s.itemStyle?.color
     const isTargetLine = s.name === 'Alokasi'
     if (s.type === 'bar') {
       if (isEditorial) {
@@ -583,7 +611,7 @@ function applyDashboardChartTheme(
           barWidth: '44%',
           showBackground: true,
           backgroundStyle: { color: trackBg, borderRadius: 999 },
-          itemStyle: { ...s.itemStyle, borderRadius: 999 },
+          itemStyle: { ...s.itemStyle, ...(resolvedBarColor ? { color: resolvedBarColor } : {}), borderRadius: 999 },
         }
       }
       if (chartTheme === 'minimalis') {
@@ -600,6 +628,12 @@ function applyDashboardChartTheme(
           data: s.data,
         }
       }
+      if (!isEditorial && isDark && resolvedBarColor) {
+        return {
+          ...s,
+          itemStyle: { ...s.itemStyle, color: resolvedBarColor },
+        }
+      }
       return s
     }
     if (s.type === 'line') {
@@ -614,9 +648,9 @@ function applyDashboardChartTheme(
           areaStyle: undefined,
         }
       }
-      const resolvedLineColor = isDark && baseColor === '#204473' ? '#60A5FA' : baseColor
+      const resolvedLineColor = baseColor
       const resolvedAreaStyle =
-        isDark && baseColor === '#204473' && s.areaStyle
+        !isEditorial && isDark && s.areaStyle
           ? {
               color: {
                 type: 'linear',
@@ -625,8 +659,8 @@ function applyDashboardChartTheme(
                 x2: 0,
                 y2: 1,
                 colorStops: [
-                  { offset: 0, color: 'rgba(96, 165, 250, 0.22)' },
-                  { offset: 1, color: 'rgba(96, 165, 250, 0.0)' },
+                  { offset: 0, color: resolvedLineColor === '#F2CE16' ? 'rgba(242, 206, 22, 0.20)' : 'rgba(163, 163, 163, 0.16)' },
+                  { offset: 1, color: 'rgba(0, 0, 0, 0.0)' },
                 ],
               },
             }
@@ -698,10 +732,10 @@ function applyDashboardChartTheme(
     tooltip: {
       ...option.tooltip,
       confine: true,
-      backgroundColor: isEditorial ? '#111111' : (isDark ? '#0f172a' : '#ffffff'),
-      borderColor: isEditorial ? '#27272a' : (isDark ? 'rgba(148,163,184,0.25)' : '#e2e8f0'),
+      backgroundColor: isEditorial ? '#111111' : (isDark ? '#1c1c1c' : '#ffffff'),
+      borderColor: isEditorial ? '#27272a' : (isDark ? 'rgba(255,255,255,0.14)' : '#e2e8f0'),
       borderRadius: isEditorial ? 12 : 8,
-      textStyle: { color: isEditorial ? '#ffffff' : (isDark ? '#f1f5f9' : '#0f172a'), fontSize: 12 },
+      textStyle: { color: isEditorial ? '#ffffff' : (isDark ? '#ececec' : '#0f172a'), fontSize: 12 },
       extraCssText: `${option.tooltip?.extraCssText ? `${option.tooltip.extraCssText}; ` : ''}z-index: 20 !important;`,
     },
     legend: option.legend
@@ -879,8 +913,9 @@ function App() {
   useEffect(() => {
     window.localStorage.setItem('appbisa_color_mode', colorMode)
     document.documentElement.dataset.theme = colorMode
+    document.documentElement.dataset.style = chartTheme === 'klasik' ? 'editorial' : 'default'
     document.documentElement.classList.toggle('dark', colorMode === 'dark')
-  }, [colorMode])
+  }, [colorMode, chartTheme])
 
   useEffect(() => {
     window.localStorage.setItem('appbisa_chart_animation', String(chartAnimation))
@@ -1814,10 +1849,15 @@ async function loadDashboardData() {
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-6">
         <div className="text-center">
           <LoaderCircle size={38} className="mx-auto animate-spin text-[#204473]" />
-          <p className="mt-4 text-sm font-medium text-slate-600">Menyiapkan data Adm Pemasaran dan Penjualan</p>
+          <p className="mt-4 text-sm font-medium leading-relaxed text-slate-600">
+            Menyiapkan data
+            <br className="sm:hidden" />
+            <span className="hidden sm:inline"> </span>
+            Adm Pemasaran &amp; Penjualan
+          </p>
         </div>
       </div>
     )
@@ -1984,7 +2024,7 @@ async function loadDashboardData() {
         colorMode === 'dark'
           ? isEditorial
             ? 'bg-[#0b0b0b] text-[#ededeb]'
-            : 'appbisa-default-dark-bg bg-[#0b1120] text-slate-100'
+            : 'appbisa-default-dark-bg bg-[#212121] text-[#ececec]'
           : isEditorial
             ? 'appbisa-editorial-bg bg-[#efefed] text-[#121212]'
             : 'appbisa-default-bg bg-[#f8fafd] text-slate-800'
@@ -1995,7 +2035,8 @@ async function loadDashboardData() {
           background-image: linear-gradient(180deg, #f9fbfe 0%, #f4f7fc 42%, rgba(242, 206, 22, 0.20) 100%);
         }
         .appbisa-default-dark-bg {
-          background-image: linear-gradient(180deg, #0b1120 0%, #101726 60%, rgba(242, 206, 22, 0.10) 100%);
+          background-color: #212121;
+          background-image: none;
         }
         @media (min-width: 640px) {
           .appbisa-editorial-bg {
@@ -2005,7 +2046,8 @@ async function loadDashboardData() {
             background-image: radial-gradient(at 88% 12%, rgba(242, 206, 22, 0.22) 0px, transparent 52%), radial-gradient(at 12% 85%, rgba(37, 166, 217, 0.12) 0px, transparent 50%), linear-gradient(180deg, #f9fbfe 0%, #f2f6fc 55%, #fef9e2 100%);
           }
           .appbisa-default-dark-bg {
-            background-image: radial-gradient(at 88% 12%, rgba(242, 206, 22, 0.09) 0px, transparent 50%), radial-gradient(at 15% 85%, rgba(37, 166, 217, 0.10) 0px, transparent 52%);
+            background-color: #212121;
+            background-image: radial-gradient(at 88% 8%, rgba(255, 255, 255, 0.025) 0px, transparent 48%), radial-gradient(at 14% 88%, rgba(56, 189, 248, 0.04) 0px, transparent 50%);
           }
         }
         @keyframes appbisaShimmer {
@@ -2030,7 +2072,7 @@ async function loadDashboardData() {
           animation: appbisaShimmer 1.4s ease-in-out infinite;
         }
         [data-theme="dark"] .appbisa-shimmer {
-          background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
+          background: linear-gradient(90deg, #2a2a2a 25%, #383838 50%, #2a2a2a 75%);
           background-size: 200% 100%;
         }
         .appbisa-enter {
@@ -2119,54 +2161,245 @@ async function loadDashboardData() {
       `}</style>
       {colorMode === 'dark' && (
         <style>{`
+          [data-theme="dark"] {
+            color-scheme: dark;
+          }
+          /* Surfaces (ChatGPT charcoal hierarchy) */
+          [data-theme="dark"] aside {
+            background-color: #171717 !important;
+            border-color: rgba(255, 255, 255, 0.08) !important;
+          }
           [data-theme="dark"] [class~="bg-white"],
           [data-theme="dark"] [class*="bg-white/9"],
-          [data-theme="dark"] [class*="bg-white/8"] {
-            background-color: #111a2e !important;
+          [data-theme="dark"] [class*="bg-white/8"],
+          [data-theme="dark"] [class*="bg-white/7"] {
+            background-color: #2a2a2a !important;
           }
           [data-theme="dark"] [class~="bg-slate-50"],
           [data-theme="dark"] [class*="bg-slate-50/"],
           [data-theme="dark"] [class~="bg-slate-100"],
           [data-theme="dark"] [class*="bg-slate-100/"] {
-            background-color: #17233b !important;
+            background-color: #232323 !important;
+          }
+          [data-theme="dark"] thead,
+          [data-theme="dark"] thead[class*="bg-slate-50"] {
+            background-color: #1c1c1c !important;
           }
           [data-theme="dark"] [class*="hover:bg-slate-50"]:hover,
           [data-theme="dark"] [class*="hover:bg-slate-100"]:hover,
           [data-theme="dark"] [class*="hover:bg-slate-200"]:hover {
-            background-color: #1e293b !important;
+            background-color: #353535 !important;
+          }
+          /* Chat Box Drawer & Welcome background */
+          [data-theme="dark"] .appbisa-chat-body {
+            background-color: #212121 !important;
+            background-image: none !important;
+          }
+          [data-theme="dark"] [class~="bg-slate-200"],
+          [data-theme="dark"] [class*="bg-slate-200/"] {
+            background-color: #353535 !important;
+          }
+          [data-theme="dark"] .appbisa-chat-drawer {
+            background-color: #1b1b1b !important;
+            border-color: rgba(255, 255, 255, 0.10) !important;
+          }
+          [data-theme="dark"] .appbisa-chat-footer {
+            background-color: #1b1b1b !important;
+            border-color: rgba(255, 255, 255, 0.08) !important;
+          }
+          [data-theme="dark"] .appbisa-chat-input-pill {
+            background-color: #2a2a2a !important;
+            border-color: rgba(255, 255, 255, 0.12) !important;
+          }
+          [data-theme="dark"] .appbisa-chat-input-pill:focus-within {
+            background-color: #2f2f2f !important;
+            border-color: rgba(255, 255, 255, 0.24) !important;
+          }
+          [data-theme="dark"][data-style="default"] .appbisa-chat-send-btn {
+            background-color: #F2CE16 !important;
+            color: #171717 !important;
+            box-shadow: none !important;
+          }
+          [data-theme="dark"][data-style="default"] .appbisa-chat-send-btn:hover {
+            background-color: #f7db46 !important;
+          }
+          [data-theme="dark"][data-style="editorial"] .appbisa-chat-send-btn {
+            background-color: #ececec !important;
+            color: #171717 !important;
+            box-shadow: none !important;
+          }
+          [data-theme="dark"][data-style="editorial"] .appbisa-chat-send-btn:hover {
+            background-color: #ffffff !important;
+          }
+          [data-theme="dark"] .appbisa-chat-mic-btn:not(.appbisa-mic-active) {
+            background-color: #383838 !important;
+            color: #ececec !important;
+          }
+          [data-theme="dark"] .appbisa-chat-mic-btn:not(.appbisa-mic-active):hover {
+            background-color: #4a4a4a !important;
+            color: #ffffff !important;
+          }
+          [data-theme="dark"] [class*="bg-[#F2CE16]/1"] {
+            background-color: rgba(242, 206, 22, 0.08) !important;
+            border-color: rgba(242, 206, 22, 0.24) !important;
+          }
+          /* Tables & Tailwind v4 divide-y fix (prevents white line on row 1) */
+          [data-theme="dark"] [class*="divide-"] > *,
+          [data-theme="dark"] table tr,
+          [data-theme="dark"] table th,
+          [data-theme="dark"] table td {
+            border-color: rgba(255, 255, 255, 0.08) !important;
+          }
+          [data-theme="dark"] tbody tr[class*="even:bg-"] {
+            background-color: transparent !important;
           }
           [data-theme="dark"] tbody tr:nth-child(even) {
-            background-color: rgba(30, 41, 59, 0.5) !important;
+            background-color: rgba(255, 255, 255, 0.03) !important;
           }
+          [data-theme="dark"] tbody tr:hover {
+            background-color: rgba(255, 255, 255, 0.06) !important;
+          }
+          /* Borders */
+          [data-theme="dark"] [class*="border-slate-300"],
           [data-theme="dark"] [class*="border-slate-200"],
           [data-theme="dark"] [class*="border-slate-100"] {
-            border-color: rgba(148, 163, 184, 0.16) !important;
+            border-color: rgba(255, 255, 255, 0.10) !important;
           }
-          [data-theme="dark"] [class*="divide-slate-100"] > * + * {
-            border-color: rgba(148, 163, 184, 0.12) !important;
+          [data-theme="dark"] [class*="divide-slate-100"] > * + *,
+          [data-theme="dark"] [class*="divide-slate-200"] > * + * {
+            border-color: rgba(255, 255, 255, 0.08) !important;
           }
+          /* Typography */
           [data-theme="dark"] [class~="text-slate-900"],
           [data-theme="dark"] [class~="text-slate-800"],
           [data-theme="dark"] [class~="text-slate-700"] {
-            color: #e2e8f0 !important;
+            color: #ececec !important;
           }
           [data-theme="dark"] [class~="text-slate-600"],
           [data-theme="dark"] [class~="text-slate-500"],
           [data-theme="dark"] [class~="text-slate-400"] {
-            color: #94a3b8 !important;
+            color: #9e9e9e !important;
           }
-          [data-theme="dark"] [class*="text-[#204473]"] {
-            color: #7dd3fc !important;
+          /* Gold on Charcoal (#F2CE16) on Charcoal (#212121) accent for Default Dark Mode */
+          [data-theme="dark"][data-style="default"] [class*="text-[#204473]"] {
+            color: #ececec !important;
           }
+          [data-theme="dark"][data-style="default"] [class~="text-[#25A6D9]"] {
+            color: #F2CE16 !important;
+          }
+          [data-theme="dark"][data-style="default"] [class~="bg-[#25A6D9]"]:not(.appbisa-keep-color) {
+            background-color: #F2CE16 !important;
+          }
+          [data-theme="dark"][data-style="default"] [class~="bg-[#204473]"] {
+            background-color: #F2CE16 !important;
+            color: #171717 !important;
+            border-color: #F2CE16 !important;
+            box-shadow: 0 2px 10px rgba(242, 206, 22, 0.16) !important;
+          }
+          [data-theme="dark"][data-style="default"] [class~="bg-[#204473]"] *,
+          [data-theme="dark"][data-style="default"] [class~="bg-[#204473]"] ~ button[class*="text-white"] {
+            color: #171717 !important;
+          }
+          [data-theme="dark"][data-style="default"] [class~="bg-[#204473]"]:hover {
+            background-color: #f7db46 !important;
+          }
+          /* Sidebar active item ala VS Code (#2c2c2c pill + #F2CE16 text & icon) */
+          [data-theme="dark"][data-style="default"] aside nav > span[class*="bg-[#204473]"] {
+            background-color: #2c2c2c !important;
+            border-color: rgba(242, 206, 22, 0.22) !important;
+            box-shadow: inset 0 0 0 1px rgba(242, 206, 22, 0.20) !important;
+          }
+          [data-theme="dark"][data-style="default"] aside nav button[class*="text-white"],
+          [data-theme="dark"][data-style="default"] aside nav button[class*="text-white"] svg {
+            color: #F2CE16 !important;
+          }
+          [data-theme="dark"][data-style="default"] aside nav button:not([class*="text-white"]):hover {
+            background-color: rgba(255, 255, 255, 0.06) !important;
+          }
+          /* Keep user chat bubble calm graphite while send button shines in #F2CE16 */
+          [data-theme="dark"][data-style="default"] .appbisa-chat-body [class~="bg-[#204473]"] {
+            background-color: #303030 !important;
+            color: #ececec !important;
+            border-color: rgba(255, 255, 255, 0.12) !important;
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10) !important;
+          }
+          [data-theme="dark"][data-style="default"] [class*="from-[#204473]"][class*="to-[#25A6D9]"] {
+            background-image: linear-gradient(90deg, #d4b20c, #F2CE16) !important;
+          }
+          [data-theme="dark"][data-style="default"] .h-full[class~="bg-[#204473]"] {
+            background-color: #737373 !important;
+            box-shadow: none !important;
+          }
+          [data-theme="dark"][data-style="default"] td[class*="hover:bg-[#25A6D9]"]:hover {
+            background-color: rgba(242, 206, 22, 0.14) !important;
+            color: #F2CE16 !important;
+          }
+          /* Inputs, Selects & Textareas (preserve transparent pill inputs) */
           [data-theme="dark"] select,
-          [data-theme="dark"] input {
-            color: #f1f5f9 !important;
-            background-color: #0f172a !important;
-            border-color: rgba(148, 163, 184, 0.22) !important;
+          [data-theme="dark"] input,
+          [data-theme="dark"] textarea {
+            color: #ececec !important;
           }
-          [data-theme="dark"] aside {
-            background-color: #0f172a !important;
-            border-color: rgba(148, 163, 184, 0.16) !important;
+          [data-theme="dark"] select:not([class*="bg-transparent"]),
+          [data-theme="dark"] input:not([class*="bg-transparent"]),
+          [data-theme="dark"] textarea:not([class*="bg-transparent"]) {
+            background-color: #2f2f2f !important;
+            border-color: rgba(255, 255, 255, 0.14) !important;
+          }
+          [data-theme="dark"] select option {
+            background-color: #212121 !important;
+            color: #ececec !important;
+          }
+          [data-theme="dark"] input::placeholder,
+          [data-theme="dark"] textarea::placeholder {
+            color: #8e8ea0 !important;
+          }
+          /* Semantic badges, +/- delta pills & alerts (dark mode only) */
+          [data-theme="dark"] [class*="bg-[#55A63F]/1"],
+          [data-theme="dark"] [class~="bg-emerald-50"],
+          [data-theme="dark"] [class*="bg-emerald-500/2"] {
+            background-color: rgba(34, 197, 94, 0.16) !important;
+            border-color: rgba(74, 222, 128, 0.28) !important;
+            box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.24) !important;
+          }
+          [data-theme="dark"] [class*="text-[#55A63F]"],
+          [data-theme="dark"] [class*="text-[#3f832d]"],
+          [data-theme="dark"] [class~="text-emerald-700"],
+          [data-theme="dark"] [class~="text-emerald-600"],
+          [data-theme="dark"] [class~="text-emerald-400"],
+          [data-theme="dark"] [class~="text-emerald-300"] {
+            color: #4ade80 !important;
+          }
+          [data-theme="dark"] [class~="bg-blue-50"] {
+            background-color: rgba(59, 130, 246, 0.14) !important;
+            border-color: rgba(59, 130, 246, 0.28) !important;
+          }
+          [data-theme="dark"] [class~="text-blue-700"],
+          [data-theme="dark"] [class~="text-blue-600"] {
+            color: #93c5fd !important;
+          }
+          [data-theme="dark"] [class~="bg-amber-50"] {
+            background-color: rgba(245, 158, 11, 0.14) !important;
+            border-color: rgba(245, 158, 11, 0.28) !important;
+          }
+          [data-theme="dark"] [class~="text-amber-700"],
+          [data-theme="dark"] [class~="text-amber-600"] {
+            color: #fcd34d !important;
+          }
+          [data-theme="dark"] [class~="bg-rose-50"],
+          [data-theme="dark"] [class~="bg-red-50"],
+          [data-theme="dark"] [class*="bg-rose-500/2"] {
+            background-color: rgba(244, 63, 94, 0.16) !important;
+            border-color: rgba(251, 113, 133, 0.28) !important;
+            box-shadow: inset 0 0 0 1px rgba(251, 113, 133, 0.24) !important;
+          }
+          [data-theme="dark"] [class~="text-rose-700"],
+          [data-theme="dark"] [class~="text-rose-600"],
+          [data-theme="dark"] [class~="text-rose-400"],
+          [data-theme="dark"] [class~="text-rose-300"],
+          [data-theme="dark"] [class~="text-red-700"],
+          [data-theme="dark"] [class~="text-red-600"] {
+            color: #fb7185 !important;
           }
         `}</style>
       )}
@@ -2212,9 +2445,6 @@ async function loadDashboardData() {
               if (item.group !== group) return false
               if (item.label === 'Log Aktivitas' && !isSuperAdmin) return false
               if (item.label === 'Manajemen Data' && (user.role !== 'ADMIN' || userAllowedTabs.length === 0)) {
-                return false
-              }
-              if (item.label === 'Pengaturan' && user.role !== 'ADMIN') {
                 return false
               }
               return true
@@ -2463,9 +2693,14 @@ async function loadDashboardData() {
           )}
 
           {dataLoading && (
-            <div className="mb-5 flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700">
-              <LoaderCircle size={17} className="animate-spin" />
-              Menyinkronkan data Adm Pemasaran dan Penjualan...
+            <div className="mb-5 flex items-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-sm text-blue-700">
+              <LoaderCircle size={17} className="shrink-0 animate-spin" />
+              <span className="leading-snug">
+                Menyinkronkan data
+                <br className="sm:hidden" />
+                <span className="hidden sm:inline"> </span>
+                Adm Pemasaran &amp; Penjualan...
+              </span>
             </div>
           )}
 
@@ -3052,8 +3287,8 @@ async function loadDashboardData() {
                         <span className="text-xs font-medium text-slate-400">/ ton</span>
                       </div>
                       <svg width="46" height="22" viewBox="0 0 46 22" className="shrink-0 overflow-visible" aria-hidden="true">
-                        <path d="M2,16 L12,11 L22,14 L33,6 L44,8" fill="none" stroke={isEditorial ? '#121212' : '#204473'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                        <circle cx="44" cy="8" r="2.5" fill={isEditorial ? '#121212' : '#25A6D9'} />
+                        <path d="M2,16 L12,11 L22,14 L33,6 L44,8" fill="none" stroke={isEditorial ? '#121212' : colorMode === 'dark' ? '#F2CE16' : '#204473'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        <circle cx="44" cy="8" r="2.5" fill={isEditorial ? '#121212' : colorMode === 'dark' ? '#F2CE16' : '#25A6D9'} />
                       </svg>
                     </div>
                   </div>
@@ -3633,7 +3868,7 @@ async function loadDashboardData() {
                     }
                   : undefined
               }
-              className={`appbisa-modal flex w-full flex-col overflow-hidden border border-slate-200/90 bg-white shadow-xl shadow-slate-900/15 sm:h-[calc(100dvh-2rem)] sm:rounded-3xl ${
+              className={`appbisa-modal appbisa-chat-drawer flex w-full flex-col overflow-hidden border border-slate-200/90 bg-white shadow-xl shadow-slate-900/15 sm:h-[calc(100dvh-2rem)] sm:rounded-3xl ${
                 aiDrawerDragging ? 'transition-none' : 'transition-all duration-200'
               } ${aiDrawerExpanded ? 'h-[100dvh] rounded-none sm:max-w-[760px]' : 'h-[82dvh] rounded-t-3xl sm:max-w-[400px]'}`}
             >
@@ -3723,7 +3958,7 @@ async function loadDashboardData() {
                 </div>
               </div>
 
-              <div className="relative flex min-h-0 flex-1 flex-col bg-gradient-to-b from-white via-slate-50/40 to-slate-50/80">
+              <div className="appbisa-chat-body relative flex min-h-0 flex-1 flex-col bg-gradient-to-b from-white via-slate-50/40 to-slate-50/80">
               <div
                 ref={aiDrawerScrollRef}
                 onScroll={(e) => {
@@ -3962,7 +4197,7 @@ async function loadDashboardData() {
               )}
               </div>
 
-              <div className="shrink-0 border-t border-slate-100 bg-white p-3">
+              <div className="appbisa-chat-footer shrink-0 border-t border-slate-100 bg-white p-3">
                 {aiDrawerVoiceError && (
                   <p className="mb-1.5 px-1 text-[11px] font-medium text-rose-600">{aiDrawerVoiceError}</p>
                 )}
@@ -3971,7 +4206,7 @@ async function loadDashboardData() {
                     e.preventDefault()
                     handleAskDrawerAi(aiDrawerInput)
                   }}
-                  className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50/70 py-1.5 pl-4 pr-1.5 transition focus-within:border-[#25A6D9] focus-within:bg-white"
+                  className="appbisa-chat-input-pill flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50/70 py-1.5 pl-4 pr-1.5 transition focus-within:border-[#25A6D9] focus-within:bg-white"
                 >
                   <input
                     value={aiDrawerInput}
@@ -3984,7 +4219,7 @@ async function loadDashboardData() {
                       type="submit"
                       disabled={aiDrawerThinking}
                       aria-label="Kirim pertanyaan"
-                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-xs transition active:scale-95 disabled:opacity-50 ${
+                      className={`appbisa-chat-send-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-xs transition active:scale-95 disabled:opacity-50 ${
                         isEditorial ? 'bg-[#121212] hover:bg-[#27272a]' : 'bg-[#204473] hover:bg-[#19365c]'
                       }`}
                     >
@@ -3997,9 +4232,9 @@ async function loadDashboardData() {
                       disabled={aiDrawerThinking}
                       aria-label={aiDrawerListening ? 'Hentikan suara' : 'Input suara'}
                       title={aiDrawerListening ? 'Hentikan suara' : 'Tanya pakai suara'}
-                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-50 ${
+                      className={`appbisa-chat-mic-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-50 ${
                         aiDrawerListening
-                          ? 'animate-pulse bg-rose-600 text-white shadow-sm'
+                          ? 'appbisa-mic-active animate-pulse bg-rose-600 text-white shadow-sm'
                           : 'bg-slate-200/80 text-slate-700 hover:bg-[#204473] hover:text-white'
                       }`}
                     >

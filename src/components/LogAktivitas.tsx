@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, ChevronDown, Download, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react'
-import { getAuditLogs, getAiChatLogs, clearAiChatLogs, type AuditLogItem } from '../lib/api'
+import { getAuditLogs, clearAuditLogs, getAiChatLogs, clearAiChatLogs, type AuditLogItem } from '../lib/api'
 import {
     getChatAuditLog, clearChatAuditLog, downloadChatAuditLog, deduplicateAndSortAuditLogs,
     type LocalAiAuditEntry,
@@ -55,6 +55,28 @@ export default function LogAktivitas() {
     const [aiLogsLoading, setAiLogsLoading] = useState(false)
     const [exporting, setExporting] = useState(false)
     const [clearingAiLogs, setClearingAiLogs] = useState(false)
+    const [clearingLogs, setClearingLogs] = useState(false)
+
+    async function handleClearLogs() {
+        if (clearingLogs) return
+        setClearingLogs(true)
+        setError('')
+        try {
+            const res = await clearAuditLogs()
+            if (res && res.success === false) {
+                setError(res.message || 'Gagal menghapus log akun di server.')
+                await loadLogs()
+                return
+            }
+            setLogs([])
+            setPage(1)
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Gagal menghapus log akun di server.')
+            await loadLogs()
+        } finally {
+            setClearingLogs(false)
+        }
+    }
 
     async function handleClearAiLogs() {
         if (clearingAiLogs) return
@@ -220,17 +242,32 @@ export default function LogAktivitas() {
                 </div>
 
                 {activeTab === 'SISTEM' ? (
-                    <button
-                        type="button"
-                        onClick={() => void loadLogs()}
-                        disabled={loading}
-                        title="Refresh log akun"
-                        aria-label="Refresh log akun"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-[#204473]/30 hover:text-[#204473] active:scale-95 disabled:opacity-50 sm:px-3.5 sm:py-2"
-                    >
-                        <RefreshCw size={14} className={loading ? 'animate-spin text-[#204473]' : ''} />
-                        <span className="hidden sm:inline">Refresh</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                        <button
+                            type="button"
+                            onClick={() => void loadLogs()}
+                            disabled={loading}
+                            title="Refresh log akun"
+                            aria-label="Refresh log akun"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-[#204473]/30 hover:text-[#204473] active:scale-95 disabled:opacity-50 sm:px-3.5 sm:py-2"
+                        >
+                            <RefreshCw size={14} className={loading ? 'animate-spin text-[#204473]' : ''} />
+                            <span className="hidden sm:inline">Refresh</span>
+                        </button>
+                        {logs.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => void handleClearLogs()}
+                                disabled={clearingLogs}
+                                title="Hapus seluruh log akun"
+                                aria-label="Hapus seluruh log akun"
+                                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white p-2 text-xs font-semibold text-rose-600 shadow-xs transition hover:bg-rose-50 active:scale-95 disabled:opacity-50 sm:px-3.5 sm:py-2"
+                            >
+                                <Trash2 size={14} />
+                                <span className="hidden sm:inline">Hapus</span>
+                            </button>
+                        )}
+                    </div>
                 ) : (
                     <div className="flex items-center gap-1.5">
                         <button

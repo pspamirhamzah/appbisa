@@ -185,10 +185,10 @@ function applyChartTheme(
     if (!option) return option
     const isDark = colorMode === 'dark'
     const isEditorial = chartTheme === 'klasik'
-    const axisLabelColor = isDark ? '#94a3b8' : '#64748b'
-    const axisLineColor = isDark ? 'rgba(148,163,184,0.2)' : '#e2e8f0'
-    const splitLineColor = isDark ? 'rgba(148,163,184,0.1)' : '#f1f5f9'
-    const trackBg = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.16)'
+    const axisLabelColor = isDark ? '#9e9e9e' : '#64748b'
+    const axisLineColor = isDark ? 'rgba(255,255,255,0.10)' : '#e2e8f0'
+    const splitLineColor = isDark ? 'rgba(255,255,255,0.06)' : '#f1f5f9'
+    const trackBg = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(148,163,184,0.16)'
     const isHorizontal = option.yAxis?.type === 'category'
     const editorialHighlight = isDark
         ? { type: 'linear', x: 0, y: 0, x2: isHorizontal ? 1 : 0, y2: isHorizontal ? 0 : 1, colorStops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#a1a1aa' }] }
@@ -216,7 +216,32 @@ function applyChartTheme(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const series = (option.series || []).map((s: any) => {
         const rawColor = s.itemStyle?.color || s.lineStyle?.color || '#25A6D9'
-        const baseColor = typeof rawColor === 'string' ? rawColor : '#25A6D9'
+        const rawStr = typeof rawColor === 'string' ? rawColor : '#25A6D9'
+        const baseColor =
+            !isEditorial && isDark
+                ? rawStr === '#25A6D9'
+                    ? '#F2CE16'
+                    : rawStr === '#204473'
+                      ? '#a3a3a3'
+                      : rawStr
+                : rawStr
+        const resolvedBarColor =
+            !isEditorial && isDark
+                ? typeof rawColor === 'object' && rawColor !== null && rawColor.type === 'linear' && Array.isArray(rawColor.colorStops)
+                    ? {
+                          ...rawColor,
+                          colorStops: rawColor.colorStops.map((stop: { offset: number; color: string }) => ({
+                              ...stop,
+                              color:
+                                  stop.color === '#204473'
+                                      ? '#a16207'
+                                      : stop.color === '#25A6D9'
+                                        ? '#F2CE16'
+                                        : stop.color,
+                          })),
+                      }
+                    : baseColor
+                : s.itemStyle?.color
         const isTargetLine = ['Alokasi', 'Stok Safety', 'Total Pengeluaran'].includes(s.name)
 
         if (s.type === 'bar') {
@@ -276,7 +301,7 @@ function applyChartTheme(
                     barWidth: isHorizontal ? 12 : '44%',
                     showBackground: true,
                     backgroundStyle: { color: trackBg, borderRadius: 999 },
-                    itemStyle: { ...s.itemStyle, borderRadius: 999 },
+                    itemStyle: { ...s.itemStyle, ...(resolvedBarColor ? { color: resolvedBarColor } : {}), borderRadius: 999 },
                 }
             }
             if (chartTheme === 'minimalis') {
@@ -286,7 +311,7 @@ function applyChartTheme(
                         barWidth: 6,
                         showBackground: true,
                         backgroundStyle: { color: trackBg, borderRadius: 999 },
-                        itemStyle: { ...s.itemStyle, borderRadius: 999 },
+                        itemStyle: { ...s.itemStyle, ...(resolvedBarColor ? { color: resolvedBarColor } : {}), borderRadius: 999 },
                     }
                 }
                 return {
@@ -300,6 +325,12 @@ function applyChartTheme(
                     itemStyle: { color: baseColor },
                     areaStyle: { color: baseColor, opacity: isDark ? 0.16 : 0.12 },
                     data: s.data,
+                }
+            }
+            if (!isEditorial && isDark && resolvedBarColor) {
+                return {
+                    ...s,
+                    itemStyle: { ...s.itemStyle, color: resolvedBarColor },
                 }
             }
             return s
@@ -321,9 +352,9 @@ function applyChartTheme(
                     areaStyle: undefined,
                 }
             }
-            const resolvedLineColor = isDark && baseColor === '#204473' ? '#60A5FA' : baseColor
+            const resolvedLineColor = baseColor
             const resolvedAreaStyle =
-                isDark && baseColor === '#204473' && s.areaStyle
+                !isEditorial && isDark && s.areaStyle
                     ? {
                           color: {
                               type: 'linear',
@@ -332,8 +363,8 @@ function applyChartTheme(
                               x2: 0,
                               y2: 1,
                               colorStops: [
-                                  { offset: 0, color: 'rgba(96, 165, 250, 0.22)' },
-                                  { offset: 1, color: 'rgba(96, 165, 250, 0.0)' },
+                                  { offset: 0, color: resolvedLineColor === '#F2CE16' ? 'rgba(242, 206, 22, 0.20)' : 'rgba(163, 163, 163, 0.16)' },
+                                  { offset: 1, color: 'rgba(0, 0, 0, 0.0)' },
                               ],
                           },
                       }
@@ -411,10 +442,10 @@ function applyChartTheme(
         tooltip: {
             ...option.tooltip,
             confine: true,
-            backgroundColor: isEditorial ? '#111111' : (isDark ? '#0f172a' : '#ffffff'),
-            borderColor: isEditorial ? '#27272a' : (isDark ? 'rgba(148,163,184,0.25)' : '#e2e8f0'),
+            backgroundColor: isEditorial ? '#111111' : (isDark ? '#1c1c1c' : '#ffffff'),
+            borderColor: isEditorial ? '#27272a' : (isDark ? 'rgba(255,255,255,0.14)' : '#e2e8f0'),
             borderRadius: isEditorial ? 12 : 8,
-            textStyle: { color: isEditorial ? '#ffffff' : (isDark ? '#f1f5f9' : '#0f172a'), fontSize: 12 },
+            textStyle: { color: isEditorial ? '#ffffff' : (isDark ? '#ececec' : '#0f172a'), fontSize: 12 },
             extraCssText: `${option.tooltip?.extraCssText ? `${option.tooltip.extraCssText}; ` : ''}z-index: 20 !important;`,
         },
         legend: option.legend
@@ -447,7 +478,7 @@ function ModulKpiMiniVisual({
               ? '#ededeb'
               : '#121212'
           : isDark
-            ? '#38bdf8'
+            ? '#F2CE16'
             : '#204473'
     const secondary = isHero
         ? 'rgba(255,255,255,0.25)'
@@ -456,7 +487,7 @@ function ModulKpiMiniVisual({
               ? 'rgba(237,237,235,0.2)'
               : 'rgba(18,18,18,0.16)'
           : isDark
-            ? 'rgba(56,189,248,0.22)'
+            ? 'rgba(242,206,22,0.22)'
             : 'rgba(37,166,217,0.24)'
 
     if (idx === 0) {
@@ -3337,7 +3368,7 @@ export default function ModulOperasional({
                     </div>
                     {horizontalChartOption ? (
                         <ReactECharts
-                            option={horizontalChartOption}
+                            option={applyChartTheme(horizontalChartOption, chartTheme, colorMode, chartAnimation)}
                             style={{ height: 300, width: '100%' }}
                             notMerge
                             lazyUpdate
@@ -3682,7 +3713,7 @@ export default function ModulOperasional({
                                             {canInlineEdit && (
                                                 <>
                                                     <span className="hidden sm:inline">·</span>
-                                                    <span className="hidden text-emerald-700/80 sm:inline">Klik angka untuk edit</span>
+                                                    <span className="hidden text-[#25A6D9] sm:inline">Klik angka untuk edit</span>
                                                 </>
                                             )}
                                         </>
@@ -4068,11 +4099,11 @@ export default function ModulOperasional({
                                                                 )
                                                             }
                                                             title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
-                                                            className={`px-2.5 py-3 text-right tabular-nums transition ${
+                                                            className={`px-2.5 py-3 text-right tabular-nums ${
                                                                 isEmpty ? 'text-slate-300' : 'font-medium text-slate-700'
                                                             } ${
                                                                 canInlineEdit
-                                                                    ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:font-bold hover:text-[#204473]'
+                                                                    ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:text-[#204473]'
                                                                     : ''
                                                             }`}
                                                         >
@@ -4276,7 +4307,7 @@ export default function ModulOperasional({
                                                                     onClick={(e: ReactMouseEvent<HTMLElement>) => openCellEdit(row, idx, salesTab === 'REALISASI' ? row.realisasi[idx] : row.alokasi[idx], salesTab === 'REALISASI' ? row.realisasiIds[idx] : row.alokasiIds[idx], e.currentTarget)}
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${
                                                                         canInlineEdit
-                                                                            ? 'cursor-pointer hover:border-emerald-300 hover:bg-emerald-50/50 active:scale-95'
+                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
                                                                             : 'cursor-default'
                                                                     }`}
                                                                 >
@@ -4363,11 +4394,11 @@ export default function ModulOperasional({
                                                             key={m}
                                                             onClick={(e: ReactMouseEvent<HTMLElement>) => canInlineEdit && openCellEdit(row, idx, salesTab === 'REALISASI' ? row.realisasi[idx] : row.alokasi[idx], salesTab === 'REALISASI' ? row.realisasiIds[idx] : row.alokasiIds[idx], e.currentTarget)}
                                                             title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
-                                                            className={`px-2.5 py-3 text-right tabular-nums transition ${
+                                                            className={`px-2.5 py-3 text-right tabular-nums ${
                                                                 isEmpty ? 'text-slate-300' : 'font-medium text-slate-700'
                                                             } ${
                                                                 canInlineEdit
-                                                                    ? 'cursor-pointer hover:bg-emerald-100/60 hover:font-bold hover:text-emerald-900'
+                                                                    ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:text-[#204473]'
                                                                     : ''
                                                             }`}
                                                         >
@@ -4684,11 +4715,11 @@ export default function ModulOperasional({
                                                                     )
                                                                 }
                                                                 title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
-                                                                className={`px-2.5 py-3 text-right tabular-nums transition ${
+                                                                className={`px-2.5 py-3 text-right tabular-nums ${
                                                                     arr[idx] === 0 ? 'text-slate-300' : 'font-medium text-slate-700'
                                                                 } ${
                                                                     canInlineEdit
-                                                                        ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:font-bold hover:text-[#204473]'
+                                                                        ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:text-[#204473]'
                                                                         : ''
                                                                 }`}
                                                             >
@@ -4891,11 +4922,11 @@ export default function ModulOperasional({
                                                                     )
                                                                 }
                                                                 title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
-                                                                className={`px-2.5 py-3 text-right tabular-nums transition ${
+                                                                className={`px-2.5 py-3 text-right tabular-nums ${
                                                                     isEmpty ? 'text-slate-300' : 'font-medium text-slate-700'
                                                                 } ${
                                                                     canInlineEdit
-                                                                        ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:font-bold hover:text-[#204473]'
+                                                                        ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:text-[#204473]'
                                                                         : ''
                                                                 }`}
                                                             >
@@ -5101,7 +5132,7 @@ export default function ModulOperasional({
                                                                 )
                                                             }
                                                             title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
-                                                            className={`px-2.5 py-3 text-right tabular-nums transition ${
+                                                            className={`px-2.5 py-3 text-right tabular-nums ${
                                                                 isEmpty
                                                                     ? 'text-slate-300'
                                                                     : hargaTab === 'MOM' && diff !== null
@@ -5111,7 +5142,7 @@ export default function ModulOperasional({
                                                                       : 'font-medium text-slate-700'
                                                             } ${
                                                                 canInlineEdit
-                                                                    ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:font-bold hover:text-[#204473]'
+                                                                    ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:text-[#204473]'
                                                                     : ''
                                                             }`}
                                                         >

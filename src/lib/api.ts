@@ -757,6 +757,12 @@ export async function resetUserPassword(id: string, password: string): Promise<A
 export async function getAuditLogs(): Promise<ApiResponse<AuditLogItem[]>> {
   return request<ApiResponse<AuditLogItem[]>>('/api/admin/audit-logs');
 }
+
+export async function clearAuditLogs(): Promise<ApiResponse> {
+  return request<ApiResponse>('/api/admin/audit-logs', {
+    method: 'DELETE',
+  });
+}
 // =====================================================
 // 11. CLOSING BULANAN (BATCH UPSERT & MASTER WILAYAH)
 // =====================================================
