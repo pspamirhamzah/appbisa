@@ -554,7 +554,7 @@ function applyDashboardChartTheme(
             }
           : baseColor
         : s.itemStyle?.color
-    const isTargetLine = s.name === 'Alokasi'
+    const isTargetLine = s.name === 'Alokasi' || s.name === 'RKAP'
     if (s.type === 'bar') {
       if (isEditorial) {
         const rawData = Array.isArray(s.data) ? s.data : []
@@ -1348,6 +1348,13 @@ async function loadDashboardData() {
     [sector, filteredSalesBySector],
   )
 
+  const isSubsidiSector = useMemo(() => {
+    const secName = getText(sectorData.find((s) => getText(s.SEKTOR_ID) === sector)?.NAMA_SEKTOR).toUpperCase()
+    return secName ? secName.includes('SUBSIDI') : sector === 'SEC001'
+  }, [sector, sectorData])
+  const targetLabel = isSubsidiSector ? 'Alokasi' : 'RKAP'
+  const targetLabelLower = isSubsidiSector ? 'alokasi' : 'RKAP'
+
   const availableScopeOptions = useMemo(() => {
     if (isKorporasiSector) {
       const markets = [
@@ -1555,7 +1562,7 @@ async function loadDashboardData() {
               itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
             },
             {
-              name: 'Alokasi',
+              name: targetLabel,
               type: 'line',
               smooth: true,
               showSymbol: false,
@@ -1586,7 +1593,7 @@ async function loadDashboardData() {
               itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
             },
             {
-              name: 'Alokasi',
+              name: targetLabel,
               type: 'line',
               smooth: true,
               showSymbol: false,
@@ -1634,7 +1641,7 @@ async function loadDashboardData() {
             },
           ],
     }
-  }, [scopedSales, scopedStock, activeYear, isKorporasiSector])
+  }, [scopedSales, scopedStock, activeYear, isKorporasiSector, targetLabel])
 
   const dashboardProductOption = useMemo(() => {
     const totals: Record<string, number> = {}
@@ -2778,7 +2785,7 @@ async function loadDashboardData() {
                         <div className="mb-1.5 flex items-center justify-between gap-1.5 lg:mb-2 lg:gap-2">
                           <span className={`text-[10px] font-medium lg:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-500'}`}>
                             <span className="lg:hidden">Capaian</span>
-                            <span className="hidden lg:inline">Pencapaian alokasi</span>
+                            <span className="hidden lg:inline">Pencapaian {targetLabelLower}</span>
                           </span>
                           <span className={`text-xs font-bold tabular-nums lg:text-sm ${isHeroDark ? 'text-white' : isEditorial ? 'text-zinc-900' : 'text-[#204473]'}`}>
                             {dataLoading ? (
@@ -2807,7 +2814,7 @@ async function loadDashboardData() {
                       {/* Mobile (< sm): 2 baris ringkas agar angka tidak berhimpitan */}
                       <div className={`mt-3 space-y-1.5 border-t pt-2.5 lg:hidden ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
                         <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className={`font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Alokasi</span>
+                          <span className={`font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{targetLabel}</span>
                           <span className={`font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>
                             {dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}
                           </span>
@@ -2823,7 +2830,7 @@ async function loadDashboardData() {
                       {/* Desktop (sm+): Kiri rata kiri (Alokasi), Kanan rata kanan (Growth YoY) */}
                       <div className={`mt-5 hidden items-start justify-between gap-4 border-t pt-4 lg:flex ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
                         <div className="min-w-0">
-                          <p className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Alokasi</p>
+                          <p className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{targetLabel}</p>
                           <p className={`mt-1 break-words text-base font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>{dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}</p>
                           <p className={`mt-0.5 text-[10px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Ton</p>
                         </div>
@@ -2997,7 +3004,7 @@ async function loadDashboardData() {
                       <div className="relative z-10 w-full">
                         <div className="flex items-center justify-between gap-2">
                           <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
-                            Serapan Alokasi
+                            Serapan RKAP
                           </span>
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
                             {isAllScope ? 'Semua Pasar' : activeProvince} <ArrowRight size={12} />
@@ -3031,7 +3038,7 @@ async function loadDashboardData() {
 
                       <div className="mt-3.5 w-full space-y-1.5">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-slate-400">Alokasi: {formatTonRounded(operationalSnapshots.korp.totalAlok)} t</span>
+                          <span className="text-slate-400">RKAP: {formatTonRounded(operationalSnapshots.korp.totalAlok)} t</span>
                           <span className="font-bold tabular-nums text-[#204473]">
                             Amonia {formatPercent(operationalSnapshots.korp.amoniaPct)}
                           </span>

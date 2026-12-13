@@ -242,7 +242,7 @@ function applyChartTheme(
                       }
                     : baseColor
                 : s.itemStyle?.color
-        const isTargetLine = ['Alokasi', 'Stok Safety', 'Total Pengeluaran'].includes(s.name)
+        const isTargetLine = ['Alokasi', 'RKAP', 'Stok Safety', 'Total Pengeluaran'].includes(s.name)
 
         if (s.type === 'bar') {
             if (isEditorial) {
@@ -773,6 +773,12 @@ export default function ModulOperasional({
         : modul === 'Informasi' && filterSector && sectors.some((s) => txt(s.SEKTOR_ID) === filterSector)
           ? filterSector
           : ''
+    const isSubsidiSector = useMemo(() => {
+        if (!activeSector) return true
+        const secName = sectorName(activeSector).toUpperCase()
+        return secName.includes('SUBSIDI') || activeSector === 'SEC001'
+    }, [activeSector, sectors])
+    const targetLabel = isSubsidiSector ? 'Alokasi' : 'RKAP'
 
     const rowsBySector = useMemo(() => {
         if (!activeSector) return rawRows
@@ -1225,8 +1231,8 @@ export default function ModulOperasional({
                     return [
                         `<div style="font-weight:700;margin-bottom:4px">${MONTHS[idx]} ${activeYear || ''} · ${scopeLabel}</div>`,
                         `Realisasi: <b>${fmt(real)} ton</b>`,
-                        `Alokasi: <b>${fmt(alok)} ton</b>`,
-                        `Sisa Alokasi: <b>${fmt(gap)} ton</b>`,
+                        `${targetLabel}: <b>${fmt(alok)} ton</b>`,
+                        `Sisa ${targetLabel}: <b>${fmt(gap)} ton</b>`,
                         `Pencapaian: <b>${fmt(pct, 1)}%</b>`,
                     ].join('<br/>')
                 },
@@ -1259,7 +1265,7 @@ export default function ModulOperasional({
                     itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
                 },
                 {
-                    name: 'Alokasi',
+                    name: targetLabel,
                     type: 'line',
                     smooth: true,
                     showSymbol: false,
@@ -1283,7 +1289,7 @@ export default function ModulOperasional({
                 },
             ],
         }
-    }, [modul, activeSalesScope, salesMatrix, activeYear])
+    }, [modul, activeSalesScope, salesMatrix, activeYear, targetLabel])
 
     const activeStockScope =
         stockTrendScope !== 'NASIONAL' && stockMatrix.rows.some((r) => r.label === stockTrendScope)
@@ -2276,7 +2282,7 @@ export default function ModulOperasional({
                             return [
                                 `<div style="font-weight:700;margin-bottom:4px">${r.label}</div>`,
                                 `Realisasi: <b>${fmt(r.totalRealisasi)} ton</b>`,
-                                `Alokasi: <b>${fmt(r.totalAlokasi)} ton</b>`,
+                                `${targetLabel}: <b>${fmt(r.totalAlokasi)} ton</b>`,
                                 `Capaian: <b>${fmt(r.pct, 1)}%</b>`,
                             ].join('<br/>')
                         },
@@ -2296,7 +2302,7 @@ export default function ModulOperasional({
                     },
                     series: [
                         {
-                            name: salesTab === 'ALOKASI' ? 'Alokasi' : 'Realisasi',
+                            name: salesTab === 'ALOKASI' ? targetLabel : 'Realisasi',
                             type: 'bar',
                             barWidth: 14,
                             data: topRows.map((r) => (salesTab === 'ALOKASI' ? r.totalAlokasi : r.totalRealisasi)),
@@ -2561,7 +2567,7 @@ export default function ModulOperasional({
         }
 
         return null
-    }, [modul, salesMatrix, salesTab, stockMatrix, stockTab, distMatrix, hargaMatrix, chartTheme, colorMode, chartAnimation])
+    }, [modul, salesMatrix, salesTab, stockMatrix, stockTab, distMatrix, hargaMatrix, chartTheme, colorMode, chartAnimation, targetLabel])
 
     // Ringkasan KPI (untuk Korporasi mengikuti pasar Dalam Negeri / Ekspor yang dipilih) + Growth YTD per kartu
     const salesTotals = useMemo(() => {
@@ -2683,7 +2689,7 @@ export default function ModulOperasional({
                     ytdGrowth: salesTotals.growthRealisasi,
                 },
                 {
-                    label: 'Total Alokasi',
+                    label: `Total ${targetLabel}`,
                     value: fmt(salesTotals.alokasi, 0),
                     unit: 'ton',
                     sub: salesTotals.ytdSub || `${filtered.length.toLocaleString('id-ID')} baris data`,
@@ -2692,10 +2698,10 @@ export default function ModulOperasional({
                     ytdGrowth: salesTotals.growthAlokasi,
                 },
                 {
-                    label: 'Sisa Alokasi',
+                    label: `Sisa ${targetLabel}`,
                     value: fmt(salesTotals.gap, 0),
                     unit: 'ton',
-                    sub: salesTotals.ytdSub || 'Alokasi - Realisasi',
+                    sub: salesTotals.ytdSub || `${targetLabel} - Realisasi`,
                     icon: Scale,
                     tone: 'amber',
                     ytdGrowth: salesTotals.growthGap,
@@ -2703,7 +2709,7 @@ export default function ModulOperasional({
                 {
                     label: 'Pencapaian',
                     value: `${fmt(salesTotals.pct, 1)}%`,
-                    sub: salesTotals.ytdSub || 'Realisasi vs Alokasi',
+                    sub: salesTotals.ytdSub || `Realisasi vs ${targetLabel}`,
                     icon: Target,
                     tone: salesTotals.pct >= 85 ? 'emerald' : salesTotals.pct >= 60 ? 'amber' : 'rose',
                     ytdGrowth: salesTotals.growthPct,
@@ -2948,7 +2954,7 @@ export default function ModulOperasional({
             { label: 'Kategori', value: `${new Set(filtered.map((r) => txt(r.KATEGORI)).filter(Boolean)).size}`, unit: 'Topik', sub: 'INFO_AI', icon: BarChart3, tone: 'teal' },
             { label: 'Update Terbaru', value: latestPeriod ? fmtPeriod(latestPeriod) : '—', sub: 'Catatan terakhir', icon: Globe2, tone: 'amber' },
         ]
-    }, [modul, filtered, salesTotals, stockMatrix, distMatrix, lini1Matrix, hargaMatrix, periodSubLabel, activeYear, activeSector, activeProduct, rawRows])
+    }, [modul, filtered, salesTotals, stockMatrix, distMatrix, lini1Matrix, hargaMatrix, periodSubLabel, activeYear, activeSector, activeProduct, rawRows, targetLabel])
 
 
 
@@ -3133,7 +3139,7 @@ export default function ModulOperasional({
                 const actionWord = diffVal > 0 ? 'Penambahan' : 'Pengurangan'
                 const signStr = diffVal > 0 ? `+${fmt(diffVal)}` : `-${fmt(Math.abs(diffVal))}`
                 const extra = editRevisiNote.trim()
-                const infoText = `${actionWord} alokasi ${secLabel} ${prodLabel} di ${regLabel} sebesar ${signStr} ton (dari ${fmt(editingCell.originalVal)} menjadi ${fmt(parsed)} ton, TMT ${MONTHS[editingCell.monthIdx]} ${activeYear})${extra ? ` — ${extra}` : '.'}`
+                const infoText = `${actionWord} ${editingCell.isKorporasi || targetLabel === 'RKAP' ? 'RKAP' : 'alokasi'} ${secLabel} ${prodLabel} di ${regLabel} sebesar ${signStr} ton (dari ${fmt(editingCell.originalVal)} menjadi ${fmt(parsed)} ton, TMT ${MONTHS[editingCell.monthIdx]} ${activeYear})${extra ? ` — ${extra}` : '.'}`
                 await createInfoAI({
                     PERIODE: periodeStr,
                     KATEGORI: 'Revisi Alokasi',
@@ -3358,7 +3364,7 @@ export default function ModulOperasional({
                             </h2>
                             <p className="mt-0.5 text-xs text-slate-400">
                                 {modul === 'Penjualan'
-                                    ? `${salesTab === 'ALOKASI' ? 'Alokasi' : 'Realisasi'} & % capaian · ${periodSubLabel}`
+                                    ? `${salesTab === 'ALOKASI' ? targetLabel : 'Realisasi'} & % capaian · ${periodSubLabel}`
                                     : modul === 'Stok'
                                       ? `${stockTab === 'SAFETY' ? 'Stok Safety' : 'Stok Aktual'}${stockMatrix.hasSafety ? ' & kecukupan' : ''} · ${periodSubLabel}`
                                       : `Total tonase pengiriman · ${periodSubLabel}`}
@@ -3701,7 +3707,7 @@ export default function ModulOperasional({
                                                 {salesTab === 'REALISASI'
                                                     ? 'Realisasi'
                                                     : salesTab === 'ALOKASI'
-                                                      ? 'Alokasi'
+                                                      ? targetLabel
                                                       : 'Capaian'}
                                                 :{' '}
                                                 <strong className="text-[#204473]">
@@ -3808,7 +3814,7 @@ export default function ModulOperasional({
                                 <SlidingTabPill
                                     items={[
                                         ['REALISASI', 'Realisasi'],
-                                        ['ALOKASI', 'Alokasi'],
+                                        ['ALOKASI', targetLabel],
                                         ['CAPAIAN', '%'],
                                     ]}
                                     activeId={salesTab}
@@ -5250,7 +5256,7 @@ export default function ModulOperasional({
                                               ? 'Harga Global'
                                               : salesTab === 'REALISASI'
                                                 ? 'Realisasi'
-                                                : 'Alokasi'}
+                                                : targetLabel}
                                 </div>
                                 <h3 className="text-base font-bold text-slate-900">{editingCell.label}</h3>
                             </div>
@@ -5350,7 +5356,7 @@ export default function ModulOperasional({
                                                 className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#204473]"
                                             />
                                             <span>
-                                                Catat sebagai <strong>Revisi Alokasi</strong> ke Informasi{' '}
+                                                Catat sebagai <strong>Revisi {targetLabel}</strong> ke Informasi{' '}
                                                 {diff !== 0 ? (
                                                     <span>({sign} ton)</span>
                                                 ) : (

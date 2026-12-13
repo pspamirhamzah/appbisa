@@ -958,8 +958,11 @@ export default function ManajemenData({
         decorateSheet(ws, 16, aoa.length)
         XLSX.utils.book_append_sheet(wb, ws, sheetName)
       }
+      const isRitelOnlyTemplate =
+        targetSectors.length > 0 &&
+        targetSectors.every((sec) => txt(sec.NAMA_SEKTOR).toUpperCase().includes('RITEL') || txt(sec.SEKTOR_ID) === 'SEC002')
       buildSalesSheet('Realisasi', 'REALISASI')
-      buildSalesSheet('Alokasi', 'ALOKASI')
+      buildSalesSheet(isRitelOnlyTemplate ? 'RKAP' : 'Alokasi', 'ALOKASI')
     } else if (activeTab === 'Stok') {
       const buildStockSheet = (sheetName: string, onlySafety: boolean, jenis: 'AKTUAL' | 'SAFETY') => {
         const aoa: (string | number)[][] = [['TAHUN', 'SEKTOR', 'PRODUK', 'PROVINSI', ...EXCEL_MONTHS]]
@@ -1032,7 +1035,7 @@ export default function ManajemenData({
         XLSX.utils.book_append_sheet(wb, ws, sheetName)
       }
       buildKorpSheet('Realisasi', 'REALISASI')
-      buildKorpSheet('Alokasi', 'ALOKASI')
+      buildKorpSheet('RKAP', 'ALOKASI')
     } else if (activeTab === 'Distribusi') {
       const buildDistSheet = (sheetName: string, trans: 'TRUK' | 'KAPAL') => {
         const aoa: (string | number)[][] = [['TAHUN', 'SEKTOR', 'PRODUK', 'KEMASAN', 'PROVINSI', ...EXCEL_MONTHS]]
@@ -1230,22 +1233,22 @@ export default function ManajemenData({
 
           if (activeTab === 'Penjualan') {
             if (!hasProv || hasPasar || hasWilPasar || hasKemasan || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
-              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Penjualan. Gunakan template resmi Penjualan (sheet Realisasi / Alokasi dengan kolom PROVINSI).')
+              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Penjualan. Gunakan template resmi Penjualan (sheet Realisasi / Alokasi / RKAP dengan kolom PROVINSI).')
             }
           } else if (activeTab === 'Stok') {
-            if (!hasProv || hasPasar || hasWilPasar || hasKemasan || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
+            if (!hasProv || hasPasar || hasWilPasar || hasKemasan || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('RKAP') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
               throw new Error('Upload ditolak: Format file tidak sesuai untuk input Stok. Gunakan template resmi Stok (sheet Aktual / Safety dengan kolom PROVINSI).')
             }
           } else if (activeTab === 'Korporasi') {
             if (!hasPasar || hasProv || hasWilPasar || hasKemasan || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
-              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Korporasi. Gunakan template resmi Korporasi (sheet Realisasi / Alokasi dengan kolom PASAR).')
+              throw new Error('Upload ditolak: Format file tidak sesuai untuk input Korporasi. Gunakan template resmi Korporasi (sheet Realisasi / RKAP dengan kolom PASAR).')
             }
           } else if (activeTab === 'Distribusi') {
-            if (!hasProv || hasPasar || hasWilPasar || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY')) {
+            if (!hasProv || hasPasar || hasWilPasar || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('RKAP') || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY')) {
               throw new Error('Upload ditolak: Format file tidak sesuai untuk input Distribusi. Gunakan template resmi Distribusi (sheet Truk / Kapal dengan kolom PROVINSI).')
             }
           } else if (activeTab === 'Harga Global') {
-            if (!hasWilPasar || hasProv || hasPasar || hasKemasan || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
+            if (!hasWilPasar || hasProv || hasPasar || hasKemasan || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('RKAP') || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
               throw new Error('Upload ditolak: Format file tidak sesuai untuk input Harga Global. Gunakan template resmi Harga Global (kolom WILAYAH_PASAR).')
             }
           }
@@ -1254,7 +1257,7 @@ export default function ManajemenData({
 
           const upperTab = tabSheetName.trim().toUpperCase()
           const sheetJenisData =
-            upperTab.includes('ALOKASI') ? 'ALOKASI' : upperTab.includes('REALISASI') ? 'REALISASI' : jenisData
+            upperTab.includes('ALOKASI') || upperTab.includes('RKAP') ? 'ALOKASI' : upperTab.includes('REALISASI') ? 'REALISASI' : jenisData
           const sheetJenisStok =
             upperTab.includes('SAFETY') ? 'SAFETY' : upperTab.includes('AKTUAL') ? 'AKTUAL' : jenisStok
           const sheetTrans =
@@ -1580,7 +1583,7 @@ export default function ManajemenData({
           .map((c) => `${c.label} ${c.diff > 0 ? `+${fmt(c.diff)}` : `-${fmt(Math.abs(c.diff))}`} ton (dari ${fmt(c.orig)} menjadi ${fmt(c.val)})`)
           .join('; ')
         const extra = closingRevisiNote.trim()
-        const infoText = `Revisi alokasi ${secLabel} ${prodLabel} (TMT ${fmtPeriod(periode)}): ${details}${extra ? ` — ${extra}` : '.'}`
+        const infoText = `Revisi ${activeTab === 'Korporasi' || secLabel.toUpperCase().includes('RITEL') ? 'RKAP' : 'alokasi'} ${secLabel} ${prodLabel} (TMT ${fmtPeriod(periode)}): ${details}${extra ? ` — ${extra}` : '.'}`
         await createInfoAI({
           PERIODE: periode,
           KATEGORI: 'Revisi Alokasi',
@@ -1720,7 +1723,7 @@ export default function ManajemenData({
           const actionWord = diffVal > 0 ? 'Penambahan' : 'Pengurangan'
           const signStr = diffVal > 0 ? `+${fmt(diffVal)}` : `-${fmt(Math.abs(diffVal))}`
           const extra = editRowRevisiNote.trim()
-          const infoText = `${actionWord} alokasi ${sectorName(editForm.SEKTOR_ID)} ${productName(editForm.PRODUK_ID)} di ${regionName(editForm.WILAYAH_ID)} sebesar ${signStr} ton (dari ${fmt(editOriginalTonase)} menjadi ${fmt(newTonase)} ton, TMT ${fmtPeriod(editForm.PERIODE)})${extra ? ` — ${extra}` : '.'}`
+          const infoText = `${actionWord} ${sectorName(editForm.SEKTOR_ID).toUpperCase().includes('RITEL') || editForm.SEKTOR_ID === 'SEC002' ? 'RKAP' : 'alokasi'} ${sectorName(editForm.SEKTOR_ID)} ${productName(editForm.PRODUK_ID)} di ${regionName(editForm.WILAYAH_ID)} sebesar ${signStr} ton (dari ${fmt(editOriginalTonase)} menjadi ${fmt(newTonase)} ton, TMT ${fmtPeriod(editForm.PERIODE)})${extra ? ` — ${extra}` : '.'}`
           await createInfoAI({
             PERIODE: editForm.PERIODE,
             KATEGORI: 'Revisi Alokasi',
@@ -1754,7 +1757,7 @@ export default function ManajemenData({
           const actionWord = diffVal > 0 ? 'Penambahan' : 'Pengurangan'
           const signStr = diffVal > 0 ? `+${fmt(diffVal)}` : `-${fmt(Math.abs(diffVal))}`
           const extra = editRowRevisiNote.trim()
-          const infoText = `${actionWord} alokasi Korporasi ${productName(editForm.PRODUK_ID)} di ${editForm.PASAR || 'Korporasi'} sebesar ${signStr} ton (dari ${fmt(editOriginalTonase)} menjadi ${fmt(newTonase)} ton, TMT ${fmtPeriod(editForm.PERIODE)})${extra ? ` — ${extra}` : '.'}`
+          const infoText = `${actionWord} RKAP Korporasi ${productName(editForm.PRODUK_ID)} di ${editForm.PASAR || 'Korporasi'} sebesar ${signStr} ton (dari ${fmt(editOriginalTonase)} menjadi ${fmt(newTonase)} ton, TMT ${fmtPeriod(editForm.PERIODE)})${extra ? ` — ${extra}` : '.'}`
           await createInfoAI({
             PERIODE: editForm.PERIODE,
             KATEGORI: 'Revisi Alokasi',
@@ -2659,7 +2662,13 @@ export default function ManajemenData({
                     className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
                   >
                     <option value="REALISASI">REALISASI</option>
-                    <option value="ALOKASI">ALOKASI</option>
+                    <option value="ALOKASI">
+                      {activeTab === 'Korporasi' || sectorName(sektorId).toUpperCase().includes('RITEL') || sektorId === 'SEC002'
+                        ? 'RKAP'
+                        : sektorId === 'SEC001' || sectorName(sektorId).toUpperCase().includes('SUBSIDI')
+                          ? 'ALOKASI'
+                          : 'ALOKASI / RKAP'}
+                    </option>
                   </select>
                     <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
@@ -3238,7 +3247,11 @@ export default function ManajemenData({
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
                   >
                     <option value="REALISASI">REALISASI</option>
-                    <option value="ALOKASI">ALOKASI</option>
+                    <option value="ALOKASI">
+                      {activeTab === 'Korporasi' || sectorName(editForm.SEKTOR_ID).toUpperCase().includes('RITEL') || editForm.SEKTOR_ID === 'SEC002'
+                        ? 'RKAP'
+                        : 'ALOKASI'}
+                    </option>
                   </select>
                 </div>
               )}

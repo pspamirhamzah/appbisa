@@ -264,7 +264,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     /\b(created by|made by|pembuatnya|developernya|pengembangnya|siapa yang buat|siapa yang bikin|yang buat siapa|yang bikin siapa)\b/.test(
       qCreatorNorm,
     )
-  if ((asksCreator || asksDirectCreator) && !/(alokasi|realisasi|stok|distribusi|harga|urea|npk|amonia)/.test(qCreatorNorm)) {
+  if ((asksCreator || asksDirectCreator) && !/(alokasi|rkap|realisasi|stok|distribusi|harga|urea|npk|amonia)/.test(qCreatorNorm)) {
     return withCtx({
       headline:
         'APP Bisa V2 dirancang dan dikembangkan oleh Amir Hamzah (Badge 6000034 — Departemen Administrasi Pemasaran dan Penjualan).',
@@ -655,11 +655,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
             return {
               name: toTitle(sp.prodName),
               metrics: [
-                { label: 'Alokasi', value: `${fmt(sp.alok)} ton` },
+                { label: isSubsidiSec('', secLabel) ? 'Alokasi' : 'RKAP', value: `${fmt(sp.alok)} ton` },
                 { label: 'Realisasi', value: `${fmt(sp.real)} ton` },
                 pSisa < 0
                   ? { label: 'Kelebihan', value: `+${fmt(Math.abs(pSisa))} ton` }
-                  : { label: 'Sisa Alokasi', value: `${fmt(pSisa)} ton` },
+                  : { label: isSubsidiSec('', secLabel) ? 'Sisa Alokasi' : 'Sisa RKAP', value: `${fmt(pSisa)} ton` },
                 { label: 'Capaian', value: pSisaAlok ? 'Sisa Alokasi' : fmtPct(pPct) },
               ],
             }
@@ -1266,11 +1266,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
                 return {
                   name: toTitle(sp.prodName),
                   metrics: [
-                    { label: 'Alokasi', value: `${fmt(sp.alok)} ton` },
+                    { label: isSubsidiSec('', secLabel) ? 'Alokasi' : 'RKAP', value: `${fmt(sp.alok)} ton` },
                     { label: 'Realisasi', value: `${fmt(sp.real)} ton` },
                     pSisa < 0
                       ? { label: 'Kelebihan', value: `+${fmt(Math.abs(pSisa))} ton` }
-                      : { label: 'Sisa Alokasi', value: `${fmt(pSisa)} ton` },
+                      : { label: isSubsidiSec('', secLabel) ? 'Sisa Alokasi' : 'Sisa RKAP', value: `${fmt(pSisa)} ton` },
                     { label: 'Capaian', value: pSisaAlok ? 'Sisa Alokasi' : fmtPct(pPct) },
                   ],
                 }
@@ -1906,7 +1906,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
               ]
             : [
                 { label: 'Capaian Saat Ini', value: fmtPct(pct) },
-                { label: 'Sisa Target', value: `${fmt(sisa)} ton` },
+                { label: 'Sisa RKAP', value: `${fmt(sisa)} ton` },
                 { label: 'Target / Bulan', value: `±${fmt(targetPerMonth)} ton` },
                 { label: 'Stok Aktual', value: `${fmt(stokAktual)} ton` },
               ]
@@ -2069,7 +2069,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     return withCtx({
       headline: `Ringkasan Stok & Realisasi ${scopeLabel || qYear}: Realisasi ${fmtPct(pct)} (${fmt(real)} ton) · Stok Aktual ${fmt(aktual)} ton.`,
       metrics: [
-        { label: 'Alokasi', value: `${fmt(alok)} ton` },
+        { label: isSubSingleBoth ? 'Alokasi' : 'RKAP', value: `${fmt(alok)} ton` },
         { label: 'Realisasi', value: `${fmt(real)} ton (${fmtPct(pct)})` },
         { label: 'Stok Aktual', value: `${fmt(aktual)} ton` },
         ...(isSubSingleBoth
@@ -2077,7 +2077,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           : [{ label: 'Posisi Stok', value: stockSnapBoth.latestYm ? fmtPeriod(stockSnapBoth.latestYm) : qYear }]),
       ],
       bullets: [
-        `**Penjualan:** Tercatat realisasi ${fmt(real)} ton dari alokasi ${fmt(alok)} ton (${fmtPct(pct)}).`,
+        `**Penjualan:** Tercatat realisasi ${fmt(real)} ton dari ${isSubSingleBoth ? 'alokasi' : 'RKAP'} ${fmt(alok)} ton (${fmtPct(pct)}).`,
         isSubSingleBoth
           ? `**Stok:** Posisi aktual ${fmt(aktual)} ton dibanding batas safety ${fmt(safety)} ton (${aktual >= safety ? 'di atas safety' : 'di bawah safety'}).`
           : `**Stok:** Posisi aktual ${fmt(aktual)} ton (sektor non-subsidi tidak menggunakan batas safety stok).`,
@@ -2549,11 +2549,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
                 return {
                   name: toTitle(sp.prodName),
                   metrics: [
-                    { label: 'Alokasi', value: `${fmt(sp.alok)} ton` },
+                    { label: isSubsidiSec('', secLabel) ? 'Alokasi' : 'RKAP', value: `${fmt(sp.alok)} ton` },
                     { label: 'Realisasi', value: `${fmt(sp.real)} ton` },
                     pSisa < 0
                       ? { label: 'Kelebihan', value: `+${fmt(Math.abs(pSisa))} ton` }
-                      : { label: 'Sisa Alokasi', value: `${fmt(pSisa)} ton` },
+                      : { label: isSubsidiSec('', secLabel) ? 'Sisa Alokasi' : 'Sisa RKAP', value: `${fmt(pSisa)} ton` },
                     { label: 'Capaian', value: pSisaAlok ? 'Sisa Alokasi' : fmtPct(pPct) },
                   ],
                 }
@@ -2773,7 +2773,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
               ? `Rincian ${scopeLabel || `Alokasi & Realisasi ${qYear}`} per sektor & produk:`
               : isSisaAlokasiOnly
                 ? `${scopeLabel || `Penjualan ${qYear}`}${singleProdSuffix}: Realisasi penyaluran tercatat ${fmt(totalReal)} ton (penyaluran sisa alokasi).`
-                : `${scopeLabel || `Penjualan ${qYear}`}${singleProdSuffix}: Alokasi tercatat ${fmt(totalAlok)} ton dengan Realisasi ${fmt(totalReal)} ton (${fmtPct(pct)}).`
+                : `${scopeLabel || `Penjualan ${qYear}`}${singleProdSuffix}: ${matchedSector && !isSubsidiSec(matchedSector.id, matchedSector.name) ? 'RKAP' : 'Alokasi'} tercatat ${fmt(totalAlok)} ton dengan Realisasi ${fmt(totalReal)} ton (${fmtPct(pct)}).`
         : regionTransCheck && regionTransCheck.reason
           ? `Tidak ada data penyaluran untuk ${scopeLabel || qYear} karena ${toTitle(matchedRegion!.name)} ${regionTransCheck.reason}.`
           : `Belum ada angka penjualan/alokasi untuk ${scopeLabel || qYear}.`
@@ -2784,16 +2784,17 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     ]
     const mergedFollowUps = [...new Set([...clarifyFollowUps, ...baseFollowUps])].slice(0, 6)
 
+    const salesTargetLbl = matchedSector ? (isSubsidiSec(matchedSector.id, matchedSector.name) ? 'Alokasi' : 'RKAP') : 'Alokasi'
     return withCtx({
       headline,
       metrics:
         filteredSales.length > 0 && !showPerSectorProductCards
           ? [
-              { label: 'Alokasi', value: `${fmt(totalAlok)} ton` },
+              { label: salesTargetLbl, value: `${fmt(totalAlok)} ton` },
               { label: 'Realisasi', value: `${fmt(totalReal)} ton` },
               sisa < 0
                 ? { label: 'Kelebihan', value: `+${fmt(Math.abs(sisa))} ton` }
-                : { label: 'Sisa Alokasi', value: `${fmt(sisa)} ton` },
+                : { label: `Sisa ${salesTargetLbl}`, value: `${fmt(sisa)} ton` },
               { label: 'Capaian', value: isSisaAlokasiOnly ? 'Sisa Alokasi' : fmtPct(pct) },
             ]
           : undefined,
@@ -2860,11 +2861,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
             return {
               name: toTitle(sp.prodName),
               metrics: [
-                { label: 'Alokasi', value: `${fmt(sp.alok)} ton` },
+                { label: isSubsidiSec('', secLabel) ? 'Alokasi' : 'RKAP', value: `${fmt(sp.alok)} ton` },
                 { label: 'Realisasi', value: `${fmt(sp.real)} ton` },
                 pSisa < 0
                   ? { label: 'Kelebihan', value: `+${fmt(Math.abs(pSisa))} ton` }
-                  : { label: 'Sisa Alokasi', value: `${fmt(pSisa)} ton` },
+                  : { label: isSubsidiSec('', secLabel) ? 'Sisa Alokasi' : 'Sisa RKAP', value: `${fmt(pSisa)} ton` },
                 { label: 'Capaian', value: sp.alok === 0 && sp.real > 0 ? 'Sisa Alokasi' : fmtPct(pPct) },
               ],
             }
