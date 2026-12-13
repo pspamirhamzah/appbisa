@@ -29,7 +29,7 @@ function num(v: unknown): number {
   return Number.isFinite(n) ? n : 0
 }
 
-function fmt(n: number, dec = 2): string {
+function fmt(n: number, dec = 0): string {
   return new Intl.NumberFormat('id-ID', {
     minimumFractionDigits: 0,
     maximumFractionDigits: dec,
@@ -1282,6 +1282,9 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const pct = totalAlok > 0 ? (totalReal / totalAlok) * 100 : 0
     const remainingMonths = maxMonthIdx >= 0 ? Math.max(1, 11 - maxMonthIdx) : 1
     const targetPerMonth = sisa / remainingMonths
+    const remStartIdx = maxMonthIdx >= 0 ? Math.min(11, maxMonthIdx + 1) : 11
+    const remainingPeriodLabel =
+      remainingMonths <= 1 ? `${MONTHS[remStartIdx]} ${qYear}` : `${MONTHS[remStartIdx]}–Des ${qYear}`
 
     const laggingProvs = [...byProv.values()]
       .filter((w) => {
@@ -1354,74 +1357,267 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ? ((num(latestHarga.HARGA) - num(prevHarga.HARGA)) / num(prevHarga.HARGA)) * 100
         : null
 
+    const parseLabelYm = (label: string): string => {
+      const parts = label.trim().split(/\s+/)
+      if (parts.length === 2) {
+        const mIdx = MONTHS.findIndex((m) => m.toLowerCase() === parts[0].toLowerCase())
+        if (mIdx >= 0 && /^\d{4}$/.test(parts[1])) {
+          return `${parts[1]}-${String(mIdx + 1).padStart(2, '0')}`
+        }
+      }
+      return /^\d{4}-\d{2}/.test(label) ? label.slice(0, 7) : ''
+    }
+    const fmtMonthRange = (prevLabel: string, latestLabel: string): string => {
+      const pParts = prevLabel.trim().split(/\s+/)
+      const lParts = latestLabel.trim().split(/\s+/)
+      if (
+        pParts.length === 2 &&
+        lParts.length === 2 &&
+        /^\d{4}$/.test(pParts[1]) &&
+        pParts[1] === lParts[1]
+      ) {
+        return `${pParts[0]} → ${lParts[0]} ${lParts[1]}`
+      }
+      return `${prevLabel} → ${latestLabel}`
+    }
+    const prevYmKey = parseLabelYm(trendDiag.prevYm)
+    const latestYmKey = parseLabelYm(trendDiag.latestYm)
+    const maxYoyMonth = latestYmKey ? latestYmKey.slice(5, 7) : '12'
+
     const isSubsidiAdvScope = Boolean(matchedSector && isSubsidiSec(matchedSector.id, matchedSector.name))
+    const splitByProductInAdv = Boolean(matchedSector && !matchedProduct && advPairs.length > 1)
     const bullets: string[] = []
-    if (showAdvSectorCards && trendDiag.orderedSectors.length > 0) {
-      const momParts = trendDiag.orderedSectors
-        .filter((s) => s.momDeltaTon !== null)
-        .map((s) => {
-          const d = s.momDeltaTon!
-          const sign = d >= 0 ? '+' : ''
-          const pctStr = s.momDeltaPct !== null ? ` (${sign}${fmtPct(s.momDeltaPct)})` : ''
-          return `${toTitle(s.name)} ${sign}${fmt(d)} ton${pctStr}`
-        })
-      if (momParts.length > 0) {
-        bullets.push(`**Tren Bulanan (${trendDiag.prevYm} → ${trendDiag.latestYm}):** ${momParts.join(' · ')}.`)
+    if (showAdvSectorCards && splitByProductInAdv) {
+      const sortedAdvProds = [...advPairs].sort((a, b) => b.alok - a.alok || b.real - a.real)
+      // Tren Bulanan per produk
+      if (prevYmKey && latestYmKey) {
+        const momProdParts: string[] = []
+        for (const sp of sortedAdvProds) {
+          let prevR = 0
+          let latestR = 0
+          for (const r of filteredSalesAdv) {
+            if (txt(r.JENIS_DATA).toUpperCase() !== 'REALISASI') continue
+            if (productName(r.PRODUK_ID).toUpperCase() !== sp.prodName.toUpperCase()) continue
+            const ym = txt(r.PERIODE).slice(0, 7)
+            if (ym === prevYmKey) prevR += num(r.TONASE)
+            else if (ym === latestYmKey) latestR += num(r.TONASE)
+          }
+          if (prevR > 0 || latestR > 0) {
+            const d = latestR - prevR
+            const sign = d >= 0 ? '+' : ''
+            const pctStr = prevR > 0 ? ` (${sign}${fmtPct((d / prevR) * 100)})` : ''
+            momProdParts.push(`${toTitle(sp.prodName)} ${sign}${fmt(d)} ton${pctStr}`)
+          }
+        }
+        if (momProdParts.length > 0) {
+          bullets.push(`**Tren Bulanan (${fmtMonthRange(trendDiag.prevYm, trendDiag.latestYm)}):**`)
+          for (const item of momProdParts) bullets.push(`  - ${item}`)
+        }
       }
 
-      const yoyParts = trendDiag.orderedSectors
-        .filter((s) => s.yoyDeltaTon !== null)
-        .map((s) => {
-          const d = s.yoyDeltaTon!
+      // Perbandingan YoY per produk
+      if (trendDiag.yoyPrevYear && latestYmKey) {
+        const yoyProdParts: string[] = []
+        for (const sp of sortedAdvProds) {
+          let prevYR = 0
+          let curYR = 0
+          for (const r of sourceSalesAdv) {
+            if (txt(r.JENIS_DATA).toUpperCase() !== 'REALISASI') continue
+            if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) continue
+            if (!isKorpAdv && txt(r.SEKTOR_ID) !== matchedSector!.id) continue
+            if (productName(r.PRODUK_ID).toUpperCase() !== sp.prodName.toUpperCase()) continue
+            const p = txt(r.PERIODE)
+            const y = p.slice(0, 4)
+            const m = p.slice(5, 7)
+            if (m > maxYoyMonth) continue
+            if (y === trendDiag.yoyPrevYear) prevYR += num(r.TONASE)
+            else if (y === qYear) curYR += num(r.TONASE)
+          }
+          if (prevYR > 0 || curYR > 0) {
+            const d = curYR - prevYR
+            const sign = d >= 0 ? '+' : ''
+            const pctStr = prevYR > 0 ? ` (${sign}${fmtPct((d / prevYR) * 100)})` : ''
+            yoyProdParts.push(`${toTitle(sp.prodName)} ${sign}${fmt(d)} ton${pctStr}`)
+          }
+        }
+        if (yoyProdParts.length > 0) {
+          bullets.push(`**Perbandingan YoY (vs ${trendDiag.yoyPrevYear} periode sama):**`)
+          for (const item of yoyProdParts) bullets.push(`  - ${item}`)
+        }
+      }
+
+      // Sisa Alokasi & Ritme Penyaluran per produk
+      const prodTargets = sortedAdvProds.map((sp) => {
+        const pSisa = Math.max(0, sp.alok - sp.real)
+        const pPct = sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0
+        if (pSisa <= 0) {
+          return isSubsidiAdvScope
+            ? `${toTitle(sp.prodName)} alokasi terserap penuh (${fmtPct(pPct)})`
+            : `${toTitle(sp.prodName)} tercapai (${fmtPct(pPct)})`
+        }
+        if (isSubsidiAdvScope) {
+          return remainingMonths <= 1
+            ? `${toTitle(sp.prodName)} sisa alokasi ${fmt(pSisa)} ton`
+            : `${toTitle(sp.prodName)} maks ±${fmt(pSisa / remainingMonths)} ton/bln (sisa ${fmt(pSisa)} ton)`
+        }
+        return remainingMonths <= 1
+          ? `${toTitle(sp.prodName)} sisa ${fmt(pSisa)} ton`
+          : `${toTitle(sp.prodName)} ±${fmt(pSisa / remainingMonths)} ton/bln (sisa ${fmt(pSisa)} ton)`
+      })
+      if (prodTargets.length > 0) {
+        const paceLabel = isSubsidiAdvScope ? 'Sisa Alokasi & Ritme Penyaluran' : 'Target Kecepatan'
+        bullets.push(
+          `**${paceLabel} (${remainingPeriodLabel}):** ${prodTargets.join(' · ')}.`,
+        )
+      }
+    } else if (showAdvSectorCards && trendDiag.orderedSectors.length > 0) {
+      if (prevYmKey && latestYmKey) {
+        const momRows: string[] = []
+        for (const s of trendDiag.orderedSectors) {
+          if (s.momDeltaTon === null) continue
+          const d = s.momDeltaTon
           const sign = d >= 0 ? '+' : ''
-          const pctStr = s.yoyDeltaPct !== null ? ` (${sign}${fmtPct(s.yoyDeltaPct)})` : ''
-          return `${toTitle(s.name)} ${sign}${fmt(d)} ton${pctStr}`
-        })
-      if (yoyParts.length > 0) {
-        bullets.push(`**Perbandingan YoY (vs ${trendDiag.yoyPrevYear} periode sama):** ${yoyParts.join(' · ')}.`)
+          const pctStr = s.momDeltaPct !== null ? ` / ${sign}${fmtPct(s.momDeltaPct)}` : ''
+          const secProds = advPairs
+            .filter((sp) => toTitle(sp.sectorName) === toTitle(s.name) && (sp.alok > 0 || sp.real > 0))
+            .sort((a, b) => b.alok - a.alok || b.real - a.real)
+          const prodMomParts: string[] = []
+          for (const sp of secProds) {
+            let prevR = 0
+            let latestR = 0
+            for (const r of sourceSalesAdv) {
+              if (txt(r.JENIS_DATA).toUpperCase() !== 'REALISASI') continue
+              if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) continue
+              if (!isKorpAdv && toTitle(sectorName(r.SEKTOR_ID)) !== toTitle(s.name)) continue
+              if (productName(r.PRODUK_ID).toUpperCase() !== sp.prodName.toUpperCase()) continue
+              const ym = txt(r.PERIODE).slice(0, 7)
+              if (ym === prevYmKey) prevR += num(r.TONASE)
+              else if (ym === latestYmKey) latestR += num(r.TONASE)
+            }
+            if (prevR > 0 || latestR > 0) {
+              const pd = latestR - prevR
+              const pSign = pd >= 0 ? '+' : ''
+              const pPctStr = prevR > 0 ? ` (${pSign}${fmtPct((pd / prevR) * 100)})` : ''
+              prodMomParts.push(`${toTitle(sp.prodName)} ${pSign}${fmt(pd)} ton${pPctStr}`)
+            }
+          }
+          if (prodMomParts.length > 0) {
+            momRows.push(`  - **${toTitle(s.name)} (${sign}${fmt(d)} ton${pctStr}):** ${prodMomParts.join(' · ')}`)
+          } else {
+            momRows.push(`  - **${toTitle(s.name)}:** ${sign}${fmt(d)} ton${pctStr ? ` (${sign}${fmtPct(s.momDeltaPct!)})` : ''}`)
+          }
+        }
+        if (momRows.length > 0) {
+          bullets.push(`**Tren Bulanan (${fmtMonthRange(trendDiag.prevYm, trendDiag.latestYm)}):**`)
+          for (const row of momRows) bullets.push(row)
+        }
+      }
+
+      if (trendDiag.yoyPrevYear && latestYmKey) {
+        const yoyRows: string[] = []
+        for (const s of trendDiag.orderedSectors) {
+          if (s.yoyDeltaTon === null) continue
+          const d = s.yoyDeltaTon
+          const sign = d >= 0 ? '+' : ''
+          const pctStr = s.yoyDeltaPct !== null ? ` / ${sign}${fmtPct(s.yoyDeltaPct)}` : ''
+          const secProds = advPairs
+            .filter((sp) => toTitle(sp.sectorName) === toTitle(s.name) && (sp.alok > 0 || sp.real > 0))
+            .sort((a, b) => b.alok - a.alok || b.real - a.real)
+          const prodYoyParts: string[] = []
+          for (const sp of secProds) {
+            let prevYR = 0
+            let curYR = 0
+            for (const r of sourceSalesAdv) {
+              if (txt(r.JENIS_DATA).toUpperCase() !== 'REALISASI') continue
+              if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) continue
+              if (!isKorpAdv && toTitle(sectorName(r.SEKTOR_ID)) !== toTitle(s.name)) continue
+              if (productName(r.PRODUK_ID).toUpperCase() !== sp.prodName.toUpperCase()) continue
+              const p = txt(r.PERIODE)
+              const y = p.slice(0, 4)
+              const m = p.slice(5, 7)
+              if (m > maxYoyMonth) continue
+              if (y === trendDiag.yoyPrevYear) prevYR += num(r.TONASE)
+              else if (y === qYear) curYR += num(r.TONASE)
+            }
+            if (prevYR > 0 || curYR > 0) {
+              const pd = curYR - prevYR
+              const pSign = pd >= 0 ? '+' : ''
+              const pPctStr = prevYR > 0 ? ` (${pSign}${fmtPct((pd / prevYR) * 100)})` : ''
+              prodYoyParts.push(`${toTitle(sp.prodName)} ${pSign}${fmt(pd)} ton${pPctStr}`)
+            }
+          }
+          if (prodYoyParts.length > 0) {
+            yoyRows.push(`  - **${toTitle(s.name)} (${sign}${fmt(d)} ton${pctStr}):** ${prodYoyParts.join(' · ')}`)
+          } else {
+            yoyRows.push(`  - **${toTitle(s.name)}:** ${sign}${fmt(d)} ton${pctStr ? ` (${sign}${fmtPct(s.yoyDeltaPct!)})` : ''}`)
+          }
+        }
+        if (yoyRows.length > 0) {
+          bullets.push(`**Perbandingan YoY (vs ${trendDiag.yoyPrevYear} periode sama):**`)
+          for (const row of yoyRows) bullets.push(row)
+        }
       }
 
       if (trendDiag.orderedSectors.length > 1 && !matchedSector) {
-        bullets.push(
-          `**Kontribusi per Sektor:** ${trendDiag.orderedSectors.map((s) => `${toTitle(s.name)} ${fmtPct(s.pct)}`).join(' · ')}${trendDiag.worstSectorName ? ` — tekanan serapan terbesar di sektor ${toTitle(trendDiag.worstSectorName)}` : ''}.`,
-        )
+        const worstNote = trendDiag.worstSectorName
+          ? ` — tekanan capaian terbesar di sektor ${toTitle(trendDiag.worstSectorName)}`
+          : ''
+        bullets.push(`**Capaian per Sektor${worstNote}:**`)
+        for (const s of trendDiag.orderedSectors) {
+          const secProds = advPairs
+            .filter((sp) => toTitle(sp.sectorName) === toTitle(s.name) && (sp.alok > 0 || sp.real > 0))
+            .sort((a, b) => b.alok - a.alok || b.real - a.real)
+          if (secProds.length > 0) {
+            const prodPctStr = secProds
+              .map((sp) => `${toTitle(sp.prodName)} ${fmtPct(sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0)}`)
+              .join(' · ')
+            bullets.push(`  - **${toTitle(s.name)} (${fmtPct(s.pct)}):** ${prodPctStr}`)
+          } else {
+            bullets.push(`  - **${toTitle(s.name)}:** ${fmtPct(s.pct)}`)
+          }
+        }
       }
 
       const hasSubsidiInMix = trendDiag.orderedSectors.some((s) => isSubsidiSec('', s.name))
-      const secTargets = trendDiag.orderedSectors
-        .map((s) => {
+      const paceLabel = hasSubsidiInMix ? 'Sisa Alokasi & Ritme Penyaluran' : 'Target Kecepatan'
+      const secProdRows: string[] = []
+      for (const s of trendDiag.orderedSectors) {
+        const secProds = advPairs
+          .filter((sp) => toTitle(sp.sectorName) === toTitle(s.name) && (sp.alok > 0 || sp.real > 0))
+          .sort((a, b) => b.alok - a.alok || b.real - a.real)
+        const isSubSecItem = isSubsidiSec('', s.name)
+        if (secProds.length > 0) {
+          const prodItemsStr = secProds
+            .map((sp) => {
+              const pSisa = Math.max(0, sp.alok - sp.real)
+              const pPct = sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0
+              if (pSisa <= 0) return `${toTitle(sp.prodName)} terserap penuh (${fmtPct(pPct)})`
+              if (remainingMonths <= 1) return `${toTitle(sp.prodName)} ${fmt(pSisa)} ton`
+              return `${toTitle(sp.prodName)} ±${fmt(pSisa / remainingMonths)} ton/bln (sisa ${fmt(pSisa)} ton)`
+            })
+            .join(' · ')
+          secProdRows.push(`  - **${toTitle(s.name)}:** ${prodItemsStr}`)
+        } else {
           const sSisa = Math.max(0, s.alok - s.real)
-          const isSubSecItem = isSubsidiSec('', s.name)
           if (sSisa <= 0) {
-            return isSubSecItem
-              ? `${toTitle(s.name)} alokasi terserap penuh (${fmtPct(s.pct)})`
-              : `${toTitle(s.name)} tercapai (${fmtPct(s.pct)})`
+            secProdRows.push(`  - **${toTitle(s.name)}:** ${isSubSecItem ? 'alokasi terserap penuh' : 'tercapai'} (${fmtPct(s.pct)})`)
+          } else if (remainingMonths <= 1) {
+            secProdRows.push(`  - **${toTitle(s.name)}:** ${fmt(sSisa)} ton`)
+          } else {
+            secProdRows.push(`  - **${toTitle(s.name)}:** ±${fmt(sSisa / remainingMonths)} ton/bln (sisa ${fmt(sSisa)} ton)`)
           }
-          if (isSubSecItem) {
-            return remainingMonths <= 1
-              ? `${toTitle(s.name)} sisa alokasi ${fmt(sSisa)} ton`
-              : `${toTitle(s.name)} maks ±${fmt(sSisa / remainingMonths)} ton/bln (sisa alokasi ${fmt(sSisa)} ton)`
-          }
-          return remainingMonths <= 1
-            ? `${toTitle(s.name)} sisa ${fmt(sSisa)} ton`
-            : `${toTitle(s.name)} ±${fmt(sSisa / remainingMonths)} ton/bln (sisa ${fmt(sSisa)} ton)`
-        })
-      if (secTargets.length > 0) {
-        const paceLabel = hasSubsidiInMix ? 'Sisa Alokasi & Ritme Penyaluran' : 'Target Kecepatan'
-        bullets.push(
-          `**${paceLabel}${remainingMonths <= 1 ? ` (bulan terakhir ${qYear})` : ` (sisa ${remainingMonths} bln efektif ${qYear})`}:** ${secTargets.join(' · ')}.`,
-        )
+        }
       }
-      if (hasSubsidiInMix) {
-        bullets.push(
-          '**Catatan Sektor Subsidi:** Subsidi tidak mengenal target; alokasi adalah batas maksimal pemerintah (kelebihan penyaluran tidak dibayar pemerintah), sehingga penyaluran hanya mengikuti pagu alokasi.',
-        )
+      if (secProdRows.length > 0) {
+        bullets.push(`**${paceLabel} (${remainingPeriodLabel}):**`)
+        bullets.push(...secProdRows)
       }
+
     } else {
       if (trendDiag.momDeltaTon !== null && trendDiag.momDeltaPct !== null) {
         const sign = trendDiag.momDeltaTon >= 0 ? '+' : ''
         bullets.push(
-          `**Tren Bulanan (${trendDiag.prevYm} → ${trendDiag.latestYm}):** Realisasi ${trendDiag.momDeltaTon >= 0 ? 'naik' : 'turun'} ${sign}${fmt(trendDiag.momDeltaTon)} ton (${sign}${fmtPct(trendDiag.momDeltaPct)} MoM).`,
+          `**Tren Bulanan (${fmtMonthRange(trendDiag.prevYm, trendDiag.latestYm)}):** Realisasi ${trendDiag.momDeltaTon >= 0 ? 'naik' : 'turun'} ${sign}${fmt(trendDiag.momDeltaTon)} ton (${sign}${fmtPct(trendDiag.momDeltaPct)} MoM).`,
         )
       }
       if (trendDiag.yoyDeltaTon !== null && trendDiag.yoyDeltaPct !== null) {
@@ -1434,11 +1630,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         if (sisa > 0) {
           if (remainingMonths <= 1) {
             bullets.push(
-              `**Sisa Alokasi & Ritme Penyaluran:** Sisa alokasi ${fmt(sisa)} ton pada bulan terakhir ${qYear} — salurkan sesuai batas alokasi pemerintah (kelebihan penyaluran tidak dibayar pemerintah).`,
+              `**Sisa Alokasi & Ritme Penyaluran (${remainingPeriodLabel}):** Sisa alokasi ${fmt(sisa)} ton — salurkan sesuai batas alokasi pemerintah (kelebihan penyaluran tidak dibayar pemerintah).`,
             )
           } else {
             bullets.push(
-              `**Sisa Alokasi & Ritme Penyaluran:** Sisa alokasi ${fmt(sisa)} ton atau rata-rata maks ±${fmt(targetPerMonth)} ton/bulan (sisa ${remainingMonths} bulan efektif di ${qYear}) — ikuti batas alokasi pemerintah.`,
+              `**Sisa Alokasi & Ritme Penyaluran (${remainingPeriodLabel}):** Sisa alokasi ${fmt(sisa)} ton atau rata-rata maks ±${fmt(targetPerMonth)} ton/bulan — ikuti batas alokasi pemerintah.`,
             )
           }
         } else if (totalAlok > 0) {
@@ -1474,9 +1670,22 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       .slice(0, 3)
 
     if (showAdvSectorCards && laggingSecProds.length > 0 && !matchedProduct) {
-      bullets.push(`**Produk Perlu Dorongan (per Sektor):**`)
-      for (const sp of laggingSecProds) {
-        bullets.push(`  - ${toTitle(sp.sectorName)} — ${toTitle(sp.prodName)} (${fmtPct((sp.real / sp.alok) * 100)})`)
+      const focusProds =
+        isSubsidiAdvScope && laggingSecProds.some((sp) => sp.real / sp.alok < 0.9)
+          ? laggingSecProds.filter((sp) => sp.real / sp.alok < 0.9)
+          : laggingSecProds
+      if (focusProds.length === 1 && matchedSector) {
+        const sp = focusProds[0]
+        bullets.push(`**Produk Perlu Dorongan:** ${toTitle(sp.prodName)} (${fmtPct((sp.real / sp.alok) * 100)}).`)
+      } else {
+        bullets.push(`**Produk Perlu Dorongan:**`)
+        for (const sp of focusProds) {
+          bullets.push(
+            matchedSector
+              ? `  - ${toTitle(sp.prodName)} (${fmtPct((sp.real / sp.alok) * 100)})`
+              : `  - ${toTitle(sp.sectorName)} — ${toTitle(sp.prodName)} (${fmtPct((sp.real / sp.alok) * 100)})`,
+          )
+        }
       }
     } else if (laggingProds.length > 0 && !matchedProduct) {
       if (laggingProds.length === 1) {
@@ -1493,11 +1702,39 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const allowSafetyAdv = !matchedSector || isSubsidiSec(matchedSector.id, matchedSector.name)
     if (allowSafetyAdv && stokSafety > 0) {
       const snapPeriodLbl = stockSnapAdv.latestYm ? fmtPeriod(stockSnapAdv.latestYm) : qYear
+      const prodStockMap = new Map<string, { name: string; aktual: number; safety: number }>()
+      if (stockSnapAdv.latestYm) {
+        for (const r of stockData) {
+          if (txt(r.PERIODE).slice(0, 7) !== stockSnapAdv.latestYm) continue
+          if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) continue
+          if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) continue
+          if (!isSubsidiSec(txt(r.SEKTOR_ID), sectorName(r.SEKTOR_ID))) continue
+          const pid = txt(r.PRODUK_ID)
+          if (!pid) continue
+          const cur = prodStockMap.get(pid) || { name: productName(pid), aktual: 0, safety: 0 }
+          const js = txt(r.JENIS_STOK).toUpperCase()
+          if (js === 'SAFETY') cur.safety += num(r.TONASE)
+          else cur.aktual += num(r.TONASE)
+          prodStockMap.set(pid, cur)
+        }
+      }
+      const critProds = [...prodStockMap.values()].filter((p) => p.safety > 0 && p.aktual < p.safety)
+      const safeProds = [...prodStockMap.values()].filter((p) => p.safety > 0 && p.aktual >= p.safety)
       const critNote =
         !matchedRegion && stockSnapAdv.criticalProvs.length > 0
           ? ` Namun terdapat ${stockSnapAdv.criticalProvs.length} titik di bawah safety (${stockSnapAdv.criticalProvs.slice(0, 3).map((c) => toTitle(c.name)).join(', ')}).`
           : ''
-      if (lowStockLagging.length > 0) {
+      if (matchedRegion && critProds.length > 0) {
+        const subSuffix = !matchedSector ? ' Subsidi' : ''
+        const critStr = critProds.map((p) => `${toTitle(p.name)}${subSuffix} (${fmt(p.aktual)} vs safety ${fmt(p.safety)} ton)`).join(', ')
+        const safeStr =
+          safeProds.length > 0
+            ? ` Sementara stok ${safeProds.map((p) => `${toTitle(p.name)}${subSuffix} (${fmt(p.aktual)} vs ${fmt(p.safety)} ton)`).join(', ')} di atas safety.`
+            : ''
+        bullets.push(
+          `**Pasokan & Stok (${snapPeriodLbl}):** Stok ${critStr} di bawah safety — prioritaskan pengisian stok.${safeStr}`,
+        )
+      } else if (lowStockLagging.length > 0) {
         bullets.push(
           `**Pasokan & Stok (${snapPeriodLbl}):** Stok di ${lowStockLagging.map((w) => toTitle(w.name)).join(', ')} di bawah safety stock — percepat pengiriman dari Lini 1/Distribusi${totalDistAdv > 0 ? ` (total kirim tercatat ${fmt(totalDistAdv)} ton)` : ''}.`,
         )
@@ -1559,7 +1796,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         )
       } else if (hargaDeltaPct !== null && hargaDeltaPct < -2) {
         bullets.push(
-          `**Tren Harga Global (${fmtPct(hargaDeltaPct)} ke USD ${hVal}/ton di ${pasar}):** ${trendDiag.hasSubsidiDominant ? `Porsi utama ${scopeSubject} adalah Subsidi (harga diatur pemerintah), namun penurunan harga global bisa dimanfaatkan untuk mempercepat serapan Ritel/Non-Subsidi & Korporasi.` : 'Manfaatkan momentum penurunan harga untuk mempercepat serapan komersial Non-Subsidi & Korporasi.'}`,
+          `**Tren Harga Global (${fmtPct(hargaDeltaPct)} ke USD ${hVal}/ton di ${pasar}):** ${trendDiag.hasSubsidiDominant ? `Porsi utama ${scopeSubject} adalah Subsidi (harga diatur pemerintah), namun penurunan harga global bisa dimanfaatkan untuk mempercepat serapan ${matchedRegion ? 'Ritel/Non-Subsidi' : 'Ritel/Non-Subsidi & Korporasi'}.` : 'Manfaatkan momentum penurunan harga untuk mempercepat serapan komersial Non-Subsidi & Korporasi.'}`,
         )
       } else {
         bullets.push(
@@ -1568,7 +1805,28 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       }
     }
 
-    if (lini1ProdAdv > 0 || totalDistAdv > 0) {
+    if (matchedRegion) {
+      if (totalDistAdv > 0) {
+        const trukPct = (distTrukAdv / totalDistAdv) * 100
+        const kapalPct = (distKapalAdv / totalDistAdv) * 100
+        const distByProd = new Map<string, { name: string; total: number }>()
+        if (matchedSector && !matchedProduct) {
+          for (const r of distRowsAdv) {
+            const pid = txt(r.PRODUK_ID)
+            if (!pid) continue
+            const cur = distByProd.get(pid) || { name: productName(pid), total: 0 }
+            cur.total += num(r.TONASE)
+            distByProd.set(pid, cur)
+          }
+        }
+        const prodDistArr = [...distByProd.values()].filter((p) => p.total > 0).sort((a, b) => b.total - a.total)
+        const prodDistStr =
+          prodDistArr.length > 1 ? ` (${prodDistArr.map((p) => `${toTitle(p.name)} ${fmt(p.total)} ton`).join(' · ')} · ` : ' ('
+        bullets.push(
+          `**Distribusi ${toTitle(matchedRegion.name)}:** Tercatat ${fmt(totalDistAdv)} ton${prodDistStr}Truk ${trukPct.toFixed(0)}% · Kapal ${kapalPct.toFixed(0)}%).`,
+        )
+      }
+    } else if (lini1ProdAdv > 0 || totalDistAdv > 0) {
       const coverNote =
         sisa > 0 && stokAktual + lini1ProdAdv >= sisa
           ? 'kapasitas produksi + stok mencukupi memenuhi sisa alokasi'
@@ -1596,7 +1854,25 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         bullets.push(`**Revisi Alokasi Resmi (${rn.periode}):** ${rn.text}`)
       }
     } else {
-      bullets.push(...detectAllocationShiftBullets(filteredSalesAdv))
+      const shiftBulletsAdv = detectAllocationShiftBullets(filteredSalesAdv)
+      if (shiftBulletsAdv.length > 1) {
+        const compactShifts = shiftBulletsAdv
+          .map((b) => {
+            const m = /\*\*Perubahan Alokasi \(([^)]+)\):\*\*\s*(.+)/.exec(b)
+            if (!m) return b.replace(/\*\*/g, '')
+            const cleanBody = m[2]
+              .replace(/^Tercatat\s+penambahan\s+alokasi\s+\+?/i, '+')
+              .replace(/^Tercatat\s+pengurangan\s+alokasi\s+/i, '')
+              .replace(/^Tercatat\s+/i, '')
+              .replace(/\s+dibanding\s+rata-rata\s+bulan\s+sebelumnya\.?$/i, '')
+              .replace(/\.$/, '')
+            return `${m[1]}: ${cleanBody}`
+          })
+          .join(' · ')
+        bullets.push(`**Perubahan Alokasi (vs rata-rata sebelumnya):** ${compactShifts}.`)
+      } else {
+        bullets.push(...shiftBulletsAdv)
+      }
     }
     if (scoredNotes.length > 0) {
       bullets.push(`**Catatan Lapangan:** Terdapat ${scoredNotes.length} catatan di menu Informasi terkait konteks ini (lihat daftar di bawah).`)
@@ -1606,7 +1882,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       `${isKorpAdv ? 'Korporasi' : 'Penjualan'} ${qYear}`,
       ...(includeKorpAdv && advSectorCards?.some((sc) => sc.sector === 'Korporasi') ? [`Korporasi ${qYear}`] : []),
       ...(stokSafety > 0 ? [`Stok ${qYear}`] : []),
-      ...(lini1ProdAdv > 0 ? [`Lini 1 ${qYear}`] : []),
+      ...(!matchedRegion && lini1ProdAdv > 0 ? [`Lini 1 ${qYear}`] : []),
       ...(totalDistAdv > 0 ? [`Distribusi ${qYear}`] : []),
       ...(latestHarga && !isSubsidiAdvScope ? [`Harga Global ${qYear}`] : []),
       ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : []),
@@ -1616,7 +1892,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       headline:
         filteredSalesAdv.length > 0
           ? showAdvSectorCards
-            ? `${isCausal && !isAdviceOnly ? 'Analisis Penyebab & Strategi' : isSubsidiAdvScope ? 'Rekomendasi Optimalisasi Penyaluran Alokasi' : 'Rekomendasi Strategi Pencapaian'} ${isSubsidiAdvScope ? '' : 'Realisasi '}${scopeLabel || qYear} (rincian per sektor & produk):`
+            ? `${isCausal && !isAdviceOnly ? 'Analisis Penyebab & Strategi' : isSubsidiAdvScope ? 'Rekomendasi Optimalisasi Penyaluran Alokasi' : 'Rekomendasi Strategi Pencapaian'} ${isSubsidiAdvScope ? '' : 'Realisasi '}${scopeLabel || qYear}${matchedSector ? ':' : ' (rincian per sektor & produk):'}`
             : `${isCausal && !isAdviceOnly ? 'Analisis Penyebab & Strategi' : isSubsidiAdvScope ? 'Rekomendasi Optimalisasi Penyaluran Alokasi' : 'Rekomendasi Strategi Pencapaian'} ${isSubsidiAdvScope ? '' : 'Realisasi '}${scopeLabel || qYear} (${isSubsidiAdvScope ? 'Serapan' : 'Capaian'} saat ini ${fmtPct(pct)} · ${fmt(totalReal)} dari ${fmt(totalAlok)} ton):`
           : `Belum ada data penjualan untuk menyusun saran pada ${scopeLabel || qYear}.`,
       metrics:
@@ -1639,11 +1915,17 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       bullets,
       notes: scoredNotes,
       sources,
-      followUps: [
-        'Provinsi capaian terendah',
-        'Cek stok di bawah safety',
-        'Update harga global terbaru',
-      ],
+      followUps:
+        matchedRegion && !matchedSector && trendDiag.orderedSectors.length > 1
+          ? [
+              ...trendDiag.orderedSectors.slice(0, 2).map((s) => `Saran ${toTitle(s.name)} ${toTitle(matchedRegion.name)}`),
+              `Cek stok ${toTitle(matchedRegion.name)}`,
+            ]
+          : [
+              'Provinsi capaian terendah',
+              'Cek stok di bawah safety',
+              'Update harga global terbaru',
+            ],
     })
   }
 

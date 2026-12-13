@@ -21,23 +21,18 @@ import {
     Globe2,
     LoaderCircle,
     MapPin,
-    Mic,
     Package,
     Plus,
-    Check,
-    Copy,
     RotateCcw,
     Save,
     Scale,
     Search,
-    Square,
     Target,
     TrendingUp,
     Warehouse,
     X,
 } from 'lucide-react'
 import { batchSaveClosing, createInfoAI, type DataRecord, type DataTabPermission, type RegionTransitionRule } from '../lib/api'
-import { answerLocalAi as runLocalAi, appendChatAuditEntry, formatReplyForWhatsApp, getQuickPromptsForPage, startVoiceRecognition, type LocalAiMessage } from '../lib/localAi'
 
 export type ModulType =
     | 'Penjualan'
@@ -74,26 +69,6 @@ interface ModulOperasionalProps {
     products: DataRecord[]
     regions: DataRecord[]
     regionTransitions?: RegionTransitionRule[]
-}
-
-function MarqueePromptChip({
-  label,
-  onClick,
-}: {
-  label: string
-  onClick: () => void
-  variant?: 'followup' | 'quick'
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50/90 px-3 py-1.5 text-xs font-semibold leading-tight text-[#204473] transition hover:border-[#25A6D9]/60 hover:bg-[#25A6D9]/8 active:scale-95"
-    >
-      <span>{label}</span>
-      <span className="text-[#25A6D9]" aria-hidden="true">→</span>
-    </button>
-  )
 }
 
 function GeminiStarIcon({ size = 18, className = '' }: { size?: number; className?: string }) {
@@ -625,7 +600,6 @@ export default function ModulOperasional({
     selectedSector,
     selectedProduct,
     userRole,
-    userUsername = '',
     allowedTabs,
     chartTheme = 'kapsul',
     colorMode = 'light',
@@ -679,36 +653,7 @@ export default function ModulOperasional({
     const [editRevisiNote, setEditRevisiNote] = useState('')
     const [editSaving, setEditSaving] = useState(false)
     const [editError, setEditError] = useState('')
-    const [aiTab, setAiTab] = useState<'CHAT' | 'NOTES'>('CHAT')
-    const [aiInput, setAiInput] = useState('')
-    const [aiThinking, setAiThinking] = useState(false)
-    const [aiStream, setAiStream] = useState<{ msgId: string; wordCount: number; done: boolean } | null>(null)
-    const aiStreamTimerRef = useRef<number | null>(null)
 
-    useEffect(() => {
-        return () => {
-            if (aiStreamTimerRef.current) window.clearInterval(aiStreamTimerRef.current)
-        }
-    }, [])
-    const [aiMessages, setAiMessages] = useState<LocalAiMessage[]>(() => {
-        try {
-            const raw = localStorage.getItem('appbisa_ai_chat_informasi_v1')
-            return raw ? (JSON.parse(raw) as LocalAiMessage[]) : []
-        } catch {
-            return []
-        }
-    })
-    useEffect(() => {
-        try {
-            if (aiMessages.length === 0) localStorage.removeItem('appbisa_ai_chat_informasi_v1')
-            else localStorage.setItem('appbisa_ai_chat_informasi_v1', JSON.stringify(aiMessages.slice(-40)))
-        } catch {
-            // ignore storage quota errors
-        }
-    }, [aiMessages])
-    const [aiCopiedId, setAiCopiedId] = useState<string | null>(null)
-    const [aiShowScrollDown, setAiShowScrollDown] = useState(false)
-    const aiChatScrollRef = useRef<HTMLDivElement | null>(null)
     const [noteModalOpen, setNoteModalOpen] = useState(false)
     const [noteSaving, setNoteSaving] = useState(false)
     const [noteError, setNoteError] = useState('')
@@ -721,10 +666,7 @@ export default function ModulOperasional({
     const [noteRegions, setNoteRegions] = useState<string[]>([])
     const [noteRegionSearch, setNoteRegionSearch] = useState('')
     const [noteText, setNoteText] = useState('')
-    const aiChatEndRef = useRef<HTMLDivElement | null>(null)
-    const [aiListening, setAiListening] = useState(false)
-    const [aiVoiceError, setAiVoiceError] = useState('')
-    const aiStopVoiceRef = useRef<(() => void) | null>(null)
+
 
 
     const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
@@ -814,135 +756,6 @@ export default function ModulOperasional({
     }, [rowsBySector])
 
     const activeYear = selectedYear !== undefined ? selectedYear : years[0] ?? ''
-
-    function answerLocalAi(rawQuestion: string) {
-        const lastAssistant = [...aiMessages].reverse().find((m) => m.role === 'assistant' && m.reply?.resolvedContext)
-        return runLocalAi(rawQuestion, {
-            salesData,
-            stockData,
-            korporasiData,
-            distribusiData,
-            lini1Data,
-            hargaGlobalData,
-            infoAiData,
-            sectors,
-            products,
-            regions,
-            activeYear,
-            regionTransitions,
-            lastContext: lastAssistant?.reply?.resolvedContext,
-        })
-    }
-
-    function handleAskAi(questionText: string) {
-        const clean = questionText.trim()
-        if (!clean || aiThinking) return
-        const userMsg: LocalAiMessage = { id: `u-${Date.now()}`, role: 'user', text: clean, timestamp: new Date().toISOString() }
-        setAiMessages((prev) => [...prev, userMsg])
-        setAiInput('')
-        setAiThinking(true)
-        setTimeout(() => {
-            const reply = answerLocalAi(clean)
-            const botMsg: LocalAiMessage = {
-                id: `a-${Date.now()}`,
-                role: 'assistant',
-                text: reply.headline,
-                reply,
-                timestamp: new Date().toISOString(),
-            }
-            appendChatAuditEntry({
-                username: userUsername || 'unknown',
-                userRole,
-                page: 'Informasi',
-                activeYear,
-                question: clean,
-                reply,
-            })
-            const totalStreamWords = [botMsg.text, ...(botMsg.reply?.bullets ?? [])]
-                .join(' ')
-                .trim()
-                .split(/\s+/)
-                .filter(Boolean).length
-            if (aiStreamTimerRef.current) {
-                window.clearInterval(aiStreamTimerRef.current)
-                aiStreamTimerRef.current = null
-            }
-            if (totalStreamWords > 3) {
-                const stepSize = Math.max(2, Math.ceil(totalStreamWords / 24))
-                let currentCount = stepSize
-                setAiStream({ msgId: botMsg.id, wordCount: currentCount, done: false })
-                aiStreamTimerRef.current = window.setInterval(() => {
-                    currentCount += stepSize
-                    if (currentCount >= totalStreamWords) {
-                        if (aiStreamTimerRef.current) {
-                            window.clearInterval(aiStreamTimerRef.current)
-                            aiStreamTimerRef.current = null
-                        }
-                        setAiStream({ msgId: botMsg.id, wordCount: totalStreamWords, done: true })
-                    } else {
-                        setAiStream({ msgId: botMsg.id, wordCount: currentCount, done: false })
-                    }
-                }, 22)
-            } else {
-                setAiStream(null)
-            }
-            setAiMessages((prev) => [...prev, botMsg])
-            setAiThinking(false)
-            setTimeout(() => {
-                const container = aiChatScrollRef.current
-                if (!container) return
-                const latestBot = container.querySelector('[data-ai-latest-bot="true"]') as HTMLElement | null
-                if (latestBot) {
-                    const top = latestBot.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 12
-                    container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
-                } else {
-                    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
-                }
-            }, 60)
-        }, 280)
-    }
-
-    function toggleAiVoice() {
-        setAiVoiceError('')
-        if (aiListening) {
-            aiStopVoiceRef.current?.()
-            aiStopVoiceRef.current = null
-            setAiListening(false)
-            return
-        }
-        let lastTranscript = ''
-        setAiListening(true)
-        const stop = startVoiceRecognition({
-            onTranscript: (text, isFinal) => {
-                lastTranscript = text
-                setAiInput(text)
-                if (isFinal && text) {
-                    aiStopVoiceRef.current?.()
-                    aiStopVoiceRef.current = null
-                    setAiListening(false)
-                    handleAskAi(text)
-                    lastTranscript = ''
-                }
-            },
-            onEnd: () => {
-                setAiListening(false)
-                aiStopVoiceRef.current = null
-                if (lastTranscript.trim()) {
-                    handleAskAi(lastTranscript.trim())
-                }
-            },
-            onError: (msg) => {
-                setAiVoiceError(msg)
-                setAiListening(false)
-                aiStopVoiceRef.current = null
-            },
-        })
-        if (!stop) {
-            setAiListening(false)
-        } else {
-            aiStopVoiceRef.current = stop
-        }
-    }
 
     const canAddNote = userRole === 'ADMIN' && (!allowedTabs || allowedTabs.length > 0)
     const noteCategoryOptions = useMemo(() => {
@@ -3423,7 +3236,7 @@ export default function ModulOperasional({
                         </div>
 
                         <div className="flex w-full items-center gap-2 sm:w-auto">
-                            <div className="group relative flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-3 pr-8 transition hover:border-[#25A6D9] focus-within:border-[#25A6D9] sm:flex-initial sm:py-1.5 sm:pl-2.5">
+                            <div className="group relative flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-3 pr-9 transition hover:border-[#25A6D9] focus-within:border-[#25A6D9] sm:flex-initial sm:py-1.5 sm:pl-2.5">
                                 <MapPin size={14} className="shrink-0 text-[#204473]" />
                                 <select
                                     value={
@@ -3455,7 +3268,7 @@ export default function ModulOperasional({
                                         </option>
                                     ))}
                                 </select>
-                                <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                                <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
                             </div>
                             <button
                                 type="button"
@@ -3636,364 +3449,25 @@ export default function ModulOperasional({
                 )
             )}
 
-            {/* Tampilan Khusus Informasi AI (Chat AI Lokal + Catatan Insight) atau Rincian Data */}
+            {/* Tampilan Khusus Informasi (Catatan Insight) atau Rincian Data */}
             {modul === 'Informasi' ? (
-                <div className="space-y-4 sm:space-y-5">
-                    {/* Tab Switcher: Tanya AI | Catatan Insight */}
-                    <div className="flex items-center justify-between gap-2">
-                        <SlidingTabPill<'CHAT' | 'NOTES'>
-                            activeId={aiTab}
-                            onSelect={setAiTab}
-                            isEditorial={isEditorial}
-                            items={[
-                                ['CHAT', 'Tanya'],
-                                ['NOTES', 'Catatan'],
-                            ]}
-                        />
-                        <div className="flex items-center gap-2">
-                            {aiTab === 'NOTES' && canAddNote && (
-                                <button
-                                    type="button"
-                                    onClick={openAddNoteModal}
-                                    title="Tambah Catatan"
-                                    aria-label="Tambah Catatan"
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] p-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#19365c] active:scale-[0.99] sm:px-3.5 sm:py-2"
-                                >
-                                    <Plus size={15} className="sm:h-3.5 sm:w-3.5" />
-                                    <span className="hidden sm:inline">Tambah Catatan</span>
-                                </button>
-                            )}
-                            {aiTab === 'CHAT' && (
-                                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs sm:px-3">
-                                    <span className="h-2 w-2 rounded-full bg-[#25A6D9]" />
-                                    <span>100% Lokal</span>
-                                    <span className="hidden sm:inline"> · Data Aman di Browser</span>
-                                </span>
-                            )}
+                <div className="space-y-4">
+                    {canAddNote && (
+                        <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-medium text-slate-500">Catatan kebijakan, revisi alokasi, dan insight lapangan</p>
+                            <button
+                                type="button"
+                                onClick={openAddNoteModal}
+                                title="Tambah Catatan"
+                                aria-label="Tambah Catatan"
+                                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#204473] p-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#19365c] active:scale-[0.99] sm:px-3.5 sm:py-2"
+                            >
+                                <Plus size={15} className="sm:h-3.5 sm:w-3.5" />
+                                <span className="hidden sm:inline">Tambah Catatan</span>
+                            </button>
                         </div>
-                    </div>
-
-                    {aiTab === 'CHAT' ? (
-                        <div className="space-y-4">
-                            {/* Chat Box Interaktif */}
-                            <section className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-                                <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5">
-                                    <div className="flex min-w-0 items-center gap-2.5">
-                                        <GeminiStarIcon size={18} className="shrink-0 text-[#204473]" />
-                                        <div className="min-w-0">
-                                            <div className="text-xs font-bold text-slate-900 sm:text-sm">APP Bisa Intelligence</div>
-                                            <div className="text-[11px] text-slate-400">Membaca data, memahami cerita di balik angka</div>
-                                        </div>
-                                    </div>
-                                    {aiMessages.length > 0 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => { setAiMessages([]); setAiShowScrollDown(false) }}
-                                            title="Reset chat"
-                                            aria-label="Reset chat"
-                                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 p-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 sm:px-2.5 sm:py-1"
-                                        >
-                                            <RotateCcw size={13} className="sm:h-3 sm:w-3" />
-                                            <span className="hidden sm:inline">Reset</span>
-                                        </button>
-                                    )}
-                                </div>
-
-                                {/* Area Pesan */}
-                                <div className="relative bg-slate-50/40">
-                                <div
-                                    ref={aiChatScrollRef}
-                                    onScroll={(e) => {
-                                        const el = e.currentTarget
-                                        setAiShowScrollDown(el.scrollHeight - el.scrollTop - el.clientHeight > 72)
-                                    }}
-                                    className="max-h-[55dvh] min-h-[250px] space-y-4 overflow-y-auto overscroll-contain p-3.5 sm:p-5"
-                                >
-                                    {aiMessages.length === 0 ? (
-                                        <div className="space-y-3.5">
-                                            <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-2xs sm:p-5 sm:text-sm">
-                                                <p className="font-semibold text-slate-800">
-                                                    Mau cek data apa hari ini?
-                                                </p>
-                                                <p className="mt-1 text-xs text-slate-500">
-                                                    Pilih contoh di bawah atau ketik langsung pertanyaanmu.
-                                                </p>
-                                            </div>
-                                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                                {getQuickPromptsForPage('Informasi').map((prompt) => (
-                                                    <button
-                                                        key={prompt}
-                                                        type="button"
-                                                        onClick={() => handleAskAi(prompt)}
-                                                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-[#204473] transition hover:border-[#25A6D9]/60 hover:bg-[#25A6D9]/6 active:scale-[0.99] sm:text-[13px]"
-                                                    >
-                                                        <span className="leading-snug">{prompt}</span>
-                                                        <span className="shrink-0 text-[#25A6D9]">→</span>
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        aiMessages.map((msg, msgIdx) =>
-                                            msg.role === 'user' ? (
-                                                <div key={msg.id} className="flex justify-end">
-                                                    <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#204473] px-4 py-2.5 text-xs font-medium text-white shadow-xs sm:max-w-[75%] sm:text-sm">
-                                                        {msg.text}
-                                                    </div>
-                                                </div>
-                                            ) : (() => {
-                                                const isStreamingMsg = Boolean(aiStream && aiStream.msgId === msg.id && !aiStream.done)
-                                                let remWords = isStreamingMsg && aiStream ? aiStream.wordCount : Number.MAX_SAFE_INTEGER
-                                                const headWords = msg.text.trim().split(/\s+/).filter(Boolean)
-                                                const visibleHead = isStreamingMsg
-                                                    ? headWords.slice(0, Math.max(0, remWords)).join(' ')
-                                                    : msg.text
-                                                if (isStreamingMsg) remWords = Math.max(0, remWords - headWords.length)
-                                                const visibleBullets: string[] = []
-                                                if (msg.reply?.bullets) {
-                                                    for (const b of msg.reply.bullets) {
-                                                        if (!isStreamingMsg) {
-                                                            visibleBullets.push(b)
-                                                            continue
-                                                        }
-                                                        if (remWords <= 0) break
-                                                        const isSub = b.startsWith('  - ')
-                                                        const body = isSub ? b.slice(4) : b
-                                                        const bWords = body.trim().split(/\s+/).filter(Boolean)
-                                                        let sliced = bWords.slice(0, remWords).join(' ')
-                                                        if ((sliced.match(/\*\*/g)?.length ?? 0) % 2 === 1) sliced += '**'
-                                                        visibleBullets.push(isSub ? `  - ${sliced}` : sliced)
-                                                        remWords = Math.max(0, remWords - bWords.length)
-                                                    }
-                                                }
-                                                const showHeadCursor = isStreamingMsg && visibleBullets.length === 0
-                                                return (
-                                                <div key={msg.id} data-ai-latest-bot={msgIdx === aiMessages.length - 1 ? 'true' : undefined} className="flex flex-col items-start gap-1 scroll-mt-2">
-                                                    <div className="w-full max-w-[95%] space-y-3 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs sm:max-w-[85%] sm:p-4">
-                                                        <p className="text-xs font-semibold leading-relaxed text-slate-800 sm:text-sm">
-                                                            {visibleHead}
-                                                            {showHeadCursor && <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-[#25A6D9] align-middle" />}
-                                                        </p>
-
-                                                        {msg.reply?.sectorCards && msg.reply.sectorCards.length > 0 && (
-                                                            <div className="space-y-2.5">
-                                                                {msg.reply.sectorCards.map((sc) => (
-                                                                    <div key={sc.sector} className="rounded-xl border border-[#F2CE16]/55 bg-[#F2CE16]/12 p-3">
-                                                                        <div className="mb-2 flex items-center justify-between border-b border-[#F2CE16]/35 pb-1">
-                                                                            <span className="text-xs font-extrabold uppercase tracking-wide text-[#204473]">{sc.sector}</span>
-                                                                            <span className="text-[10px] font-semibold text-slate-500">{sc.products.length} produk</span>
-                                                                        </div>
-                                                                        <div className="space-y-2">
-                                                                            {sc.products.map((pr) => (
-                                                                                <div key={pr.name} className="rounded-lg bg-white/80 p-2.5">
-                                                                                    <div className="mb-1.5 text-[11px] font-bold text-[#204473]">{pr.name}</div>
-                                                                                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                                                                                        {pr.metrics.map((m) => (
-                                                                                            <div key={m.label} className="rounded-md bg-slate-50/90 px-2.5 py-1.5">
-                                                                                                <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
-                                                                                                <div className="mt-0.5 text-xs font-extrabold tabular-nums text-[#204473]">{m.value}</div>
-                                                                                            </div>
-                                                                                        ))}
-                                                                                    </div>
-                                                                                </div>
-                                                                            ))}
-                                                                        </div>
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        )}
-
-                                                        {msg.reply?.productGroups && msg.reply.productGroups.length > 0 && (
-                                                            <div className="space-y-2">
-                                                                {msg.reply.productGroups.map((pg) => (
-                                                                    <div key={pg.title} className="rounded-xl border border-[#F2CE16]/50 bg-[#F2CE16]/12 p-2.5">
-                                                                        <div className="mb-1.5 text-[11px] font-bold text-[#204473]">{pg.title}</div>
-                                                                        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                                                                            {pg.metrics.map((m) => (
-                                                                                <div key={m.label} className="rounded-lg bg-white/75 px-2.5 py-1.5">
-                                                                                    <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
-                                                                                    <div className="mt-0.5 text-xs font-extrabold tabular-nums text-[#204473]">{m.value}</div>
-                                                                                </div>
-                                                                            ))}
-                                                                        </div>
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        )}
-
-                                                        {msg.reply?.metrics && msg.reply.metrics.length > 0 && (
-                                                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                                                                {msg.reply.metrics.map((m) => (
-                                                                    <div key={m.label} className="rounded-xl border border-[#F2CE16]/45 bg-[#F2CE16]/12 p-2.5">
-                                                                        <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
-                                                                        <div className="mt-0.5 text-xs font-extrabold tabular-nums text-[#204473] sm:text-sm">{m.value}</div>
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        )}
-
-                                                        {visibleBullets.length > 0 && (
-                                                            <ul className="space-y-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
-                                                                {visibleBullets.map((b, bi) => {
-                                                                    const isSub = b.startsWith('  - ')
-                                                                    const rawLine = isSub ? b.slice(4) : b
-                                                                    const parts = rawLine.split(/(\*\*.+?\*\*)/g)
-                                                                    const rendered = parts.map((part, pi) =>
-                                                                        part.startsWith('**') && part.endsWith('**') ? (
-                                                                            <strong key={pi} className="font-semibold text-slate-800">{part.slice(2, -2)}</strong>
-                                                                        ) : (
-                                                                            <span key={pi}>{part}</span>
-                                                                        ),
-                                                                    )
-                                                                    return isSub ? (
-                                                                        <li key={bi} className="ml-4 flex items-start gap-2 leading-relaxed text-slate-600">
-                                                                            <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full border border-slate-400" />
-                                                                            <span className="min-w-0 flex-1">{rendered}</span>
-                                                                        </li>
-                                                                    ) : (
-                                                                        <li key={bi} className="flex items-start gap-2 leading-relaxed">
-                                                                            <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#204473]/75" />
-                                                                            <span className="min-w-0 flex-1">{rendered}</span>
-                                                                        </li>
-                                                                    )
-                                                                })}
-                                                            </ul>
-                                                        )}
-
-                                                        {msg.reply?.notes && msg.reply.notes.length > 0 && (
-                                                            <div className="space-y-2 border-t border-slate-100 pt-2.5">
-                                                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#204473]">
-                                                                    Catatan Terkait dari Informasi
-                                                                </div>
-                                                                {msg.reply.notes.map((n, ni) => (
-                                                                    <div key={ni} className="rounded-xl border border-[#F2CE16]/40 bg-[#F2CE16]/10 p-2.5 text-xs text-slate-700">
-                                                                        <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-semibold text-[#204473]">
-                                                                            <span>{n.kategori}</span>
-                                                                            <span className="text-slate-400">{n.periode}</span>
-                                                                        </div>
-                                                                        <p className="leading-relaxed">{n.text}</p>
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        )}
-
-                                                        {msg.reply && !isStreamingMsg && (
-                                                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
-                                                                <div className="flex flex-wrap gap-1.5">
-                                                                    {msg.reply.sources.map((s) => (
-                                                                        <span key={s} className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
-                                                                            {s}
-                                                                        </span>
-                                                                    ))}
-                                                                </div>
-                                                                {msgIdx === aiMessages.length - 1 && msg.reply.followUps.length > 0 && (
-                                                                    <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pt-0.5 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible">
-                                                                        {msg.reply.followUps.map((fq) => (
-                                                                            <MarqueePromptChip key={fq} label={fq} onClick={() => handleAskAi(fq)} variant="followup" />
-                                                                        ))}
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                    {msg.reply && !isStreamingMsg && (
-                                                        <div className="flex items-center gap-1 pl-1">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    if (!msg.reply) return
-                                                                    navigator.clipboard?.writeText(formatReplyForWhatsApp(msg.reply))
-                                                                    setAiCopiedId(msg.id)
-                                                                    setTimeout(() => setAiCopiedId((cur) => (cur === msg.id ? null : cur)), 1800)
-                                                                }}
-                                                                aria-label="Salin jawaban"
-                                                                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 active:scale-95"
-                                                            >
-                                                                {aiCopiedId === msg.id ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
-                                                                <span className={aiCopiedId === msg.id ? 'text-emerald-600' : ''}>
-                                                                    {aiCopiedId === msg.id ? 'Disalin' : 'Salin'}
-                                                                </span>
-                                                            </button>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                                )
-                                            })(),
-                                        )
-                                    )}
-                                    {aiThinking && (
-                                        <div className="flex justify-start">
-                                            <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-500 shadow-2xs">
-                                                <LoaderCircle size={14} className="animate-spin text-[#204473]" />
-                                                Menganalisis data...
-                                            </div>
-                                        </div>
-                                    )}
-                                    <div ref={aiChatEndRef} />
-                                </div>
-                                {aiShowScrollDown && (
-                                    <button
-                                        type="button"
-                                        onClick={() => aiChatScrollRef.current?.scrollTo({ top: aiChatScrollRef.current.scrollHeight, behavior: 'smooth' })}
-                                        aria-label="Gulir ke bawah"
-                                        className="absolute bottom-3 left-1/2 z-10 inline-flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-[#204473] shadow-md backdrop-blur-xs transition hover:bg-slate-50 active:scale-95"
-                                    >
-                                        <ArrowDown size={15} />
-                                    </button>
-                                )}
-                                </div>
-
-                                {/* Quick Prompts + Input Bar (Ramah HP & Desktop) */}
-                                <div className="border-t border-slate-100 bg-white p-3 sm:p-4">
-                                    {aiVoiceError && (
-                                        <p className="mb-1.5 px-1 text-[11px] font-medium text-rose-600">{aiVoiceError}</p>
-                                    )}
-                                    <form
-                                        onSubmit={(e) => {
-                                            e.preventDefault()
-                                            handleAskAi(aiInput)
-                                        }}
-                                        className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50/70 py-1.5 pl-4 pr-1.5 transition focus-within:border-[#25A6D9] focus-within:bg-white"
-                                    >
-                                        <input
-                                            value={aiInput}
-                                            onChange={(e) => setAiInput(e.target.value)}
-                                            placeholder={aiListening ? 'Mendengarkan...' : 'Kepoin angka & ceritanya...'}
-                                            className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-                                        />
-                                        {aiInput.trim() ? (
-                                            <button
-                                                type="submit"
-                                                disabled={aiThinking}
-                                                aria-label="Kirim pertanyaan"
-                                                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-xs transition active:scale-95 disabled:opacity-50 ${
-                                                    isEditorial ? 'bg-[#121212] hover:bg-[#27272a]' : 'bg-[#204473] hover:bg-[#19365c]'
-                                                }`}
-                                            >
-                                                <ArrowUp size={16} />
-                                            </button>
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                onClick={toggleAiVoice}
-                                                disabled={aiThinking}
-                                                aria-label={aiListening ? 'Hentikan suara' : 'Input suara'}
-                                                title={aiListening ? 'Hentikan suara' : 'Tanya pakai suara'}
-                                                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-50 ${
-                                                    aiListening
-                                                        ? 'animate-pulse bg-rose-600 text-white shadow-sm'
-                                                        : 'bg-slate-200/80 text-slate-700 hover:bg-[#204473] hover:text-white'
-                                                }`}
-                                            >
-                                                {aiListening ? <Square size={13} fill="currentColor" /> : <Mic size={16} />}
-                                            </button>
-                                        )}
-                                    </form>
-                                </div>
-                            </section>
-                        </div>
-                    ) : (
-                        <div className="space-y-4">
+                    )}
+                    <div className="space-y-4">
                             {/* Filter Bar Catatan (berada di bawah chip Tanya | Catatan agar posisi chip tetap stabil) */}
                             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                                 <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${(availableSectors as DataRecord[]).length > 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
@@ -4010,38 +3484,44 @@ export default function ModulOperasional({
                                     </div>
 
                                     {(availableSectors as DataRecord[]).length > 0 && (
-                                        <select
-                                            value={activeSector}
-                                            onChange={(e) => setFilterSector(e.target.value)}
-                                            className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 ${
-                                                activeSector ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
-                                            }`}
-                                        >
-                                            <option value="">Semua Sektor</option>
-                                            {(availableSectors as DataRecord[]).map((s) => (
-                                                <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>{txt(s.NAMA_SEKTOR)}</option>
-                                            ))}
-                                        </select>
+                                        <div className="relative">
+                                            <select
+                                                value={activeSector}
+                                                onChange={(e) => setFilterSector(e.target.value)}
+                                                className={`w-full cursor-pointer appearance-none rounded-xl border bg-white py-2.5 pl-3 pr-9 text-sm font-medium outline-none transition focus:border-emerald-500 ${
+                                                    activeSector ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900' : 'border-slate-200 text-slate-700'
+                                                }`}
+                                            >
+                                                <option value="">Semua Sektor</option>
+                                                {(availableSectors as DataRecord[]).map((s) => (
+                                                    <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>{txt(s.NAMA_SEKTOR)}</option>
+                                                ))}
+                                            </select>
+                                            <ChevronDown size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                        </div>
                                     )}
 
-                                    <select
-                                        value={activeProduct}
-                                        onChange={(e) => setFilterProduct(e.target.value)}
-                                        disabled={availableProducts.length === 0}
-                                        className={`rounded-xl border px-3 py-2.5 text-sm font-medium outline-none transition focus:border-emerald-500 disabled:opacity-50 ${
-                                            activeProduct && activeProduct !== defaultProductId
-                                                ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
-                                                : 'border-slate-200 text-slate-700'
-                                        }`}
-                                    >
-                                        {availableProducts.length === 0 ? (
-                                            <option value="">Produk tidak tersedia</option>
-                                        ) : (
-                                            availableProducts.map((p) => (
-                                                <option key={p.id} value={p.id}>{p.label}</option>
-                                            ))
-                                        )}
-                                    </select>
+                                    <div className="relative">
+                                        <select
+                                            value={activeProduct}
+                                            onChange={(e) => setFilterProduct(e.target.value)}
+                                            disabled={availableProducts.length === 0}
+                                            className={`w-full cursor-pointer appearance-none rounded-xl border bg-white py-2.5 pl-3 pr-9 text-sm font-medium outline-none transition focus:border-emerald-500 disabled:opacity-50 ${
+                                                activeProduct && activeProduct !== defaultProductId
+                                                    ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
+                                                    : 'border-slate-200 text-slate-700'
+                                            }`}
+                                        >
+                                            {availableProducts.length === 0 ? (
+                                                <option value="">Produk tidak tersedia</option>
+                                            ) : (
+                                                availableProducts.map((p) => (
+                                                    <option key={p.id} value={p.id}>{p.label}</option>
+                                                ))
+                                            )}
+                                        </select>
+                                        <ChevronDown size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                    </div>
                                 </div>
                             </section>
 
@@ -4079,7 +3559,7 @@ export default function ModulOperasional({
                                                 Otomatis sinkron dari Manajemen Data → Re-Rayon
                                             </span>
                                         </div>
-                                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                        <div className="grid grid-cols-1 gap-3">
                                             {visibleTransitions.map((rule) => (
                                                 <div key={rule.id} className="rounded-xl border border-amber-200/70 bg-white p-3.5 shadow-2xs">
                                                     <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
@@ -4124,7 +3604,7 @@ export default function ModulOperasional({
                                 )
                             })()}
 
-                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-3.5">
                                 {visible.map((r, i) => (
                                     <div key={txt(r.INFO_ID) || i} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -4150,7 +3630,6 @@ export default function ModulOperasional({
                                 )}
                             </div>
                         </div>
-                    )}
                 </div>
             ) : (
                 <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -5932,15 +5411,18 @@ export default function ModulOperasional({
                                 </label>
                                 <label className="block text-xs font-semibold text-slate-600">
                                     Kategori
-                                    <select
-                                        value={noteKategori}
-                                        onChange={(e) => setNoteKategori(e.target.value)}
-                                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal"
-                                    >
-                                        {noteCategoryOptions.map((cat) => (
-                                            <option key={cat} value={cat}>{cat}</option>
-                                        ))}
-                                    </select>
+                                    <div className="relative mt-1.5">
+                                        <select
+                                            value={noteKategori}
+                                            onChange={(e) => setNoteKategori(e.target.value)}
+                                            className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-9 text-sm font-normal outline-none focus:border-[#25A6D9]"
+                                        >
+                                            {noteCategoryOptions.map((cat) => (
+                                                <option key={cat} value={cat}>{cat}</option>
+                                            ))}
+                                        </select>
+                                        <ChevronDown size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                    </div>
                                 </label>
                             </div>
 

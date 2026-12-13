@@ -1983,7 +1983,7 @@ export default function ManajemenData({
                     Belum ada aturan re-rayon tersimpan. Pindah ke tab <span className="font-semibold text-slate-700">Input</span> untuk menambahkan aturan baru.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3">
                     {transitions.map((rule) => (
                       <div key={rule.id} className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
                         <div className="space-y-2.5">

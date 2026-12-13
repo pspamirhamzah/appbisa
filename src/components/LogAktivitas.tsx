@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Download, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react'
+import { AlertCircle, ChevronDown, Download, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { getAuditLogs, getAiChatLogs, clearAiChatLogs, type AuditLogItem } from '../lib/api'
 import {
     getChatAuditLog, clearChatAuditLog, downloadChatAuditLog, deduplicateAndSortAuditLogs,
@@ -54,6 +54,27 @@ export default function LogAktivitas() {
     const [aiLogs, setAiLogs] = useState<LocalAiAuditEntry[]>(() => getChatAuditLog())
     const [aiLogsLoading, setAiLogsLoading] = useState(false)
     const [exporting, setExporting] = useState(false)
+    const [clearingAiLogs, setClearingAiLogs] = useState(false)
+
+    async function handleClearAiLogs() {
+        if (clearingAiLogs) return
+        setClearingAiLogs(true)
+        try {
+            clearChatAuditLog()
+            const res = await clearAiChatLogs()
+            if (res && res.success === false) {
+                setError(res.message || 'Gagal menghapus log chat di server.')
+                await loadAiLogs()
+                return
+            }
+            setAiLogs([])
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Gagal menghapus log chat di server.')
+            await loadAiLogs()
+        } finally {
+            setClearingAiLogs(false)
+        }
+    }
 
     async function loadAiLogs() {
         setAiLogsLoading(true)
@@ -241,7 +262,8 @@ export default function LogAktivitas() {
                         {aiLogs.length > 0 && (
                             <button
                                 type="button"
-                                onClick={() => { clearChatAuditLog(); void clearAiChatLogs(); setAiLogs([]) }}
+                                onClick={() => void handleClearAiLogs()}
+                                disabled={clearingAiLogs}
                                 title="Hapus seluruh log chat"
                                 aria-label="Hapus seluruh log chat"
                                 className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white p-2 text-xs font-semibold text-rose-600 shadow-xs transition hover:bg-rose-50 active:scale-95 sm:px-3.5 sm:py-2"
@@ -324,22 +346,28 @@ export default function LogAktivitas() {
                         />
                     </div>
                     <div className="grid grid-cols-2 gap-2.5 sm:col-span-7 sm:flex sm:items-center sm:gap-3">
-                        <select
-                            value={filterAction}
-                            onChange={(e) => { setFilterAction(e.target.value); setPage(1) }}
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-[#25A6D9]"
-                        >
-                            <option value="">Semua Aksi</option>
-                            {actions.map((a) => <option key={a} value={a}>{a}</option>)}
-                        </select>
-                        <select
-                            value={filterEntity}
-                            onChange={(e) => { setFilterEntity(e.target.value); setPage(1) }}
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-[#25A6D9]"
-                        >
-                            <option value="">Semua Modul</option>
-                            {entities.map((e) => <option key={e} value={e}>{e}</option>)}
-                        </select>
+                        <div className="relative w-full sm:flex-1">
+                            <select
+                                value={filterAction}
+                                onChange={(e) => { setFilterAction(e.target.value); setPage(1) }}
+                                className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white py-2.5 pl-3 pr-9 text-sm outline-none transition focus:border-[#25A6D9]"
+                            >
+                                <option value="">Semua Aksi</option>
+                                {actions.map((a) => <option key={a} value={a}>{a}</option>)}
+                            </select>
+                            <ChevronDown size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        </div>
+                        <div className="relative w-full sm:flex-1">
+                            <select
+                                value={filterEntity}
+                                onChange={(e) => { setFilterEntity(e.target.value); setPage(1) }}
+                                className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white py-2.5 pl-3 pr-9 text-sm outline-none transition focus:border-[#25A6D9]"
+                            >
+                                <option value="">Semua Modul</option>
+                                {entities.map((e) => <option key={e} value={e}>{e}</option>)}
+                            </select>
+                            <ChevronDown size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        </div>
                         {hasActiveFilter && (
                             <button
                                 type="button"

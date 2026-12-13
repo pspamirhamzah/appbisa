@@ -804,6 +804,8 @@ function App() {
   const [productExpanded, setProductExpanded] = useState(false)
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false)
   const [aiDrawerExpanded, setAiDrawerExpanded] = useState(false)
+  const [aiDrawerDragY, setAiDrawerDragY] = useState(0)
+  const [aiDrawerDragging, setAiDrawerDragging] = useState(false)
   const aiDrawerTouchStartY = useRef<number | null>(null)
   const [aiDrawerInput, setAiDrawerInput] = useState('')
   const [aiDrawerThinking, setAiDrawerThinking] = useState(false)
@@ -2616,7 +2618,7 @@ async function loadDashboardData() {
                     </div>
 
                     <div className="flex w-full items-center gap-2 sm:w-auto">
-                      <div className="group relative flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-3 pr-8 transition hover:border-[#25A6D9] focus-within:border-[#25A6D9] sm:flex-initial sm:py-1.5 sm:pl-2.5">
+                      <div className="group relative flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-3 pr-9 transition hover:border-[#25A6D9] focus-within:border-[#25A6D9] sm:flex-initial sm:py-1.5 sm:pl-2.5">
                         <MapPin size={14} className="shrink-0 text-[#204473]" />
                         <select
                           aria-label="Filter Wilayah Grafik"
@@ -2631,7 +2633,7 @@ async function loadDashboardData() {
                             </option>
                           ))}
                         </select>
-                        <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
                       </div>
                       <button
                         type="button"
@@ -3592,8 +3594,8 @@ async function loadDashboardData() {
         </div>
       )}
 
-      {/* 5. Tombol Mengambang Tanya AI di Pojok Kanan Bawah (muncul di semua halaman kecuali Informasi AI) */}
-      {activePage !== 'Informasi' && (
+      {/* 5. Tombol Mengambang Tanya AI di Pojok Kanan Bawah (muncul di halaman operasional & Informasi, disembunyikan di halaman sistem) */}
+      {!['Manajemen Data', 'Log Aktivitas', 'Pengaturan'].includes(activePage) && (
         <button
           type="button"
           onClick={() => setAiDrawerOpen(true)}
@@ -3619,12 +3621,40 @@ async function loadDashboardData() {
             }}
             className="fixed inset-0 z-[120] flex items-end justify-center bg-slate-900/10 p-0 backdrop-blur-xs sm:justify-end sm:p-4"
           >
-            <div className={`appbisa-modal flex w-full flex-col overflow-hidden border border-slate-200/90 bg-white shadow-xl shadow-slate-900/15 transition-all duration-200 sm:h-[calc(100dvh-2rem)] sm:max-w-[400px] sm:rounded-3xl ${aiDrawerExpanded ? 'h-[100dvh] rounded-none' : 'h-[82dvh] rounded-t-3xl'}`}>
+            <div
+              style={
+                aiDrawerDragY !== 0
+                  ? {
+                      transform: `translateY(${aiDrawerDragY > 0 ? aiDrawerDragY : 0}px)`,
+                      height:
+                        aiDrawerDragY < 0 && !aiDrawerExpanded
+                          ? `min(100dvh, calc(82dvh + ${Math.abs(aiDrawerDragY)}px))`
+                          : undefined,
+                    }
+                  : undefined
+              }
+              className={`appbisa-modal flex w-full flex-col overflow-hidden border border-slate-200/90 bg-white shadow-xl shadow-slate-900/15 sm:h-[calc(100dvh-2rem)] sm:rounded-3xl ${
+                aiDrawerDragging ? 'transition-none' : 'transition-all duration-200'
+              } ${aiDrawerExpanded ? 'h-[100dvh] rounded-none sm:max-w-[760px]' : 'h-[82dvh] rounded-t-3xl sm:max-w-[400px]'}`}
+            >
               <div
                 onTouchStart={(e) => {
                   aiDrawerTouchStartY.current = e.touches[0]?.clientY ?? null
+                  setAiDrawerDragging(true)
+                }}
+                onTouchMove={(e) => {
+                  if (aiDrawerTouchStartY.current === null) return
+                  const curY = e.touches[0]?.clientY ?? aiDrawerTouchStartY.current
+                  const deltaY = curY - aiDrawerTouchStartY.current
+                  if (aiDrawerExpanded) {
+                    setAiDrawerDragY(Math.max(0, Math.min(deltaY, 220)))
+                  } else {
+                    setAiDrawerDragY(Math.max(-140, Math.min(deltaY, 260)))
+                  }
                 }}
                 onTouchEnd={(e) => {
+                  setAiDrawerDragging(false)
+                  setAiDrawerDragY(0)
                   if (aiDrawerTouchStartY.current === null) return
                   const endY = e.changedTouches[0]?.clientY ?? aiDrawerTouchStartY.current
                   const deltaY = endY - aiDrawerTouchStartY.current
@@ -3633,7 +3663,12 @@ async function loadDashboardData() {
                   else if (deltaY > 95 && !aiDrawerExpanded) setAiDrawerOpen(false)
                   else if (deltaY > 35 && aiDrawerExpanded) setAiDrawerExpanded(false)
                 }}
-                className="shrink-0 border-b border-slate-100"
+                onTouchCancel={() => {
+                  setAiDrawerDragging(false)
+                  setAiDrawerDragY(0)
+                  aiDrawerTouchStartY.current = null
+                }}
+                className="shrink-0 touch-none select-none border-b border-slate-100"
               >
                 <div
                   onClick={() => setAiDrawerExpanded((v) => !v)}
@@ -3660,8 +3695,9 @@ async function loadDashboardData() {
                     <button
                       type="button"
                       onClick={() => setAiDrawerExpanded((v) => !v)}
-                      title={aiDrawerExpanded ? 'Ukuran normal' : 'Perbesar layar penuh'}
-                      className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 sm:hidden"
+                      title={aiDrawerExpanded ? 'Ukuran normal' : 'Perbesar tampilan'}
+                      aria-label={aiDrawerExpanded ? 'Ukuran normal' : 'Perbesar tampilan'}
+                      className="rounded-lg border border-slate-200 p-1.5 text-slate-500 transition hover:bg-slate-50 hover:text-[#204473]"
                     >
                       {aiDrawerExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
                     </button>
@@ -3744,12 +3780,13 @@ async function loadDashboardData() {
                             continue
                           }
                           if (remWords <= 0) break
-                          const isSub = b.startsWith('  - ')
-                          const body = isSub ? b.slice(4) : b
+                          const isSub3 = b.startsWith('    - ')
+                          const isSub = !isSub3 && b.startsWith('  - ')
+                          const body = isSub3 ? b.slice(6) : isSub ? b.slice(4) : b
                           const bWords = body.trim().split(/\s+/).filter(Boolean)
                           let sliced = bWords.slice(0, remWords).join(' ')
                           if ((sliced.match(/\*\*/g)?.length ?? 0) % 2 === 1) sliced += '**'
-                          visibleBullets.push(isSub ? `  - ${sliced}` : sliced)
+                          visibleBullets.push(isSub3 ? `    - ${sliced}` : isSub ? `  - ${sliced}` : sliced)
                           remWords = Math.max(0, remWords - bWords.length)
                         }
                       }
@@ -3822,8 +3859,9 @@ async function loadDashboardData() {
                           {visibleBullets.length > 0 && (
                             <ul className="space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
                               {visibleBullets.map((b, bi) => {
-                                const isSub = b.startsWith('  - ')
-                                const rawLine = isSub ? b.slice(4) : b
+                                const isSub3 = b.startsWith('    - ')
+                                const isSub = !isSub3 && b.startsWith('  - ')
+                                const rawLine = isSub3 ? b.slice(6) : isSub ? b.slice(4) : b
                                 const parts = rawLine.split(/(\*\*.+?\*\*)/g)
                                 const rendered = parts.map((part, pi) =>
                                   part.startsWith('**') && part.endsWith('**') ? (
@@ -3832,7 +3870,12 @@ async function loadDashboardData() {
                                     <span key={pi}>{part}</span>
                                   ),
                                 )
-                                return isSub ? (
+                                return isSub3 ? (
+                                  <li key={bi} className="ml-8 flex items-start gap-2 leading-relaxed text-slate-500">
+                                    <span className="mt-[8px] h-1 w-2 shrink-0 rounded-full bg-slate-300" />
+                                    <span className="min-w-0 flex-1">{rendered}</span>
+                                  </li>
+                                ) : isSub ? (
                                   <li key={bi} className="ml-4 flex items-start gap-2 leading-relaxed text-slate-600">
                                     <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full border border-slate-400" />
                                     <span className="min-w-0 flex-1">{rendered}</span>
