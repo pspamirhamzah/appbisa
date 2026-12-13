@@ -267,12 +267,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   if ((asksCreator || asksDirectCreator) && !/(alokasi|rkap|realisasi|stok|distribusi|harga|urea|npk|amonia)/.test(qCreatorNorm)) {
     return withCtx({
       headline:
-        'APP Bisa V2 dirancang dan dikembangkan oleh Amir Hamzah (Badge 6000034 — Departemen Administrasi Pemasaran dan Penjualan).',
+        'APP Bisa V2 (Administrasi Pemasaran dan Penjualan) dirancang dan dikembangkan oleh Amir Hamzah (Badge 00.0034 — Departemen Administrasi Pemasaran dan Penjualan).',
       bullets: [
         '**Pengembang:** Amir Hamzah',
-        '**Badge:** 6000034',
+        '**Badge:** 00.0034',
         '**Unit Kerja:** Departemen Administrasi Pemasaran dan Penjualan',
-        '**Cakupan Sistem:** Dashboard eksekutif lintas sektor, manajemen data operasional, sinkronisasi cloud, serta asisten analisis **BISAin Aja · Asisten (100% Lokal)** untuk membantu tim dan pimpinan membaca cerita di balik angka.',
+        '**Cakupan Sistem:** Dashboard eksekutif interaktif dan *mobile-friendly* yang dapat diakses di mana pun dan kapan pun, manajemen data operasional lintas sektor, sinkronisasi *cloud*, serta asisten analisis **BISAin Aja · Asisten (100% Lokal)** untuk membantu tim dan pimpinan membaca cerita di balik angka.',
       ],
       sources: ['Tentang APP Bisa V2'],
       followUps: ['Ringkasan penjualan tahun ini', 'Cek wilayah stok kritis', 'Tren harga global tahun ini'],
@@ -319,7 +319,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   if (asksSecurity) {
     return withCtx({
       headline:
-        'APP Bisa V2 dilindungi pengamanan berlapis dari sisi API, database, maupun browser — dan BISAin Aja · Asisten berjalan 100% lokal tanpa kirim data ke AI luar.',
+        'APP Bisa V2 (Administrasi Pemasaran dan Penjualan) dilindungi pengamanan berlapis dari sisi API, database, maupun browser — dan BISAin Aja · Asisten berjalan 100% lokal tanpa kirim data ke AI luar.',
       bullets: [
         '**Anti Tebak Password (Rate Limit):** Percobaan login gagal berulang kali otomatis diblokir sementara oleh backend, sehingga tidak bisa ditembak paksa (*brute force*).',
         '**Proteksi Password & Sesi Ketat:** Password di-hash satu arah dengan standar enkripsi modern (bukan teks asli), sesi diverifikasi token bertanda tangan digital, dan kunci rahasia disimpan terpisah di environment server (bukan di kode).',
@@ -446,6 +446,28 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         followUps: ['Cara upload Excel?', 'Cara edit angka langsung di tabel?', 'Keamanan data APP Bisa V2'],
       })
     }
+  }
+
+  // Domain Knowledge Handler: Fitur & Profil APP Bisa V2
+  const asksAppFeatures =
+    !hasOperationalMetricWord &&
+    /(fitur apa|fitur disini|fitur di sini|fitur app|fitur aplikasi|menu apa|tentang app|apa itu app|fungsi aplikasi|kegunaan aplikasi)/.test(
+      qCreatorNorm,
+    )
+  if (asksAppFeatures) {
+    return withCtx({
+      headline:
+        'APP Bisa V2 (Administrasi Pemasaran dan Penjualan) adalah dashboard interaktif dan *mobile-friendly* yang bisa diakses kapan pun dan di mana pun (desktop, tablet, maupun HP).',
+      bullets: [
+        '**Overview (KPI Utama):** Ringkasan capaian YTD, progres RKAP, stok aktual, dan tren operasional secara *real-time*.',
+        '**Penjualan, Stok, Distribusi, Lini 1 & Harga Global:** Grafik interaktif per sektor/produk/wilayah serta rincian tabel bulanan.',
+        '**Informasi (Catatan, Diskusi & Feedback):** Catatan kebijakan resmi, ruang koordinasi antar-Admin, serta obrolan Feedback bersama tim terkait.',
+        '**Manajemen Data & Edit Cepat:** Unggah Excel massal, edit nilai langsung di tabel (*inline edit*), pengaturan aturan Re-Rayon, serta jejak audit.',
+        '**BISAin Aja · Asisten (Lokal):** Tanya jawab data, perbandingan periode/wilayah, dan saran strategi 100% lokal di *browser*.',
+      ],
+      sources: ['Profil & Fitur APP Bisa V2'],
+      followUps: ['Aman gak data di sini?', 'BISAin Aja bisa apa?', 'Apa itu RKAP?'],
+    })
   }
 
   // Domain Knowledge Handler: Kemampuan Asisten (Poin 3)

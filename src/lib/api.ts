@@ -17,7 +17,11 @@ export type DataTabPermission =
   | 'Distribusi'
   | 'Lini 1'
   | 'Harga Global'
-  | 'Re-Rayon';
+  | 'Re-Rayon'
+  | 'Dashboard'
+  | 'Catatan'
+  | 'Diskusi'
+  | 'Feedback';
 
 export const ALL_DATA_TABS: DataTabPermission[] = [
   'Penjualan',
@@ -27,6 +31,20 @@ export const ALL_DATA_TABS: DataTabPermission[] = [
   'Lini 1',
   'Harga Global',
   'Re-Rayon',
+  'Diskusi',
+  'Feedback',
+];
+
+export const USER_VIEW_TABS: DataTabPermission[] = [
+  'Dashboard',
+  'Penjualan',
+  'Stok',
+  'Distribusi',
+  'Lini 1',
+  'Harga Global',
+  'Catatan',
+  'Diskusi',
+  'Feedback',
 ];
 
 export interface AuthUser {
@@ -965,6 +983,7 @@ export async function clearAiChatLogs(): Promise<ApiResponse> {
 export interface AdminDiscussionItem {
   id: number;
   parent_id: number | null;
+  channel?: 'DISKUSI' | 'FEEDBACK';
   author_username: string;
   author_name: string;
   author_role: string;
@@ -980,6 +999,8 @@ export async function fetchAdminDiscussions(): Promise<ApiResponse<AdminDiscussi
 
 export async function createAdminDiscussion(payload: {
   parent_id?: number | null;
+  channel?: 'DISKUSI' | 'FEEDBACK';
+  sender_name?: string;
   tag?: string;
   message: string;
 }): Promise<ApiResponse<AdminDiscussionItem>> {
@@ -1012,5 +1033,20 @@ export async function updateAdminDiscussionStatus(
 export async function deleteAdminDiscussion(id: number): Promise<ApiResponse> {
   return request<ApiResponse>(`/api/informasi/diskusi/${id}`, {
     method: 'DELETE',
+  });
+}
+
+export async function changeOwnPassword(
+  current_password: string,
+  new_password: string
+): Promise<ApiResponse> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse>('/api/auth/change-password', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify({ current_password, new_password }),
   });
 }

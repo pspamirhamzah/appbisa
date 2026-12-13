@@ -20,6 +20,7 @@ import {
   LoaderCircle,
   LockKeyhole,
   LogOut,
+  MessageSquare,
   Package,
   MapPin,
   Maximize2,
@@ -52,6 +53,8 @@ import {
   getHargaGlobal,
   getInfoAI,
   getRegionTransitions,
+  fetchAdminDiscussions,
+  changeOwnPassword,
   ALL_DATA_TABS,
   type AuthUser,
   type DataRecord,
@@ -812,6 +815,17 @@ function App() {
   const [logoutLoading, setLogoutLoading] = useState(false)
 
   const [activePage, setActivePage] = useState('Dashboard')
+  const [infoInitialTab, setInfoInitialTab] = useState<'CATATAN' | 'DISKUSI' | 'FEEDBACK'>('CATATAN')
+  const [diskusiIds, setDiskusiIds] = useState<number[]>([])
+  const [feedbackIds, setFeedbackIds] = useState<number[]>([])
+  const [lastSeenDiskusiId, setLastSeenDiskusiId] = useState<number>(0)
+  const [lastSeenFeedbackId, setLastSeenFeedbackId] = useState<number>(0)
+  const [ownPwdCurrent, setOwnPwdCurrent] = useState('')
+  const [ownPwdNext, setOwnPwdNext] = useState('')
+  const [ownPwdConfirm, setOwnPwdConfirm] = useState('')
+  const [ownPwdShow, setOwnPwdShow] = useState(false)
+  const [ownPwdSaving, setOwnPwdSaving] = useState(false)
+  const [ownPwdMsg, setOwnPwdMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const [settingsTab, setSettingsTab] = useState<'TEMA' | 'AKUN'>('TEMA')
   const settingsTabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const [settingsTabIndicator, setSettingsTabIndicator] = useState<{ left: number; width: number; ready: boolean }>({
@@ -1034,9 +1048,125 @@ async function loadDashboardData() {
     }
   }, [aiDrawerOpen])
 
+  const unreadDiskusiCount = useMemo(
+    () => diskusiIds.filter((id) => id > lastSeenDiskusiId).length,
+    [diskusiIds, lastSeenDiskusiId],
+  )
+  const unreadFeedbackCount = useMemo(
+    () => feedbackIds.filter((id) => id > lastSeenFeedbackId).length,
+    [feedbackIds, lastSeenFeedbackId],
+  )
+  const unreadDiscussionCount = unreadDiskusiCount + unreadFeedbackCount
+
+  const markDiscussionsSeen = (channel: 'DISKUSI' | 'FEEDBACK', latestId: number) => {
+    if (!user?.username || !latestId) return
+    if (channel === 'FEEDBACK') {
+      setLastSeenFeedbackId((prev) => {
+        const next = Math.max(prev, latestId)
+        try {
+          localStorage.setItem(`appbisa_last_seen_feedback_${user.username}`, String(next))
+        } catch {
+          // ignore storage quota errors
+        }
+        return next
+      })
+    } else {
+      setLastSeenDiskusiId((prev) => {
+        const next = Math.max(prev, latestId)
+        try {
+          localStorage.setItem(`appbisa_last_seen_diskusi_${user.username}`, String(next))
+        } catch {
+          // ignore storage quota errors
+        }
+        return next
+      })
+    }
+  }
+
+  async function loadUnreadDiscussions() {
+    try {
+      const res = await fetchAdminDiscussions()
+      if (res.success && Array.isArray(res.data)) {
+        setDiskusiIds(res.data.filter((d) => (d.channel || 'DISKUSI') !== 'FEEDBACK').map((d) => d.id))
+        setFeedbackIds(res.data.filter((d) => d.channel === 'FEEDBACK').map((d) => d.id))
+      }
+    } catch {
+      // silent fallback
+    }
+  }
+
   useEffect(() => {
-    if (user) void loadDashboardData()
+    if (!user) {
+      setDiskusiIds([])
+      setFeedbackIds([])
+      setLastSeenDiskusiId(0)
+      setLastSeenFeedbackId(0)
+      return
+    }
+    try {
+      const rawD = localStorage.getItem(`appbisa_last_seen_diskusi_${user.username}`)
+      const rawF = localStorage.getItem(`appbisa_last_seen_feedback_${user.username}`)
+      const parsedD = rawD ? Number(rawD) : 0
+      const parsedF = rawF ? Number(rawF) : 0
+      setLastSeenDiskusiId(Number.isFinite(parsedD) ? parsedD : 0)
+      setLastSeenFeedbackId(Number.isFinite(parsedF) ? parsedF : 0)
+    } catch {
+      setLastSeenDiskusiId(0)
+      setLastSeenFeedbackId(0)
+    }
+    if (user.role !== 'ADMIN' && user.username?.toLowerCase() !== 'admin' && user.is_super_admin !== true) {
+      const allowedView: DataTabPermission[] = Array.isArray(user.allowed_tabs)
+        ? user.allowed_tabs
+        : ['Dashboard', 'Penjualan', 'Stok', 'Distribusi', 'Lini 1', 'Harga Global', 'Catatan']
+      const firstAllowed =
+        navigation.find((item) => {
+          if (item.label === 'Log Aktivitas' || item.label === 'Manajemen Data' || item.label === 'Pengaturan') return false
+          if (item.label === 'Informasi') {
+            return allowedView.includes('Catatan') || allowedView.includes('Diskusi') || allowedView.includes('Feedback')
+          }
+          return allowedView.includes(item.label as DataTabPermission)
+        })?.label || 'Pengaturan'
+      setActivePage(firstAllowed)
+    }
+    void loadDashboardData()
+    void loadUnreadDiscussions()
   }, [user])
+
+  async function handleChangeOwnPassword(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setOwnPwdMsg(null)
+    if (!ownPwdCurrent) {
+      setOwnPwdMsg({ type: 'error', text: 'Password saat ini wajib diisi.' })
+      return
+    }
+    if (ownPwdNext.length < 6) {
+      setOwnPwdMsg({ type: 'error', text: 'Password baru minimal 6 karakter.' })
+      return
+    }
+    if (ownPwdNext !== ownPwdConfirm) {
+      setOwnPwdMsg({ type: 'error', text: 'Konfirmasi password baru tidak cocok.' })
+      return
+    }
+    setOwnPwdSaving(true)
+    try {
+      const res = await changeOwnPassword(ownPwdCurrent, ownPwdNext)
+      if (!res.success) {
+        setOwnPwdMsg({ type: 'error', text: res.message || 'Gagal mengubah password.' })
+        return
+      }
+      setOwnPwdCurrent('')
+      setOwnPwdNext('')
+      setOwnPwdConfirm('')
+      setOwnPwdMsg({ type: 'success', text: res.message || 'Password berhasil diperbarui.' })
+    } catch (err) {
+      setOwnPwdMsg({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal mengubah password.',
+      })
+    } finally {
+      setOwnPwdSaving(false)
+    }
+  }
 
   async function handleLogin(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -2450,12 +2580,25 @@ async function loadDashboardData() {
                 ? Array.isArray(user.allowed_tabs)
                   ? user.allowed_tabs
                   : [...ALL_DATA_TABS]
-                : []
+                : Array.isArray(user.allowed_tabs)
+                  ? user.allowed_tabs
+                  : ['Dashboard', 'Penjualan', 'Stok', 'Distribusi', 'Lini 1', 'Harga Global', 'Catatan']
             const groupItems = navigation.filter((item) => {
               if (item.group !== group) return false
               if (item.label === 'Log Aktivitas' && !isSuperAdmin) return false
               if (item.label === 'Manajemen Data' && (user.role !== 'ADMIN' || userAllowedTabs.length === 0)) {
                 return false
+              }
+              if (!isSuperAdmin && user.role !== 'ADMIN') {
+                if (item.label === 'Pengaturan') return true
+                if (item.label === 'Informasi') {
+                  return (
+                    userAllowedTabs.includes('Catatan') ||
+                    userAllowedTabs.includes('Diskusi') ||
+                    userAllowedTabs.includes('Feedback')
+                  )
+                }
+                return userAllowedTabs.includes(item.label as DataTabPermission)
               }
               return true
             })
@@ -2475,6 +2618,7 @@ async function loadDashboardData() {
                         }}
                         type="button"
                         onClick={() => {
+                          if (item.label === 'Informasi') setInfoInitialTab('CATATAN')
                           setActivePage(item.label)
                           setSidebarOpen(false)
                         }}
@@ -2503,8 +2647,13 @@ async function loadDashboardData() {
                           }`}
                         />
                         <span className={`transition-transform duration-200 ease-out ${active ? '' : 'group-hover:translate-x-0.5'}`}>
-                          {item.label}
+                          {item.label === 'Dashboard' ? 'Overview' : item.label}
                         </span>
+                        {item.label === 'Informasi' && unreadDiscussionCount > 0 && (
+                          <span className="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                            {unreadDiscussionCount > 99 ? '99+' : unreadDiscussionCount}
+                          </span>
+                        )}
                       </button>
                     )
                   })}
@@ -2562,7 +2711,7 @@ async function loadDashboardData() {
                 onClick={() => setSidebarOpen(true)}
                 aria-label="Buka menu navigasi"
                 title="Menu Navigasi"
-                className={`group inline-flex h-[46px] w-[46px] shrink-0 cursor-pointer items-center justify-center rounded-full border shadow-md sm:backdrop-blur-md transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-95 ${
+                className={`group relative inline-flex h-[46px] w-[46px] shrink-0 cursor-pointer items-center justify-center rounded-full border shadow-md sm:backdrop-blur-md transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-95 ${
                   sidebarOpen
                     ? isEditorial
                       ? 'scale-105 border-[#121212] bg-[#121212] text-white shadow-lg shadow-black/20'
@@ -2582,6 +2731,12 @@ async function loadDashboardData() {
                 >
                   <path d="M3 6.5H15M3 11.5H15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                 </svg>
+                {unreadDiscussionCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"
+                  />
+                )}
               </button>
 
               {/* 2a. Mobile: Floating Pill Sektor berdampingan dengan Menu */}
@@ -2716,12 +2871,32 @@ async function loadDashboardData() {
 
           {activePage === 'Dashboard' ? (
             <>
-              <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-800">Indikator Kinerja Utama</h2>
-                </div>
-              </div>
-
+              {unreadDiscussionCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInfoInitialTab(unreadFeedbackCount > 0 && unreadDiskusiCount === 0 ? 'FEEDBACK' : 'DISKUSI')
+                    setActivePage('Informasi')
+                  }}
+                  className={`mb-3.5 flex w-full items-center justify-between gap-2 rounded-2xl border px-3.5 py-2 text-left text-xs transition hover:-translate-y-0.5 active:scale-[0.995] ${
+                    isEditorial
+                      ? 'border-black/15 bg-[#fcfcfb] text-[#121212] hover:bg-white'
+                      : 'border-[#25A6D9]/35 bg-[#25A6D9]/10 text-[#204473] hover:bg-[#25A6D9]/15'
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2 font-semibold">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
+                    <MessageSquare size={14} className="shrink-0" />
+                    <span className="truncate">
+                      {unreadDiscussionCount} obrolan baru di Halaman Informasi
+                    </span>
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 font-bold">
+                    <span>Lihat</span>
+                    <ArrowRight size={13} />
+                  </span>
+                </button>
+              )}
               <div key={`dash-${activePage}`} className="appbisa-enter">
               <div className={`-mx-4 mb-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:grid lg:gap-4 lg:overflow-visible lg:px-0 lg:pb-0 ${kpiCards.length >= 4 ? 'lg:grid-cols-2 xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
                 {kpiCards.map((item, kpiIdx) => {
@@ -3334,7 +3509,9 @@ async function loadDashboardData() {
                   ? ALL_DATA_TABS
                   : Array.isArray(user.allowed_tabs)
                     ? user.allowed_tabs
-                    : ALL_DATA_TABS
+                    : user.role === 'ADMIN'
+                      ? ALL_DATA_TABS
+                      : ['Dashboard', 'Penjualan', 'Stok', 'Distribusi', 'Lini 1', 'Harga Global', 'Catatan']
               }
               chartTheme={chartTheme}
               colorMode={colorMode}
@@ -3351,6 +3528,10 @@ async function loadDashboardData() {
               products={productData}
               regions={regionData}
               regionTransitions={regionTransitions}
+              initialInfoTab={activePage === 'Informasi' ? infoInitialTab : undefined}
+              unreadDiskusiCount={unreadDiskusiCount}
+              unreadFeedbackCount={unreadFeedbackCount}
+              onDiscussionsSeen={markDiscussionsSeen}
             />
           ) : activePage === 'Manajemen Data' ? (
             <ManajemenData
@@ -3756,6 +3937,93 @@ async function loadDashboardData() {
               </section>
               )}
 
+              {(settingsTab === 'TEMA' || !(user.username?.toLowerCase() === 'admin' || user.is_super_admin === true)) &&
+                user.role === 'ADMIN' && (
+                  <section className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6">
+                    <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                      <div>
+                        <h2 className="text-base font-bold text-slate-900">Ubah Password Saya</h2>
+                        <p className="text-xs text-slate-500">
+                          Perbarui password login akun <span className="font-semibold text-slate-700">@{user.username}</span> secara mandiri
+                        </p>
+                      </div>
+                      <LockKeyhole size={18} className="shrink-0 text-[#204473]" />
+                    </div>
+
+                    <form onSubmit={(e) => void handleChangeOwnPassword(e)} className="mt-4 space-y-3.5">
+                      {ownPwdMsg && (
+                        <div
+                          className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+                            ownPwdMsg.type === 'success'
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                              : 'border-rose-200 bg-rose-50 text-rose-700'
+                          }`}
+                        >
+                          {ownPwdMsg.type === 'success' ? <Check size={14} /> : <AlertCircle size={14} />}
+                          <span>{ownPwdMsg.text}</span>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <label className="block text-xs font-semibold text-slate-600">
+                          Password Saat Ini
+                          <input
+                            type={ownPwdShow ? 'text' : 'password'}
+                            value={ownPwdCurrent}
+                            onChange={(e) => setOwnPwdCurrent(e.target.value)}
+                            placeholder="Masukkan password lama"
+                            required
+                            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-slate-600">
+                          Password Baru
+                          <input
+                            type={ownPwdShow ? 'text' : 'password'}
+                            value={ownPwdNext}
+                            onChange={(e) => setOwnPwdNext(e.target.value)}
+                            placeholder="Minimal 6 karakter"
+                            minLength={6}
+                            required
+                            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-slate-600">
+                          Konfirmasi Password Baru
+                          <input
+                            type={ownPwdShow ? 'text' : 'password'}
+                            value={ownPwdConfirm}
+                            onChange={(e) => setOwnPwdConfirm(e.target.value)}
+                            placeholder="Ulangi password baru"
+                            minLength={6}
+                            required
+                            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setOwnPwdShow((v) => !v)}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-700"
+                        >
+                          {ownPwdShow ? <EyeOff size={14} /> : <Eye size={14} />}
+                          <span>{ownPwdShow ? 'Sembunyikan Password' : 'Tampilkan Password'}</span>
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={ownPwdSaving}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#19365c] disabled:opacity-50"
+                        >
+                          {ownPwdSaving && <LoaderCircle size={13} className="animate-spin" />}
+                          <span>Simpan Password Baru</span>
+                        </button>
+                      </div>
+                    </form>
+                  </section>
+                )}
+
               {settingsTab === 'AKUN' && (user.username?.toLowerCase() === 'admin' || user.is_super_admin === true) && (
                 <Pengaturan
                   currentUserId={user.id}
@@ -3839,8 +4107,8 @@ async function loadDashboardData() {
         </div>
       )}
 
-      {/* 5. Tombol Mengambang Tanya AI di Pojok Kanan Bawah (muncul di halaman operasional & Informasi, disembunyikan di halaman sistem) */}
-      {!['Manajemen Data', 'Log Aktivitas', 'Pengaturan'].includes(activePage) && (
+      {/* 5. Tombol Mengambang Tanya AI di Pojok Kanan Bawah (disembunyikan di Informasi & halaman sistem) */}
+      {!['Informasi', 'Manajemen Data', 'Log Aktivitas', 'Pengaturan'].includes(activePage) && (
         <button
           type="button"
           onClick={() => setAiDrawerOpen(true)}
@@ -4032,6 +4300,8 @@ async function loadDashboardData() {
                           const bWords = body.trim().split(/\s+/).filter(Boolean)
                           let sliced = bWords.slice(0, remWords).join(' ')
                           if ((sliced.match(/\*\*/g)?.length ?? 0) % 2 === 1) sliced += '**'
+                          const singleStars = sliced.replace(/\*\*/g, '').match(/\*/g)?.length ?? 0
+                          if (singleStars % 2 === 1) sliced += '*'
                           visibleBullets.push(isSub3 ? `    - ${sliced}` : isSub ? `  - ${sliced}` : sliced)
                           remWords = Math.max(0, remWords - bWords.length)
                         }
@@ -4041,7 +4311,15 @@ async function loadDashboardData() {
                       <div key={msg.id} data-ai-latest-bot={msgIdx === aiDrawerMessages.length - 1 ? 'true' : undefined} className="flex flex-col items-start gap-1 scroll-mt-2">
                         <div className="w-full space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs">
                           <p className="text-xs font-semibold leading-relaxed text-slate-800">
-                            {visibleHead}
+                            {visibleHead.split(/(\*\*.+?\*\*|\*[^*]+?\*)/g).map((part, pi) =>
+                              part.startsWith('**') && part.endsWith('**') ? (
+                                <strong key={pi} className="font-bold">{part.slice(2, -2)}</strong>
+                              ) : part.startsWith('*') && part.endsWith('*') && part.length > 2 ? (
+                                <em key={pi} className="italic">{part.slice(1, -1)}</em>
+                              ) : (
+                                <span key={pi}>{part}</span>
+                              ),
+                            )}
                             {showHeadCursor && <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-[#25A6D9] align-middle" />}
                           </p>
 
@@ -4108,10 +4386,12 @@ async function loadDashboardData() {
                                 const isSub3 = b.startsWith('    - ')
                                 const isSub = !isSub3 && b.startsWith('  - ')
                                 const rawLine = isSub3 ? b.slice(6) : isSub ? b.slice(4) : b
-                                const parts = rawLine.split(/(\*\*.+?\*\*)/g)
+                                const parts = rawLine.split(/(\*\*.+?\*\*|\*[^*]+?\*)/g)
                                 const rendered = parts.map((part, pi) =>
                                   part.startsWith('**') && part.endsWith('**') ? (
                                     <strong key={pi} className="font-semibold text-slate-800">{part.slice(2, -2)}</strong>
+                                  ) : part.startsWith('*') && part.endsWith('*') && part.length > 2 ? (
+                                    <em key={pi} className="italic">{part.slice(1, -1)}</em>
                                   ) : (
                                     <span key={pi}>{part}</span>
                                   ),
