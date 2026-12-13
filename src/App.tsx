@@ -1108,10 +1108,23 @@ async function loadDashboardData() {
   function handleAskDrawerAi(questionText: string) {
     const clean = questionText.trim()
     if (!clean || aiDrawerThinking) return
+    const scrollLatestQuestionToTop = () => {
+      const container = aiDrawerScrollRef.current
+      if (!container) return
+      const latestUser = container.querySelector('[data-ai-latest-user="true"]') as HTMLElement | null
+      const target = latestUser || (container.querySelector('[data-ai-latest-bot="true"]') as HTMLElement | null)
+      if (target) {
+        const top = target.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 12
+        container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+      } else {
+        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
+      }
+    }
     const userMsg: LocalAiMessage = { id: `du-${Date.now()}`, role: 'user', text: clean, timestamp: new Date().toISOString() }
     setAiDrawerMessages((prev) => [...prev, userMsg])
     setAiDrawerInput('')
     setAiDrawerThinking(true)
+    setTimeout(scrollLatestQuestionToTop, 40)
     setTimeout(() => {
       const lastAssistant = [...aiDrawerMessages].reverse().find((m) => m.role === 'assistant' && m.reply?.resolvedContext)
       const reply = answerLocalAi(clean, {
@@ -1174,17 +1187,7 @@ async function loadDashboardData() {
       }
       setAiDrawerMessages((prev) => [...prev, botMsg])
       setAiDrawerThinking(false)
-      setTimeout(() => {
-        const container = aiDrawerScrollRef.current
-        if (!container) return
-        const latestBot = container.querySelector('[data-ai-latest-bot="true"]') as HTMLElement | null
-        if (latestBot) {
-          const top = latestBot.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 12
-          container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
-        } else {
-          container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
-        }
-      }, 60)
+      setTimeout(scrollLatestQuestionToTop, 60)
     }, 260)
   }
 
@@ -3998,10 +4001,11 @@ async function loadDashboardData() {
                       ))}
                     </div>
                   </div>
-                ) : (
-                  aiDrawerMessages.map((msg, msgIdx) =>
+                ) : (() => {
+                  const lastUserIdx = aiDrawerMessages.reduce((acc, m, idx) => (m.role === 'user' ? idx : acc), -1)
+                  const renderDrawerMsg = (msg: LocalAiMessage, msgIdx: number) =>
                     msg.role === 'user' ? (
-                      <div key={msg.id} className="flex justify-end">
+                      <div key={msg.id} data-ai-latest-user={msgIdx === lastUserIdx ? 'true' : undefined} className="flex justify-end">
                         <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#204473] px-3.5 py-2 text-xs font-medium text-white shadow-xs">
                           {msg.text}
                         </div>
@@ -4179,17 +4183,27 @@ async function loadDashboardData() {
                         )}
                       </div>
                       )
-                    })(),
-                  )
-                )}
-                {aiDrawerThinking && (
-                  <div className="flex justify-start">
-                    <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 shadow-2xs">
-                      <LoaderCircle size={13} className="animate-spin text-[#204473]" />
-                      Menganalisis data...
+                    })()
+                  const earlierMsgs = lastUserIdx > 0 ? aiDrawerMessages.slice(0, lastUserIdx) : []
+                  const latestTurnMsgs = lastUserIdx >= 0 ? aiDrawerMessages.slice(lastUserIdx) : aiDrawerMessages
+                  const thinkingEl = aiDrawerThinking ? (
+                    <div className="flex justify-start">
+                      <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 shadow-2xs">
+                        <LoaderCircle size={13} className="animate-spin text-[#204473]" />
+                        Menganalisis data...
+                      </div>
                     </div>
-                  </div>
-                )}
+                  ) : null
+                  return (
+                    <>
+                      {earlierMsgs.map((m, i) => renderDrawerMsg(m, i))}
+                      <div className="flex min-h-full flex-col gap-3.5">
+                        {latestTurnMsgs.map((m, i) => renderDrawerMsg(m, (lastUserIdx >= 0 ? lastUserIdx : 0) + i))}
+                        {thinkingEl}
+                      </div>
+                    </>
+                  )
+                })()}
                 <div ref={aiDrawerEndRef} />
               </div>
               {aiDrawerShowScrollDown && (

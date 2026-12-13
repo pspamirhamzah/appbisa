@@ -305,6 +305,176 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     })
   }
 
+  // Domain Knowledge Handler: Keamanan Data & Privasi APP Bisa V2
+  const hasOperationalMetricWord = /\b(stok|alokasi|rkap|realisasi|harga|distribusi|produksi|lini 1|ton|tonase|urea|npk|amonia)\b/.test(
+    qCreatorNorm,
+  )
+  const asksSecurity =
+    !hasOperationalMetricWord &&
+    (/(keamanan|kemanan|privasi|privacy|enkripsi|bocor|server luar|pihak ketiga|security|hack|hacker|bobol|dibobol|jebol|dijebol|usil|iseng|brute force)/.test(
+      qCreatorNorm,
+    ) ||
+      (/\b(aman|amankah|terjaga|dilindungi|proteksi)\b/.test(qCreatorNorm) &&
+        /\b(data|app|appbisa|aplikasi|sistem|web|ai|bisain|lokal|chat|password|akun|cloud|ini)\b/.test(qCreatorNorm)))
+  if (asksSecurity) {
+    return withCtx({
+      headline:
+        'APP Bisa V2 dilindungi pengamanan berlapis dari sisi API, database, maupun browser — dan BISAin Aja · Asisten berjalan 100% lokal tanpa kirim data ke AI luar.',
+      bullets: [
+        '**Anti Tebak Password (Rate Limit):** Percobaan login gagal berulang kali otomatis diblokir sementara oleh backend, sehingga tidak bisa ditembak paksa (*brute force*).',
+        '**Proteksi Password & Sesi Ketat:** Password di-hash satu arah dengan standar enkripsi modern (bukan teks asli), sesi diverifikasi token bertanda tangan digital, dan kunci rahasia disimpan terpisah di environment server (bukan di kode).',
+        '**Kunci Domain Resmi & Super Admin:** API hanya menerima akses dari domain resmi aplikasi, jalur komunikasi terenkripsi **HTTPS/TLS**, dan rute sensitif (kelola akun, migrasi database, hapus log) terkunci khusus untuk **Super Admin**.',
+        '**Tanpa 2FA untuk Kepraktisan Internal:** Aplikasi ini sengaja tidak menerapkan 2FA agar pelaporan operasional dan akses pimpinan tetap cepat tanpa hambatan OTP, sementara pengamanan tetap dijaga lewat *rate limit*, pembatasan role, dan jejak audit.',
+        '**Lokal AI & Jejak Audit:** Analisis **BISAin Aja** diproses 100% di browser tanpa mengirim data ke server AI luar, dan setiap login, ubah data, upload Excel, hingga chat tercatat di **Log Aktivitas**.',
+      ],
+      sources: ['Arsitektur Keamanan APP Bisa V2'],
+      followUps: ['Kamu bisa apa aja?', 'Apa bedanya Alokasi dan RKAP?', 'Ringkasan eksekutif'],
+    })
+  }
+
+  // Domain Knowledge Handler: Kamus Istilah & Aturan Bisnis (Poin 1)
+  const asksDefinition =
+    /\b(apa itu|apa arti|artinya|maksudnya|maksud dari|pengertian|definisi|bedanya|perbedaan|beda antara|apa beda)\b/.test(
+      qCreatorNorm,
+    )
+  if (asksDefinition) {
+    if (/\b(rkap|alokasi)\b/.test(qCreatorNorm)) {
+      return withCtx({
+        headline:
+          'Alokasi dipakai untuk sektor Subsidi (kuota pemerintah), sedangkan RKAP dipakai untuk sektor Ritel dan Korporasi (target perusahaan).',
+        bullets: [
+          '**Alokasi (Subsidi):** Pagu batas maksimal penyaluran yang ditetapkan oleh pemerintah. Penyaluran tidak boleh melebihi pagu karena kelebihannya tidak dibayar pemerintah.',
+          '**RKAP (Ritel & Korporasi):** Rencana Kerja dan Anggaran Perusahaan — target penjualan komersial yang memang didorong untuk dicapai atau dilampaui.',
+          '**Konsistensi Data:** Di belakang layar keduanya tersimpan rapi untuk menghitung `% Capaian` (Realisasi dibagi Alokasi/RKAP) dan selisih sisa target.',
+        ],
+        sources: ['Kamus Istilah APP Bisa V2'],
+        followUps: ['Ringkasan eksekutif', 'Apa itu Safety Stok?', 'Apa itu Growth YoY dan YTD?'],
+      })
+    }
+    if (/\b(safety|safety stok|stok safety|stok minimum)\b/.test(qCreatorNorm)) {
+      return withCtx({
+        headline:
+          'Safety Stok adalah batas minimum persediaan yang harus dijaga di wilayah (khususnya sektor Subsidi) agar tidak terjadi kelangkaan.',
+        bullets: [
+          '**Fungsi Pengaman:** Menjadi alarm dini jika **Stok Aktual** turun di bawah kebutuhan penyaluran minimum.',
+          '**Indikator Kritis:** Jika rasio `Stok Aktual / Safety Stok < 100%`, wilayah tersebut ditandai **di bawah safety** dan perlu prioritas pasokan.',
+          '**Cakupan Sektor:** Batas Safety Stok aktif dipantau pada sektor **Subsidi**; sektor Ritel dan Korporasi hanya memantau posisi stok aktual.',
+        ],
+        sources: ['Kamus Istilah APP Bisa V2'],
+        followUps: ['Cek stok di bawah safety', 'Apa bedanya Alokasi dan RKAP?', 'Ringkasan distribusi truk dan kapal'],
+      })
+    }
+    if (/\b(yoy|year on year|ytd|year to date|growth)\b/.test(qCreatorNorm)) {
+      return withCtx({
+        headline:
+          'YTD adalah akumulasi data sejak Januari hingga bulan terakhir berjalan, sedangkan Growth YoY membandingkan capaian YTD tersebut dengan periode yang sama tahun lalu.',
+        bullets: [
+          '**YTD (Year-to-Date):** Menjumlahkan realisasi/target dari **Januari s.d. bulan terakhir yang sudah terisi datanya** di tahun aktif (bukan dibanding 12 bulan penuh tahun lalu) agar perbandingannya seimbang.',
+          '**Growth YoY (Year-on-Year):** Persentase naik atau turunnya angka YTD tahun ini dibandingkan rentang bulan yang sama di tahun sebelumnya.',
+          '**Contoh:** Jika data 2026 baru terisi sampai November, maka `YTD Nov 2026` otomatis dibandingkan dengan `Jan–Nov 2025`.',
+        ],
+        sources: ['Kamus Istilah APP Bisa V2'],
+        followUps: ['Bandingkan penjualan tahun ini vs tahun lalu', 'Apa bedanya Alokasi dan RKAP?', 'Ringkasan eksekutif'],
+      })
+    }
+    if (/\b(inbag|curah|kemasan)\b/.test(qCreatorNorm)) {
+      return withCtx({
+        headline:
+          'Inbag adalah penyaluran pupuk dalam kemasan karung/zak, sedangkan Curah adalah penyaluran tanpa kemasan karung (bulk).',
+        bullets: [
+          '**Inbag:** Pupuk sudah dikemas dalam karung (umumnya untuk distribusi ritel/subsidi melalui truk atau kapal kontainer/gudang lini).',
+          '**Curah:** Pupuk diangkut dalam bentuk curah tanpa karung, umumnya untuk kebutuhan industri/korporasi atau pengapalan volume besar sebelum pengantongan.',
+        ],
+        sources: ['Kamus Istilah APP Bisa V2'],
+        followUps: ['Ringkasan distribusi truk dan kapal', 'Ringkasan Lini 1 tahun ini', 'Kamu bisa apa aja?'],
+      })
+    }
+    if (/\b(re rayon|rerayon|rayon)\b/.test(qCreatorNorm)) {
+      return withCtx({
+        headline:
+          'Re-rayon adalah pengalihan wilayah tanggung jawab penyaluran pupuk antarpabrikan/produsen sesuai ketentuan resmi.',
+        bullets: [
+          '**Dampak ke Data:** Wilayah yang masuk mulai periode tertentu baru mencatat penyaluran sejak tanggal efektif (*TMT*), sedangkan wilayah yang keluar masih bisa mencatat **penyaluran sisa alokasi** selama masa transisi.',
+          '**Pencatatan di Sistem:** Aturan re-rayon wilayah dicatat di menu **Manajemen Data → Re-Rayon** agar analisis BISAin Aja tidak salah menganggap wilayah transisi sebagai keterlambatan.',
+        ],
+        sources: ['Kamus Istilah APP Bisa V2'],
+        followUps: ['Ringkasan eksekutif', 'Cek stok di bawah safety', 'Kamu bisa apa aja?'],
+      })
+    }
+  }
+
+  // Domain Knowledge Handler: Panduan Cara Pakai Aplikasi (Poin 2)
+  const asksAppGuide =
+    /\b(cara|bagaimana|gimana|kenapa ditolak|gagal upload|panduan|tutorial|langkah)\b/.test(qCreatorNorm) &&
+    !hasOperationalMetricWord
+  if (asksAppGuide) {
+    if (/\b(upload|unggah|import|excel|xlsx|template|ditolak)\b/.test(qCreatorNorm)) {
+      return withCtx({
+        headline: 'Panduan Upload Excel di Manajemen Data agar file tidak ditolak sistem:',
+        bullets: [
+          '**1. Unduh Template Resmi:** Masuk ke menu **Manajemen Data** → pilih tab modul (`Penjualan`, `Stok`, `Korporasi`, `Distribusi`, `Lini 1`, atau `Harga Global`) → klik **Unduh Template**.',
+          '**2. Jangan Ubah Nama Sheet & Header:** Biarkan nama sheet asli (`Realisasi`, `Alokasi` / `RKAP`, `Aktual`, `Safety`, `Truk`, `Kapal`) dan baris judul kolom tetap utuh.',
+          '**3. Isi Angka Secara Fleksibel:** Sel kosong tidak menimpa data lama, dan desimal boleh memakai titik (`.`) atau koma (`,`).',
+          '**4. Penyebab Umum Ditolak:** File dari tab modul lain tertukar (misalnya file Stok di-upload di tab Penjualan) atau nama kolom wajib (`PROVINSI` / `PASAR` / `WILAYAH_PASAR`) terhapus.',
+        ],
+        sources: ['Panduan Manajemen Data APP Bisa V2'],
+        followUps: ['Cara edit angka langsung di tabel?', 'Cara ganti mode gelap?', 'Kamu bisa apa aja?'],
+      })
+    }
+    if (/\b(edit angka|ubah angka|klik angka|koreksi|inline)\b/.test(qCreatorNorm)) {
+      return withCtx({
+        headline: 'Untuk akun Admin, angka operasional bisa diedit langsung dari tabel tanpa perlu upload ulang Excel:',
+        bullets: [
+          '**1. Buka Halaman Modul:** Masuk ke **Penjualan**, **Stok**, **Distribusi**, **Lini 1**, atau **Harga Global**.',
+          '**2. Pilih Tab Angka:** Pastikan bukan di tab rasio/persentase (`%` atau `Capaian`), melainkan tab nilai tonase/harga (`Realisasi`, `Alokasi`/`RKAP`, `Aktual`, `Safety`, `Truk`, `Kapal`, dll.).',
+          '**3. Klik Angka di Tabel:** Klik langsung sel bulan yang ingin dikoreksi, masukkan angka baru, lalu simpan.',
+          '**4. Catat Revisi (Opsional):** Saat mengubah Alokasi/RKAP, Anda bisa mencentang **Revisi Alokasi/RKAP** agar otomatis tercatat ke feed **Informasi**.',
+        ],
+        sources: ['Panduan Modul Operasional APP Bisa V2'],
+        followUps: ['Cara upload Excel?', 'Cara ganti mode gelap?', 'Kamu bisa apa aja?'],
+      })
+    }
+    if (/\b(tema|theme|dark mode|mode gelap|mode terang|tampilan|gaya grafik|kapsul|klasik|minimalis)\b/.test(qCreatorNorm)) {
+      return withCtx({
+        headline: 'Anda dapat mengganti Mode Gelap/Terang dan Gaya Grafik langsung dari menu Pengaturan:',
+        bullets: [
+          '**1. Buka Pengaturan:** Klik menu **Pengaturan** di sidebar paling bawah → pilih tab **Tampilan**.',
+          '**2. Pilih Mode Warna:** Pilih **Terang** atau **Gelap** (mode gelap menggunakan palet arang hangat dengan aksen kuning brand).',
+          '**3. Pilih Gaya Grafik:** Tersedia gaya **Default**, **Kapsul**, **Minimalis**, **Klasik**, dan **Dot-Matrix** yang langsung diterapkan ke seluruh grafik Dashboard dan modul operasional.',
+        ],
+        sources: ['Panduan Pengaturan Tampilan APP Bisa V2'],
+        followUps: ['Cara upload Excel?', 'Cara edit angka langsung di tabel?', 'Keamanan data APP Bisa V2'],
+      })
+    }
+  }
+
+  // Domain Knowledge Handler: Kemampuan Asisten (Poin 3)
+  const asksCapabilities =
+    !hasOperationalMetricWord &&
+    /(bisa apa|kemampuan|fitur asisten|fitur ai|contoh pertanyaan|cara tanya|cara pakai asisten|\bbantuan\b|\bhelp\b)/.test(
+      qCreatorNorm,
+    )
+  if (asksCapabilities) {
+    return withCtx({
+      headline:
+        'BISAin Aja · Asisten siap membantu membaca data operasional, membandingkan periode/wilayah, dan memberi saran strategi secara lokal di browser:',
+      bullets: [
+        '**Penjualan & Capaian:** Cek Alokasi/RKAP, Realisasi, sisa target, peringkat provinsi tertinggi/terendah, serta rincian per sektor (Subsidi, Ritel, Korporasi) dan produk.',
+        '**Stok & Safety Stok:** Pantau posisi stok aktual per wilayah dan deteksi otomatis wilayah yang berada di bawah batas Safety Stok.',
+        '**Distribusi, Lini 1 & Harga Global:** Cek volume truk vs kapal (Inbag/Curah), produksi Lini 1, serta pergerakan harga pasar global.',
+        '**Perbandingan & Analisis:** Bandingkan kinerja antarwilayah atau YoY antartahun, lengkap dengan rekomendasi langkah cepat.',
+        '**Aturan Bisnis & Panduan:** Tanya istilah (`Alokasi vs RKAP`, `YTD/YoY`, `Safety Stok`), cara upload Excel/edit tabel, hingga keamanan data.',
+      ],
+      sources: ['BISAin Aja · Asisten'],
+      followUps: [
+        'Ringkasan eksekutif',
+        'Cek stok di bawah safety',
+        'Provinsi capaian terendah',
+        'Bagaimana keamanan data di APP Bisa V2?',
+      ],
+    })
+  }
+
   const {
     isStock,
     isDist,
