@@ -3923,7 +3923,7 @@ async function loadDashboardData() {
                   <div className="flex items-center gap-2.5">
                     <GeminiStarIcon size={18} className="shrink-0 text-[#204473]" />
                     <div>
-                      <div className="text-xs font-bold text-slate-900 sm:text-sm">APP Bisa Intelligence</div>
+                      <div className="text-xs font-bold text-slate-900 sm:text-sm">BISAin Aja · Asisten</div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
                         <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-semibold text-slate-600">
                           <span className="h-1.5 w-1.5 rounded-full bg-[#25A6D9]" />

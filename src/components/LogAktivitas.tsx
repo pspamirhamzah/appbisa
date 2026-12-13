@@ -316,7 +316,7 @@ export default function LogAktivitas() {
             {activeTab === 'CHAT' ? (
                 <section className="rounded-2xl border border-slate-200/90 bg-white shadow-sm">
                     <div className="border-b border-slate-100 p-4 sm:p-5">
-                        <h2 className="text-sm font-bold text-slate-900">Log Percakapan APP Bisa Intelligence</h2>
+                        <h2 className="text-sm font-bold text-slate-900">Log Percakapan BISAin Aja · Asisten</h2>
                         <p className="mt-0.5 text-xs text-slate-500">
                             Rekaman otomatis seluruh chat pengguna — {aiLogs.length} percakapan ({deduplicateAndSortAuditLogs(aiLogs).length} pola unik).
                         </p>

@@ -272,7 +272,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         '**Pengembang:** Amir Hamzah',
         '**Badge:** 6000034',
         '**Unit Kerja:** Departemen Administrasi Pemasaran dan Penjualan',
-        '**Cakupan Sistem:** Dashboard eksekutif lintas sektor, manajemen data operasional, sinkronisasi cloud, serta asisten analisis **APP Bisa Intelligence (100% Lokal)** untuk membantu tim dan pimpinan membaca cerita di balik angka.',
+        '**Cakupan Sistem:** Dashboard eksekutif lintas sektor, manajemen data operasional, sinkronisasi cloud, serta asisten analisis **BISAin Aja · Asisten (100% Lokal)** untuk membantu tim dan pimpinan membaca cerita di balik angka.',
       ],
       sources: ['Tentang APP Bisa V2'],
       followUps: ['Ringkasan penjualan tahun ini', 'Cek wilayah stok kritis', 'Tren harga global tahun ini'],
@@ -2893,7 +2893,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
   return withCtx({
     headline: `Saya belum menemukan metrik atau catatan spesifik untuk "${rawQuestion}". Coba sebutkan wilayah, produk, atau metrik (contoh: alokasi, realisasi, stok, distribusi).`,
-    sources: ['APP Bisa Intelligence'],
+    sources: ['BISAin Aja · Asisten'],
     followUps: ['Berapa alokasi subsidi Sumatera Barat?', 'Provinsi capaian terendah', 'Cek stok di bawah safety', 'Ringkasan distribusi truk dan kapal'],
   })
 }
@@ -3036,7 +3036,7 @@ export function formatChatLogAsJson(
   meta?: { page?: string; activeYear?: string },
 ): string {
   const payload = {
-    app: 'APP Bisa Intelligence',
+    app: 'BISAin Aja · Asisten',
     exportedAt: new Date().toISOString(),
     page: meta?.page ?? null,
     activeYear: meta?.activeYear ?? null,
@@ -3237,7 +3237,7 @@ export function formatAuditLogAsJson(entries: LocalAiAuditEntry[]): string {
   const grouped = deduplicateAndSortAuditLogs(entries)
   return JSON.stringify(
     {
-      app: 'APP Bisa Intelligence',
+      app: 'BISAin Aja · Asisten',
       type: 'chat_audit_log_deduplicated',
       exportedAt: new Date().toISOString(),
       totalRawEntries: entries.length,
