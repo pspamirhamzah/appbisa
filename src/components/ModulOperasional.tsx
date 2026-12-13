@@ -21,18 +21,32 @@ import {
     Globe2,
     LoaderCircle,
     MapPin,
+    MessageSquare,
     Package,
     Plus,
     RotateCcw,
     Save,
     Scale,
     Search,
+    Send,
     Target,
+    Trash2,
     TrendingUp,
     Warehouse,
     X,
 } from 'lucide-react'
-import { batchSaveClosing, createInfoAI, type DataRecord, type DataTabPermission, type RegionTransitionRule } from '../lib/api'
+import {
+    type AdminDiscussionItem,
+    batchSaveClosing,
+    createAdminDiscussion,
+    createInfoAI,
+    deleteAdminDiscussion,
+    fetchAdminDiscussions,
+    type DataRecord,
+    type DataTabPermission,
+    type RegionTransitionRule,
+    updateAdminDiscussionStatus,
+} from '../lib/api'
 
 export type ModulType =
     | 'Penjualan'
@@ -631,6 +645,8 @@ export default function ModulOperasional({
     selectedSector,
     selectedProduct,
     userRole,
+    userUsername,
+    isSuperAdmin,
     allowedTabs,
     chartTheme = 'kapsul',
     colorMode = 'light',
@@ -661,6 +677,15 @@ export default function ModulOperasional({
     const [stockTrendScope, setStockTrendScope] = useState<string>('NASIONAL')
     const [distTrendScope, setDistTrendScope] = useState<string>('NASIONAL')
     const [search, setSearch] = useState('')
+    const [infoTab, setInfoTab] = useState<'CATATAN' | 'DISKUSI'>('CATATAN')
+    const [discussions, setDiscussions] = useState<AdminDiscussionItem[]>([])
+    const [discussionsLoading, setDiscussionsLoading] = useState(false)
+    const [discussionTag, setDiscussionTag] = useState<'Pengingat' | 'Feedback' | 'Umum'>('Pengingat')
+    const [discussionInput, setDiscussionInput] = useState('')
+    const [discussionSending, setDiscussionSending] = useState(false)
+    const [discussionFilter, setDiscussionFilter] = useState<'ALL' | 'OPEN' | 'RESOLVED'>('ALL')
+    const [replyToId, setReplyToId] = useState<number | null>(null)
+    const [replyInput, setReplyInput] = useState('')
 
     // Opsi Grafik, Accordion HP, & Sorting Tabel
     const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({})
@@ -707,6 +732,81 @@ export default function ModulOperasional({
         const timer = window.setTimeout(() => setToast(null), 3200)
         return () => window.clearTimeout(timer)
     }, [toast])
+
+    const loadDiscussions = async () => {
+        setDiscussionsLoading(true)
+        try {
+            const res = await fetchAdminDiscussions()
+            if (res.success && Array.isArray(res.data)) {
+                setDiscussions(res.data)
+            }
+        } catch {
+            // silent fallback
+        } finally {
+            setDiscussionsLoading(false)
+        }
+    }
+
+    useEffect(() => {
+        if (modul === 'Informasi') {
+            void loadDiscussions()
+        }
+    }, [modul])
+
+    const handleSendDiscussion = async (parentId: number | null = null) => {
+        const text = (parentId ? replyInput : discussionInput).trim()
+        if (!text || discussionSending) return
+        setDiscussionSending(true)
+        try {
+            const res = await createAdminDiscussion({
+                parent_id: parentId,
+                tag: parentId ? 'Umum' : discussionTag,
+                message: text,
+            })
+            if (res.success && res.data) {
+                setDiscussions((prev) => [res.data!, ...prev])
+                if (parentId) {
+                    setReplyInput('')
+                    setReplyToId(null)
+                } else {
+                    setDiscussionInput('')
+                }
+            }
+        } finally {
+            setDiscussionSending(false)
+        }
+    }
+
+    const handleToggleDiscussionStatus = async (item: AdminDiscussionItem) => {
+        const nextStatus = item.status === 'RESOLVED' ? 'OPEN' : 'RESOLVED'
+        setDiscussions((prev) => prev.map((d) => (d.id === item.id ? { ...d, status: nextStatus } : d)))
+        try {
+            await updateAdminDiscussionStatus(item.id, nextStatus)
+        } catch {
+            void loadDiscussions()
+        }
+    }
+
+    const handleDeleteDiscussion = async (id: number) => {
+        setDiscussions((prev) => prev.filter((d) => d.id !== id && d.parent_id !== id))
+        try {
+            await deleteAdminDiscussion(id)
+        } catch {
+            void loadDiscussions()
+        }
+    }
+
+    const fmtRelativeTime = (iso: string) => {
+        const ms = Date.now() - new Date(iso).getTime()
+        if (!Number.isFinite(ms) || ms < 60_000) return 'Baru saja'
+        const mins = Math.floor(ms / 60_000)
+        if (mins < 60) return `${mins} mnt lalu`
+        const hrs = Math.floor(mins / 60)
+        if (hrs < 24) return `${hrs} jam lalu`
+        const days = Math.floor(hrs / 24)
+        if (days < 7) return `${days} hari lalu`
+        return new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+    }
 
 
     const mapMultiId = (id: unknown, finder: (singleId: string) => string, fallback: string) => {
@@ -3486,25 +3586,48 @@ export default function ModulOperasional({
                 )
             )}
 
-            {/* Tampilan Khusus Informasi (Catatan Insight) atau Rincian Data */}
+            {/* Tampilan Khusus Informasi (Catatan & Diskusi) atau Rincian Data */}
             {modul === 'Informasi' ? (
                 <div className="space-y-4">
-                    {canAddNote && (
-                        <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-medium text-slate-500">Catatan kebijakan, revisi alokasi, dan insight lapangan</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                        <SlidingTabPill
+                            items={[
+                                ['CATATAN', 'Catatan'],
+                                ['DISKUSI', 'Diskusi'],
+                            ]}
+                            activeId={infoTab}
+                            onSelect={setInfoTab}
+                            isEditorial={isEditorial}
+                        />
+                        {infoTab === 'CATATAN' ? (
+                            canAddNote && (
+                                <button
+                                    type="button"
+                                    onClick={openAddNoteModal}
+                                    title="Tambah Catatan"
+                                    aria-label="Tambah Catatan"
+                                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#204473] p-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#19365c] active:scale-[0.99] sm:px-3.5 sm:py-2"
+                                >
+                                    <Plus size={15} className="sm:h-3.5 sm:w-3.5" />
+                                    <span className="hidden sm:inline">Tambah Catatan</span>
+                                </button>
+                            )
+                        ) : (
                             <button
                                 type="button"
-                                onClick={openAddNoteModal}
-                                title="Tambah Catatan"
-                                aria-label="Tambah Catatan"
-                                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#204473] p-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#19365c] active:scale-[0.99] sm:px-3.5 sm:py-2"
+                                onClick={() => void loadDiscussions()}
+                                title="Muat ulang diskusi"
+                                aria-label="Muat ulang diskusi"
+                                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 shadow-2xs transition hover:bg-slate-50 active:scale-[0.98]"
                             >
-                                <Plus size={15} className="sm:h-3.5 sm:w-3.5" />
-                                <span className="hidden sm:inline">Tambah Catatan</span>
+                                <RotateCcw size={13} className={discussionsLoading ? 'animate-spin' : ''} />
+                                <span className="hidden sm:inline">Muat Ulang</span>
                             </button>
-                        </div>
-                    )}
-                    <div className="space-y-4">
+                        )}
+                    </div>
+
+                    {infoTab === 'CATATAN' ? (
+                    <div key="info-catatan" className="appbisa-enter space-y-4">
                             {/* Filter Bar Catatan (berada di bawah chip Tanya | Catatan agar posisi chip tetap stabil) */}
                             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                                 <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${(availableSectors as DataRecord[]).length > 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
@@ -3667,6 +3790,268 @@ export default function ModulOperasional({
                                 )}
                             </div>
                         </div>
+                    ) : (() => {
+                        const mainPosts = discussions.filter((d) => !d.parent_id)
+                        const repliesByParent = new Map<number, AdminDiscussionItem[]>()
+                        discussions
+                            .filter((d) => Boolean(d.parent_id))
+                            .slice()
+                            .sort((a, b) => a.id - b.id)
+                            .forEach((rep) => {
+                                const pid = Number(rep.parent_id)
+                                const list = repliesByParent.get(pid) || []
+                                list.push(rep)
+                                repliesByParent.set(pid, list)
+                            })
+                        const filteredPosts = mainPosts.filter((p) =>
+                            discussionFilter === 'ALL' ? true : p.status === discussionFilter,
+                        )
+                        const openCount = mainPosts.filter((p) => p.status !== 'RESOLVED').length
+                        const isAdminUser = userRole === 'ADMIN' || isSuperAdmin
+
+                        return (
+                            <div key="info-diskusi" className="appbisa-enter space-y-4">
+                                {isAdminUser && (
+                                    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                                        <div className="flex items-start gap-3">
+                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#204473] text-xs font-bold text-white">
+                                                {(userUsername || 'A').slice(0, 2).toUpperCase()}
+                                            </div>
+                                            <div className="min-w-0 flex-1 space-y-2.5">
+                                                <textarea
+                                                    rows={2}
+                                                    value={discussionInput}
+                                                    onChange={(e) => setDiscussionInput(e.target.value)}
+                                                    placeholder="Tulis pengingat laporan, koordinasi admin, atau feedback aplikasi..."
+                                                    className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
+                                                />
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        {(['Pengingat', 'Feedback', 'Umum'] as const).map((tg) => (
+                                                            <button
+                                                                key={tg}
+                                                                type="button"
+                                                                onClick={() => setDiscussionTag(tg)}
+                                                                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                                                                    discussionTag === tg
+                                                                        ? 'bg-[#204473] text-white'
+                                                                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                                }`}
+                                                            >
+                                                                #{tg}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        disabled={!discussionInput.trim() || discussionSending}
+                                                        onClick={() => void handleSendDiscussion(null)}
+                                                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#19365c] disabled:opacity-45 active:scale-[0.98]"
+                                                    >
+                                                        <Send size={13} />
+                                                        <span>Kirim</span>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </section>
+                                )}
+
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5">
+                                        {(
+                                            [
+                                                ['ALL', `Semua (${mainPosts.length})`],
+                                                ['OPEN', `Menunggu (${openCount})`],
+                                                ['RESOLVED', `Selesai (${mainPosts.length - openCount})`],
+                                            ] as const
+                                        ).map(([fid, flabel]) => (
+                                            <button
+                                                key={fid}
+                                                type="button"
+                                                onClick={() => setDiscussionFilter(fid)}
+                                                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                                                    discussionFilter === fid
+                                                        ? 'bg-[#204473] text-white'
+                                                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                }`}
+                                            >
+                                                {flabel}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {discussionsLoading && mainPosts.length === 0 ? (
+                                    <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-10 text-sm text-slate-400">
+                                        <LoaderCircle size={16} className="animate-spin" />
+                                        Memuat diskusi admin...
+                                    </div>
+                                ) : filteredPosts.length === 0 ? (
+                                    <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">
+                                        Belum ada obrolan atau pengingat laporan di tab Diskusi.
+                                    </div>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {filteredPosts.map((post) => {
+                                            const replies = repliesByParent.get(post.id) || []
+                                            const isResolved = post.status === 'RESOLVED'
+                                            const canDeletePost =
+                                                isSuperAdmin ||
+                                                post.author_username.toLowerCase() === (userUsername || '').toLowerCase()
+                                            return (
+                                                <article
+                                                    key={post.id}
+                                                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+                                                >
+                                                    <div className="flex items-start gap-3">
+                                                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-[#204473]">
+                                                            {(post.author_name || post.author_username || 'A')
+                                                                .slice(0, 2)
+                                                                .toUpperCase()}
+                                                        </div>
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                                    <span className="text-sm font-bold text-slate-900">
+                                                                        {post.author_name || post.author_username}
+                                                                    </span>
+                                                                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                                                                        {post.author_role === 'SUPER_ADMIN' ? 'Super Admin' : 'Admin'}
+                                                                    </span>
+                                                                    <span className="text-xs text-slate-400">
+                                                                        · {fmtRelativeTime(post.created_at)}
+                                                                    </span>
+                                                                </div>
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <span className="rounded-full bg-[#25A6D9]/15 px-2 py-0.5 text-[10px] font-semibold text-[#204473]">
+                                                                        #{post.tag || 'Umum'}
+                                                                    </span>
+                                                                    <span
+                                                                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                                                            isResolved
+                                                                                ? 'bg-emerald-50 text-emerald-700'
+                                                                                : 'bg-amber-50 text-amber-700'
+                                                                        }`}
+                                                                    >
+                                                                        {isResolved ? 'Selesai' : 'Menunggu'}
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+
+                                                            <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+                                                                {post.message}
+                                                            </p>
+
+                                                            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                                                                {isAdminUser && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setReplyToId((cur) => (cur === post.id ? null : post.id))
+                                                                            setReplyInput('')
+                                                                        }}
+                                                                        className="inline-flex items-center gap-1 font-semibold hover:text-[#204473]"
+                                                                    >
+                                                                        <MessageSquare size={13} />
+                                                                        <span>Balas{replies.length > 0 ? ` (${replies.length})` : ''}</span>
+                                                                    </button>
+                                                                )}
+                                                                {isAdminUser && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => void handleToggleDiscussionStatus(post)}
+                                                                        className="inline-flex items-center gap-1 font-semibold hover:text-emerald-600"
+                                                                    >
+                                                                        <CheckCircle2 size={13} />
+                                                                        <span>{isResolved ? 'Buka Lagi' : 'Tandai Selesai'}</span>
+                                                                    </button>
+                                                                )}
+                                                                {canDeletePost && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => void handleDeleteDiscussion(post.id)}
+                                                                        className="inline-flex items-center gap-1 font-semibold text-rose-500 hover:text-rose-700"
+                                                                    >
+                                                                        <Trash2 size={13} />
+                                                                        <span>Hapus</span>
+                                                                    </button>
+                                                                )}
+                                                            </div>
+
+                                                            {replies.length > 0 && (
+                                                                <div className="mt-3 space-y-2.5 border-l-2 border-slate-200 pl-3.5">
+                                                                    {replies.map((rep) => {
+                                                                        const canDelRep =
+                                                                            isSuperAdmin ||
+                                                                            rep.author_username.toLowerCase() ===
+                                                                                (userUsername || '').toLowerCase()
+                                                                        return (
+                                                                            <div key={rep.id} className="rounded-xl bg-slate-50/80 p-3">
+                                                                                <div className="flex items-center justify-between gap-2">
+                                                                                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                                                                        <span className="font-bold text-slate-800">
+                                                                                            {rep.author_name || rep.author_username}
+                                                                                        </span>
+                                                                                        <span className="text-[11px] text-slate-400">
+                                                                                            · {fmtRelativeTime(rep.created_at)}
+                                                                                        </span>
+                                                                                    </div>
+                                                                                    {canDelRep && (
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={() => void handleDeleteDiscussion(rep.id)}
+                                                                                            className="text-[11px] font-semibold text-rose-500 hover:text-rose-700"
+                                                                                        >
+                                                                                            Hapus
+                                                                                        </button>
+                                                                                    )}
+                                                                                </div>
+                                                                                <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
+                                                                                    {rep.message}
+                                                                                </p>
+                                                                            </div>
+                                                                        )
+                                                                    })}
+                                                                </div>
+                                                            )}
+
+                                                            {isAdminUser && replyToId === post.id && (
+                                                                <div className="mt-3 flex items-center gap-2 border-l-2 border-[#25A6D9]/50 pl-3.5">
+                                                                    <input
+                                                                        type="text"
+                                                                        value={replyInput}
+                                                                        onChange={(e) => setReplyInput(e.target.value)}
+                                                                        onKeyDown={(e) => {
+                                                                            if (e.key === 'Enter' && !e.shiftKey) {
+                                                                                e.preventDefault()
+                                                                                void handleSendDiscussion(post.id)
+                                                                            }
+                                                                        }}
+                                                                        placeholder="Tulis balasan..."
+                                                                        className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9]"
+                                                                    />
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={!replyInput.trim() || discussionSending}
+                                                                        onClick={() => void handleSendDiscussion(post.id)}
+                                                                        className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#204473] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#19365c] disabled:opacity-45"
+                                                                    >
+                                                                        <Send size={12} />
+                                                                        <span>Balas</span>
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </article>
+                                            )
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        )
+                    })()}
                 </div>
             ) : (
                 <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

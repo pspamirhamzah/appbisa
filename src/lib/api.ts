@@ -957,3 +957,60 @@ export async function clearAiChatLogs(): Promise<ApiResponse> {
     method: 'DELETE',
   });
 }
+
+// =====================================================
+// 13. DISKUSI ADMIN (HALAMAN INFORMASI)
+// =====================================================
+
+export interface AdminDiscussionItem {
+  id: number;
+  parent_id: number | null;
+  author_username: string;
+  author_name: string;
+  author_role: string;
+  tag: string;
+  status: 'OPEN' | 'RESOLVED' | string;
+  message: string;
+  created_at: string;
+}
+
+export async function fetchAdminDiscussions(): Promise<ApiResponse<AdminDiscussionItem[]>> {
+  return request<ApiResponse<AdminDiscussionItem[]>>('/api/informasi/diskusi');
+}
+
+export async function createAdminDiscussion(payload: {
+  parent_id?: number | null;
+  tag?: string;
+  message: string;
+}): Promise<ApiResponse<AdminDiscussionItem>> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse<AdminDiscussionItem>>('/api/informasi/diskusi', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAdminDiscussionStatus(
+  id: number,
+  status: 'OPEN' | 'RESOLVED'
+): Promise<ApiResponse> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse>('/api/informasi/diskusi/status', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify({ id, status }),
+  });
+}
+
+export async function deleteAdminDiscussion(id: number): Promise<ApiResponse> {
+  return request<ApiResponse>(`/api/informasi/diskusi/${id}`, {
+    method: 'DELETE',
+  });
+}
