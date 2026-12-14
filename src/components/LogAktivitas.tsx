@@ -105,9 +105,19 @@ export default function LogAktivitas() {
             const res = await getAiChatLogs()
             if (res.success && Array.isArray(res.data)) {
                 const remote: LocalAiAuditEntry[] = res.data.map((row) => {
-                    let parsedReply = { headline: '', sources: [], followUps: [] }
+                    let parsedReply: LocalAiAuditEntry['reply'] = { headline: '', sources: [], followUps: [] }
                     try {
-                        parsedReply = JSON.parse(row.reply_json)
+                        const raw = JSON.parse(row.reply_json)
+                        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+                            const obj = raw as Record<string, unknown>
+                            parsedReply = {
+                                ...obj,
+                                headline: typeof obj.headline === 'string' ? obj.headline : '',
+                                bullets: Array.isArray(obj.bullets) ? obj.bullets.filter((b): b is string => typeof b === 'string') : undefined,
+                                sources: Array.isArray(obj.sources) ? obj.sources.filter((s): s is string => typeof s === 'string') : [],
+                                followUps: Array.isArray(obj.followUps) ? obj.followUps.filter((f): f is string => typeof f === 'string') : [],
+                            } as LocalAiAuditEntry['reply']
+                        }
                     } catch {
                         // ignore invalid json
                     }

@@ -43,6 +43,7 @@ import {
 import {
   login,
   logout,
+  setUnauthorizedHandler,
   getCurrentUser,
   getMasters,
   getPenjualan,
@@ -952,8 +953,10 @@ function App() {
 
   const [dataLoading, setDataLoading] = useState(false)
   const [dataError, setDataError] = useState('')
+  const loadDashboardSeqRef = useRef(0)
 
 async function loadDashboardData() {
+    const requestSeq = ++loadDashboardSeqRef.current
     setDataLoading(true)
     setDataError('')
 
@@ -979,6 +982,8 @@ async function loadDashboardData() {
         getInfoAI().catch(() => ({ success: false, data: [] as DataRecord[] })),
         getRegionTransitions().catch(() => ({ success: false, data: [] as RegionTransitionRule[] })),
       ])
+
+      if (requestSeq !== loadDashboardSeqRef.current) return
 
       if (!masterResponse.success) throw new Error('Gagal mengambil master data.')
       if (!salesResponse.success) throw new Error('Gagal mengambil data penjualan.')
@@ -1017,12 +1022,48 @@ async function loadDashboardData() {
 
 
     } catch (error) {
+      if (requestSeq !== loadDashboardSeqRef.current) return
       const message = error instanceof Error ? error.message : 'Terjadi kesalahan saat mengambil data API.'
       setDataError(message)
     } finally {
-      setDataLoading(false)
+      if (requestSeq === loadDashboardSeqRef.current) {
+        setDataLoading(false)
+      }
     }
   }
+
+  function resetClientSessionState() {
+    loadDashboardSeqRef.current += 1
+    setUser(null)
+    setLoginUsername('')
+    setLoginPassword('')
+    setLoginError('')
+    setSalesData([])
+    setStockData([])
+    setKorporasiData([])
+    setDistribusiData([])
+    setLini1Data([])
+    setHargaGlobalData([])
+    setInfoAiData([])
+    setSectorData([])
+    setProductData([])
+    setRegionData([])
+    setProductSectorData([])
+    setRegionTransitions([])
+    setDataError('')
+    setDataLoading(false)
+    setSelectedYear('')
+    setSector('SEC001')
+    setSelectedProduct('')
+    setActivePage('Dashboard')
+  }
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      resetClientSessionState()
+    })
+    return () => setUnauthorizedHandler(null)
+  }, [])
 
   useEffect(() => {
     let mounted = true
@@ -1098,6 +1139,7 @@ async function loadDashboardData() {
 
   useEffect(() => {
     if (!user) {
+      loadDashboardSeqRef.current += 1
       setDiskusiIds([])
       setFeedbackIds([])
       setLastSeenDiskusiId(0)
@@ -1191,30 +1233,10 @@ async function loadDashboardData() {
     setLogoutLoading(true)
     try {
       await logout()
-      setUser(null)
-      setLoginUsername('')
-      setLoginPassword('')
-      setLoginError('')
-      setSalesData([])
-      setStockData([])
-      setKorporasiData([])
-      setDistribusiData([])
-      setLini1Data([])
-      setHargaGlobalData([])
-      setInfoAiData([])
-      setSectorData([])
-      setProductData([])
-      setRegionData([])
-      setProductSectorData([])
-      setRegionTransitions([])
-      setDataError('')
-      setSelectedYear('')
-      setSector('SEC001')
-      setSelectedProduct('')
-      setActivePage('Dashboard')
     } catch {
-      alert('Logout gagal. Periksa koneksi internet dan coba kembali.')
+      // Tetap sinkronkan state client meskipun request logout ke server gagal / sesi sudah habis
     } finally {
+      resetClientSessionState()
       setLogoutLoading(false)
     }
   }

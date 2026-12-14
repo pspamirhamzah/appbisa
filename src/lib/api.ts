@@ -177,6 +177,11 @@ async function getCsrfToken(): Promise<string> {
 // =====================================================
 
 const SESSION_TOKEN_KEY = 'appbisa_session_token';
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
 
 function getStoredSessionToken(): string {
   try {
@@ -239,6 +244,9 @@ async function request<T>(
 
   if (response.status === 401) {
     setStoredSessionToken('');
+    if (endpoint !== '/api/auth/login') {
+      unauthorizedHandler?.();
+    }
   }
 
   if (!response.ok || result.success === false) {
@@ -283,9 +291,8 @@ export async function getCurrentUser(): Promise<CurrentUserResponse> {
 }
 
 export async function logout(): Promise<ApiResponse> {
-  const csrfToken = await getCsrfToken();
-
   try {
+    const csrfToken = await getCsrfToken();
     return await request<ApiResponse>('/api/auth/logout', {
       method: 'POST',
       headers: {
