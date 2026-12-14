@@ -4303,6 +4303,7 @@ async function loadDashboardData() {
                           if ((sliced.match(/\*\*/g)?.length ?? 0) % 2 === 1) sliced += '**'
                           const singleStars = sliced.replace(/\*\*/g, '').match(/\*/g)?.length ?? 0
                           if (singleStars % 2 === 1) sliced += '*'
+                          if ((sliced.match(/~/g)?.length ?? 0) % 2 === 1) sliced += '~'
                           visibleBullets.push(isSub3 ? `    - ${sliced}` : isSub ? `  - ${sliced}` : sliced)
                           remWords = Math.max(0, remWords - bWords.length)
                         }
@@ -4327,11 +4328,13 @@ async function loadDashboardData() {
                         <div className="w-full space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs">
                           <div className="flex items-start justify-between gap-2">
                             <p className={`min-w-0 flex-1 text-xs font-semibold leading-relaxed text-slate-800 ${isCollapsed ? 'line-clamp-2' : ''}`}>
-                              {visibleHead.split(/(\*\*.+?\*\*|\*[^*]+?\*)/g).map((part, pi) =>
+                              {visibleHead.split(/(\*\*.+?\*\*|\*[^*]+?\*|~[^~]+?~)/g).map((part, pi) =>
                                 part.startsWith('**') && part.endsWith('**') ? (
                                   <strong key={pi} className="font-bold">{part.slice(2, -2)}</strong>
                                 ) : part.startsWith('*') && part.endsWith('*') && part.length > 2 ? (
                                   <em key={pi} className="italic">{part.slice(1, -1)}</em>
+                                ) : part.startsWith('~') && part.endsWith('~') && part.length > 2 ? (
+                                  <span key={pi} className="font-normal opacity-75">{part.slice(1, -1)}</span>
                                 ) : (
                                   <span key={pi}>{part}</span>
                                 ),

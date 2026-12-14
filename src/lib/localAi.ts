@@ -267,7 +267,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   if ((asksCreator || asksDirectCreator) && !/(alokasi|rkap|realisasi|stok|distribusi|harga|urea|npk|amonia)/.test(qCreatorNorm)) {
     return withCtx({
       headline:
-        'APP Bisa V2 (Administrasi Pemasaran dan Penjualan) dirancang dan dikembangkan oleh Amir Hamzah (Badge 00.0034 — Departemen Administrasi Pemasaran dan Penjualan).',
+        'APP Bisa V2 ~(Administrasi Pemasaran dan Penjualan)~ dirancang dan dikembangkan oleh Amir Hamzah ~(Badge 00.0034)~.',
       bullets: [
         '**Pengembang:** Amir Hamzah',
         '**Badge:** 00.0034',
@@ -470,10 +470,10 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     })
   }
 
-  // Domain Knowledge Handler: Kemampuan Asisten (Poin 3)
+  // Domain Knowledge Handler: Kemampuan & Panduan Asisten (Poin 3)
   const asksCapabilities =
     !hasOperationalMetricWord &&
-    /(bisa apa|kemampuan|fitur asisten|fitur ai|contoh pertanyaan|cara tanya|cara pakai asisten|\bbantuan\b|\bhelp\b)/.test(
+    /(bisa apa|kemampuan|fitur asisten|fitur ai|fitur chat|contoh pertanyaan|cara tanya|cara pakai|cara menggunakan|cara gunakan|panduan chat|panduan asisten|tutorial|\bbantuan\b|\bhelp\b)/.test(
       qCreatorNorm,
     )
   if (asksCapabilities) {
@@ -481,6 +481,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       headline:
         'BISAin Aja · Asisten siap membantu membaca data operasional, membandingkan periode/wilayah, dan memberi saran strategi secara lokal di browser:',
       bullets: [
+        '**Cara Pakai & Tanya Lanjutan:** Ketik pertanyaan dengan bahasa sehari-hari (sebutkan metrik, wilayah, produk, atau tahun jika spesifik), lalu lanjutkan percakapan secara alami seperti *"Bagaimana dengan stoknya?"* atau *"Kalau dibandingkan tahun lalu?"*.',
         '**Penjualan & Capaian:** Cek Alokasi/RKAP, Realisasi, sisa target, peringkat provinsi tertinggi/terendah, serta rincian per sektor (Subsidi, Ritel, Korporasi) dan produk.',
         '**Stok & Safety Stok:** Pantau posisi stok aktual per wilayah dan deteksi otomatis wilayah yang berada di bawah batas Safety Stok.',
         '**Distribusi, Lini 1 & Harga Global:** Cek volume truk vs kapal (Inbag/Curah), produksi Lini 1, serta pergerakan harga pasar global.',
