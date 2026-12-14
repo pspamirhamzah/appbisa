@@ -21,7 +21,6 @@ export function evaluateConfidence(
   if (stats.matchedRows > 0) {
     score += 0.3
   } else if (stats.hasNotes) {
-    score += 0.1
     reasons.push('Hanya ditemukan catatan informasi tanpa baris angka transaksi.')
   } else {
     score -= 0.3
@@ -40,7 +39,8 @@ export function evaluateConfidence(
     reasons.push('Pertanyaan belum menyebutkan indikator atau entitas spesifik.')
   }
 
-  const clamped = Math.max(0.1, Math.min(1, Number(score.toFixed(2))))
+  const maxScore = stats.matchedRows === 0 ? 0.25 : 1
+  const clamped = Math.max(0.1, Math.min(maxScore, Number(score.toFixed(2))))
   const level: ConfidenceLevel = clamped >= 0.8 ? 'tinggi' : clamped >= 0.55 ? 'sedang' : 'rendah'
 
   return { score: clamped, level, reasons }

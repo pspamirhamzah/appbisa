@@ -126,6 +126,29 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     assert(res.headline.includes('1 titik stok di bawah safety'), `Expected 1 titik kritis, got: ${res.headline}`)
   })
 
+  test('Catatan informasi saja tidak dihitung sebagai baris transaksi', () => {
+    const notesOnlyCtx = {
+      ...ctx,
+      salesData: [],
+      korporasiData: [],
+      stockData: [],
+      distribusiData: [],
+      lini1Data: [],
+      hargaGlobalData: [],
+    }
+
+    const executive = answerLocalAi('Ringkasan eksekutif 2026', notesOnlyCtx)
+    assert((executive.notes?.length ?? 0) > 0, 'Executive summary keeps information notes')
+    assert(executive.confidence?.score === 0.25, 'Notes alone keep executive matchedRows at zero')
+    assert(
+      executive.confidence?.reasons.some((reason) => reason.includes('catatan informasi')),
+      'Executive summary explains that only information notes were found',
+    )
+
+    const audit = answerLocalAi('Audit data 2026', notesOnlyCtx)
+    assert(audit.confidence?.score === 0.25, 'Notes alone keep audit matchedRows at zero')
+  })
+
   test('Bahasa informal: Gimana serapan pupuk Sumsel?', () => {
     const res = answerLocalAi('Gimana serapan pupuk Sumsel? 2026', ctx)
     assert(res.resolvedContext?.regionId === 'WIL001', 'Region Sumsel resolved')
@@ -137,6 +160,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     assert(res.resolvedContext?.regionId === 'WIL001', 'Sumsel resolved')
     assert(res.resolvedContext?.productId === 'PRD001', 'Urea resolved')
     assert(res.headline.includes('9.000') || res.metrics?.some((m) => m.value.includes('9.000')), 'Realisasi Urea Sumsel 9.000 ton')
+    assert(res.confidence?.level === 'tinggi', 'Available data produces high confidence')
   })
 
   test('Sinonim ranking: Wilayah mana yang penyerapan pupuknya paling lambat?', () => {
@@ -179,6 +203,8 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
   test('Data kosong: Berapa stok wilayah yang belum memiliki data?', () => {
     const res = answerLocalAi('Berapa stok Bengkulu 2026?', ctx)
     assert(res.headline.toLowerCase().includes('stok'), 'Handles empty stock region gracefully without crash')
+    assert(res.confidence?.level === 'rendah', 'Empty data produces low confidence')
+    assert(res.bullets?.some((b) => b.includes('Catatan Data')), 'Empty data adds data boundary note')
   })
 
   test('INFO_AI multi-select & sinonim Kebijakan <-> Strategi', () => {
@@ -231,17 +257,45 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
   })
 
   test('Fase 5 Response & Quality Control: confidence & batasan data kosong', () => {
-    const plan = buildQueryPlan('Cek penjualan', ctx)
-    const confLow = evaluateConfidence(plan, { matchedRows: 0 })
-    assert(confLow.level === 'rendah', 'Low confidence on 0 rows')
+    const planWithEntities = buildQueryPlan('Realisasi 2026 Lampung Urea', ctx)
+    const confNoNotes = evaluateConfidence(planWithEntities, { matchedRows: 0, hasNotes: false })
+    assert(confNoNotes.score <= 0.25, '0 rows without notes capped at 0.25')
+    assert(confNoNotes.level === 'rendah', 'Low confidence on 0 rows without notes')
+
+    const confWithNotes = evaluateConfidence(planWithEntities, { matchedRows: 0, hasNotes: true })
+    assert(confWithNotes.score === 0.25, '0 rows with notes capped at 0.25')
+    assert(confWithNotes.level === 'rendah', 'Low confidence on 0 rows with notes')
+    assert(
+      confWithNotes.reasons.some((reason) => reason.includes('catatan informasi')),
+      '0 rows with notes explains that only notes were found',
+    )
+
     const finalized = finalizeReply(
       { headline: 'Kosong', sources: ['A', 'A'], followUps: ['Q1', 'Q1', 'Q2'] },
-      plan,
+      planWithEntities,
       { matchedRows: 0 },
     )
     assert(finalized.sources.length === 1, 'Sources deduplicated')
     assert(finalized.followUps.length === 2, 'FollowUps deduplicated')
     assert(finalized.bullets?.some((b) => b.includes('Catatan Data')), 'Data boundary note added on empty result')
+
+    const finalizedWithNotes = finalizeReply(
+      {
+        headline: 'Catatan saja',
+        notes: [{ kategori: 'Strategi', periode: 'Jan 2026', text: 'Catatan relevan', meta: 'Umum' }],
+        sources: ['Catatan Informasi'],
+        followUps: ['Cek data'],
+      },
+      planWithEntities,
+      { matchedRows: 0 },
+    )
+    assert(finalizedWithNotes.notes?.length === 1, 'Notes remain available on 0 rows')
+    assert(finalizedWithNotes.confidence?.score === 0.25, 'Notes do not raise 0-row confidence')
+    assert(finalizedWithNotes.confidence?.level === 'rendah', 'Notes still produce low confidence')
+    assert(
+      finalizedWithNotes.bullets?.some((b) => b.includes('Catatan Data')),
+      'Data boundary note added when only notes exist',
+    )
   })
 
   test('MoM mendeteksi bulan kosong (jeda > 1 bulan)', () => {

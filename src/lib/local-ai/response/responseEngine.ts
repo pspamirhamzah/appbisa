@@ -10,22 +10,15 @@ import { evaluateConfidence } from './confidenceEngine'
 export function finalizeReply(
   reply: LocalAiReply,
   plan: QueryPlan,
-  stats?: { matchedRows: number },
+  stats: { matchedRows: number },
 ): LocalAiReply {
   const hasNotes = Boolean(reply.notes && reply.notes.length > 0)
-  const inferredRows =
-    stats?.matchedRows ??
-    (reply.sectorCards?.length ||
-    reply.productGroups?.length ||
-    (reply.metrics && reply.metrics.length > 0) ||
-    (reply.bullets && reply.bullets.length > 0)
-      ? 1
-      : 0)
+  const matchedRows = stats.matchedRows
 
-  const confidence = evaluateConfidence(plan, { matchedRows: inferredRows, hasNotes })
+  const confidence = evaluateConfidence(plan, { matchedRows, hasNotes })
   const bullets = [...(reply.bullets || [])]
 
-  if (confidence.level === 'rendah' && inferredRows === 0 && !bullets.some((b) => b.includes('Catatan Data'))) {
+  if (confidence.level === 'rendah' && matchedRows === 0 && !bullets.some((b) => b.includes('Catatan Data'))) {
     bullets.push(
       '**Catatan Data:** Data untuk kombinasi filter ini belum tersedia di memori dashboard; pastikan periode/wilayah sudah diinput atau pilih saran di bawah.',
     )
