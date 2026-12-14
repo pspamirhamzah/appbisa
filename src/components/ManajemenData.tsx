@@ -57,9 +57,9 @@ import {
 
 type TabName = 'Penjualan' | 'Stok' | 'Korporasi' | 'Distribusi' | 'Lini 1' | 'Harga Global'
 type AllMgmtTab = TabName | 'Re-Rayon'
+type UiTabName = 'Subsidi' | 'Non Subsidi' | 'Stok' | 'Distribusi' | 'Lini 1' | 'Harga Global' | 'Re-Rayon'
 type ModeName = 'DAFTAR' | 'CLOSING'
 
-const TABS: TabName[] = ['Penjualan', 'Stok', 'Korporasi', 'Distribusi', 'Lini 1', 'Harga Global']
 const PAGE_SIZE = 20
 const EXCEL_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES']
 
@@ -238,21 +238,37 @@ export default function ManajemenData({
   onRegionTransitionsUpdated?: () => void
 }) {
   const canManageReRayon = !allowedTabs || allowedTabs.includes('Re-Rayon')
-  const visibleSheetTabs = useMemo(
-    () => (allowedTabs ? TABS.filter((t) => allowedTabs.includes(t)) : TABS),
-    [allowedTabs]
+  const canPenjualan = !allowedTabs || allowedTabs.includes('Penjualan')
+  const canKorporasi = !allowedTabs || allowedTabs.includes('Korporasi')
+  const visibleTabs = useMemo<UiTabName[]>(() => {
+    const list: UiTabName[] = []
+    if (canPenjualan) list.push('Subsidi')
+    if (canPenjualan || canKorporasi) list.push('Non Subsidi')
+    const otherTabs: ('Stok' | 'Distribusi' | 'Lini 1' | 'Harga Global')[] = ['Stok', 'Distribusi', 'Lini 1', 'Harga Global']
+    otherTabs.forEach((t) => {
+      if (!allowedTabs || allowedTabs.includes(t)) list.push(t)
+    })
+    if (canManageReRayon) list.push('Re-Rayon')
+    return list
+  }, [allowedTabs, canPenjualan, canKorporasi, canManageReRayon])
+  const [activeTab, setActiveTab] = useState<UiTabName>(() => visibleTabs[0] ?? 'Subsidi')
+  const [nonSubsidiSubTab, setNonSubsidiSubTab] = useState<'Ritel' | 'Korporasi'>(() =>
+    canPenjualan ? 'Ritel' : 'Korporasi',
   )
-  const visibleTabs = useMemo<AllMgmtTab[]>(
-    () => [...visibleSheetTabs, ...(canManageReRayon ? (['Re-Rayon'] as const) : [])],
-    [visibleSheetTabs, canManageReRayon]
-  )
-  const [activeTab, setActiveTab] = useState<AllMgmtTab>(() => visibleTabs[0] ?? 'Penjualan')
 
   useEffect(() => {
     if (visibleTabs.length > 0 && !visibleTabs.includes(activeTab)) {
       setActiveTab(visibleTabs[0])
     }
   }, [visibleTabs, activeTab])
+
+  useEffect(() => {
+    if (nonSubsidiSubTab === 'Ritel' && !canPenjualan && canKorporasi) {
+      setNonSubsidiSubTab('Korporasi')
+    } else if (nonSubsidiSubTab === 'Korporasi' && !canKorporasi && canPenjualan) {
+      setNonSubsidiSubTab('Ritel')
+    }
+  }, [nonSubsidiSubTab, canPenjualan, canKorporasi])
 
   async function loadRegionTransitions() {
     if (!canManageReRayon) return
@@ -374,6 +390,7 @@ export default function ManajemenData({
     sheet: 'PENJUALAN' | 'STOK' | 'KORPORASI' | 'DISTRIBUSI' | 'LINI_1' | 'HARGA_GLOBAL'
     year: string
     items: DataRecord[]
+    batches?: { sheet: 'PENJUALAN' | 'KORPORASI'; items: DataRecord[] }[]
     skippedUnknown: string[]
   } | null>(null)
   const [error, setError] = useState('')
@@ -415,6 +432,22 @@ export default function ManajemenData({
   // Header Closing Controls
   const [periode, setPeriode] = useState(new Date().toISOString().slice(0, 7))
   const [sektorId, setSektorId] = useState('SEC001')
+  const dataTab: AllMgmtTab =
+    activeTab === 'Subsidi'
+      ? 'Penjualan'
+      : activeTab === 'Non Subsidi'
+        ? nonSubsidiSubTab === 'Ritel'
+          ? 'Penjualan'
+          : 'Korporasi'
+        : activeTab
+  const effectiveSektorId =
+    activeTab === 'Subsidi'
+      ? 'SEC001'
+      : activeTab === 'Non Subsidi'
+        ? nonSubsidiSubTab === 'Ritel'
+          ? 'SEC002'
+          : 'SEC003'
+        : sektorId
   const [produkId, setProdukId] = useState('PRD001')
   const [jenisData, setJenisData] = useState<'REALISASI' | 'ALOKASI'>('REALISASI')
   const [jenisStok, setJenisStok] = useState('AKTUAL')
@@ -450,7 +483,7 @@ export default function ManajemenData({
   useEffect(() => {
     setClosingRevisiChecked(false)
     setClosingRevisiNote('')
-  }, [activeTab, periode, sektorId, produkId, jenisData])
+  }, [dataTab, periode, effectiveSektorId, produkId, jenisData])
 
   async function loadAll() {
     setLoading(true)
@@ -510,7 +543,7 @@ export default function ManajemenData({
 
   // Filter bertingkat Produk berdasarkan Sektor (untuk Penjualan, Stok, Distribusi, Korporasi)
   const closingProducts = useMemo(() => {
-    const targetSector = activeTab === 'Korporasi' ? 'SEC003' : sektorId
+    const targetSector = dataTab === 'Korporasi' ? 'SEC003' : effectiveSektorId
     const mappedIds = new Set(
       productSectors
         .filter((ps) => txt(ps.SEKTOR_ID) === targetSector)
@@ -519,30 +552,30 @@ export default function ManajemenData({
     )
     const filtered = mappedIds.size > 0 ? products.filter((p) => mappedIds.has(txt(p.PRODUK_ID))) : products
     return filtered.length > 0 ? filtered : products
-  }, [activeTab, sektorId, products, productSectors])
+  }, [dataTab, effectiveSektorId, products, productSectors])
 
   useEffect(() => {
     if (
-      ['Penjualan', 'Stok', 'Korporasi', 'Distribusi'].includes(activeTab) &&
+      ['Penjualan', 'Stok', 'Korporasi', 'Distribusi'].includes(dataTab) &&
       closingProducts.length > 0 &&
       !closingProducts.some((p) => txt(p.PRODUK_ID) === produkId)
     ) {
       setProdukId(txt(closingProducts[0].PRODUK_ID))
     }
-  }, [activeTab, closingProducts, produkId])
+  }, [dataTab, closingProducts, produkId])
 
   const stockHasSafetyForSector = useMemo(() => {
-    if (sektorId === 'SEC001') return true
+    if (effectiveSektorId === 'SEC001') return true
     return rowsByTab.Stok.some(
-      (r) => txt(r.SEKTOR_ID) === sektorId && txt(r.JENIS_STOK).toUpperCase() === 'SAFETY',
+      (r) => txt(r.SEKTOR_ID) === effectiveSektorId && txt(r.JENIS_STOK).toUpperCase() === 'SAFETY',
     )
-  }, [sektorId, rowsByTab.Stok])
+  }, [effectiveSektorId, rowsByTab.Stok])
 
   useEffect(() => {
-    if (activeTab === 'Stok' && !stockHasSafetyForSector && jenisStok !== 'AKTUAL') {
+    if (dataTab === 'Stok' && !stockHasSafetyForSector && jenisStok !== 'AKTUAL') {
       setJenisStok('AKTUAL')
     }
-  }, [activeTab, stockHasSafetyForSector, jenisStok])
+  }, [dataTab, stockHasSafetyForSector, jenisStok])
 
   const hargaGlobalProductOptions = useMemo(() => {
     const fromData = [...new Set(rowsByTab['Harga Global'].map((r) => txt(r.PRODUK).toUpperCase()).filter(Boolean))]
@@ -551,27 +584,27 @@ export default function ManajemenData({
 
   useEffect(() => {
     if (
-      activeTab === 'Harga Global' &&
+      dataTab === 'Harga Global' &&
       hargaGlobalProductOptions.length > 0 &&
       !hargaGlobalProductOptions.includes(hargaProduk.toUpperCase())
     ) {
       setHargaProduk(hargaGlobalProductOptions[0])
     }
-  }, [activeTab, hargaGlobalProductOptions, hargaProduk])
+  }, [dataTab, hargaGlobalProductOptions, hargaProduk])
 
   // Tahun referensi untuk daftar provinsi/pasar di Input Closing (berdasarkan Sektor + Produk):
   // Pakai tahun berjalan (dari periode), jika belum ada data sama sekali, ambil tahun sebelumnya
   const closingReferenceInfo = useMemo(() => {
     const targetYear = periode.slice(0, 4)
-    const rows: DataRecord[] = activeTab === 'Re-Rayon' ? [] : rowsByTab[activeTab]
+    const rows: DataRecord[] = dataTab === 'Re-Rayon' ? [] : rowsByTab[dataTab]
     const matchesScope = (r: DataRecord) => {
-      if (['Penjualan', 'Stok', 'Distribusi'].includes(activeTab)) {
-        return (!sektorId || txt(r.SEKTOR_ID) === sektorId) && (!produkId || txt(r.PRODUK_ID) === produkId)
+      if (['Penjualan', 'Stok', 'Distribusi'].includes(dataTab)) {
+        return (!effectiveSektorId || txt(r.SEKTOR_ID) === effectiveSektorId) && (!produkId || txt(r.PRODUK_ID) === produkId)
       }
-      if (activeTab === 'Korporasi') {
+      if (dataTab === 'Korporasi') {
         return !produkId || txt(r.PRODUK_ID) === produkId
       }
-      if (activeTab === 'Harga Global') {
+      if (dataTab === 'Harga Global') {
         return !hargaProduk || txt(r.PRODUK).toUpperCase() === hargaProduk.toUpperCase()
       }
       return true
@@ -594,18 +627,18 @@ export default function ManajemenData({
       return { refYear: prevYear, fallbackFromPrev: true }
     }
     return { refYear: yearsAvailable[0] ?? '', fallbackFromPrev: Boolean(yearsAvailable[0]) }
-  }, [rowsByTab, activeTab, periode, sektorId, produkId, hargaProduk])
+  }, [rowsByTab, dataTab, periode, effectiveSektorId, produkId, hargaProduk])
 
   // Daftar entitas (baris) untuk Form Closing sesuai tab aktif, sektor, produk, & tahun referensi
   const entityRows = useMemo(() => {
     const refYear = closingReferenceInfo.refYear
-    if (activeTab === 'Penjualan' || activeTab === 'Stok' || activeTab === 'Distribusi') {
+    if (dataTab === 'Penjualan' || dataTab === 'Stok' || dataTab === 'Distribusi') {
       const usedRegionIds = new Set(
-        rowsByTab[activeTab]
+        rowsByTab[dataTab]
           .filter(
             (r) =>
               (!refYear || txt(r.PERIODE).startsWith(refYear)) &&
-              (!sektorId || txt(r.SEKTOR_ID) === sektorId) &&
+              (!effectiveSektorId || txt(r.SEKTOR_ID) === effectiveSektorId) &&
               (!produkId || txt(r.PRODUK_ID) === produkId),
           )
           .map((r) => txt(r.WILAYAH_ID))
@@ -623,7 +656,7 @@ export default function ManajemenData({
         .sort((a, b) => txt(a.NAMA_WILAYAH).localeCompare(txt(b.NAMA_WILAYAH), 'id'))
         .map((r) => ({ key: txt(r.WILAYAH_ID), label: txt(r.NAMA_WILAYAH) || txt(r.WILAYAH_ID) }))
     }
-    if (activeTab === 'Korporasi') {
+    if (dataTab === 'Korporasi') {
       const fromData = rowsByTab.Korporasi
         .filter((r) => (!refYear || txt(r.PERIODE).startsWith(refYear)) && (!produkId || txt(r.PRODUK_ID) === produkId))
         .map((r) => txt(r.PASAR).toUpperCase())
@@ -631,7 +664,7 @@ export default function ManajemenData({
       const all = [...new Set([...fromData, ...customKorporasiPasar])]
       return all.sort((a, b) => a.localeCompare(b, 'id')).map((p) => ({ key: p, label: p }))
     }
-    if (activeTab === 'Harga Global') {
+    if (dataTab === 'Harga Global') {
       const fromData = rowsByTab['Harga Global']
         .filter(
           (r) =>
@@ -650,12 +683,12 @@ export default function ManajemenData({
       label: txt(p.NAMA_PRODUK) || txt(p.PRODUK_ID),
     }))
   }, [
-    activeTab,
+    dataTab,
     regions,
     products,
     rowsByTab,
     closingReferenceInfo,
-    sektorId,
+    effectiveSektorId,
     produkId,
     hargaProduk,
     pinnedRegionIds,
@@ -672,7 +705,7 @@ export default function ManajemenData({
 
   // Cari di MASTER_WILAYAH database jika belum ada di daftar tahun berjalan
   const dbRegionMatches = useMemo(() => {
-    if (!['Penjualan', 'Stok', 'Distribusi'].includes(activeTab)) return []
+    if (!['Penjualan', 'Stok', 'Distribusi'].includes(dataTab)) return []
     const q = entitySearch.trim().toLowerCase()
     if (!q) return []
     const currentKeys = new Set(entityRows.map((e) => e.key))
@@ -681,45 +714,45 @@ export default function ManajemenData({
         !currentKeys.has(txt(r.WILAYAH_ID)) &&
         txt(r.NAMA_WILAYAH).toLowerCase().includes(q),
     )
-  }, [activeTab, entitySearch, entityRows, regions])
+  }, [dataTab, entitySearch, entityRows, regions])
 
   const exactMatchInDb = useMemo(() => {
     const q = entitySearch.trim().toUpperCase()
     if (!q) return true
-    if (activeTab === 'Korporasi' || activeTab === 'Harga Global') {
+    if (dataTab === 'Korporasi' || dataTab === 'Harga Global') {
       return entityRows.some((e) => e.label.toUpperCase() === q)
     }
     return regions.some((r) => txt(r.NAMA_WILAYAH).toUpperCase() === q)
-  }, [activeTab, entitySearch, entityRows, regions])
+  }, [dataTab, entitySearch, entityRows, regions])
 
   // Cari data yang sudah tersimpan di Google Sheets untuk kombinasi header closing saat ini
   const existingRecordByKey = useMemo(() => {
     const map: Record<string, DataRecord> = {}
-    const currentRows: DataRecord[] = activeTab === 'Re-Rayon' ? [] : rowsByTab[activeTab]
+    const currentRows: DataRecord[] = dataTab === 'Re-Rayon' ? [] : rowsByTab[dataTab]
 
-    if (activeTab === 'Penjualan') {
+    if (dataTab === 'Penjualan') {
       currentRows.forEach((r) => {
         if (
           txt(r.PERIODE) === periode &&
-          txt(r.SEKTOR_ID) === sektorId &&
+          txt(r.SEKTOR_ID) === effectiveSektorId &&
           txt(r.PRODUK_ID) === produkId &&
           txt(r.JENIS_DATA).toUpperCase() === jenisData
         ) {
           map[txt(r.WILAYAH_ID)] = r
         }
       })
-    } else if (activeTab === 'Stok') {
+    } else if (dataTab === 'Stok') {
       currentRows.forEach((r) => {
         if (
           txt(r.PERIODE) === periode &&
-          txt(r.SEKTOR_ID) === sektorId &&
+          txt(r.SEKTOR_ID) === effectiveSektorId &&
           txt(r.PRODUK_ID) === produkId &&
           txt(r.JENIS_STOK).toUpperCase() === jenisStok.toUpperCase()
         ) {
           map[txt(r.WILAYAH_ID)] = r
         }
       })
-    } else if (activeTab === 'Korporasi') {
+    } else if (dataTab === 'Korporasi') {
       currentRows.forEach((r) => {
         if (
           txt(r.PERIODE) === periode &&
@@ -729,11 +762,11 @@ export default function ManajemenData({
           map[txt(r.PASAR).toUpperCase()] = r
         }
       })
-    } else if (activeTab === 'Distribusi') {
+    } else if (dataTab === 'Distribusi') {
       currentRows.forEach((r) => {
         if (
           txt(r.PERIODE) === periode &&
-          txt(r.SEKTOR_ID) === sektorId &&
+          txt(r.SEKTOR_ID) === effectiveSektorId &&
           txt(r.PRODUK_ID) === produkId &&
           (txt(r.KEMASAN).toUpperCase() === 'CURAH' ? 'CURAH' : 'INBAG') === kemasan.toUpperCase() &&
           txt(r.TRANSPORTASI).toUpperCase() === transportasi.toUpperCase()
@@ -741,13 +774,13 @@ export default function ManajemenData({
           map[txt(r.WILAYAH_ID)] = r
         }
       })
-    } else if (activeTab === 'Lini 1') {
+    } else if (dataTab === 'Lini 1') {
       currentRows.forEach((r) => {
         if (txt(r.PERIODE) === periode) {
           map[txt(r.PRODUK_ID)] = r
         }
       })
-    } else if (activeTab === 'Harga Global') {
+    } else if (dataTab === 'Harga Global') {
       currentRows.forEach((r) => {
         if (txt(r.PERIODE) === periode && txt(r.PRODUK).toUpperCase() === hargaProduk.toUpperCase()) {
           map[txt(r.WILAYAH_PASAR).toUpperCase()] = r
@@ -757,10 +790,10 @@ export default function ManajemenData({
 
     return map
   }, [
-    activeTab,
+    dataTab,
     rowsByTab,
     periode,
-    sektorId,
+    effectiveSektorId,
     produkId,
     jenisData,
     jenisStok,
@@ -771,7 +804,7 @@ export default function ManajemenData({
 
   // Sinkronkan isi form setiap kali header closing atau data berubah
   useEffect(() => {
-    if (activeTab === 'Lini 1') {
+    if (dataTab === 'Lini 1') {
       const next: Record<string, { PRODUKSI: string; CURAH: string; SUBSIDI: string; NON_SUBSIDI: string }> = {}
       entityRows.forEach((e) => {
         const rec = existingRecordByKey[e.key]
@@ -787,11 +820,11 @@ export default function ManajemenData({
       const next: Record<string, string> = {}
       entityRows.forEach((e) => {
         const rec = existingRecordByKey[e.key]
-        next[e.key] = rec ? toInputStr(activeTab === 'Harga Global' ? rec.HARGA : rec.TONASE) : ''
+        next[e.key] = rec ? toInputStr(dataTab === 'Harga Global' ? rec.HARGA : rec.TONASE) : ''
       })
       setValueMap(next)
     }
-  }, [activeTab, entityRows, existingRecordByKey])
+  }, [dataTab, entityRows, existingRecordByKey])
 
   async function handleAddNewEntity() {
     const name = entitySearch.trim().toUpperCase()
@@ -799,13 +832,13 @@ export default function ManajemenData({
     setError('')
     setSuccess('')
 
-    if (activeTab === 'Korporasi') {
+    if (dataTab === 'Korporasi') {
       setCustomKorporasiPasar((prev) => (prev.includes(name) ? prev : [...prev, name]))
       setEntitySearch('')
       setSuccess(`Pasar ${name} ditambahkan ke daftar input.`)
       return
     }
-    if (activeTab === 'Harga Global') {
+    if (dataTab === 'Harga Global') {
       setCustomHargaPasar((prev) => (prev.includes(name) ? prev : [...prev, name]))
       setEntitySearch('')
       setSuccess(`Wilayah pasar ${name} ditambahkan ke daftar input.`)
@@ -832,7 +865,7 @@ export default function ManajemenData({
   }
 
   function getTargetSheetName(): 'PENJUALAN' | 'STOK' | 'KORPORASI' | 'DISTRIBUSI' | 'LINI_1' | 'HARGA_GLOBAL' {
-    switch (activeTab) {
+    switch (dataTab) {
       case 'Penjualan':
         return 'PENJUALAN'
       case 'Stok':
@@ -848,6 +881,59 @@ export default function ManajemenData({
         return 'HARGA_GLOBAL'
     }
   }
+
+  const CLOSING_RITEL_REGIONS: { label: string; fullName: string; aliases: string[] }[] = [
+    { label: 'Sumut', fullName: 'Sumatera Utara', aliases: ['SUMUT', 'SUMATERA UTARA', 'SUMATRA UTARA'] },
+    { label: 'Sumbar', fullName: 'Sumatera Barat', aliases: ['SUMBAR', 'SUMATERA BARAT', 'SUMATRA BARAT'] },
+    { label: 'Riau', fullName: 'Riau', aliases: ['RIAU'] },
+    { label: 'Kepri', fullName: 'Kepulauan Riau', aliases: ['KEPRI', 'KEPULAUAN RIAU', 'KEP. RIAU', 'KEP RIAU'] },
+    { label: 'Jambi', fullName: 'Jambi', aliases: ['JAMBI'] },
+    { label: 'Babel', fullName: 'Bangka Belitung', aliases: ['BABEL', 'BANGKA BELITUNG', 'KEPULAUAN BANGKA BELITUNG', 'KEP. BANGKA BELITUNG', 'KEP BANGKA BELITUNG'] },
+    { label: 'Bengkulu', fullName: 'Bengkulu', aliases: ['BENGKULU'] },
+    { label: 'Sumsel', fullName: 'Sumatera Selatan', aliases: ['SUMSEL', 'SUMATERA SELATAN', 'SUMATRA SELATAN'] },
+    { label: 'Lampung', fullName: 'Lampung', aliases: ['LAMPUNG'] },
+    { label: 'Kalbar', fullName: 'Kalimantan Barat', aliases: ['KALBAR', 'KALIMANTAN BARAT'] },
+    { label: 'Kalteng', fullName: 'Kalimantan Tengah', aliases: ['KALTENG', 'KALIMANTAN TENGAH'] },
+    { label: 'Kalsel', fullName: 'Kalimantan Selatan', aliases: ['KALSEL', 'KALIMANTAN SELATAN'] },
+    { label: 'Banten', fullName: 'Banten', aliases: ['BANTEN'] },
+    { label: 'Jabar', fullName: 'Jawa Barat', aliases: ['JABAR', 'JAWA BARAT'] },
+    { label: 'Jateng', fullName: 'Jawa Tengah', aliases: ['JATENG', 'JAWA TENGAH'] },
+    { label: 'DI Yogyakarta', fullName: 'DI Yogyakarta', aliases: ['DI YOGYAKARTA', 'D.I. YOGYAKARTA', 'D.I YOGYAKARTA', 'DAERAH ISTIMEWA YOGYAKARTA', 'YOGYAKARTA', 'DIY'] },
+    { label: 'Jatim', fullName: 'Jawa Timur', aliases: ['JATIM', 'JAWA TIMUR'] },
+    { label: 'Bali', fullName: 'Bali', aliases: ['BALI'] },
+    { label: 'NTB', fullName: 'Nusa Tenggara Barat', aliases: ['NTB', 'NUSA TENGGARA BARAT'] },
+  ]
+
+  const resolveRegionByLabel = (rawLabel: string): DataRecord | undefined => {
+    const up = rawLabel.trim().toUpperCase()
+    if (!up) return undefined
+    const direct = regions.find(
+      (rg) => txt(rg.NAMA_WILAYAH).toUpperCase() === up || txt(rg.WILAYAH_ID).toUpperCase() === up,
+    )
+    if (direct) return direct
+    const aliasGroup = CLOSING_RITEL_REGIONS.find((g) => g.aliases.includes(up))
+    if (aliasGroup) {
+      return regions.find((rg) => aliasGroup.aliases.includes(txt(rg.NAMA_WILAYAH).toUpperCase()))
+    }
+    const extraAliases: Record<string, string[]> = {
+      NTT: ['NUSA TENGGARA TIMUR'],
+      DKI: ['DKI JAKARTA'],
+      JAKARTA: ['DKI JAKARTA'],
+    }
+    const extra = extraAliases[up]
+    if (extra) {
+      return regions.find((rg) => extra.includes(txt(rg.NAMA_WILAYAH).toUpperCase()))
+    }
+    return undefined
+  }
+
+  const toTitleCase = (s: string) =>
+    s
+      .trim()
+      .toLowerCase()
+      .replace(/\b\w/g, (ch) => ch.toUpperCase())
+      .replace(/\bDi\b/g, 'DI')
+      .replace(/\bDki\b/g, 'DKI')
 
   function handleDownloadExcelTemplate() {
     const targetYear = /^\d{4}$/.test(periode.slice(0, 4)) ? periode.slice(0, 4) : String(new Date().getFullYear())
@@ -926,7 +1012,221 @@ export default function ManajemenData({
       ws['!cols'] = [{ wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }]
       decorateSheet(ws, 6, aoa.length)
       XLSX.utils.book_append_sheet(wb, ws, 'Lini 1')
-    } else if (activeTab === 'Penjualan') {
+    } else if (activeTab === 'Subsidi') {
+      const targetPeriod = /^\d{4}-\d{2}$/.test(periode)
+        ? periode
+        : `${targetYear}-${String(new Date().getMonth() + 1).padStart(2, '0')}`
+      const findProdId = (kw: string[], fallbackId: string) =>
+        txt(
+          products.find((pr) => kw.some((k) => txt(pr.NAMA_PRODUK).toUpperCase().includes(k)))?.PRODUK_ID,
+        ) || fallbackId
+      const ureaId = findProdId(['UREA'], 'PRD001')
+      const npkId = findProdId(['NPK'], 'PRD002')
+
+      const getSubsidiVal = (wId: string, pId: string, jenis: 'REALISASI' | 'ALOKASI'): string | number => {
+        if (!wId) return ''
+        const ex = rowsByTab.Penjualan.find(
+          (r) =>
+            txt(r.PERIODE) === targetPeriod &&
+            txt(r.SEKTOR_ID) === 'SEC001' &&
+            txt(r.WILAYAH_ID) === wId &&
+            txt(r.PRODUK_ID) === pId &&
+            txt(r.JENIS_DATA).toUpperCase() === jenis,
+        )
+        return ex ? prefillCell(ex.TONASE) : ''
+      }
+
+      const defaultSubsidiProvs = [
+        'Sumatera Barat',
+        'Riau',
+        'Jambi',
+        'Sumatera Selatan',
+        'Bengkulu',
+        'Lampung',
+        'Bangka Belitung',
+        'Jawa Tengah',
+        'DI Yogyakarta',
+        'Bali',
+        'Jawa Timur',
+      ]
+      const usedSubIds = new Set(
+        rowsByTab.Penjualan.filter(
+          (r) => (!refYear || txt(r.PERIODE).startsWith(refYear)) && txt(r.SEKTOR_ID) === 'SEC001',
+        )
+          .map((r) => txt(r.WILAYAH_ID))
+          .filter(Boolean),
+      )
+      const defaultMatchedIds = new Set(
+        defaultSubsidiProvs.map((name) => txt(resolveRegionByLabel(name)?.WILAYAH_ID)).filter(Boolean),
+      )
+      const extraProvs = regions
+        .filter((r) => usedSubIds.has(txt(r.WILAYAH_ID)) && !defaultMatchedIds.has(txt(r.WILAYAH_ID)))
+        .map((r) => txt(r.NAMA_WILAYAH))
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, 'id'))
+
+      const aoa: (string | number)[][] = [
+        ['No', 'Provinsi', 'Urea', '', 'NPK', ''],
+        ['', '', 'Urea', 'Alokasi', 'NPK', 'Alokasi'],
+      ]
+      ;[...defaultSubsidiProvs, ...extraProvs].forEach((provName, idx) => {
+        const reg = resolveRegionByLabel(provName)
+        const wId = txt(reg?.WILAYAH_ID)
+        const displayProv = toTitleCase(txt(reg?.NAMA_WILAYAH) || provName)
+        aoa.push([
+          idx + 1,
+          displayProv,
+          getSubsidiVal(wId, ureaId, 'REALISASI'),
+          getSubsidiVal(wId, ureaId, 'ALOKASI'),
+          getSubsidiVal(wId, npkId, 'REALISASI'),
+          getSubsidiVal(wId, npkId, 'ALOKASI'),
+        ])
+      })
+
+      const ws = XLSX.utils.aoa_to_sheet(aoa)
+      ws['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 1, c: 0 } },
+        { s: { r: 0, c: 1 }, e: { r: 1, c: 1 } },
+        { s: { r: 0, c: 2 }, e: { r: 0, c: 3 } },
+        { s: { r: 0, c: 4 }, e: { r: 0, c: 5 } },
+      ]
+      ws['!cols'] = [{ wch: 5 }, { wch: 22 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }]
+      ws['!views'] = [{ state: 'frozen', ySplit: 2 }]
+      XLSX.utils.book_append_sheet(wb, ws, targetPeriod)
+
+      const guideAoa: (string | number)[][] = [
+        ['PANDUAN FORM CLOSING SUBSIDI - APP BISA V2'],
+        [''],
+        ['1. Periode di Nama Sheet', `Nama sheet menunjukkan periode YYYY-MM (saat ini: ${targetPeriod}). Ubah nama sheet (atau tambah sheet baru) untuk periode lain.`],
+        ['2. Kolom Realisasi & Alokasi', 'Kolom Urea/NPK di bawah grup masing-masing adalah Realisasi, sedangkan kolom Alokasi adalah pagu Alokasi.'],
+        ['3. Sel Kosong & Tanda Strip (-)', 'Biarkan kosong atau isi "-" untuk sel yang tidak ada datanya; sel kosong tidak menimpa data lama.'],
+        ['4. Aturan Angka', 'Gunakan format Number murni (tanpa satuan ton). Desimal titik (.) maupun koma (,) didukung penuh.'],
+      ]
+      const guideWs = XLSX.utils.aoa_to_sheet(guideAoa)
+      guideWs['!cols'] = [{ wch: 34 }, { wch: 95 }]
+      XLSX.utils.book_append_sheet(wb, guideWs, 'Panduan')
+
+      XLSX.writeFile(wb, `template-closing-subsidi-${targetPeriod}.xlsx`)
+      return
+    } else if (activeTab === 'Non Subsidi') {
+      const targetPeriod = /^\d{4}-\d{2}$/.test(periode)
+        ? periode
+        : `${targetYear}-${String(new Date().getMonth() + 1).padStart(2, '0')}`
+      const findProdId = (kw: string[], fallbackId: string) =>
+        txt(
+          products.find((pr) => kw.some((k) => txt(pr.NAMA_PRODUK).toUpperCase().includes(k)))?.PRODUK_ID,
+        ) || fallbackId
+      const ureaId = findProdId(['UREA'], 'PRD001')
+      const npkId = findProdId(['NPK'], 'PRD002')
+      const nh3Id = findProdId(['AMON', 'NH3'], 'PRD003')
+
+      const getRitelVal = (wId: string, pId: string, jenis: 'REALISASI' | 'ALOKASI'): string | number => {
+        if (!wId) return ''
+        const ex = rowsByTab.Penjualan.find(
+          (r) =>
+            txt(r.PERIODE) === targetPeriod &&
+            txt(r.SEKTOR_ID) === 'SEC002' &&
+            txt(r.WILAYAH_ID) === wId &&
+            txt(r.PRODUK_ID) === pId &&
+            txt(r.JENIS_DATA).toUpperCase() === jenis,
+        )
+        return ex ? prefillCell(ex.TONASE) : ''
+      }
+      const getKorpVal = (pasar: string, pId: string, jenis: 'REALISASI' | 'ALOKASI'): string | number => {
+        const ex = rowsByTab.Korporasi.find(
+          (r) =>
+            txt(r.PERIODE) === targetPeriod &&
+            txt(r.PASAR).toUpperCase() === pasar.toUpperCase() &&
+            txt(r.PRODUK_ID) === pId &&
+            txt(r.JENIS_DATA).toUpperCase() === jenis,
+        )
+        return ex ? prefillCell(ex.TONASE) : ''
+      }
+
+      const aoa: (string | number)[][] = [
+        ['No', 'Wilayah', 'Sektor', 'Urea', '', 'NPK', '', 'NH3', ''],
+        ['', '', '', 'Realisasi', 'RKAP', 'Realisasi', 'RKAP', 'Realisasi', 'RKAP'],
+      ]
+
+      let rowNo = 1
+      CLOSING_RITEL_REGIONS.forEach((item) => {
+        const reg = resolveRegionByLabel(item.label)
+        const wId = txt(reg?.WILAYAH_ID)
+        const displayProv = toTitleCase(txt(reg?.NAMA_WILAYAH) || item.fullName)
+        const noNpk = item.label === 'Bali' || item.label === 'NTB'
+        aoa.push([
+          rowNo++,
+          displayProv,
+          'Ritel',
+          getRitelVal(wId, ureaId, 'REALISASI'),
+          getRitelVal(wId, ureaId, 'ALOKASI'),
+          noNpk ? '' : getRitelVal(wId, npkId, 'REALISASI'),
+          noNpk ? '' : getRitelVal(wId, npkId, 'ALOKASI'),
+          '',
+          '',
+        ])
+      })
+
+      const korpFromData = rowsByTab.Korporasi.filter((r) => !refYear || txt(r.PERIODE).startsWith(refYear))
+        .map((r) => txt(r.PASAR).toUpperCase())
+        .filter(Boolean)
+      const baseMarkets = ['Dalam Negeri', 'Ekspor']
+      const extraMarkets = [...new Set([...korpFromData, ...customKorporasiPasar])]
+        .filter((m) => m !== 'DALAM NEGERI' && m !== 'EKSPOR')
+        .sort((a, b) => a.localeCompare(b, 'id'))
+      ;[...baseMarkets, ...extraMarkets].forEach((pasarLabel) => {
+        const isEkspor = pasarLabel.toUpperCase() === 'EKSPOR'
+        aoa.push([
+          rowNo++,
+          toTitleCase(pasarLabel),
+          'Korporasi',
+          getKorpVal(pasarLabel, ureaId, 'REALISASI'),
+          getKorpVal(pasarLabel, ureaId, 'ALOKASI'),
+          isEkspor ? '' : getKorpVal(pasarLabel, npkId, 'REALISASI'),
+          isEkspor ? '' : getKorpVal(pasarLabel, npkId, 'ALOKASI'),
+          getKorpVal(pasarLabel, nh3Id, 'REALISASI'),
+          getKorpVal(pasarLabel, nh3Id, 'ALOKASI'),
+        ])
+      })
+
+      const ws = XLSX.utils.aoa_to_sheet(aoa)
+      ws['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 1, c: 0 } },
+        { s: { r: 0, c: 1 }, e: { r: 1, c: 1 } },
+        { s: { r: 0, c: 2 }, e: { r: 1, c: 2 } },
+        { s: { r: 0, c: 3 }, e: { r: 0, c: 4 } },
+        { s: { r: 0, c: 5 }, e: { r: 0, c: 6 } },
+        { s: { r: 0, c: 7 }, e: { r: 0, c: 8 } },
+      ]
+      ws['!cols'] = [
+        { wch: 5 },
+        { wch: 24 },
+        { wch: 12 },
+        { wch: 13 },
+        { wch: 13 },
+        { wch: 13 },
+        { wch: 13 },
+        { wch: 13 },
+        { wch: 13 },
+      ]
+      ws['!views'] = [{ state: 'frozen', ySplit: 2 }]
+      XLSX.utils.book_append_sheet(wb, ws, targetPeriod)
+
+      const guideAoa: (string | number)[][] = [
+        ['PANDUAN FORM CLOSING NON SUBSIDI (RITEL & KORPORASI) - APP BISA V2'],
+        [''],
+        ['1. Periode di Nama Sheet', `Nama sheet menunjukkan periode YYYY-MM (saat ini: ${targetPeriod}). Ubah nama sheet (atau tambah sheet baru) untuk periode lain.`],
+        ['2. Satu Form untuk Ritel & Korporasi', 'Baris Ritel otomatis masuk ke data Penjualan (Ritel) dan baris Korporasi otomatis masuk ke data Korporasi.'],
+        ['3. Sel Kosong & Tanda Strip (-)', 'Biarkan kosong atau isi "-" untuk sel yang tidak ada datanya; sel kosong tidak menimpa data lama.'],
+        ['4. Aturan Angka', 'Gunakan format Number murni (tanpa satuan ton). Desimal titik (.) maupun koma (,) didukung penuh.'],
+      ]
+      const guideWs = XLSX.utils.aoa_to_sheet(guideAoa)
+      guideWs['!cols'] = [{ wch: 34 }, { wch: 95 }]
+      XLSX.utils.book_append_sheet(wb, guideWs, 'Panduan')
+
+      XLSX.writeFile(wb, `template-closing-non-subsidi-${targetPeriod}.xlsx`)
+      return
+    } else if (dataTab === 'Penjualan') {
       const buildSalesSheet = (sheetName: string, jenis: 'REALISASI' | 'ALOKASI') => {
         const aoa: (string | number)[][] = [['TAHUN', 'SEKTOR', 'PRODUK', 'PROVINSI', ...EXCEL_MONTHS]]
         targetSectors.forEach((sec) => {
@@ -1000,42 +1300,7 @@ export default function ManajemenData({
       if (targetSectors.some((s) => sectorHasSafety(txt(s.SEKTOR_ID)))) {
         buildStockSheet('Safety', true, 'SAFETY')
       }
-    } else if (activeTab === 'Korporasi') {
-      const korpProducts = getProductsForSector('SEC003')
-      const buildKorpSheet = (sheetName: string, jenis: 'REALISASI' | 'ALOKASI') => {
-        const aoa: (string | number)[][] = [['TAHUN', 'PRODUK', 'PASAR', ...EXCEL_MONTHS]]
-        korpProducts.forEach((prod) => {
-          const pId = txt(prod.PRODUK_ID)
-          const pLabel = txt(prod.NAMA_PRODUK) || pId
-          const fromData = rowsByTab.Korporasi
-            .filter((r) => (!refYear || txt(r.PERIODE).startsWith(refYear)) && txt(r.PRODUK_ID) === pId)
-            .map((r) => txt(r.PASAR).toUpperCase())
-            .filter(Boolean)
-          const markets = [...new Set([...fromData, ...customKorporasiPasar])]
-          ;(markets.length > 0 ? markets : ['DALAM NEGERI', 'EKSPOR'])
-            .sort((a, b) => a.localeCompare(b, 'id'))
-            .forEach((pasar) => {
-              const months = EXCEL_MONTHS.map((_, mIdx) => {
-                const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
-                const ex = rowsByTab.Korporasi.find(
-                  (r) =>
-                    txt(r.PERIODE) === per &&
-                    txt(r.PRODUK_ID) === pId &&
-                    txt(r.PASAR).toUpperCase() === pasar.toUpperCase() &&
-                    txt(r.JENIS_DATA).toUpperCase() === jenis,
-                )
-                return ex ? prefillCell(ex.TONASE) : ''
-              })
-              aoa.push([targetYear, pLabel, pasar, ...months])
-            })
-        })
-        const ws = XLSX.utils.aoa_to_sheet(aoa)
-        ws['!cols'] = [{ wch: 8 }, { wch: 12 }, { wch: 20 }, ...EXCEL_MONTHS.map(() => ({ wch: 11 }))]
-        decorateSheet(ws, 15, aoa.length)
-        XLSX.utils.book_append_sheet(wb, ws, sheetName)
-      }
-      buildKorpSheet('Realisasi', 'REALISASI')
-      buildKorpSheet('RKAP', 'ALOKASI')
+
     } else if (activeTab === 'Distribusi') {
       const buildDistSheet = (sheetName: string, trans: 'TRUK' | 'KAPAL') => {
         const aoa: (string | number)[][] = [['TAHUN', 'SEKTOR', 'PRODUK', 'KEMASAN', 'PROVINSI', ...EXCEL_MONTHS]]
@@ -1132,7 +1397,7 @@ export default function ManajemenData({
     setSuccess('')
     setExcelPreview(null)
 
-    if (activeTab === 'Re-Rayon') return
+    if (dataTab === 'Re-Rayon') return
 
     try {
       const buf = await file.arrayBuffer()
@@ -1141,7 +1406,7 @@ export default function ManajemenData({
 
       const targetYear = /^\d{4}$/.test(periode.slice(0, 4)) ? periode.slice(0, 4) : String(new Date().getFullYear())
       const sheet = getTargetSheetName()
-      const existingRows = rowsByTab[activeTab]
+      const existingRows = rowsByTab[dataTab]
       const items: DataRecord[] = []
       const skippedUnknown: string[] = []
 
@@ -1154,7 +1419,7 @@ export default function ManajemenData({
         return Number.isFinite(parsed) && parsed >= 0 ? parsed : null
       }
 
-      if (activeTab === 'Lini 1') {
+      if (dataTab === 'Lini 1') {
         const ws = wb.Sheets[wb.SheetNames[0]]
         const rawRows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' })
         if (rawRows.length < 2) throw new Error('File Excel tidak memiliki baris data.')
@@ -1201,6 +1466,22 @@ export default function ManajemenData({
         }
       } else {
         let foundAnyMonthHeader = false
+        let foundClosingForm = false
+        let foundSubsidiForm = false
+        const subsidiClosingItems: DataRecord[] = []
+        const ritelClosingItems: DataRecord[] = []
+        const korpClosingItems: DataRecord[] = []
+
+        const parsePeriodToken = (v: unknown): string => {
+          if (typeof v === 'number' && Number.isFinite(v) && v > 20000) {
+            const d = XLSX.SSF.parse_date_code(v)
+            if (d && d.y && d.m) return `${d.y}-${String(d.m).padStart(2, '0')}`
+          }
+          const s = txt(v).replace('/', '-')
+          const m = s.match(/\b(20\d{2})-(0?[1-9]|1[0-2])\b/)
+          if (m) return `${m[1]}-${m[2].padStart(2, '0')}`
+          return ''
+        }
 
         const monthAliases: string[][] = [
           ['JAN'],
@@ -1221,6 +1502,243 @@ export default function ManajemenData({
           const ws = wb.Sheets[tabSheetName]
           const rawRows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' })
           if (rawRows.length < 2) return
+
+          // Deteksi Form Closing Subsidi (header 2 baris: Provinsi, Urea/NPK -> Urea/NPK & Alokasi)
+          let subsidiHdrIdx = -1
+          for (let r = 0; r < Math.min(6, rawRows.length - 1); r++) {
+            const rowUp = (rawRows[r] ?? []).map((c) => txt(c).toUpperCase())
+            const nextUp = (rawRows[r + 1] ?? []).map((c) => txt(c).toUpperCase())
+            if (
+              rowUp.includes('PROVINSI') &&
+              !rowUp.includes('SEKTOR') &&
+              !rowUp.includes('JAN') &&
+              nextUp.includes('ALOKASI')
+            ) {
+              subsidiHdrIdx = r
+              break
+            }
+          }
+
+          if (subsidiHdrIdx >= 0) {
+            if (activeTab !== 'Subsidi') {
+              throw new Error(
+                'Upload ditolak: File Form Closing Subsidi hanya bisa diunggah di tab Subsidi.',
+              )
+            }
+            foundSubsidiForm = true
+            const hdrRow = (rawRows[subsidiHdrIdx] ?? []).map((c) => txt(c).toUpperCase())
+            const subRow = (rawRows[subsidiHdrIdx + 1] ?? []).map((c) => txt(c).toUpperCase())
+            const idxProv = hdrRow.indexOf('PROVINSI')
+
+            let detectedPeriod = parsePeriodToken(tabSheetName)
+            if (!detectedPeriod) {
+              for (let r = 0; r <= subsidiHdrIdx && !detectedPeriod; r++) {
+                for (const cell of rawRows[r] ?? []) {
+                  const pt = parsePeriodToken(cell)
+                  if (pt) {
+                    detectedPeriod = pt
+                    break
+                  }
+                }
+              }
+            }
+            const rowPeriod =
+              detectedPeriod ||
+              (/^\d{4}-\d{2}$/.test(periode) ? periode : `${targetYear}-${String(new Date().getMonth() + 1).padStart(2, '0')}`)
+
+            const normProd = (s: string) => s.trim().toUpperCase().replace('AMMONIA', 'AMONIA').replace('NH3', 'AMONIA')
+            const colMappings: { colIdx: number; produkId: string; jenisData: 'REALISASI' | 'ALOKASI' }[] = []
+            let activeProdLabel = ''
+            const maxCols = Math.max(hdrRow.length, subRow.length)
+            for (let c = 0; c < maxCols; c++) {
+              if (c === idxProv || hdrRow[c] === 'NO') continue
+              if (hdrRow[c]) activeProdLabel = hdrRow[c]
+              const sub = subRow[c]
+              if (!sub) continue
+              const matchedProd = products.find(
+                (pr) =>
+                  normProd(txt(pr.NAMA_PRODUK)) === normProd(activeProdLabel) ||
+                  txt(pr.PRODUK_ID).toUpperCase() === activeProdLabel,
+              )
+              if (!matchedProd) continue
+              const isAlok = sub === 'ALOKASI' || sub === 'RKAP'
+              const isReal =
+                sub === 'REALISASI' ||
+                normProd(sub) === normProd(activeProdLabel) ||
+                normProd(sub) === normProd(txt(matchedProd.NAMA_PRODUK))
+              if (isAlok || isReal) {
+                colMappings.push({
+                  colIdx: c,
+                  produkId: txt(matchedProd.PRODUK_ID),
+                  jenisData: isAlok ? 'ALOKASI' : 'REALISASI',
+                })
+              }
+            }
+
+            for (let r = subsidiHdrIdx + 2; r < rawRows.length; r++) {
+              const row = rawRows[r] ?? []
+              const provLabel = txt(row[idxProv])
+              if (!provLabel || provLabel.toUpperCase() === 'TOTAL' || provLabel.toUpperCase() === 'JUMLAH') continue
+              const reg = resolveRegionByLabel(provLabel)
+              if (!reg) {
+                if (!skippedUnknown.includes(provLabel)) skippedUnknown.push(provLabel)
+                continue
+              }
+              const wId = txt(reg.WILAYAH_ID)
+              colMappings.forEach(({ colIdx, produkId: pId, jenisData: jData }) => {
+                const val = parseExcelCell(row[colIdx])
+                if (val === null) return
+                const ex = rowsByTab.Penjualan.find(
+                  (x) =>
+                    txt(x.PERIODE) === rowPeriod &&
+                    txt(x.SEKTOR_ID) === 'SEC001' &&
+                    txt(x.PRODUK_ID) === pId &&
+                    txt(x.JENIS_DATA).toUpperCase() === jData &&
+                    txt(x.WILAYAH_ID) === wId,
+                )
+                subsidiClosingItems.push({
+                  ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
+                  PERIODE: rowPeriod,
+                  SEKTOR_ID: 'SEC001',
+                  PRODUK_ID: pId,
+                  WILAYAH_ID: wId,
+                  JENIS_DATA: jData,
+                  TONASE: val,
+                })
+              })
+            }
+            return
+          }
+
+          // Deteksi Form Closing Non Subsidi: Ritel & Korporasi (header 2 baris: Wilayah, Sektor, Urea/NPK/NH3 -> Realisasi/RKAP)
+          let closingHdrIdx = -1
+          for (let r = 0; r < Math.min(6, rawRows.length - 1); r++) {
+            const rowUp = (rawRows[r] ?? []).map((c) => txt(c).toUpperCase())
+            const nextUp = (rawRows[r + 1] ?? []).map((c) => txt(c).toUpperCase())
+            if (
+              rowUp.includes('WILAYAH') &&
+              rowUp.includes('SEKTOR') &&
+              (nextUp.includes('REALISASI') || nextUp.includes('RKAP'))
+            ) {
+              closingHdrIdx = r
+              break
+            }
+          }
+
+          if (closingHdrIdx >= 0) {
+            if (activeTab !== 'Non Subsidi') {
+              throw new Error(
+                'Upload ditolak: File Form Closing Non Subsidi (Ritel & Korporasi) hanya bisa diunggah di tab Non Subsidi.',
+              )
+            }
+            foundClosingForm = true
+            const hdrRow = (rawRows[closingHdrIdx] ?? []).map((c) => txt(c).toUpperCase())
+            const subRow = (rawRows[closingHdrIdx + 1] ?? []).map((c) => txt(c).toUpperCase())
+            const idxWil = hdrRow.indexOf('WILAYAH')
+            const idxSek = hdrRow.indexOf('SEKTOR')
+
+            let detectedPeriod = parsePeriodToken(tabSheetName)
+            if (!detectedPeriod) {
+              for (let r = 0; r <= closingHdrIdx && !detectedPeriod; r++) {
+                for (const cell of rawRows[r] ?? []) {
+                  const pt = parsePeriodToken(cell)
+                  if (pt) {
+                    detectedPeriod = pt
+                    break
+                  }
+                }
+              }
+            }
+            const rowPeriod =
+              detectedPeriod ||
+              (/^\d{4}-\d{2}$/.test(periode) ? periode : `${targetYear}-${String(new Date().getMonth() + 1).padStart(2, '0')}`)
+
+            const normProd = (s: string) => s.trim().toUpperCase().replace('AMMONIA', 'AMONIA').replace('NH3', 'AMONIA')
+            const colMappings: { colIdx: number; produkId: string; jenisData: 'REALISASI' | 'ALOKASI' }[] = []
+            let activeProdLabel = ''
+            const maxCols = Math.max(hdrRow.length, subRow.length)
+            for (let c = 0; c < maxCols; c++) {
+              if (c === idxWil || c === idxSek || hdrRow[c] === 'NO') continue
+              if (hdrRow[c]) activeProdLabel = hdrRow[c]
+              const sub = subRow[c]
+              if (sub === 'REALISASI' || sub === 'RKAP' || sub === 'ALOKASI') {
+                const matchedProd = products.find(
+                  (pr) =>
+                    normProd(txt(pr.NAMA_PRODUK)) === normProd(activeProdLabel) ||
+                    txt(pr.PRODUK_ID).toUpperCase() === activeProdLabel,
+                )
+                if (matchedProd) {
+                  colMappings.push({
+                    colIdx: c,
+                    produkId: txt(matchedProd.PRODUK_ID),
+                    jenisData: sub === 'REALISASI' ? 'REALISASI' : 'ALOKASI',
+                  })
+                }
+              }
+            }
+
+            for (let r = closingHdrIdx + 2; r < rawRows.length; r++) {
+              const row = rawRows[r] ?? []
+              const wilLabel = txt(row[idxWil])
+              const sekLabel = txt(row[idxSek]).toUpperCase()
+              if (!wilLabel || wilLabel.toUpperCase() === 'TOTAL' || wilLabel.toUpperCase() === 'JUMLAH') continue
+              if (!sekLabel) continue
+
+              if (sekLabel.includes('RITEL')) {
+                const reg = resolveRegionByLabel(wilLabel)
+                if (!reg) {
+                  if (!skippedUnknown.includes(wilLabel)) skippedUnknown.push(wilLabel)
+                  continue
+                }
+                const wId = txt(reg.WILAYAH_ID)
+                colMappings.forEach(({ colIdx, produkId: pId, jenisData: jData }) => {
+                  const val = parseExcelCell(row[colIdx])
+                  if (val === null) return
+                  const ex = rowsByTab.Penjualan.find(
+                    (x) =>
+                      txt(x.PERIODE) === rowPeriod &&
+                      txt(x.SEKTOR_ID) === 'SEC002' &&
+                      txt(x.PRODUK_ID) === pId &&
+                      txt(x.JENIS_DATA).toUpperCase() === jData &&
+                      txt(x.WILAYAH_ID) === wId,
+                  )
+                  ritelClosingItems.push({
+                    ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
+                    PERIODE: rowPeriod,
+                    SEKTOR_ID: 'SEC002',
+                    PRODUK_ID: pId,
+                    WILAYAH_ID: wId,
+                    JENIS_DATA: jData,
+                    TONASE: val,
+                  })
+                })
+              } else if (sekLabel.includes('KORPORASI')) {
+                const pasarKey = wilLabel.toUpperCase()
+                colMappings.forEach(({ colIdx, produkId: pId, jenisData: jData }) => {
+                  const val = parseExcelCell(row[colIdx])
+                  if (val === null) return
+                  const ex = rowsByTab.Korporasi.find(
+                    (x) =>
+                      txt(x.PERIODE) === rowPeriod &&
+                      txt(x.PRODUK_ID) === pId &&
+                      txt(x.JENIS_DATA).toUpperCase() === jData &&
+                      txt(x.PASAR).toUpperCase() === pasarKey,
+                  )
+                  korpClosingItems.push({
+                    ...(ex?.RECORD_ID ? { RECORD_ID: txt(ex.RECORD_ID) } : {}),
+                    PERIODE: rowPeriod,
+                    SEKTOR_ID: 'SEC003',
+                    PASAR: pasarKey,
+                    PRODUK_ID: pId,
+                    JENIS_DATA: jData,
+                    TONASE: val,
+                  })
+                })
+              }
+            }
+            return
+          }
+
           const headers = (rawRows[0] ?? []).map((h) => txt(h).toUpperCase())
           const monthCols = monthAliases.map((aliases) => headers.findIndex((h) => aliases.includes(h)))
           if (monthCols.every((c) => c < 0)) return
@@ -1231,23 +1749,23 @@ export default function ManajemenData({
           const hasWilPasar = headers.includes('WILAYAH_PASAR')
           const hasKemasan = headers.includes('KEMASAN')
 
-          if (activeTab === 'Penjualan') {
+          if (dataTab === 'Penjualan') {
             if (!hasProv || hasPasar || hasWilPasar || hasKemasan || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
               throw new Error('Upload ditolak: Format file tidak sesuai untuk input Penjualan. Gunakan template resmi Penjualan (sheet Realisasi / Alokasi / RKAP dengan kolom PROVINSI).')
             }
-          } else if (activeTab === 'Stok') {
+          } else if (dataTab === 'Stok') {
             if (!hasProv || hasPasar || hasWilPasar || hasKemasan || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('RKAP') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
               throw new Error('Upload ditolak: Format file tidak sesuai untuk input Stok. Gunakan template resmi Stok (sheet Aktual / Safety dengan kolom PROVINSI).')
             }
-          } else if (activeTab === 'Korporasi') {
+          } else if (dataTab === 'Korporasi') {
             if (!hasPasar || hasProv || hasWilPasar || hasKemasan || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
               throw new Error('Upload ditolak: Format file tidak sesuai untuk input Korporasi. Gunakan template resmi Korporasi (sheet Realisasi / RKAP dengan kolom PASAR).')
             }
-          } else if (activeTab === 'Distribusi') {
+          } else if (dataTab === 'Distribusi') {
             if (!hasProv || hasPasar || hasWilPasar || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('RKAP') || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY')) {
               throw new Error('Upload ditolak: Format file tidak sesuai untuk input Distribusi. Gunakan template resmi Distribusi (sheet Truk / Kapal dengan kolom PROVINSI).')
             }
-          } else if (activeTab === 'Harga Global') {
+          } else if (dataTab === 'Harga Global') {
             if (!hasWilPasar || hasProv || hasPasar || hasKemasan || upperTabCheck.includes('REALISASI') || upperTabCheck.includes('ALOKASI') || upperTabCheck.includes('RKAP') || upperTabCheck.includes('AKTUAL') || upperTabCheck.includes('SAFETY') || upperTabCheck.includes('TRUK') || upperTabCheck.includes('KAPAL')) {
               throw new Error('Upload ditolak: Format file tidak sesuai untuk input Harga Global. Gunakan template resmi Harga Global (kolom WILAYAH_PASAR).')
             }
@@ -1278,7 +1796,7 @@ export default function ManajemenData({
             const label = txt(row[idxLabel])
             if (!label || label.toUpperCase() === 'TOTAL') continue
 
-            let rowSektorId = sektorId
+            let rowSektorId = effectiveSektorId
             if (idxSektor >= 0 && txt(row[idxSektor])) {
               const sRaw = txt(row[idxSektor]).toUpperCase()
               const sec = sectors.find(
@@ -1295,7 +1813,7 @@ export default function ManajemenData({
             let rowHargaProduk = hargaProduk
             if (idxProduk >= 0 && txt(row[idxProduk])) {
               const pRaw = txt(row[idxProduk])
-              if (activeTab === 'Harga Global') {
+              if (dataTab === 'Harga Global') {
                 rowHargaProduk = pRaw.toUpperCase()
               } else {
                 const prd = products.find(
@@ -1318,7 +1836,7 @@ export default function ManajemenData({
               )
 
             let entityKey = label.toUpperCase()
-            if (activeTab === 'Penjualan' || activeTab === 'Stok' || activeTab === 'Distribusi') {
+            if (dataTab === 'Penjualan' || dataTab === 'Stok' || dataTab === 'Distribusi') {
               const reg = regions.find(
                 (rg) =>
                   txt(rg.NAMA_WILAYAH).toUpperCase() === label.toUpperCase() ||
@@ -1337,7 +1855,7 @@ export default function ManajemenData({
               if (val === null) return
               const per = `${rowYear}-${String(mIdx + 1).padStart(2, '0')}`
 
-              if (activeTab === 'Penjualan') {
+              if (dataTab === 'Penjualan') {
                 const ex = existingRows.find(
                   (x) =>
                     txt(x.PERIODE) === per &&
@@ -1355,7 +1873,7 @@ export default function ManajemenData({
                   JENIS_DATA: sheetJenisData,
                   TONASE: val,
                 })
-              } else if (activeTab === 'Stok') {
+              } else if (dataTab === 'Stok') {
                 if (sheetJenisStok === 'SAFETY' && !rowHasSafety) return
                 const ex = existingRows.find(
                   (x) =>
@@ -1374,7 +1892,7 @@ export default function ManajemenData({
                   JENIS_STOK: sheetJenisStok,
                   TONASE: val,
                 })
-              } else if (activeTab === 'Korporasi') {
+              } else if (dataTab === 'Korporasi') {
                 const ex = existingRows.find(
                   (x) =>
                     txt(x.PERIODE) === per &&
@@ -1391,7 +1909,7 @@ export default function ManajemenData({
                   JENIS_DATA: sheetJenisData,
                   TONASE: val,
                 })
-              } else if (activeTab === 'Distribusi') {
+              } else if (dataTab === 'Distribusi') {
                 const ex = existingRows.find(
                   (x) =>
                     txt(x.PERIODE) === per &&
@@ -1411,7 +1929,7 @@ export default function ManajemenData({
                   TRANSPORTASI: sheetTrans,
                   TONASE: val,
                 })
-              } else if (activeTab === 'Harga Global') {
+              } else if (dataTab === 'Harga Global') {
                 const ex = existingRows.find(
                   (x) =>
                     txt(x.PERIODE) === per &&
@@ -1429,6 +1947,39 @@ export default function ManajemenData({
             })
           }
         })
+
+        if (foundSubsidiForm) {
+          if (subsidiClosingItems.length === 0) {
+            throw new Error('Tidak ada sel angka yang terbaca dari Form Closing Subsidi.')
+          }
+          const itemPeriods = [...new Set(subsidiClosingItems.map((it) => txt(it.PERIODE)).filter(Boolean))].sort()
+          setExcelPreview({
+            sheet: 'PENJUALAN',
+            year: itemPeriods.length > 0 ? itemPeriods.join(', ') : targetYear,
+            items: subsidiClosingItems,
+            skippedUnknown,
+          })
+          return
+        }
+
+        if (foundClosingForm) {
+          const combined = [...ritelClosingItems, ...korpClosingItems]
+          if (combined.length === 0) {
+            throw new Error('Tidak ada sel angka yang terbaca dari Form Closing Ritel & Korporasi.')
+          }
+          const batches: { sheet: 'PENJUALAN' | 'KORPORASI'; items: DataRecord[] }[] = []
+          if (ritelClosingItems.length > 0) batches.push({ sheet: 'PENJUALAN', items: ritelClosingItems })
+          if (korpClosingItems.length > 0) batches.push({ sheet: 'KORPORASI', items: korpClosingItems })
+          const itemPeriods = [...new Set(combined.map((it) => txt(it.PERIODE)).filter(Boolean))].sort()
+          setExcelPreview({
+            sheet: ritelClosingItems.length > 0 ? 'PENJUALAN' : 'KORPORASI',
+            year: itemPeriods.length > 0 ? itemPeriods.join(', ') : targetYear,
+            items: combined,
+            batches,
+            skippedUnknown,
+          })
+          return
+        }
 
         if (!foundAnyMonthHeader) {
           throw new Error(`Upload ditolak: Format file tidak sesuai untuk input ${activeTab}. Gunakan template Excel resmi ${activeTab}.`)
@@ -1453,10 +2004,16 @@ export default function ManajemenData({
     setSuccess('')
     try {
       const chunkSize = 100
-      for (let i = 0; i < excelPreview.items.length; i += chunkSize) {
-        const chunk = excelPreview.items.slice(i, i + chunkSize)
-        const res = await batchSaveClosing(excelPreview.sheet, chunk)
-        if (!res.success) throw new Error(res.message || 'Gagal menyimpan data Excel.')
+      const batchesToSave =
+        excelPreview.batches && excelPreview.batches.length > 0
+          ? excelPreview.batches
+          : [{ sheet: excelPreview.sheet, items: excelPreview.items }]
+      for (const batch of batchesToSave) {
+        for (let i = 0; i < batch.items.length; i += chunkSize) {
+          const chunk = batch.items.slice(i, i + chunkSize)
+          const res = await batchSaveClosing(batch.sheet, chunk)
+          if (!res.success) throw new Error(res.message || 'Gagal menyimpan data Excel.')
+        }
       }
       setSuccess(`${excelPreview.items.length} data dari Excel (tahun ${excelPreview.year}) berhasil disimpan.`)
       setExcelPreview(null)
@@ -1488,7 +2045,7 @@ export default function ManajemenData({
 
     const items: DataRecord[] = []
 
-    if (activeTab === 'Lini 1') {
+    if (dataTab === 'Lini 1') {
       entityRows.forEach((ent) => {
         const vals = lini1Map[ent.key]
         if (!vals) return
@@ -1513,27 +2070,27 @@ export default function ManajemenData({
         const existing = existingRecordByKey[ent.key]
         const baseId = existing?.RECORD_ID ? { RECORD_ID: txt(existing.RECORD_ID) } : {}
 
-        if (activeTab === 'Penjualan') {
+        if (dataTab === 'Penjualan') {
           items.push({
             ...baseId,
             PERIODE: periode,
-            SEKTOR_ID: sektorId,
+            SEKTOR_ID: effectiveSektorId,
             PRODUK_ID: produkId,
             WILAYAH_ID: ent.key,
             JENIS_DATA: jenisData,
             TONASE: val,
           })
-        } else if (activeTab === 'Stok') {
+        } else if (dataTab === 'Stok') {
           items.push({
             ...baseId,
             PERIODE: periode,
-            SEKTOR_ID: sektorId,
+            SEKTOR_ID: effectiveSektorId,
             PRODUK_ID: produkId,
             WILAYAH_ID: ent.key,
             JENIS_STOK: jenisStok,
             TONASE: val,
           })
-        } else if (activeTab === 'Korporasi') {
+        } else if (dataTab === 'Korporasi') {
           items.push({
             ...baseId,
             PERIODE: periode,
@@ -1543,18 +2100,18 @@ export default function ManajemenData({
             JENIS_DATA: jenisData,
             TONASE: val,
           })
-        } else if (activeTab === 'Distribusi') {
+        } else if (dataTab === 'Distribusi') {
           items.push({
             ...baseId,
             PERIODE: periode,
             WILAYAH_ID: ent.key,
-            SEKTOR_ID: sektorId,
+            SEKTOR_ID: effectiveSektorId,
             PRODUK_ID: produkId,
             KEMASAN: kemasan,
             TRANSPORTASI: transportasi,
             TONASE: val,
           })
-        } else if (activeTab === 'Harga Global') {
+        } else if (dataTab === 'Harga Global') {
           items.push({
             ...baseId,
             PERIODE: periode,
@@ -1571,25 +2128,25 @@ export default function ManajemenData({
       return
     }
 
-    if (activeTab === 'Re-Rayon') return
+    if (dataTab === 'Re-Rayon') return
     setSaving(true)
     try {
-      const res = await batchSaveClosing(sheetMap[activeTab], items)
+      const res = await batchSaveClosing(sheetMap[dataTab], items)
       if (!res.success) throw new Error(res.message || 'Gagal menyimpan closing.')
-      if ((activeTab === 'Penjualan' || activeTab === 'Korporasi') && jenisData === 'ALOKASI' && closingRevisiChecked && closingAlokChanges.length > 0) {
-        const secLabel = activeTab === 'Korporasi' ? 'Korporasi' : sectorName(sektorId)
+      if ((dataTab === 'Penjualan' || dataTab === 'Korporasi') && jenisData === 'ALOKASI' && closingRevisiChecked && closingAlokChanges.length > 0) {
+        const secLabel = dataTab === 'Korporasi' ? 'Korporasi' : sectorName(effectiveSektorId)
         const prodLabel = productName(produkId)
         const details = closingAlokChanges
           .map((c) => `${c.label} ${c.diff > 0 ? `+${fmt(c.diff)}` : `-${fmt(Math.abs(c.diff))}`} ton (dari ${fmt(c.orig)} menjadi ${fmt(c.val)})`)
           .join('; ')
         const extra = closingRevisiNote.trim()
-        const infoText = `Revisi ${activeTab === 'Korporasi' || secLabel.toUpperCase().includes('RITEL') ? 'RKAP' : 'alokasi'} ${secLabel} ${prodLabel} (TMT ${fmtPeriod(periode)}): ${details}${extra ? ` — ${extra}` : '.'}`
+        const infoText = `Revisi ${dataTab === 'Korporasi' || secLabel.toUpperCase().includes('RITEL') ? 'RKAP' : 'alokasi'} ${secLabel} ${prodLabel} (TMT ${fmtPeriod(periode)}): ${details}${extra ? ` — ${extra}` : '.'}`
         await createInfoAI({
           PERIODE: periode,
           KATEGORI: 'Revisi Alokasi',
-          SEKTOR_ID: activeTab === 'Korporasi' ? 'SEC003' : sektorId,
+          SEKTOR_ID: dataTab === 'Korporasi' ? 'SEC003' : effectiveSektorId,
           PRODUK_ID: produkId,
-          WILAYAH_ID: closingAlokChanges.length === 1 && activeTab === 'Penjualan' ? closingAlokChanges[0].key : 'ALL',
+          WILAYAH_ID: closingAlokChanges.length === 1 && dataTab === 'Penjualan' ? closingAlokChanges[0].key : 'ALL',
           INFORMASI: infoText,
         }).catch(() => null)
         setClosingRevisiChecked(false)
@@ -1605,7 +2162,7 @@ export default function ManajemenData({
   }
 
   const closingStats = useMemo(() => {
-    if (activeTab === 'Lini 1') {
+    if (dataTab === 'Lini 1') {
       let filled = 0
       let totalProd = 0
       Object.values(lini1Map).forEach((v) => {
@@ -1622,11 +2179,11 @@ export default function ManajemenData({
         total += num(v)
       }
     })
-    return { filled, total, unit: activeTab === 'Harga Global' ? 'USD akumulasi' : 'ton' }
-  }, [activeTab, valueMap, lini1Map])
+    return { filled, total, unit: dataTab === 'Harga Global' ? 'USD akumulasi' : 'ton' }
+  }, [dataTab, valueMap, lini1Map])
 
   const closingAlokChanges = useMemo(() => {
-    if ((activeTab !== 'Penjualan' && activeTab !== 'Korporasi') || jenisData !== 'ALOKASI') return []
+    if ((dataTab !== 'Penjualan' && dataTab !== 'Korporasi') || jenisData !== 'ALOKASI') return []
     const changes: Array<{ key: string; label: string; orig: number; val: number; diff: number; isHuge: boolean }> = []
     entityRows.forEach((ent) => {
       const rawVal = valueMap[ent.key] ?? ''
@@ -1647,12 +2204,14 @@ export default function ManajemenData({
       }
     })
     return changes
-  }, [activeTab, jenisData, entityRows, valueMap, existingRecordByKey])
+  }, [dataTab, jenisData, entityRows, valueMap, existingRecordByKey])
 
   // Daftar + Edit + Hapus
   const historyRows = useMemo(() => {
     const q = search.trim().toLowerCase()
-    const list: DataRecord[] = activeTab === 'Re-Rayon' ? [] : rowsByTab[activeTab]
+    let list: DataRecord[] = dataTab === 'Re-Rayon' ? [] : rowsByTab[dataTab]
+    if (activeTab === 'Subsidi') list = list.filter((r) => txt(r.SEKTOR_ID) === 'SEC001')
+    else if (activeTab === 'Non Subsidi' && nonSubsidiSubTab === 'Ritel') list = list.filter((r) => txt(r.SEKTOR_ID) === 'SEC002')
     const filtered = q
       ? list.filter((r) =>
           [
@@ -1667,7 +2226,7 @@ export default function ManajemenData({
         )
       : list
     return [...filtered].sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
-  }, [rowsByTab, activeTab, search, sectors, products, regions])
+  }, [rowsByTab, activeTab, nonSubsidiSubTab, dataTab, search, sectors, products, regions])
 
   const totalPages = Math.max(1, Math.ceil(historyRows.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
@@ -1708,7 +2267,7 @@ export default function ManajemenData({
     setError('')
     setSuccess('')
     try {
-      if (activeTab === 'Penjualan') {
+      if (dataTab === 'Penjualan') {
         const newTonase = num(editForm.TONASE)
         await updatePenjualan(id, {
           PERIODE: editForm.PERIODE,
@@ -1733,7 +2292,7 @@ export default function ManajemenData({
             INFORMASI: infoText,
           }).catch(() => null)
         }
-      } else if (activeTab === 'Stok') {
+      } else if (dataTab === 'Stok') {
         await updateStok(id, {
           PERIODE: editForm.PERIODE,
           SEKTOR_ID: editForm.SEKTOR_ID,
@@ -1742,7 +2301,7 @@ export default function ManajemenData({
           JENIS_STOK: (editForm.JENIS_STOK === 'SAFETY' ? 'SAFETY' : 'AKTUAL'),
           TONASE: num(editForm.TONASE),
         })
-      } else if (activeTab === 'Korporasi') {
+      } else if (dataTab === 'Korporasi') {
         const newTonase = num(editForm.TONASE)
         await updateKorporasi(id, {
           PERIODE: editForm.PERIODE,
@@ -1767,7 +2326,7 @@ export default function ManajemenData({
             INFORMASI: infoText,
           }).catch(() => null)
         }
-      } else if (activeTab === 'Distribusi') {
+      } else if (dataTab === 'Distribusi') {
         await updateDistribusi(id, {
           PERIODE: editForm.PERIODE,
           WILAYAH_ID: editForm.WILAYAH_ID,
@@ -1777,7 +2336,7 @@ export default function ManajemenData({
           TRANSPORTASI: editForm.TRANSPORTASI,
           TONASE: num(editForm.TONASE),
         })
-      } else if (activeTab === 'Lini 1') {
+      } else if (dataTab === 'Lini 1') {
         await updateLini1(id, {
           PERIODE: editForm.PERIODE,
           PRODUK_ID: editForm.PRODUK_ID,
@@ -1810,11 +2369,11 @@ export default function ManajemenData({
     setError('')
     setSuccess('')
     try {
-      if (activeTab === 'Penjualan') await deletePenjualan(recordId)
-      else if (activeTab === 'Stok') await deleteStok(recordId)
-      else if (activeTab === 'Korporasi') await deleteKorporasi(recordId)
-      else if (activeTab === 'Distribusi') await deleteDistribusi(recordId)
-      else if (activeTab === 'Lini 1') await deleteLini1(recordId)
+      if (dataTab === 'Penjualan') await deletePenjualan(recordId)
+      else if (dataTab === 'Stok') await deleteStok(recordId)
+      else if (dataTab === 'Korporasi') await deleteKorporasi(recordId)
+      else if (dataTab === 'Distribusi') await deleteDistribusi(recordId)
+      else if (dataTab === 'Lini 1') await deleteLini1(recordId)
       else await deleteHargaGlobal(recordId)
       setSuccess('Data berhasil dihapus.')
       await loadAll()
@@ -2224,9 +2783,31 @@ export default function ManajemenData({
       ) : mode === 'DAFTAR' ? (
         /* MODE DAFTAR (DEFAULT) + EDIT & HAPUS */
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center">
-            <div className="text-sm font-bold text-slate-800">
-              Daftar Data {activeTab} ({historyRows.length.toLocaleString('id-ID')} baris)
+          <div className="flex flex-col justify-between gap-2.5 border-b border-slate-100 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-3 sm:px-5 sm:py-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-sm font-bold text-slate-800">
+                  {activeTab === 'Non Subsidi' ? `Data Non Subsidi` : `Daftar Data ${activeTab}`}{' '}
+                  <span className="font-semibold text-slate-400">({historyRows.length.toLocaleString('id-ID')})</span>
+                </div>
+              </div>
+              {activeTab === 'Non Subsidi' && canPenjualan && canKorporasi && (
+                <SlidingMgmtPill
+                  items={[
+                    { id: 'Ritel' as const, label: 'Ritel' },
+                    { id: 'Korporasi' as const, label: 'Korporasi' },
+                  ]}
+                  activeId={nonSubsidiSubTab}
+                  onSelect={(sub) => {
+                    setNonSubsidiSubTab(sub)
+                    setPage(1)
+                    setEntitySearch('')
+                    setPinnedRegionIds([])
+                  }}
+                  containerClass="grid w-full grid-cols-2 rounded-full border border-slate-200/80 bg-slate-50 p-0.5 sm:inline-flex sm:w-auto"
+                  buttonClass="px-3 py-1.5 text-center text-xs font-semibold sm:py-1 sm:text-[11px]"
+                />
+              )}
             </div>
             <div className="relative w-full sm:w-64">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -2260,18 +2841,18 @@ export default function ManajemenData({
             {visibleHistory.map((r, i) => {
               const id = txt(r.RECORD_ID)
               const primaryTitle =
-                activeTab === 'Harga Global'
+                dataTab === 'Harga Global'
                   ? txt(r.WILAYAH_PASAR) || 'GLOBAL'
-                  : activeTab === 'Korporasi'
+                  : dataTab === 'Korporasi'
                     ? txt(r.PASAR) || 'KORPORASI'
-                    : activeTab === 'Lini 1'
+                    : dataTab === 'Lini 1'
                       ? productName(r.PRODUK_ID)
                       : regionName(r.WILAYAH_ID)
-              const prodLabel = activeTab === 'Harga Global' ? txt(r.PRODUK) : productName(r.PRODUK_ID)
+              const prodLabel = dataTab === 'Harga Global' ? txt(r.PRODUK) : productName(r.PRODUK_ID)
               const mainValue =
-                activeTab === 'Lini 1'
+                dataTab === 'Lini 1'
                   ? `${fmt(num(r.PRODUKSI), 0)}`
-                  : activeTab === 'Harga Global'
+                  : dataTab === 'Harga Global'
                     ? `$${fmt(num(r.HARGA))}`
                     : `${fmt(num(r.TONASE), 0)}`
               return (
@@ -2285,7 +2866,7 @@ export default function ManajemenData({
                         <span className="rounded-full bg-[#25A6D9]/15 px-2 py-0.5 text-[10px] font-bold text-[#204473]">
                           {fmtPeriod(r.PERIODE)}
                         </span>
-                        {activeTab !== 'Lini 1' && (
+                        {dataTab !== 'Lini 1' && (
                           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
                             {prodLabel}
                           </span>
@@ -2293,22 +2874,22 @@ export default function ManajemenData({
                       </div>
                       <div className="mt-1.5 truncate text-sm font-bold text-slate-900">{primaryTitle}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                        {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
+                        {['Penjualan', 'Stok', 'Distribusi'].includes(dataTab) && (
                           <span>{sectorName(r.SEKTOR_ID)}</span>
                         )}
-                        {['Penjualan', 'Korporasi'].includes(activeTab) && (
+                        {['Penjualan', 'Korporasi'].includes(dataTab) && (
                           <>
-                            {activeTab === 'Penjualan' && <span>·</span>}
+                            {dataTab === 'Penjualan' && <span>·</span>}
                             <span className="font-medium text-slate-600">{txt(r.JENIS_DATA)}</span>
                           </>
                         )}
-                        {activeTab === 'Stok' && (
+                        {dataTab === 'Stok' && (
                           <>
                             <span>·</span>
                             <span className="font-medium text-slate-600">{txt(r.JENIS_STOK)}</span>
                           </>
                         )}
-                        {activeTab === 'Distribusi' && (
+                        {dataTab === 'Distribusi' && (
                           <>
                             <span>·</span>
                             <span className="font-medium text-slate-600">
@@ -2325,7 +2906,7 @@ export default function ManajemenData({
                           {mainValue}
                         </div>
                         <div className="text-[10px] font-medium text-slate-400">
-                          {activeTab === 'Harga Global' ? 'USD / ton' : activeTab === 'Lini 1' ? 'Produksi (t)' : 'ton'}
+                          {dataTab === 'Harga Global' ? 'USD / ton' : dataTab === 'Lini 1' ? 'Produksi (t)' : 'ton'}
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -2351,7 +2932,7 @@ export default function ManajemenData({
                     </div>
                   </div>
 
-                  {activeTab === 'Lini 1' && (
+                  {dataTab === 'Lini 1' && (
                     <div className="mt-2.5 grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2.5 text-center">
                       <div className="rounded-xl bg-slate-50 px-2 py-1.5">
                         <div className="text-[10px] text-slate-400">Curah</div>
@@ -2380,16 +2961,16 @@ export default function ManajemenData({
               <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="px-4 py-3">Periode</th>
-                  {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && <th className="px-4 py-3">Sektor</th>}
+                  {['Penjualan', 'Stok', 'Distribusi'].includes(dataTab) && <th className="px-4 py-3">Sektor</th>}
                   <th className="px-4 py-3">Produk</th>
-                  {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && <th className="px-4 py-3">Provinsi</th>}
-                  {activeTab === 'Korporasi' && <th className="px-4 py-3">Pasar</th>}
-                  {activeTab === 'Harga Global' && <th className="px-4 py-3">Wilayah Pasar</th>}
-                  {['Penjualan', 'Korporasi'].includes(activeTab) && <th className="px-4 py-3">Jenis</th>}
-                  {activeTab === 'Stok' && <th className="px-4 py-3">Jenis Stok</th>}
-                  {activeTab === 'Distribusi' && <th className="px-4 py-3">Kemasan / Trans</th>}
+                  {['Penjualan', 'Stok', 'Distribusi'].includes(dataTab) && <th className="px-4 py-3">Provinsi</th>}
+                  {dataTab === 'Korporasi' && <th className="px-4 py-3">Pasar</th>}
+                  {dataTab === 'Harga Global' && <th className="px-4 py-3">Wilayah Pasar</th>}
+                  {['Penjualan', 'Korporasi'].includes(dataTab) && <th className="px-4 py-3">Jenis</th>}
+                  {dataTab === 'Stok' && <th className="px-4 py-3">Jenis Stok</th>}
+                  {dataTab === 'Distribusi' && <th className="px-4 py-3">Kemasan / Trans</th>}
                   <th className="px-4 py-3 text-right">
-                    {activeTab === 'Lini 1' ? 'Produksi' : activeTab === 'Harga Global' ? 'Harga' : 'Tonase'}
+                    {dataTab === 'Lini 1' ? 'Produksi' : dataTab === 'Harga Global' ? 'Harga' : 'Tonase'}
                   </th>
                   <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
@@ -2400,30 +2981,30 @@ export default function ManajemenData({
                   return (
                     <tr key={id || i} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3 font-semibold text-slate-700">{fmtPeriod(r.PERIODE)}</td>
-                      {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
+                      {['Penjualan', 'Stok', 'Distribusi'].includes(dataTab) && (
                         <td className="px-4 py-3">{sectorName(r.SEKTOR_ID)}</td>
                       )}
                       <td className="px-4 py-3 font-medium">
-                        {activeTab === 'Harga Global' ? txt(r.PRODUK) : productName(r.PRODUK_ID)}
+                        {dataTab === 'Harga Global' ? txt(r.PRODUK) : productName(r.PRODUK_ID)}
                       </td>
-                      {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
+                      {['Penjualan', 'Stok', 'Distribusi'].includes(dataTab) && (
                         <td className="px-4 py-3">{regionName(r.WILAYAH_ID)}</td>
                       )}
-                      {activeTab === 'Korporasi' && <td className="px-4 py-3">{txt(r.PASAR)}</td>}
-                      {activeTab === 'Harga Global' && <td className="px-4 py-3">{txt(r.WILAYAH_PASAR)}</td>}
-                      {['Penjualan', 'Korporasi'].includes(activeTab) && (
+                      {dataTab === 'Korporasi' && <td className="px-4 py-3">{txt(r.PASAR)}</td>}
+                      {dataTab === 'Harga Global' && <td className="px-4 py-3">{txt(r.WILAYAH_PASAR)}</td>}
+                      {['Penjualan', 'Korporasi'].includes(dataTab) && (
                         <td className="px-4 py-3">{txt(r.JENIS_DATA)}</td>
                       )}
-                      {activeTab === 'Stok' && <td className="px-4 py-3">{txt(r.JENIS_STOK)}</td>}
-                      {activeTab === 'Distribusi' && (
+                      {dataTab === 'Stok' && <td className="px-4 py-3">{txt(r.JENIS_STOK)}</td>}
+                      {dataTab === 'Distribusi' && (
                         <td className="px-4 py-3">
                           {txt(r.KEMASAN)} · {txt(r.TRANSPORTASI)}
                         </td>
                       )}
                       <td className="px-4 py-3 text-right font-bold tabular-nums">
-                        {activeTab === 'Lini 1'
+                        {dataTab === 'Lini 1'
                           ? fmt(num(r.PRODUKSI))
-                          : activeTab === 'Harga Global'
+                          : dataTab === 'Harga Global'
                             ? `$${fmt(num(r.HARGA))}`
                             : fmt(num(r.TONASE))}
                       </td>
@@ -2494,7 +3075,9 @@ export default function ManajemenData({
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div>
-                <h2 className="text-sm font-bold text-slate-800">Parameter Closing · {activeTab}</h2>
+                <h2 className="text-sm font-bold text-slate-800">
+                  Parameter Closing · {activeTab}
+                </h2>
                 <p className="mt-0.5 truncate text-xs text-slate-400">
                   Atur periode & parameter data closing.
                 </p>
@@ -2579,16 +3162,16 @@ export default function ManajemenData({
 
             <div
               className={`grid grid-cols-2 gap-2.5 sm:gap-3.5 ${
-                activeTab === 'Penjualan' || activeTab === 'Stok'
+                activeTab === 'Non Subsidi' || dataTab === 'Stok'
                   ? 'lg:grid-cols-4'
-                  : activeTab === 'Korporasi'
+                  : dataTab === 'Penjualan'
                     ? 'lg:grid-cols-3'
-                    : activeTab === 'Distribusi'
+                    : dataTab === 'Distribusi'
                       ? 'lg:grid-cols-5'
                       : 'lg:grid-cols-2'
               }`}
             >
-              <div className={['Korporasi', 'Distribusi', 'Lini 1'].includes(activeTab) ? 'col-span-2 sm:col-span-1' : ''}>
+              <div className={activeTab !== 'Non Subsidi' && ['Distribusi', 'Lini 1'].includes(dataTab) ? 'col-span-2 sm:col-span-1' : ''}>
                 <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Periode Closing
                 </label>
@@ -2600,7 +3183,31 @@ export default function ManajemenData({
                 />
               </div>
 
-              {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
+              {activeTab === 'Non Subsidi' && (
+                <div>
+                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Sektor
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={nonSubsidiSubTab}
+                      onChange={(e) => {
+                        setNonSubsidiSubTab(e.target.value as 'Ritel' | 'Korporasi')
+                        setPage(1)
+                        setEntitySearch('')
+                        setPinnedRegionIds([])
+                      }}
+                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
+                    >
+                      {canPenjualan && <option value="Ritel">Ritel</option>}
+                      {canKorporasi && <option value="Korporasi">Korporasi</option>}
+                    </select>
+                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  </div>
+                </div>
+              )}
+
+              {['Stok', 'Distribusi'].includes(dataTab) && (
                 <div>
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Sektor
@@ -2625,7 +3232,7 @@ export default function ManajemenData({
                 </div>
               )}
 
-              {['Penjualan', 'Stok', 'Korporasi', 'Distribusi'].includes(activeTab) && (
+              {['Penjualan', 'Stok', 'Korporasi', 'Distribusi'].includes(dataTab) && (
                 <div>
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Produk
@@ -2650,7 +3257,7 @@ export default function ManajemenData({
                 </div>
               )}
 
-              {['Penjualan', 'Korporasi'].includes(activeTab) && (
+              {['Penjualan', 'Korporasi'].includes(dataTab) && (
                 <div>
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Jenis Data
@@ -2663,9 +3270,9 @@ export default function ManajemenData({
                   >
                     <option value="REALISASI">REALISASI</option>
                     <option value="ALOKASI">
-                      {activeTab === 'Korporasi' || sectorName(sektorId).toUpperCase().includes('RITEL') || sektorId === 'SEC002'
+                      {dataTab === 'Korporasi' || sectorName(effectiveSektorId).toUpperCase().includes('RITEL') || effectiveSektorId === 'SEC002'
                         ? 'RKAP'
-                        : sektorId === 'SEC001' || sectorName(sektorId).toUpperCase().includes('SUBSIDI')
+                        : sektorId === 'SEC001' || sectorName(effectiveSektorId).toUpperCase().includes('SUBSIDI')
                           ? 'ALOKASI'
                           : 'ALOKASI / RKAP'}
                     </option>
@@ -2675,7 +3282,7 @@ export default function ManajemenData({
                 </div>
               )}
 
-              {activeTab === 'Stok' && (
+              {dataTab === 'Stok' && (
                 <div>
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Jenis Stok
@@ -2694,7 +3301,7 @@ export default function ManajemenData({
                 </div>
               )}
 
-              {activeTab === 'Distribusi' && (
+              {dataTab === 'Distribusi' && (
                 <>
                   <div>
                     <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -2731,7 +3338,7 @@ export default function ManajemenData({
                 </>
               )}
 
-              {activeTab === 'Harga Global' && (
+              {dataTab === 'Harga Global' && (
                 <div>
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Produk
@@ -2756,7 +3363,7 @@ export default function ManajemenData({
           </section>
 
           {/* Bar Cari di Database sebelum Tambah Provinsi / Pasar */}
-          {activeTab !== 'Lini 1' && (
+          {dataTab !== 'Lini 1' && (
             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="relative flex-1">
@@ -2765,9 +3372,9 @@ export default function ManajemenData({
                     value={entitySearch}
                     onChange={(e) => setEntitySearch(e.target.value)}
                     placeholder={
-                      activeTab === 'Korporasi'
+                      dataTab === 'Korporasi'
                         ? 'Cari atau tambah pasar baru (contoh: EKSPOR)...'
-                        : activeTab === 'Harga Global'
+                        : dataTab === 'Harga Global'
                           ? 'Cari atau tambah wilayah pasar baru...'
                           : 'Cari provinsi di database sebelum menambah baru...'
                     }
@@ -2826,7 +3433,7 @@ export default function ManajemenData({
                     className="inline-flex items-center gap-1.5 rounded-xl bg-[#204473] px-3.5 py-1.5 font-semibold text-white hover:bg-[#19365c] disabled:opacity-50"
                   >
                     {addingMaster ? <LoaderCircle size={13} className="animate-spin" /> : <Plus size={13} />}
-                    Tambah ke {activeTab === 'Korporasi' || activeTab === 'Harga Global' ? 'Daftar' : 'MASTER_WILAYAH'}
+                    Tambah ke {dataTab === 'Korporasi' || dataTab === 'Harga Global' ? 'Daftar' : 'MASTER_WILAYAH'}
                   </button>
                 </div>
               )}
@@ -2837,7 +3444,7 @@ export default function ManajemenData({
           <form onSubmit={handleSaveClosing} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             {/* TAMPILAN ANDROID (HP): KARTU INPUT RAMAH JEMPOL */}
             <div className="space-y-2.5 p-3 md:hidden">
-              {activeTab === 'Lini 1' ? (
+              {dataTab === 'Lini 1' ? (
                 visibleEntityRows.map((ent) => {
                   const existing = Boolean(existingRecordByKey[ent.key])
                   const rowVals = lini1Map[ent.key] ?? {
@@ -2935,7 +3542,7 @@ export default function ManajemenData({
             </div>
 
             <div className="hidden overflow-x-auto md:block">
-              {activeTab === 'Lini 1' ? (
+              {dataTab === 'Lini 1' ? (
                 <table className="w-full border-collapse text-left text-xs">
                   <thead className="border-b border-slate-200 bg-slate-50/90 text-[10px] uppercase tracking-wider text-slate-500">
                     <tr>
@@ -2997,15 +3604,15 @@ export default function ManajemenData({
                     <tr>
                       <th className="w-14 px-4 py-3.5 text-center">No</th>
                       <th className="px-4 py-3.5">
-                        {activeTab === 'Korporasi'
+                        {dataTab === 'Korporasi'
                           ? 'Pasar'
-                          : activeTab === 'Harga Global'
+                          : dataTab === 'Harga Global'
                             ? 'Wilayah Pasar'
                             : 'Provinsi'}
                       </th>
                       <th className="w-28 px-4 py-3.5">Status</th>
                       <th className="w-56 px-4 py-3.5 text-right">
-                        {activeTab === 'Harga Global' ? 'Harga (USD / ton)' : 'Tonase (ton)'}
+                        {dataTab === 'Harga Global' ? 'Harga (USD / ton)' : 'Tonase (ton)'}
                       </th>
                     </tr>
                   </thead>
@@ -3055,7 +3662,7 @@ export default function ManajemenData({
               )}
             </div>
 
-            {(activeTab === 'Penjualan' || activeTab === 'Korporasi') && jenisData === 'ALOKASI' && (
+            {(dataTab === 'Penjualan' || dataTab === 'Korporasi') && jenisData === 'ALOKASI' && (
               <div className="space-y-2 border-t border-slate-200 bg-slate-50/60 px-5 py-3.5">
                 {closingAlokChanges.some((c) => c.isHuge) && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
@@ -3151,7 +3758,7 @@ export default function ManajemenData({
                 />
               </div>
 
-              {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
+              {['Penjualan', 'Stok', 'Distribusi'].includes(dataTab) && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Sektor</label>
                   <select
@@ -3168,7 +3775,7 @@ export default function ManajemenData({
                 </div>
               )}
 
-              {activeTab !== 'Harga Global' ? (
+              {dataTab !== 'Harga Global' ? (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Produk</label>
                   <select
@@ -3197,7 +3804,7 @@ export default function ManajemenData({
                 </div>
               )}
 
-              {['Penjualan', 'Stok', 'Distribusi'].includes(activeTab) && (
+              {['Penjualan', 'Stok', 'Distribusi'].includes(dataTab) && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Provinsi</label>
                   <select
@@ -3214,7 +3821,7 @@ export default function ManajemenData({
                 </div>
               )}
 
-              {activeTab === 'Korporasi' && (
+              {dataTab === 'Korporasi' && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Pasar</label>
                   <input
@@ -3226,7 +3833,7 @@ export default function ManajemenData({
                 </div>
               )}
 
-              {activeTab === 'Harga Global' && (
+              {dataTab === 'Harga Global' && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Wilayah Pasar</label>
                   <input
@@ -3238,7 +3845,7 @@ export default function ManajemenData({
                 </div>
               )}
 
-              {['Penjualan', 'Korporasi'].includes(activeTab) && (
+              {['Penjualan', 'Korporasi'].includes(dataTab) && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Jenis Data</label>
                   <select
@@ -3248,7 +3855,7 @@ export default function ManajemenData({
                   >
                     <option value="REALISASI">REALISASI</option>
                     <option value="ALOKASI">
-                      {activeTab === 'Korporasi' || sectorName(editForm.SEKTOR_ID).toUpperCase().includes('RITEL') || editForm.SEKTOR_ID === 'SEC002'
+                      {dataTab === 'Korporasi' || sectorName(editForm.SEKTOR_ID).toUpperCase().includes('RITEL') || editForm.SEKTOR_ID === 'SEC002'
                         ? 'RKAP'
                         : 'ALOKASI'}
                     </option>
@@ -3256,7 +3863,7 @@ export default function ManajemenData({
                 </div>
               )}
 
-              {activeTab === 'Stok' && (
+              {dataTab === 'Stok' && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Jenis Stok</label>
                   <select
@@ -3270,7 +3877,7 @@ export default function ManajemenData({
                 </div>
               )}
 
-              {activeTab === 'Distribusi' && (
+              {dataTab === 'Distribusi' && (
                 <>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-600">Kemasan</label>
@@ -3297,7 +3904,7 @@ export default function ManajemenData({
                 </>
               )}
 
-              {activeTab === 'Lini 1' ? (
+              {dataTab === 'Lini 1' ? (
                 <>
                   {(['PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI'] as const).map((fKey) => (
                     <div key={fKey}>
@@ -3316,18 +3923,18 @@ export default function ManajemenData({
               ) : (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    {activeTab === 'Harga Global' ? 'Harga (USD)' : 'Tonase'}
+                    {dataTab === 'Harga Global' ? 'Harga (USD)' : 'Tonase'}
                   </label>
                   <input
                     type="number"
                     step="any"
                     min="0"
                     required
-                    value={activeTab === 'Harga Global' ? editForm.HARGA ?? '' : editForm.TONASE ?? ''}
+                    value={dataTab === 'Harga Global' ? editForm.HARGA ?? '' : editForm.TONASE ?? ''}
                     onChange={(e) =>
                       setEditForm((f) => ({
                         ...f,
-                        [activeTab === 'Harga Global' ? 'HARGA' : 'TONASE']: e.target.value,
+                        [dataTab === 'Harga Global' ? 'HARGA' : 'TONASE']: e.target.value,
                       }))
                     }
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold tabular-nums outline-none focus:border-[#25A6D9] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
@@ -3336,7 +3943,7 @@ export default function ManajemenData({
               )}
             </div>
 
-            {(activeTab === 'Penjualan' || activeTab === 'Korporasi') && editForm.JENIS_DATA === 'ALOKASI' && (() => {
+            {(dataTab === 'Penjualan' || dataTab === 'Korporasi') && editForm.JENIS_DATA === 'ALOKASI' && (() => {
               const parsedEdit = num(editForm.TONASE)
               const diff = parsedEdit - editOriginalTonase
               const isHuge = diff !== 0 && editOriginalTonase > 0 && Math.abs(diff) / editOriginalTonase > 0.5

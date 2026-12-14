@@ -2345,8 +2345,8 @@ async function loadDashboardData() {
             border-color: rgba(255, 255, 255, 0.10) !important;
           }
           [data-theme="dark"] .appbisa-chat-footer {
-            background-color: #1b1b1b !important;
-            border-color: rgba(255, 255, 255, 0.08) !important;
+            background-color: transparent !important;
+            border-color: transparent !important;
           }
           [data-theme="dark"] .appbisa-chat-input-pill {
             background-color: #2a2a2a !important;
@@ -4244,7 +4244,7 @@ async function loadDashboardData() {
                   const el = e.currentTarget
                   setAiDrawerShowScrollDown(el.scrollHeight - el.scrollTop - el.clientHeight > 72)
                 }}
-                className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4 sm:p-5"
+                className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 pt-4 pb-20 sm:px-5 sm:pt-5 sm:pb-24"
               >
                 {aiDrawerMessages.length === 0 ? (
                   <div className="flex min-h-full flex-col justify-end pb-1 pt-8">
@@ -4529,23 +4529,22 @@ async function loadDashboardData() {
                   type="button"
                   onClick={() => aiDrawerScrollRef.current?.scrollTo({ top: aiDrawerScrollRef.current.scrollHeight, behavior: 'smooth' })}
                   aria-label="Gulir ke bawah"
-                  className="absolute bottom-3 left-1/2 z-10 inline-flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-[#204473] shadow-md backdrop-blur-xs transition hover:bg-slate-50 active:scale-95"
+                  className="absolute bottom-[70px] left-1/2 z-20 inline-flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-[#204473] shadow-md backdrop-blur-xs transition hover:bg-slate-50 active:scale-95"
                 >
                   <ArrowDown size={15} />
                 </button>
               )}
-              </div>
 
-              <div className="appbisa-chat-footer shrink-0 border-t border-slate-100 bg-white p-3">
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-3 pb-3 pt-2">
                 {aiDrawerVoiceError && (
-                  <p className="mb-1.5 px-1 text-[11px] font-medium text-rose-600">{aiDrawerVoiceError}</p>
+                  <p className="pointer-events-auto mb-1.5 px-2 text-[11px] font-medium text-rose-600">{aiDrawerVoiceError}</p>
                 )}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault()
                     handleAskDrawerAi(aiDrawerInput)
                   }}
-                  className="appbisa-chat-input-pill flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50/70 py-1.5 pl-4 pr-1.5 transition focus-within:border-[#25A6D9] focus-within:bg-white"
+                  className="appbisa-chat-input-pill pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 py-1.5 pl-4 pr-1.5 shadow-md backdrop-blur-md transition focus-within:border-[#25A6D9] focus-within:shadow-lg"
                 >
                   <input
                     value={aiDrawerInput}
@@ -4581,6 +4580,7 @@ async function loadDashboardData() {
                     </button>
                   )}
                 </form>
+              </div>
               </div>
             </div>
           </div>,
