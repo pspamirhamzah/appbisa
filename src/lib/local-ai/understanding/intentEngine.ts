@@ -79,10 +79,13 @@ export function classifyIntent(
     ]) ||
       (hasCompletenessWord && hasDataEntryContext))
 
-  const isFollowUpCue = lang.hasAny([
-    'kalau', 'bagaimana', 'gimana', 'stoknya', 'kuotanya', 'realisasinya',
-    'distribusinya', 'sarannya', 'harganya', 'itu', 'tersebut',
-  ])
+  const isFollowUpCue =
+    lang.hasAny([
+      'kalau', 'bagaimana', 'gimana', 'stoknya', 'kuotanya', 'realisasinya',
+      'distribusinya', 'sarannya', 'harganya', 'itu', 'tersebut',
+      'tertingginya', 'terendahnya', 'terbesarnya', 'terkecilnya', 'terbanyaknya',
+    ]) ||
+    (isRanking && /\b(tertinggi|terendah|terbesar|terkecil|terbanyak)\s*nya\b/.test(lang.raw.toLowerCase()))
 
   const mentionedMonthCount = MONTH_KEYWORDS.filter((m) =>
     m.keys.some((k) => ` ${norm} `.includes(` ${k} `)),
