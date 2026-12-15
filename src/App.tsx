@@ -303,7 +303,7 @@ function SlidingPill({
 
   const itemsKey = items.map((i) => i.id).join('|')
 
-  const updateIndicator = () => {
+  const updateIndicator = useCallback(() => {
     const activeBtn = btnRefs.current[activeId]
     if (!activeBtn) return
     setIndicator((prev) =>
@@ -311,11 +311,11 @@ function SlidingPill({
         ? prev
         : { left: activeBtn.offsetLeft, width: activeBtn.offsetWidth, ready: true },
     )
-  }
+  }, [activeId])
 
   useLayoutEffect(() => {
     updateIndicator()
-  }, [activeId, itemsKey])
+  }, [updateIndicator, itemsKey])
 
   useEffect(() => {
     const el = containerRef.current
@@ -323,7 +323,7 @@ function SlidingPill({
     const ro = new ResizeObserver(() => updateIndicator())
     ro.observe(el)
     return () => ro.disconnect()
-  }, [activeId, itemsKey])
+  }, [updateIndicator, itemsKey])
 
   return (
     <div ref={containerRef} className={`relative ${containerClass}`}>
@@ -965,8 +965,13 @@ function App() {
   const [dataLoading, setDataLoading] = useState(false)
   const [dataError, setDataError] = useState('')
   const loadDashboardSeqRef = useRef(0)
+  const sectorRef = useRef(sector)
 
-async function loadDashboardData() {
+  useEffect(() => {
+    sectorRef.current = sector
+  }, [sector])
+
+  const loadDashboardData = useCallback(async () => {
     const requestSeq = ++loadDashboardSeqRef.current
     setDataLoading(true)
     setDataError('')
@@ -1027,10 +1032,9 @@ async function loadDashboardData() {
       setInfoAiData(infoAi)
       setRegionTransitions(regionTransitionsResponse.success ? regionTransitionsResponse.data ?? [] : [])
 
-      if (sectors.length > 0 && !sectors.some((s) => getText(s.SEKTOR_ID) === sector)) {
+      if (sectors.length > 0 && !sectors.some((s) => getText(s.SEKTOR_ID) === sectorRef.current)) {
         setSector(getText(sectors[0].SEKTOR_ID))
       }
-
 
     } catch (error) {
       if (requestSeq !== loadDashboardSeqRef.current) return
@@ -1041,7 +1045,7 @@ async function loadDashboardData() {
         setDataLoading(false)
       }
     }
-  }
+  }, [])
 
   function resetClientSessionState() {
     loadDashboardSeqRef.current += 1
@@ -1202,7 +1206,7 @@ async function loadDashboardData() {
     if (!user) return
     void Promise.resolve().then(() => loadDashboardData())
     void Promise.resolve().then(() => loadUnreadDiscussions())
-  }, [user])
+  }, [user, loadDashboardData])
 
   async function handleChangeOwnPassword(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -1644,7 +1648,7 @@ async function loadDashboardData() {
     }
   }, [productData, productSectorData, sector])
 
-  function calculateCategoryKPI(category: 'ALL' | 'UREA' | 'NPK' | 'AMONIA'): CategoryKPI {
+  const calculateCategoryKPI = useCallback((category: 'ALL' | 'UREA' | 'NPK' | 'AMONIA'): CategoryKPI => {
     const productIds = categoryProductIds[category]
     const available = productIds.length > 0
     const matchesMarket = (row: DataRecord) =>
@@ -1699,13 +1703,16 @@ async function loadDashboardData() {
       previousRealization,
       monthlySeries,
     }
-  }
+  }, [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
 
-  const kpiTotalPenjualan = useMemo(() => calculateCategoryKPI('ALL'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
-  const kpiUrea = useMemo(() => calculateCategoryKPI('UREA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
-  const kpiNpk = useMemo(() => calculateCategoryKPI('NPK'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
-  const kpiAmonia = useMemo(() => calculateCategoryKPI('AMONIA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
-  const productName = (id: string) => getText(productData.find((i) => getText(i.PRODUK_ID) === id)?.NAMA_PRODUK) || id
+  const kpiTotalPenjualan = useMemo(() => calculateCategoryKPI('ALL'), [calculateCategoryKPI])
+  const kpiUrea = useMemo(() => calculateCategoryKPI('UREA'), [calculateCategoryKPI])
+  const kpiNpk = useMemo(() => calculateCategoryKPI('NPK'), [calculateCategoryKPI])
+  const kpiAmonia = useMemo(() => calculateCategoryKPI('AMONIA'), [calculateCategoryKPI])
+  const productName = useCallback(
+    (id: string) => getText(productData.find((i) => getText(i.PRODUK_ID) === id)?.NAMA_PRODUK) || id,
+    [productData],
+  )
 
   const activeProvinceName = useMemo(() => {
     if (activeProvince === 'NASIONAL') return 'NASIONAL'
@@ -1892,7 +1899,7 @@ async function loadDashboardData() {
         },
       ],
     }
-  }, [scopedSalesBySector, productData])
+  }, [scopedSalesBySector, productName])
 
   // Snapshot Ringkasan Lintas Modul untuk Dashboard (Stok, Distribusi, Lini 1, Harga Global)
   const operationalSnapshots = useMemo(() => {
@@ -2036,7 +2043,7 @@ async function loadDashboardData() {
         avgVsPeakPct: korpAvgVsPeakPct,
       },
     }
-  }, [stockData, distribusiData, lini1Data, hargaGlobalData, scopedSales, activeYear, sector, activeProduct, productData])
+  }, [stockData, distribusiData, lini1Data, hargaGlobalData, scopedSales, activeYear, sector, activeProduct, productName])
 
   const sectorChips = useMemo(
     () =>

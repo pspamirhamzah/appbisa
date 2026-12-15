@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   AlertCircle, CheckCircle2, ChevronLeft, ChevronRight,
   LoaderCircle, Pencil, Plus, RefreshCw, Search, Trash2, X,
@@ -93,10 +93,10 @@ export default function ManajemenStok() {
     void Promise.resolve().then(() => loadData())
   }, [])
 
-  const sectors = masters.MASTER_SEKTOR ?? []
-  const products = masters.MASTER_PRODUK ?? []
-  const regions = masters.MASTER_WILAYAH ?? []
-  const relations = masters.MASTER_PRODUK_SEKTOR ?? []
+  const sectors = useMemo(() => masters.MASTER_SEKTOR ?? [], [masters])
+  const products = useMemo(() => masters.MASTER_PRODUK ?? [], [masters])
+  const regions = useMemo(() => masters.MASTER_WILAYAH ?? [], [masters])
+  const relations = useMemo(() => masters.MASTER_PRODUK_SEKTOR ?? [], [masters])
 
   const activeSectors = sectors.filter(isRowActive)
   const activeProducts = products.filter(isRowActive)
@@ -109,12 +109,21 @@ export default function ManajemenStok() {
     )
   })
 
-  const sectorName = (id: unknown) =>
-    valueOf(sectors.find((i) => valueOf(i.SEKTOR_ID) === valueOf(id))?.NAMA_SEKTOR) || valueOf(id) || '—'
-  const productName = (id: unknown) =>
-    valueOf(products.find((i) => valueOf(i.PRODUK_ID) === valueOf(id))?.NAMA_PRODUK) || valueOf(id) || '—'
-  const regionName = (id: unknown) =>
-    valueOf(regions.find((i) => valueOf(i.WILAYAH_ID) === valueOf(id))?.NAMA_WILAYAH) || valueOf(id) || '—'
+  const sectorName = useCallback(
+    (id: unknown) =>
+      valueOf(sectors.find((i) => valueOf(i.SEKTOR_ID) === valueOf(id))?.NAMA_SEKTOR) || valueOf(id) || '—',
+    [sectors],
+  )
+  const productName = useCallback(
+    (id: unknown) =>
+      valueOf(products.find((i) => valueOf(i.PRODUK_ID) === valueOf(id))?.NAMA_PRODUK) || valueOf(id) || '—',
+    [products],
+  )
+  const regionName = useCallback(
+    (id: unknown) =>
+      valueOf(regions.find((i) => valueOf(i.WILAYAH_ID) === valueOf(id))?.NAMA_WILAYAH) || valueOf(id) || '—',
+    [regions],
+  )
 
   const filteredRows = useMemo(() => {
     const keyword = search.trim().toLowerCase()
@@ -138,7 +147,7 @@ export default function ManajemenStok() {
         (!filterRegion || valueOf(row.WILAYAH_ID) === filterRegion)
       )
     })
-  }, [rows, search, filterPeriod, filterSector, filterProduct, filterRegion, masters])
+  }, [rows, search, filterPeriod, filterSector, filterProduct, filterRegion, sectorName, productName, regionName])
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)

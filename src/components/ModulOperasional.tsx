@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { type MouseEvent as ReactMouseEvent, type SyntheticEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type MouseEvent as ReactMouseEvent, type SyntheticEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import * as XLSX from 'xlsx'
 import {
@@ -107,6 +107,12 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', '
 const MONTHS_UPPER = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES']
 
 const txt = (v: unknown) => String(v ?? '').trim()
+const mapMultiId = (id: unknown, finder: (singleId: string) => string, fallback: string) => {
+    const raw = txt(id)
+    if (!raw) return fallback
+    if (!raw.includes(',')) return finder(raw) || raw
+    return raw.split(',').map((s) => s.trim()).filter(Boolean).map((s) => finder(s) || s).join(', ') || fallback
+}
 const toTitleCase = (s: string) =>
     s
         .toLowerCase()
@@ -568,7 +574,7 @@ function SlidingTabPill<T extends string>({
     })
     const itemsKey = items.map(([k]) => k).join('|')
 
-    const updateIndicator = () => {
+    const updateIndicator = useCallback(() => {
         const activeBtn = btnRefs.current[activeId]
         if (!activeBtn) return
         setIndicator((prev) =>
@@ -576,11 +582,11 @@ function SlidingTabPill<T extends string>({
                 ? prev
                 : { left: activeBtn.offsetLeft, width: activeBtn.offsetWidth, ready: true },
         )
-    }
+    }, [activeId])
 
     useLayoutEffect(() => {
         updateIndicator()
-    }, [activeId, itemsKey])
+    }, [updateIndicator, itemsKey])
 
     useEffect(() => {
         const el = containerRef.current
@@ -588,7 +594,7 @@ function SlidingTabPill<T extends string>({
         const ro = new ResizeObserver(() => updateIndicator())
         ro.observe(el)
         return () => ro.disconnect()
-    }, [activeId, itemsKey])
+    }, [updateIndicator, itemsKey])
 
     return (
         <div
@@ -875,18 +881,21 @@ export default function ModulOperasional({
     }
 
 
-    const mapMultiId = (id: unknown, finder: (singleId: string) => string, fallback: string) => {
-        const raw = txt(id)
-        if (!raw) return fallback
-        if (!raw.includes(',')) return finder(raw) || raw
-        return raw.split(',').map((s) => s.trim()).filter(Boolean).map((s) => finder(s) || s).join(', ') || fallback
-    }
-    const sectorName = (id: unknown) =>
-        mapMultiId(id, (s) => txt(sectors.find((i) => txt(i.SEKTOR_ID) === s)?.NAMA_SEKTOR), '—')
-    const productName = (id: unknown) =>
-        mapMultiId(id, (s) => txt(products.find((i) => txt(i.PRODUK_ID) === s)?.NAMA_PRODUK), '—')
-    const regionName = (id: unknown) =>
-        mapMultiId(id, (s) => txt(regions.find((i) => txt(i.WILAYAH_ID) === s)?.NAMA_WILAYAH), '—')
+    const sectorName = useCallback(
+        (id: unknown) =>
+            mapMultiId(id, (s) => txt(sectors.find((i) => txt(i.SEKTOR_ID) === s)?.NAMA_SEKTOR), '—'),
+        [sectors],
+    )
+    const productName = useCallback(
+        (id: unknown) =>
+            mapMultiId(id, (s) => txt(products.find((i) => txt(i.PRODUK_ID) === s)?.NAMA_PRODUK), '—'),
+        [products],
+    )
+    const regionName = useCallback(
+        (id: unknown) =>
+            mapMultiId(id, (s) => txt(regions.find((i) => txt(i.WILAYAH_ID) === s)?.NAMA_WILAYAH), '—'),
+        [regions],
+    )
 
     const sectorChips = useMemo(() => {
         if (sectors.length > 0) {
@@ -943,7 +952,7 @@ export default function ModulOperasional({
         if (!activeSector) return true
         const secName = sectorName(activeSector).toUpperCase()
         return secName.includes('SUBSIDI') || activeSector === 'SEC001'
-    }, [activeSector, sectors])
+    }, [activeSector, sectorName])
     const targetLabel = isSubsidiSector ? 'Alokasi' : 'RKAP'
 
     const rowsBySector = useMemo(() => {
@@ -1087,7 +1096,7 @@ export default function ModulOperasional({
                 .toLowerCase()
             return combined.includes(q)
         })
-    }, [rowsByProduct, search, sectors, products, regions])
+    }, [rowsByProduct, search, sectorName, productName, regionName])
 
     // =====================================================
     // MATRIKS BULANAN PENJUALAN (PROVINSI x JAN..DES + TOTAL)
@@ -1202,7 +1211,7 @@ export default function ModulOperasional({
         const grandPct = grandAlokasi > 0 ? (grandRealisasi / grandAlokasi) * 100 : 0
 
         return { rows, totalsRealisasi, totalsAlokasi, grandRealisasi, grandAlokasi, grandPct }
-    }, [modul, filtered, regions, matrixSortKey, matrixSortDir, salesTab])
+    }, [modul, filtered, regionName, matrixSortKey, matrixSortDir, salesTab])
 
     // =====================================================
     // MATRIKS BULANAN STOK (PROVINSI x JAN..DES + AKHIR)
@@ -1345,7 +1354,7 @@ export default function ModulOperasional({
             maxAktual,
             maxAktualIdx,
         }
-    }, [modul, filtered, regions, matrixSortKey, matrixSortDir, stockTab])
+    }, [modul, filtered, regionName, matrixSortKey, matrixSortDir, stockTab])
 
     const isKorporasiPenjualan =
         modul === 'Penjualan' &&
@@ -1735,7 +1744,7 @@ export default function ModulOperasional({
             grandInbag,
             grandCurah,
         }
-    }, [modul, filtered, regions, matrixSortKey, matrixSortDir, distTab])
+    }, [modul, filtered, regionName, matrixSortKey, matrixSortDir, distTab])
 
     const activeDistScope =
         distTrendScope !== 'NASIONAL' && distMatrix.rows.some((r) => r.label === distTrendScope)
@@ -2824,7 +2833,7 @@ export default function ModulOperasional({
         }
 
         return { alokasi, realisasi, gap, pct, growthRealisasi, growthAlokasi, growthGap, growthPct, ytdSub }
-    }, [modul, filtered, rawRows, activeYear, activeSector, activeProduct, search, sectors, products, regions, isKorporasiPenjualan, activeSalesScope])
+    }, [modul, filtered, rawRows, activeYear, activeSector, activeProduct, search, sectorName, productName, regionName, isKorporasiPenjualan, activeSalesScope])
 
     const periodSubLabel = activeYear || 'Semua Tahun'
 

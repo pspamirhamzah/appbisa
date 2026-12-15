@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import type React from 'react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react'
 import * as XLSX from 'xlsx'
 import {
   AlertCircle,
@@ -173,7 +173,7 @@ function SlidingMgmtPill<T extends string>({
   })
   const itemsKey = items.map((i) => i.id).join('|')
 
-  const updateIndicator = () => {
+  const updateIndicator = useCallback(() => {
     const activeBtn = btnRefs.current[activeId]
     if (!activeBtn) return
     setIndicator((prev) =>
@@ -181,11 +181,11 @@ function SlidingMgmtPill<T extends string>({
         ? prev
         : { left: activeBtn.offsetLeft, width: activeBtn.offsetWidth, ready: true },
     )
-  }
+  }, [activeId])
 
   useLayoutEffect(() => {
     updateIndicator()
-  }, [activeId, itemsKey])
+  }, [updateIndicator, itemsKey])
 
   useEffect(() => {
     const el = containerRef.current
@@ -193,7 +193,7 @@ function SlidingMgmtPill<T extends string>({
     const ro = new ResizeObserver(() => updateIndicator())
     ro.observe(el)
     return () => ro.disconnect()
-  }, [activeId, itemsKey])
+  }, [updateIndicator, itemsKey])
 
   return (
     <div ref={containerRef} className={`relative ${containerClass}`}>
@@ -268,7 +268,7 @@ export default function ManajemenData({
 
   const [rrLoading, setRrLoading] = useState(false)
 
-  async function loadRegionTransitions() {
+  const loadRegionTransitions = useCallback(async () => {
     if (!canManageReRayon) return
     setRrLoading(true)
     try {
@@ -277,11 +277,11 @@ export default function ManajemenData({
     } finally {
       setRrLoading(false)
     }
-  }
+  }, [canManageReRayon])
 
   useEffect(() => {
     void Promise.resolve().then(() => loadRegionTransitions())
-  }, [canManageReRayon])
+  }, [loadRegionTransitions])
 
   function toggleRegionPick(
     regionName: string,
@@ -445,6 +445,13 @@ export default function ManajemenData({
           : 'SEC003'
         : sektorId
   const [produkId, setProdukId] = useState('PRD001')
+  const sektorIdRef = useRef(sektorId)
+  const produkIdRef = useRef(produkId)
+
+  useEffect(() => {
+    sektorIdRef.current = sektorId
+    produkIdRef.current = produkId
+  }, [sektorId, produkId])
   const [jenisData, setJenisData] = useState<'REALISASI' | 'ALOKASI'>('REALISASI')
   const [jenisStok, setJenisStok] = useState('AKTUAL')
   const [kemasan, setKemasan] = useState('INBAG')
@@ -495,7 +502,7 @@ export default function ManajemenData({
     setClosingRevisiNote('')
   }
 
-  async function loadAll() {
+  const loadAll = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
@@ -527,10 +534,10 @@ export default function ManajemenData({
         'Harga Global': hRes.data ?? [],
       })
 
-      if (sec.length > 0 && !sec.some((i) => txt(i.SEKTOR_ID) === sektorId)) {
+      if (sec.length > 0 && !sec.some((i) => txt(i.SEKTOR_ID) === sektorIdRef.current)) {
         setSektorId(txt(sec[0].SEKTOR_ID))
       }
-      if (prd.length > 0 && !prd.some((i) => txt(i.PRODUK_ID) === produkId)) {
+      if (prd.length > 0 && !prd.some((i) => txt(i.PRODUK_ID) === produkIdRef.current)) {
         setProdukId(txt(prd[0].PRODUK_ID))
       }
     } catch (err) {
@@ -538,18 +545,27 @@ export default function ManajemenData({
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     void Promise.resolve().then(() => loadAll())
-  }, [])
+  }, [loadAll])
 
-  const sectorName = (id: unknown) =>
-    txt(sectors.find((i) => txt(i.SEKTOR_ID) === txt(id))?.NAMA_SEKTOR) || txt(id) || '—'
-  const productName = (id: unknown) =>
-    txt(products.find((i) => txt(i.PRODUK_ID) === txt(id))?.NAMA_PRODUK) || txt(id) || '—'
-  const regionName = (id: unknown) =>
-    txt(regions.find((i) => txt(i.WILAYAH_ID) === txt(id))?.NAMA_WILAYAH) || txt(id) || '—'
+  const sectorName = useCallback(
+    (id: unknown) =>
+      txt(sectors.find((i) => txt(i.SEKTOR_ID) === txt(id))?.NAMA_SEKTOR) || txt(id) || '—',
+    [sectors],
+  )
+  const productName = useCallback(
+    (id: unknown) =>
+      txt(products.find((i) => txt(i.PRODUK_ID) === txt(id))?.NAMA_PRODUK) || txt(id) || '—',
+    [products],
+  )
+  const regionName = useCallback(
+    (id: unknown) =>
+      txt(regions.find((i) => txt(i.WILAYAH_ID) === txt(id))?.NAMA_WILAYAH) || txt(id) || '—',
+    [regions],
+  )
 
   // Filter bertingkat Produk berdasarkan Sektor (untuk Penjualan, Stok, Distribusi, Korporasi)
   const closingProducts = useMemo(() => {
@@ -2241,7 +2257,7 @@ export default function ManajemenData({
         )
       : list
     return [...filtered].sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
-  }, [rowsByTab, activeTab, nonSubsidiSubTab, dataTab, search, sectors, products, regions])
+  }, [rowsByTab, activeTab, nonSubsidiSubTab, dataTab, search, sectorName, productName, regionName])
 
   const totalPages = Math.max(1, Math.ceil(historyRows.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)

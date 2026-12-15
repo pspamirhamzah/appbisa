@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   AlertCircle, CheckCircle2, ChevronLeft, ChevronRight,
   LoaderCircle, Pencil, Plus, RefreshCw, Search, Trash2, X,
@@ -138,7 +138,7 @@ export default function ManajemenTambahan({ jenis }: { jenis: keyof typeof confi
   const [page, setPage] = useState(1)
   const [previousJenis, setPreviousJenis] = useState(jenis)
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
@@ -152,7 +152,7 @@ export default function ManajemenTambahan({ jenis }: { jenis: keyof typeof confi
     } finally {
       setLoading(false)
     }
-  }
+  }, [config])
 
   if (previousJenis !== jenis) {
     setPreviousJenis(jenis)
@@ -163,7 +163,7 @@ export default function ManajemenTambahan({ jenis }: { jenis: keyof typeof confi
 
   useEffect(() => {
     void Promise.resolve().then(() => loadData())
-  }, [jenis])
+  }, [loadData])
 
   function displayCell(row: DataRecord, key: string): string {
     const val = valueOf(row[key])
