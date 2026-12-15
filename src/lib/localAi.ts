@@ -8,6 +8,7 @@ import {
   analyzeSalesTrendAndCauses,
   buildClarificationFollowUps,
   finalizeReply,
+  ymOf as periodYmOf,
   type LocalAiReply,
   type LocalAiMessage,
   type LocalAiAuditEntry,
@@ -91,6 +92,55 @@ function previousCalendarYm(p: unknown): string {
 }
 
 
+function canonHargaProduct(p: unknown): string {
+  const n = normalizeAiText(txt(p))
+  if (n === 'ammonia') return 'amonia'
+  return n
+}
+
+
+function isSeaMarket(market: unknown): boolean {
+  const m = normalizeAiText(txt(market))
+  return m === 'sea' || m === 'fob sea' || (/\bsea\b/.test(m) && !m.includes('black'))
+}
+
+
+function hargaMarketPriority(market: unknown): number {
+  if (isSeaMarket(market)) return 0
+  const m = normalizeAiText(txt(market))
+  if (m.includes('black sea')) return 1
+  if (m.includes('mid east') || m.includes('middle east')) return 2
+  if (m.includes('china') || m.includes('tiongkok')) return 3
+  return 4
+}
+
+
+function compareHargaRowsDesc(a: DataRecord, b: DataRecord): number {
+  const ymA = periodYmOf(a.PERIODE) || txt(a.PERIODE)
+  const ymB = periodYmOf(b.PERIODE) || txt(b.PERIODE)
+  const periodCmp = ymB.localeCompare(ymA)
+  if (periodCmp !== 0) return periodCmp
+  const mktCmp = hargaMarketPriority(a.WILAYAH_PASAR) - hargaMarketPriority(b.WILAYAH_PASAR)
+  if (mktCmp !== 0) return mktCmp
+  const pA = canonHargaProduct(a.PRODUK)
+  const pB = canonHargaProduct(b.PRODUK)
+  const prodRank = (p: string) => (p === 'urea' ? 0 : p === 'amonia' ? 1 : 2)
+  const rankCmp = prodRank(pA) - prodRank(pB)
+  if (rankCmp !== 0) return rankCmp
+  const prodCmp = pA.localeCompare(pB)
+  if (prodCmp !== 0) return prodCmp
+  return normalizeAiText(txt(a.WILAYAH_PASAR)).localeCompare(normalizeAiText(txt(b.WILAYAH_PASAR)))
+}
+
+
+function pickPreferredHargaRow(rows: DataRecord[]): DataRecord | undefined {
+  if (rows.length === 0) return undefined
+  const seaRows = rows.filter((r) => isSeaMarket(r.WILAYAH_PASAR))
+  const pool = seaRows.length > 0 ? seaRows : rows
+  return [...pool].sort(compareHargaRowsDesc)[0]
+}
+
+
 function findPreviousMonthRow(
   rows: DataRecord[],
   latest: DataRecord | undefined,
@@ -98,12 +148,12 @@ function findPreviousMonthRow(
   if (!latest) return undefined
   const prevYm = previousCalendarYm(latest.PERIODE)
   if (!prevYm) return undefined
-  const product = normalizeAiText(txt(latest.PRODUK))
+  const product = canonHargaProduct(latest.PRODUK)
   const market = normalizeAiText(txt(latest.WILAYAH_PASAR))
   return rows.find(
     (r) =>
-      txt(r.PERIODE).slice(0, 7) === prevYm &&
-      normalizeAiText(txt(r.PRODUK)) === product &&
+      (periodYmOf(r.PERIODE) || txt(r.PERIODE).slice(0, 7)) === prevYm &&
+      canonHargaProduct(r.PRODUK) === product &&
       normalizeAiText(txt(r.WILAYAH_PASAR)) === market,
   )
 }
@@ -1079,8 +1129,9 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     }
 
 
-    const hRows = [...hargaGlobalData].sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
-    const hLatest = hRows.find(matchExecPeriod)
+    const hRows = [...hargaGlobalData].sort(compareHargaRowsDesc)
+    const hMatched = hRows.filter(matchExecPeriod)
+    const hLatest = pickPreferredHargaRow(hMatched)
     const hPrev = findPreviousMonthRow(hRows, hLatest)
     const hDelta =
       hLatest && hPrev && num(hLatest.HARGA) > 0 && num(hPrev.HARGA) > 0
@@ -1367,10 +1418,10 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       }
 
       if (isHarga) {
-        const prodFilterSet = new Set(matchedProducts.map((p) => normalizeAiText(p.name)))
+        const prodFilterSet = new Set(matchedProducts.map((p) => canonHargaProduct(p.name)))
         const matchHargaBase = (r: DataRecord) =>
           num(r.HARGA) > 0 &&
-          (prodFilterSet.size === 0 || prodFilterSet.has(normalizeAiText(txt(r.PRODUK))))
+          (prodFilterSet.size === 0 || prodFilterSet.has(canonHargaProduct(txt(r.PRODUK))))
         const lblA = hasMonthPair ? `${MONTHS[compareMonthTokens[0]]} ${mAYear}` : yA
         const lblB = hasMonthPair ? `${MONTHS[compareMonthTokens[1]]} ${mBYear}` : yB
         const rowsA = hargaGlobalData.filter(
@@ -1387,10 +1438,10 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
               ? yearOf(r.PERIODE) === mBYear && monthOf(r.PERIODE) === compareMonthTokens[1]
               : yearOf(r.PERIODE) === yB && matchesMonth(r.PERIODE)),
         )
-        const mapKey = (r: DataRecord) => `${normalizeAiText(txt(r.PRODUK))}|${normalizeAiText(txt(r.WILAYAH_PASAR))}`
+        const mapKey = (r: DataRecord) => `${canonHargaProduct(txt(r.PRODUK))}|${normalizeAiText(txt(r.WILAYAH_PASAR))}`
         const latestPerKey = (rows: DataRecord[]) => {
           const m = new Map<string, DataRecord>()
-          for (const r of [...rows].sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))) {
+          for (const r of [...rows].sort(compareHargaRowsDesc)) {
             const k = mapKey(r)
             if (!m.has(k)) m.set(k, r)
           }
@@ -2021,11 +2072,9 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     // Cross-check Harga Global terbaru vs bulan kalender tepat sebelumnya
     const hargaRowsAdv = hargaGlobalData
       .filter((r) => period.matchesPeriod(r.PERIODE))
-      .sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
-    const hargaRowsAllAdv = [...hargaGlobalData].sort((a, b) =>
-      txt(b.PERIODE).localeCompare(txt(a.PERIODE)),
-    )
-    const latestHarga = hargaRowsAdv[0]
+      .sort(compareHargaRowsDesc)
+    const hargaRowsAllAdv = [...hargaGlobalData].sort(compareHargaRowsDesc)
+    const latestHarga = pickPreferredHargaRow(hargaRowsAdv)
     const prevHarga = findPreviousMonthRow(hargaRowsAllAdv, latestHarga)
     const hargaDeltaPct =
       latestHarga && prevHarga && num(latestHarga.HARGA) > 0 && num(prevHarga.HARGA) > 0
@@ -3342,7 +3391,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
 
   if (isHarga) {
-    const requestedProducts = new Set(matchedProducts.map((p) => normalizeAiText(p.name)))
+    const requestedProducts = new Set(matchedProducts.map((p) => canonHargaProduct(p.name)))
     const qHargaNorm = lang.normalized || qCreatorNorm
     const genericHargaTokens = new Set([
       'global', 'terbaru', 'update', 'data', 'berapa', 'cek', 'untuk', 'di', 'dari', 'per',
@@ -3372,32 +3421,57 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           .filter(Boolean),
       ),
     ].sort((a, b) => b.length - a.length)
+    const marketAliases: Array<{ pattern: string; match: (mkt: string) => boolean }> = [
+      { pattern: 'middle east', match: (m) => m.includes('mid east') || m.includes('middle east') },
+      { pattern: 'mid east', match: (m) => m.includes('mid east') || m.includes('middle east') },
+      { pattern: 'black sea', match: (m) => m.includes('black sea') },
+      { pattern: 'fob sea', match: (m) => isSeaMarket(m) },
+      { pattern: 'sea', match: (m) => isSeaMarket(m) },
+      { pattern: 'tiongkok', match: (m) => m.includes('china') },
+      { pattern: 'china', match: (m) => m.includes('china') },
+    ]
     const matchedMarkets = new Set<string>()
+    let remainingMarketQuery = paddedQuery
     for (const mkt of knownMarkets) {
-      if (paddedQuery.includes(` ${mkt} `)) {
+      if (remainingMarketQuery.includes(` ${mkt} `)) {
         matchedMarkets.add(mkt)
+        remainingMarketQuery = remainingMarketQuery.replace(` ${mkt} `, ' ')
+      }
+    }
+    if (matchedMarkets.size === 0) {
+      for (const al of marketAliases) {
+        if (remainingMarketQuery.includes(` ${al.pattern} `)) {
+          const hits = knownMarkets.filter(al.match)
+          if (hits.length > 0) {
+            for (const h of hits) matchedMarkets.add(h)
+            remainingMarketQuery = remainingMarketQuery.replace(` ${al.pattern} `, ' ')
+          }
+        }
       }
     }
     if (matchedMarkets.size === 0) {
       for (const mkt of knownMarkets) {
         const mktWords = mkt.split(' ').filter((w) => w.length >= 4 && !genericHargaTokens.has(w))
-        if (mktWords.some((w) => paddedQuery.includes(` ${w} `))) {
+        if (mktWords.some((w) => remainingMarketQuery.includes(` ${w} `))) {
           matchedMarkets.add(mkt)
         }
       }
     }
-    const marketTokens = new Set(
-      knownMarkets.flatMap((m) => m.split(' ')).filter(Boolean),
-    )
+    const marketTokens = new Set([
+      ...knownMarkets.flatMap((m) => m.split(' ')).filter(Boolean),
+      'middle', 'east', 'mid', 'black', 'sea', 'china', 'tiongkok',
+    ])
     const knownHargaProductNames = [
       ...new Set([
-        ...products.map((p) => normalizeAiText(txt(p.NAMA_PRODUK))),
-        ...matchedProducts.map((p) => normalizeAiText(p.name)),
+        ...products.map((p) => canonHargaProduct(txt(p.NAMA_PRODUK))),
+        ...matchedProducts.map((p) => canonHargaProduct(p.name)),
+        ...hargaGlobalData.map((r) => canonHargaProduct(txt(r.PRODUK))),
       ]),
     ]
       .filter((name) => Boolean(name) && !genericHargaTokens.has(name))
       .sort((a, b) => b.length - a.length)
-    const phraseMatches = knownHargaProductNames.filter((name) => paddedQuery.includes(` ${name} `))
+    const canonicalHargaQuery = ` ${qHargaNorm.replace(/\bammonia\b/g, 'amonia')} `
+    const phraseMatches = knownHargaProductNames.filter((name) => canonicalHargaQuery.includes(` ${name} `))
     const multiWordPhraseMatches = phraseMatches.filter((name) => name.includes(' '))
     const explicitProductNames = new Set(
       multiWordPhraseMatches.length > 0 ? multiWordPhraseMatches : phraseMatches,
@@ -3414,12 +3488,13 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           !/^\d+$/.test(token) &&
           !genericHargaTokens.has(token) &&
           !marketTokens.has(token) &&
-          !matchedExplicitProdTokens.has(token),
+          !matchedExplicitProdTokens.has(canonHargaProduct(token)),
       )
     if (explicitProductNames.size === 0 && hargaCandidateTokens.length > 0) {
       for (const cand of hargaCandidateTokens) {
+        const candCanon = canonHargaProduct(cand)
         const fuzzyMatch = knownHargaProductNames.find(
-          (name) => !name.includes(' ') && cand.length >= 5 && editDistanceAtMostOne(name, cand),
+          (name) => !name.includes(' ') && candCanon.length >= 5 && editDistanceAtMostOne(name, candCanon),
         )
         if (fuzzyMatch) {
           explicitProductNames.add(fuzzyMatch)
@@ -3440,36 +3515,49 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       .filter(
         (r) =>
           num(r.HARGA) > 0 &&
-          (!hasRequestedProduct || filteringProductNames.has(normalizeAiText(txt(r.PRODUK)))) &&
+          (!hasRequestedProduct || filteringProductNames.has(canonHargaProduct(txt(r.PRODUK)))) &&
           (matchedMarkets.size === 0 || matchedMarkets.has(normalizeAiText(txt(r.WILAYAH_PASAR)))),
       )
-      .sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
+      .sort(compareHargaRowsDesc)
     const rows = eligibleRows.filter((r) => period.matchesPeriod(r.PERIODE))
-    const latest = rows[0]
-    const prevYm = previousCalendarYm(latest?.PERIODE)
+    const latest =
+      matchedMarkets.size === 0 ? pickPreferredHargaRow(rows) : rows[0]
+    const prev = findPreviousMonthRow(eligibleRows, latest)
     const latestMarket = latest ? txt(latest.WILAYAH_PASAR) : ''
-    const latestMarketNorm = normalizeAiText(latestMarket)
-    const prev = prevYm
-      ? eligibleRows.find(
-          (r) =>
-            txt(r.PERIODE).slice(0, 7) === prevYm &&
-            normalizeAiText(txt(r.WILAYAH_PASAR)) === latestMarketNorm &&
-            normalizeAiText(txt(r.PRODUK)) === normalizeAiText(txt(latest?.PRODUK)),
-        )
-      : undefined
     const deltaPct =
       latest && prev && num(latest.HARGA) > 0 && num(prev.HARGA) > 0
         ? ((num(latest.HARGA) - num(prev.HARGA)) / num(prev.HARGA)) * 100
         : null
     const latestProductName = latest ? txt(latest.PRODUK) : ''
     const latestProductLabel = latestProductName ? toTitle(latestProductName) : 'Produk'
+    // Ringkas 1 baris terbaru per pasangan (PRODUK, WILAYAH_PASAR), urutan SEA -> Black Sea -> Mid East -> China -> lainnya.
+    const latestPerProdMarket: DataRecord[] = []
+    const seenProdMarket = new Set<string>()
+    const orderedBulletCandidates = [...rows].sort((a, b) => {
+      const mktCmp = hargaMarketPriority(a.WILAYAH_PASAR) - hargaMarketPriority(b.WILAYAH_PASAR)
+      if (mktCmp !== 0) return mktCmp
+      return compareHargaRowsDesc(a, b)
+    })
+    for (const r of orderedBulletCandidates) {
+      const k = `${canonHargaProduct(r.PRODUK)}|${normalizeAiText(txt(r.WILAYAH_PASAR))}`
+      if (seenProdMarket.has(k)) continue
+      seenProdMarket.add(k)
+      latestPerProdMarket.push(r)
+    }
     return withCtx({
       headline: latest
         ? `Data Harga Global ${latestProductLabel} terbaru (${fmtPeriod(latest.PERIODE)}) untuk ${latestMarket || 'Pasar Global'}: USD ${fmt(num(latest.HARGA))}/ton${deltaPct !== null ? ` (${deltaPct >= 0 ? '+' : ''}${fmtPct(deltaPct)} MoM)` : ''}.`
         : `Belum ada data Harga Global untuk tahun ${qYear}.`,
-      bullets: rows.slice(0, 4).map((r) =>
-        `**${toTitle(txt(r.PRODUK) || 'Produk')} · ${fmtPeriod(r.PERIODE)} · ${txt(r.WILAYAH_PASAR) || 'Global'}:** USD ${fmt(num(r.HARGA))}/ton`,
-      ),
+      bullets: latestPerProdMarket.slice(0, 8).map((r) => {
+        const rPrev = findPreviousMonthRow(eligibleRows, r)
+        const rMom =
+          isSeaMarket(r.WILAYAH_PASAR) && rPrev && num(rPrev.HARGA) > 0
+            ? ((num(r.HARGA) - num(rPrev.HARGA)) / num(rPrev.HARGA)) * 100
+            : null
+        const momSuffix = rMom !== null ? ` (${rMom >= 0 ? '+' : ''}${fmtPct(rMom)} MoM)` : ''
+        const roleTag = matchedMarkets.size === 0 && isSeaMarket(r.WILAYAH_PASAR) ? ' · Acuan Utama' : ''
+        return `**${toTitle(txt(r.PRODUK) || 'Produk')} · ${fmtPeriod(r.PERIODE)} · ${txt(r.WILAYAH_PASAR) || 'Global'}${roleTag}:** USD ${fmt(num(r.HARGA))}/ton${momSuffix}`
+      }),
       notes: scoredNotes,
       sources: [`Harga Global ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
       followUps: ['Saran agar realisasi tercapai', 'Berapa alokasi subsidi Sumatera Barat?'],

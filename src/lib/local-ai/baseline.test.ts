@@ -1035,5 +1035,83 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     assert((npkRitel.notes?.length ?? 0) === 0, `Catatan khusus Urea tidak boleh muncul di kueri NPK, got: ${JSON.stringify(npkRitel.notes)}`)
   })
 
+  test('Harga Global SEA acuan utama (Urea & Ammonia), pasar sekunder tambahan, eksplisit, MoM ketat, & acak baris', () => {
+    const shuffledRows = [
+      // Sengaja diacak: bulan lama & Black Sea/Mid East/China ditaruh sebelum SEA terbaru
+      { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'SEA', HARGA: 320 },
+      { PERIODE: '2026-02', PRODUK: 'UREA', WILAYAH_PASAR: 'BLACK SEA', HARGA: 300 },
+      { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'BLACK SEA', HARGA: 250 },
+      { PERIODE: '2026-02', PRODUK: 'UREA', WILAYAH_PASAR: 'MID EAST', HARGA: 335 },
+      { PERIODE: '2026-02', PRODUK: 'UREA', WILAYAH_PASAR: 'CHINA', HARGA: 330 },
+      { PERIODE: '2026-02', PRODUK: 'UREA', WILAYAH_PASAR: 'SEA', HARGA: 352 },
+      { PERIODE: '2026-01', PRODUK: 'AMONIA', WILAYAH_PASAR: 'BLACK SEA', HARGA: 400 },
+      { PERIODE: '2026-02', PRODUK: 'AMONIA', WILAYAH_PASAR: 'BLACK SEA', HARGA: 440 },
+      { PERIODE: '2026-02', PRODUK: 'AMONIA', WILAYAH_PASAR: 'SEA', HARGA: 480 },
+      { PERIODE: '2026-02', PRODUK: 'AMONIA', WILAYAH_PASAR: 'MID EAST', HARGA: 460 },
+      { PERIODE: '2026-02', PRODUK: 'AMONIA', WILAYAH_PASAR: 'CHINA', HARGA: 455 },
+    ]
+    const seaCtx = {
+      ...ctx,
+      hargaGlobalData: shuffledRows,
+    }
+
+    // 1. Pertanyaan umum Urea -> acuan utama SEA + MoM SEA (+10,0% dari 320->352), bukan Black Sea (+20,0%)
+    const genUrea = answerLocalAi('Harga global Urea 2026', seaCtx)
+    assert(genUrea.headline.includes('SEA') && genUrea.headline.includes('USD 352/ton') && genUrea.headline.includes('Feb 2026'), `Urea umum harus memakai SEA Feb 2026, got: ${genUrea.headline}`)
+    assert(genUrea.headline.includes('+10,0% MoM'), `MoM Urea harus dari SEA (+10,0%), bukan Black Sea, got: ${genUrea.headline}`)
+    assert(genUrea.bullets?.[0]?.includes('SEA'), `Bullet pertama harus SEA, got: ${genUrea.bullets?.[0]}`)
+    assert(genUrea.bullets?.some((b) => b.includes('BLACK SEA') && b.includes('300')), 'Black Sea tampil sebagai informasi tambahan')
+    assert(genUrea.bullets?.some((b) => b.includes('MID EAST') && b.includes('335')), 'Mid East tampil sebagai informasi tambahan')
+    assert(genUrea.bullets?.some((b) => b.includes('CHINA') && b.includes('330')), 'China tampil sebagai informasi tambahan')
+
+    // 2. Pertanyaan umum tanpa produk -> SEA Feb 2026 menjadi acuan utama di headline, Executive, dan Advice
+    const genAll = answerLocalAi('Update harga global terbaru 2026', seaCtx)
+    assert(genAll.headline.includes('SEA') && genAll.headline.includes('Feb 2026'), `Pertanyaan umum harus mengacu SEA terbaru, got: ${genAll.headline}`)
+    const execSea = answerLocalAi('Ringkasan eksekutif 2026', seaCtx)
+    const execHargaBullet = execSea.bullets?.find((b) => b.includes('Harga Global')) || ''
+    assert(execHargaBullet.includes('SEA') && execHargaBullet.includes('+10,0% MoM'), `Executive harus memakai SEA & MoM SEA, got: ${execHargaBullet}`)
+    const advSea = answerLocalAi('Saran agar realisasi tercapai 2026', seaCtx)
+    const advHargaBullet = advSea.bullets?.find((b) => b.includes('Tren Harga Global')) || ''
+    assert(advHargaBullet.includes('SEA') && advHargaBullet.includes('+10,0%'), `Advice harus memakai SEA & MoM SEA, got: ${advHargaBullet}`)
+
+    // 3. Ammonia tanpa MoM SEA tidak boleh mengambil MoM Black Sea (+10,0% 400->440)
+    const genAmmonia = answerLocalAi('Harga global Ammonia 2026', seaCtx)
+    assert(genAmmonia.headline.includes('SEA') && genAmmonia.headline.includes('USD 480/ton'), `Ammonia umum harus memakai SEA, got: ${genAmmonia.headline}`)
+    assert(!genAmmonia.headline.includes('MoM'), `Ammonia tanpa bulan lalu SEA tidak boleh mengambil MoM Black Sea, got: ${genAmmonia.headline}`)
+    assert(genAmmonia.bullets?.[0]?.includes('SEA'), `Bullet pertama Ammonia harus SEA, got: ${genAmmonia.bullets?.[0]}`)
+
+    // 4. Ammonia dengan MoM SEA tersedia -> hitung MoM SEA dengan benar
+    const ammoniaWithSeaPrev = {
+      ...seaCtx,
+      hargaGlobalData: [
+        ...shuffledRows,
+        { PERIODE: '2026-01', PRODUK: 'AMONIA', WILAYAH_PASAR: 'SEA', HARGA: 400 },
+      ],
+    }
+    const genAmmoniaMom = answerLocalAi('Harga global Ammonia 2026', ammoniaWithSeaPrev)
+    assert(genAmmoniaMom.headline.includes('SEA') && genAmmoniaMom.headline.includes('+20,0% MoM'), `Ammonia dengan MoM SEA harus +20,0%, got: ${genAmmoniaMom.headline}`)
+
+    // 5. Pasar eksplisit (Black Sea, Mid East, China, SEA) -> fokus ke pasar yang diminta saja
+    const blackSeaExp = answerLocalAi('Harga global Urea Black Sea 2026', seaCtx)
+    assert(blackSeaExp.headline.includes('BLACK SEA') && blackSeaExp.headline.includes('USD 300/ton') && blackSeaExp.headline.includes('+20,0% MoM'), `Black Sea eksplisit harus pakai Black Sea + MoM Black Sea, got: ${blackSeaExp.headline}`)
+    assert(blackSeaExp.bullets?.every((b) => b.includes('BLACK SEA')), `Black Sea eksplisit tidak boleh mencampur pasar lain, got: ${blackSeaExp.bullets?.join(' | ')}`)
+
+    const midEastExp = answerLocalAi('Harga global Urea Middle East 2026', seaCtx)
+    assert(midEastExp.headline.includes('MID EAST') && midEastExp.headline.includes('USD 335/ton'), `Middle East eksplisit harus cocok MID EAST, got: ${midEastExp.headline}`)
+    assert(midEastExp.bullets?.every((b) => b.includes('MID EAST')), `Mid East eksplisit hanya tampilkan Mid East, got: ${midEastExp.bullets?.join(' | ')}`)
+
+    const chinaExp = answerLocalAi('Harga global Ammonia China 2026', seaCtx)
+    assert(chinaExp.headline.includes('CHINA') && chinaExp.headline.includes('USD 455/ton'), `China eksplisit harus pakai CHINA, got: ${chinaExp.headline}`)
+    assert(chinaExp.bullets?.every((b) => b.includes('CHINA')), `China eksplisit hanya tampilkan China, got: ${chinaExp.bullets?.join(' | ')}`)
+
+    // 6. Urutan dataset yang dibalik/diacak total tetap menghasilkan periode terbaru & nilai SEA yang identik
+    const reversedCtx = {
+      ...ctx,
+      hargaGlobalData: [...shuffledRows].reverse(),
+    }
+    const revUrea = answerLocalAi('Harga global Urea 2026', reversedCtx)
+    assert(revUrea.headline === genUrea.headline, `Urutan dataset acak/terbalik harus menghasilkan headline identik: ${revUrea.headline} vs ${genUrea.headline}`)
+  })
+
   return { passed: results.length, results }
 }
