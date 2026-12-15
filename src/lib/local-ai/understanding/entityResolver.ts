@@ -76,7 +76,7 @@ export function resolveEntities(
     const exactMatch = normForProd.includes(` ${pLow} `)
     const prodTokens = normForProd.trim().split(' ').filter(Boolean)
     const singleWordTokenMatch =
-      !pLow.includes(' ') && prodTokens.some((tk) => tk === pLow || (tk.length >= 4 && editDistanceAtMostOne(tk, pLow)))
+      !pLow.includes(' ') && prodTokens.some((tk) => tk === pLow || (tk.length >= 5 && editDistanceAtMostOne(tk, pLow)))
 
     if ((exactMatch || singleWordTokenMatch) && !matchedProducts.some((m) => m.id === pId)) {
       matchedProducts.push({ id: pId, name: pName })

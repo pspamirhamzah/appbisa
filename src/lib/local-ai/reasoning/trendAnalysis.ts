@@ -38,6 +38,7 @@ export interface TrendAndSectorDiagnostics {
   yoyDeltaTon: number | null
   yoyDeltaPct: number | null
   yoyPrevYear: string
+  activeMonths: number[]
   laggingSectors: Array<{ name: string; alok: number; real: number; pct: number }>
   orderedSectors: SectorTrendItem[]
   worstSectorName: string | null
@@ -52,6 +53,8 @@ export function analyzeSalesTrendAndCauses(
   sourceSales: DataRecord[],
   opts: {
     qYear: string
+    months?: number[] | null
+    ymRange?: { startYm: string; endYm: string } | null
     matchedRegionIds: Set<string>
     matchedProductIds: Set<string>
     matchedSectorId?: string
@@ -59,7 +62,17 @@ export function analyzeSalesTrendAndCauses(
     sectorName: (id: unknown) => string
   },
 ): TrendAndSectorDiagnostics {
-  const { qYear, matchedRegionIds, matchedProductIds, matchedSectorId, isKorporasi, sectorName } = opts
+  const { qYear, months, ymRange, matchedRegionIds, matchedProductIds, matchedSectorId, isKorporasi, sectorName } = opts
+
+  const matchesCurrentPeriod = (periode: unknown): boolean => {
+    if (ymRange) {
+      const ym = ymOf(periode)
+      return Boolean(ym && ym >= ymRange.startYm && ym <= ymRange.endYm)
+    }
+    if (qYear && yearOf(periode) !== qYear) return false
+    if (months && months.length > 0 && !months.includes(monthOf(periode))) return false
+    return true
+  }
 
   const matchesEntity = (r: DataRecord) => {
     const wid = txt(r.WILAYAH_ID)
@@ -78,8 +91,7 @@ export function analyzeSalesTrendAndCauses(
 
   for (const r of sourceSales) {
     if (!matchesEntity(r)) continue
-    const y = yearOf(r.PERIODE)
-    if (qYear && y !== qYear) continue
+    if (!matchesCurrentPeriod(r.PERIODE)) continue
     const j = txt(r.JENIS_DATA).toUpperCase()
     const v = num(r.TONASE)
     const ym = ymOf(r.PERIODE)
@@ -202,6 +214,7 @@ export function analyzeSalesTrendAndCauses(
     yoyDeltaTon,
     yoyDeltaPct,
     yoyPrevYear: prevYear,
+    activeMonths: [...activeMonths].sort((a, b) => a - b),
     laggingSectors,
     orderedSectors,
     worstSectorName,

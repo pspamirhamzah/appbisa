@@ -85,7 +85,7 @@ export function buildQueryPlan(rawQuestion: string, ctx: LocalAiContext, nowDate
     lini1Data,
     hargaGlobalData,
   ].some((rows) => getYearSet(rows).has(currentCalendarYear))
-  const defaultYear = hasCurrentYearData ? currentCalendarYear : activeYear
+  const defaultYear = activeYear || (hasCurrentYearData ? currentCalendarYear : '')
 
   const period = parsePeriod(lang, defaultYear, nowDate)
   const entities = resolveEntities(lang, { regions, products, sectors })
@@ -102,6 +102,51 @@ export function buildQueryPlan(rawQuestion: string, ctx: LocalAiContext, nowDate
   )
 
   const intent = classifyIntent(lang, entities, period)
+
+  // Bawa metrik topik sebelumnya untuk follow-up singkat berentitas seperti "Kalau Lampung?" setelah cek stok/distribusi/harga.
+  const hasExplicitMetric =
+    intent.isStock ||
+    intent.isDist ||
+    intent.isLini1 ||
+    intent.isHarga ||
+    intent.isSalesOrQuota ||
+    intent.isCompare ||
+    intent.isAudit ||
+    intent.isExecutive ||
+    intent.isRanking ||
+    intent.isCausal ||
+    intent.isAdvice
+  const hasEntityOrPeriod =
+    entities.regions.length > 0 ||
+    entities.products.length > 0 ||
+    Boolean(entities.sector) ||
+    period.yearsMentioned.length > 0 ||
+    period.months !== null
+  if (
+    lastContext?.lastIntent &&
+    !hasExplicitMetric &&
+    hasEntityOrPeriod &&
+    (intent.isFollowUpCue || lang.contentTokens.length <= 3)
+  ) {
+    if (lastContext.lastIntent === 'stock') {
+      intent.isStock = true
+      intent.primary = 'stock'
+    } else if (lastContext.lastIntent === 'distribution') {
+      intent.isDist = true
+      intent.primary = 'distribution'
+    } else if (lastContext.lastIntent === 'lini1') {
+      intent.isLini1 = true
+      intent.primary = 'lini1'
+    } else if (lastContext.lastIntent === 'harga') {
+      intent.isHarga = true
+      intent.primary = 'harga'
+    } else if (lastContext.lastIntent === 'stock_sales') {
+      intent.isStock = true
+      intent.isSalesOrQuota = true
+      intent.primary = 'stock_sales'
+    }
+  }
+  resolvedContext.lastIntent = intent.primary
 
   let comparisonPlan: ComparisonPlan | null = null
   if (intent.isCompare) {

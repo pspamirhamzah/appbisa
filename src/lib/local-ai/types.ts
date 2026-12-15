@@ -5,6 +5,7 @@ export interface LocalAiLastContext {
   productId?: string
   sectorId?: string
   year?: string
+  lastIntent?: PrimaryIntent
 }
 
 export interface LocalAiDebugInfo {

@@ -1,13 +1,25 @@
 import { DOMAIN_VOCABULARY } from '../constants'
 import type { TypoCorrection } from '../types'
 
+// Kata umum Indonesia yang tidak boleh dikoreksi menjadi istilah domain (mis. bukan->bulan, sini->lini, lalu->kalau)
+export const NON_TYPO_COMMON_WORDS = new Set([
+  'bukan', 'untuk', 'dalam', 'bulan', 'tahun', 'kalau', 'tidak', 'belum',
+  'sudah', 'karena', 'antara', 'semua', 'setiap', 'lainnya', 'punya', 'serta',
+  'harus', 'boleh', 'dapat', 'mampu', 'lebih', 'kurang', 'tinggi', 'rendah',
+  'besar', 'kecil', 'cepat', 'lambat', 'hasil', 'masuk', 'keluar', 'pakai',
+  'ambil', 'lihat', 'tanya', 'jawab', 'bantu', 'mohon', 'terima', 'kasih',
+  'selamat', 'pagi', 'siang', 'malam', 'hanya', 'masih', 'sedang', 'telah',
+  'perlu', 'wajib', 'sini', 'kini', 'situ', 'area', 'beli', 'kali', 'lalu',
+  'rata', 'cara', 'data', 'info', 'saat', 'hari', 'minggu',
+])
+
 /**
  * Mengecek apakah dua kata memiliki jarak edit (Levenshtein + transposisi berdekatan) <= 1.
- * Kata dengan panjang < 4 harus cocok persis untuk menghindari false positive.
+ * Kata dengan panjang < 5 harus cocok persis untuk menghindari false positive pada kata umum 4 huruf.
  */
 export function editDistanceAtMostOne(a: string, b: string): boolean {
   if (a === b) return true
-  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 4) return false
+  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false
 
   let i = 0
   let j = 0
@@ -51,7 +63,7 @@ export function correctDomainTypos(
   const corrections: TypoCorrection[] = []
 
   const correctedTokens = tokens.map((tk) => {
-    if (tk.length < 4 || /^\d+$/.test(tk) || vocabSet.has(tk)) return tk
+    if (tk.length < 5 || /^\d+$/.test(tk) || vocabSet.has(tk) || NON_TYPO_COMMON_WORDS.has(tk)) return tk
     const match = vocab.find((target) => editDistanceAtMostOne(tk, target))
     if (match && match !== tk) {
       corrections.push({ from: tk, to: match })

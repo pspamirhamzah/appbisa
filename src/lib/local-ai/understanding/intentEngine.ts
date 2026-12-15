@@ -1,3 +1,4 @@
+import { MONTH_KEYWORDS } from '../constants'
 import type { IntentClassification, ParsedPeriod, PrimaryIntent, ResolvedEntities, TokenizationResult } from '../types'
 
 /**
@@ -44,7 +45,7 @@ export function classifyIntent(
   ])
 
   const isCompare =
-    lang.hasAny(['bandingkan', 'banding', 'perbandingan', 'komparasi', 'dibanding', 'versus', 'selisih', 'perbedaan', 'yoy']) ||
+    lang.hasAny(['bandingkan', 'banding', 'perbandingan', 'komparasi', 'dibanding', 'versus', 'selisih', 'perbedaan', 'bedanya', 'yoy']) ||
     /\bvs\b/.test(norm)
 
   const isExecutive =
@@ -83,29 +84,40 @@ export function classifyIntent(
     'distribusinya', 'sarannya', 'harganya', 'itu', 'tersebut',
   ])
 
+  const mentionedMonthCount = MONTH_KEYWORDS.filter((m) =>
+    m.keys.some((k) => ` ${norm} `.includes(` ${k} `)),
+  ).length
+  const hasComparePeriodTarget =
+    period.yearsMentioned.length >= 1 ||
+    entities.regions.length >= 2 ||
+    mentionedMonthCount >= 2 ||
+    lang.hasAny(['tahun lalu', 'tahun kemarin', 'thn lalu', 'yoy'])
+
   let primary: PrimaryIntent = 'fallback'
   if (isAudit) {
     primary = 'audit'
   } else if (isExecutive) {
     primary = 'executive'
-  } else if (isCompare && (period.yearsMentioned.length >= 1 || entities.regions.length >= 2)) {
+  } else if (isCompare && hasComparePeriodTarget) {
     primary = 'compare'
   } else if (isCausal && (!isStock && !isDist && !isLini1 && !isHarga || isSalesOrQuota)) {
     primary = 'cause'
   } else if (isAdvice && (!isStock && !isDist && !isLini1 && !isHarga || isSalesOrQuota)) {
     primary = 'advice'
+  } else if (isLini1) {
+    primary = 'lini1'
   } else if (isStock && isSalesOrQuota) {
     primary = 'stock_sales'
   } else if (isStock) {
     primary = 'stock'
   } else if (isDist) {
     primary = 'distribution'
-  } else if (isLini1) {
-    primary = 'lini1'
   } else if (isHarga) {
     primary = 'harga'
   } else if (isSalesOrQuota || isRanking || entities.primaryRegion || entities.primaryProduct || entities.sector) {
     primary = 'sales'
+  } else if (period.months !== null || period.yearsMentioned.length > 0 || period.ymRange !== null) {
+    primary = 'period_summary'
   }
 
   return {

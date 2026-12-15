@@ -1,6 +1,6 @@
 import { FILLER_WORDS, STOPWORDS } from '../constants'
 import type { TokenizationResult } from '../types'
-import { correctDomainTypos, editDistanceAtMostOne } from './fuzzyMatch'
+import { correctDomainTypos, editDistanceAtMostOne, NON_TYPO_COMMON_WORDS } from './fuzzyMatch'
 import { normalizeInformalText } from './normalize'
 import { expandSynonyms } from './synonyms'
 
@@ -49,7 +49,9 @@ export function tokenizeQuery(rawQuestion: string, extraVocabulary: string[] = [
         return ` ${correctedText} `.includes(` ${k} `) || ` ${canonicalText} `.includes(` ${k} `)
       }
       return (
-        canonicalTokens.some((tk) => tk === k || editDistanceAtMostOne(tk, k)) ||
+        canonicalTokens.some(
+          (tk) => tk === k || (!NON_TYPO_COMMON_WORDS.has(tk) && editDistanceAtMostOne(tk, k)),
+        ) ||
         ` ${canonicalText} `.includes(` ${k} `)
       )
     })

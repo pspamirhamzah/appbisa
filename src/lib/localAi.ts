@@ -276,6 +276,10 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   const qMonths = period.months
   const matchesMonth = period.matchesMonthOnly
   const monthLabel = period.monthLabel
+  const periodDisplayLabel = period.ymRange
+    ? period.monthLabel
+    : `${monthLabel ? monthLabel + ' ' : ''}${qYear}`.trim()
+  const isKorporasiRow = (r: DataRecord) => !txt(r.WILAYAH_ID) && Boolean(txt(r.PASAR))
 
 
   const matchedRegions = entities.regions
@@ -285,11 +289,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   const matchedSector = entities.sector
   const matchedRegionIds = new Set(matchedRegions.map((mr) => mr.id))
   const matchedProductIds = new Set(matchedProducts.map((mp) => mp.id))
+  const preservedLastCtx = ctx.lastContext ?? (qYear ? { year: qYear } : undefined)
   const withCtx = (reply: LocalAiReply, matchedRows: number, validRows?: number): LocalAiReply =>
     finalizeReply(
       {
         ...reply,
-        resolvedContext: resolvedCtx,
+        resolvedContext: reply.resolvedContext ?? resolvedCtx,
         debug: {
           intent: intent.primary,
           isRanking: intent.isRanking,
@@ -331,6 +336,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       ],
       sources: ['Tentang APP Bisa V2'],
       followUps: ['Ringkasan penjualan tahun ini', 'Cek wilayah stok kritis', 'Tren harga global tahun ini'],
+      resolvedContext: preservedLastCtx,
     }, 0)
   }
 
@@ -358,6 +364,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       ],
       sources: ['Aturan Penyaluran Pupuk Bersubsidi'],
       followUps: ['Ringkasan eksekutif', 'Cek stok di bawah safety', 'Produk subsidi apa saja di Jambi?'],
+      resolvedContext: preservedLastCtx,
     }, 0)
   }
 
@@ -386,12 +393,16 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       ],
       sources: ['Arsitektur Keamanan APP Bisa V2'],
       followUps: ['Kamu bisa apa aja?', 'Apa bedanya Alokasi dan RKAP?', 'Ringkasan eksekutif'],
+      resolvedContext: preservedLastCtx,
     }, 0)
   }
 
 
   // Domain Knowledge Handler: Kamus Istilah & Aturan Bisnis (Poin 1)
+  const isDataComparisonQuestion =
+    matchedRegions.length > 0 || yearsMentioned.length >= 2 || Boolean(matchedProduct)
   const asksDefinition =
+    !isDataComparisonQuestion &&
     /\b(apa itu|apa arti|artinya|maksudnya|maksud dari|pengertian|definisi|bedanya|perbedaan|beda antara|apa beda)\b/.test(
       qCreatorNorm,
     )
@@ -407,6 +418,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Kamus Istilah APP Bisa V2'],
         followUps: ['Ringkasan eksekutif', 'Apa itu Safety Stok?', 'Apa itu Growth YoY dan YTD?'],
+        resolvedContext: preservedLastCtx,
       }, 0)
     }
     if (/\b(safety|safety stok|stok safety|stok minimum)\b/.test(qCreatorNorm)) {
@@ -420,6 +432,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Kamus Istilah APP Bisa V2'],
         followUps: ['Cek stok di bawah safety', 'Apa bedanya Alokasi dan RKAP?', 'Ringkasan distribusi truk dan kapal'],
+        resolvedContext: preservedLastCtx,
       }, 0)
     }
     if (/\b(yoy|year on year|ytd|year to date|growth)\b/.test(qCreatorNorm)) {
@@ -433,6 +446,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Kamus Istilah APP Bisa V2'],
         followUps: ['Bandingkan penjualan tahun ini vs tahun lalu', 'Apa bedanya Alokasi dan RKAP?', 'Ringkasan eksekutif'],
+        resolvedContext: preservedLastCtx,
       }, 0)
     }
     if (/\b(inbag|curah|kemasan)\b/.test(qCreatorNorm)) {
@@ -445,6 +459,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Kamus Istilah APP Bisa V2'],
         followUps: ['Ringkasan distribusi truk dan kapal', 'Ringkasan Lini 1 tahun ini', 'Kamu bisa apa aja?'],
+        resolvedContext: preservedLastCtx,
       }, 0)
     }
     if (/\b(re rayon|rerayon|rayon)\b/.test(qCreatorNorm)) {
@@ -457,6 +472,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Kamus Istilah APP Bisa V2'],
         followUps: ['Ringkasan eksekutif', 'Cek stok di bawah safety', 'Kamu bisa apa aja?'],
+        resolvedContext: preservedLastCtx,
       }, 0)
     }
   }
@@ -478,6 +494,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Panduan Manajemen Data APP Bisa V2'],
         followUps: ['Cara edit angka langsung di tabel?', 'Cara ganti mode gelap?', 'Kamu bisa apa aja?'],
+        resolvedContext: preservedLastCtx,
       }, 0)
     }
     if (/\b(edit angka|ubah angka|klik angka|koreksi|inline)\b/.test(qCreatorNorm)) {
@@ -491,6 +508,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Panduan Modul Operasional APP Bisa V2'],
         followUps: ['Cara upload Excel?', 'Cara ganti mode gelap?', 'Kamu bisa apa aja?'],
+        resolvedContext: preservedLastCtx,
       }, 0)
     }
     if (/\b(tema|theme|dark mode|mode gelap|mode terang|tampilan|gaya grafik|kapsul|klasik|minimalis)\b/.test(qCreatorNorm)) {
@@ -503,6 +521,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Panduan Pengaturan Tampilan APP Bisa V2'],
         followUps: ['Cara upload Excel?', 'Cara edit angka langsung di tabel?', 'Keamanan data APP Bisa V2'],
+        resolvedContext: preservedLastCtx,
       }, 0)
     }
   }
@@ -527,6 +546,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       ],
       sources: ['Profil & Fitur APP Bisa V2'],
       followUps: ['Aman gak data di sini?', 'BISAin Aja bisa apa?', 'Apa itu RKAP?'],
+      resolvedContext: preservedLastCtx,
     }, 0)
   }
 
@@ -556,6 +576,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         'Provinsi capaian terendah',
         'Bagaimana keamanan data di APP Bisa V2?',
       ],
+      resolvedContext: preservedLastCtx,
     }, 0)
   }
 
@@ -592,6 +613,15 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       const rRegions = splitIds(r.WILAYAH_ID)
       const rSectors = splitIds(r.SEKTOR_ID)
       const rProducts = splitIds(r.PRODUK_ID)
+      if (matchedRegions.length > 0 && rRegions.length > 0 && !matchedRegions.some((mr) => rRegions.includes(mr.id))) {
+        return { r, score: 0 }
+      }
+      if (matchedSector && rSectors.length > 0 && !rSectors.includes(matchedSector.id)) {
+        return { r, score: 0 }
+      }
+      if (matchedProducts.length > 0 && rProducts.length > 0 && !matchedProducts.some((mp) => rProducts.includes(mp.id))) {
+        return { r, score: 0 }
+      }
       let score = 0
       if (matchedRegions.some((mr) => rRegions.includes(mr.id))) score += 6
       if (matchedSector && rSectors.includes(matchedSector.id)) score += 4
@@ -792,7 +822,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
 
   if (isAudit) {
-    const periodLabel = `${monthLabel ? monthLabel + ' ' : ''}${qYear}`
+    const periodLabel = periodDisplayLabel
     const matchPeriod = (r: DataRecord) => period.matchesPeriod(r.PERIODE)
     const regionScoped = (r: DataRecord) => !matchedRegion || txt(r.WILAYAH_ID) === matchedRegion.id
     const auditModuleRows = (rows: DataRecord[], regional: boolean) =>
@@ -901,8 +931,13 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
 
   if (isExecutive) {
-    const salesYear = salesData.filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
-    const korpYear = korporasiData.filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
+    const execPeriodLabel = periodDisplayLabel || qYear
+    const matchExecPeriod = (r: DataRecord) =>
+      qMonths !== null || period.ymRange !== null
+        ? period.matchesPeriod(r.PERIODE)
+        : !qYear || yearOf(r.PERIODE) === qYear
+    const salesYear = salesData.filter(matchExecPeriod)
+    const korpYear = korporasiData.filter(matchExecPeriod)
     const byProv = new Map<string, { name: string; alok: number; real: number; secId: string }>()
     const bySectorProdExec = new Map<string, { sectorName: string; prodName: string; alok: number; real: number }>()
 
@@ -985,7 +1020,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
 
     // Stok Kritis: cek posisi BULAN TERAKHIR per (SEKTOR_ID, WILAYAH_ID), bukan dijumlahkan Jan..Des
-    const stockYear = stockData.filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
+    const stockYear = stockData.filter(matchExecPeriod)
     let maxGlobalStockYm = ''
     const stockBySecWilMonth = new Map<string, { wid: string; secId: string; name: string; ym: string; aktual: number; safety: number }>()
     for (const r of stockYear) {
@@ -1023,7 +1058,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       if (maxGlobalStockYm && v.ym < maxGlobalStockYm && st.status === 'transition') continue
       stAktualLatest += v.aktual
       stSafetyLatest += v.safety
-      if (v.safety > 0 && v.aktual < v.safety) {
+      if (isSubsidiSec(v.secId) && v.safety > 0 && v.aktual < v.safety) {
         critProvs.push({ name: toTitle(v.name), sector: toTitle(sectorName(v.secId)) })
       }
     }
@@ -1031,12 +1066,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
     let lini1Prod = 0
     for (const r of lini1Data) {
-      if (!qYear || yearOf(r.PERIODE) === qYear) lini1Prod += num(r.PRODUKSI)
+      if (matchExecPeriod(r)) lini1Prod += num(r.PRODUKSI)
     }
     let distTruk = 0
     let distKapal = 0
     for (const r of distribusiData) {
-      if (!qYear || yearOf(r.PERIODE) === qYear) {
+      if (matchExecPeriod(r)) {
         const v = num(r.TONASE)
         if (txt(r.TRANSPORTASI).toUpperCase() === 'KAPAL') distKapal += v
         else distTruk += v
@@ -1045,7 +1080,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
 
     const hRows = [...hargaGlobalData].sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
-    const hLatest = hRows.find((r) => !qYear || yearOf(r.PERIODE) === qYear)
+    const hLatest = hRows.find(matchExecPeriod)
     const hPrev = findPreviousMonthRow(hRows, hLatest)
     const hDelta =
       hLatest && hPrev && num(hLatest.HARGA) > 0 && num(hPrev.HARGA) > 0
@@ -1055,7 +1090,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
     const seenExecNotes = new Set<string>()
     const latestNotes = [...infoAiData]
-      .filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
+      .filter(matchExecPeriod)
       .sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
       .filter((r) => {
         const key = `${fmtPeriod(r.PERIODE)}|${txt(r.KATEGORI).toLowerCase()}|${txt(r.INFORMASI).toLowerCase()}`
@@ -1093,9 +1128,9 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     bullets.push(...formatTransitionBullets([qYear], isAudit || isExecutive))
 
 
-    const execLiniRows = lini1Data.filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
-    const execDistRows = distribusiData.filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
-    const execHargaRows = hargaGlobalData.filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
+    const execLiniRows = lini1Data.filter(matchExecPeriod)
+    const execDistRows = distribusiData.filter(matchExecPeriod)
+    const execHargaRows = hargaGlobalData.filter(matchExecPeriod)
     const validExecRows =
       countRowsWithPositiveMetric([...salesYear, ...korpYear], ['TONASE']) +
       countRowsWithPositiveMetric(stockYear, ['TONASE']) +
@@ -1105,11 +1140,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
 
     return withCtx({
-      headline: `Ringkasan Eksekutif APP Bisa ${qYear} (Subsidi, Ritel & Korporasi) · ${critProvs.length} titik stok di bawah safety.`,
+      headline: `Ringkasan Eksekutif APP Bisa ${execPeriodLabel} (Subsidi, Ritel & Korporasi) · ${critProvs.length} titik stok di bawah safety.`,
       sectorCards: sectorCards.length > 0 ? sectorCards : undefined,
       bullets,
       notes: latestNotes,
-      sources: [`Penjualan ${qYear}`, `Stok ${qYear}`, `Lini 1 & Distribusi ${qYear}`, ...(hLatest ? [`Harga Global ${qYear}`] : [])],
+      sources: [`Penjualan ${execPeriodLabel}`, `Stok ${execPeriodLabel}`, `Lini 1 & Distribusi ${execPeriodLabel}`, ...(hLatest ? [`Harga Global ${execPeriodLabel}`] : [])],
       followUps: ['Saran agar realisasi tercapai', 'Provinsi capaian terendah', 'Cek stok di bawah safety'],
     }, salesYear.length + korpYear.length + stockYear.length +
       execLiniRows.length +
@@ -1148,11 +1183,266 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   })()
 
 
-  if (isCompare && compareMonthTokens.length >= 2 && matchedRegions.length < 2 && yearsMentioned.length <= 1) {
+  if (isCompare && (isStock && !isSalesOrQuota || isDist || isHarga)) {
+    const hasMonthPair = compareMonthTokens.length >= 2 && matchedRegions.length < 2
+    const hasRegionPair = matchedRegions.length >= 2
+    const hasYearPair =
+      yearsMentioned.length >= 2 ||
+      yearsMentioned.length === 1 ||
+      plan.comparisonPlan?.mode === 'years'
+
+    if (hasMonthPair || hasRegionPair || hasYearPair) {
+      const mAYear = hasMonthPair && yearsMentioned.length >= 2 ? yearsMentioned[0] : qYear
+      const mBYear = hasMonthPair && yearsMentioned.length >= 2 ? yearsMentioned[1] : qYear
+      const cmpYearPlan = plan.comparisonPlan?.mode === 'years' ? plan.comparisonPlan : null
+      const yB = cmpYearPlan?.yearB ?? (yearsMentioned.length >= 2 ? yearsMentioned[1] : qYear)
+      const yA = cmpYearPlan?.yearA ?? (yearsMentioned.length >= 2 ? yearsMentioned[0] : String(Number(qYear) - 1))
+
+      const buildSingleMonthPeriod = (yr: string, mIdx: number) => ({
+        ...period,
+        year: yr,
+        months: [mIdx],
+        singleMonthIdx: mIdx,
+        ymRange: null,
+        matchesPeriod: (p: unknown, yearOverride?: string) =>
+          yearOf(p) === (yearOverride ?? yr) && monthOf(p) === mIdx,
+        matchesMonthOnly: (p: unknown) => monthOf(p) === mIdx,
+      })
+
+      if (isStock && !isSalesOrQuota) {
+        if (hasRegionPair) {
+          const [rA, rB] = matchedRegions
+          const snapA = analyzeStockSnapshot(stockData, {
+            period,
+            matchedRegionIds: new Set([rA.id]),
+            matchedProductIds,
+            matchedSectorId: matchedSector?.id,
+            regionName,
+          })
+          const snapB = analyzeStockSnapshot(stockData, {
+            period,
+            matchedRegionIds: new Set([rB.id]),
+            matchedProductIds,
+            matchedSectorId: matchedSector?.id,
+            regionName,
+          })
+          const diff = snapA.aktual - snapB.aktual
+          const lbl = periodDisplayLabel || qYear
+          return withCtx({
+            headline: `Perbandingan Stok ${rA.name} vs ${rB.name} (${lbl}): ${rA.name} ${fmt(snapA.aktual)} ton vs ${rB.name} ${fmt(snapB.aktual)} ton.`,
+            metrics: [
+              { label: `Stok ${rA.name}`, value: `${fmt(snapA.aktual)} ton` },
+              { label: `Safety ${rA.name}`, value: `${fmt(snapA.safety)} ton` },
+              { label: `Stok ${rB.name}`, value: `${fmt(snapB.aktual)} ton` },
+              { label: `Safety ${rB.name}`, value: `${fmt(snapB.safety)} ton` },
+            ],
+            bullets: [
+              `**${rA.name}:** Stok Aktual ${fmt(snapA.aktual)} ton vs Safety ${fmt(snapA.safety)} ton (${fmtPct(snapA.rasio)}).`,
+              `**${rB.name}:** Stok Aktual ${fmt(snapB.aktual)} ton vs Safety ${fmt(snapB.safety)} ton (${fmtPct(snapB.rasio)}).`,
+              `**Selisih Stok Aktual:** ${diff >= 0 ? rA.name : rB.name} lebih tinggi ${fmt(Math.abs(diff))} ton.`,
+            ],
+            notes: scoredNotes,
+            sources: [`Stok ${lbl}`],
+            followUps: [`Cek stok di bawah safety`, `Bandingkan ${rA.name} dan ${rB.name} ${qYear}`],
+          }, snapA.matchedRows + snapB.matchedRows)
+        }
+        const pA = hasMonthPair
+          ? buildSingleMonthPeriod(mAYear, compareMonthTokens[0])
+          : { ...period, year: yA, ymRange: null, matchesPeriod: (p: unknown) => yearOf(p) === yA && matchesMonth(p) }
+        const pB = hasMonthPair
+          ? buildSingleMonthPeriod(mBYear, compareMonthTokens[1])
+          : { ...period, year: yB, ymRange: null, matchesPeriod: (p: unknown) => yearOf(p) === yB && matchesMonth(p) }
+        const lblA = hasMonthPair ? `${MONTHS[compareMonthTokens[0]]} ${mAYear}` : yA
+        const lblB = hasMonthPair ? `${MONTHS[compareMonthTokens[1]]} ${mBYear}` : yB
+        const snapA = analyzeStockSnapshot(stockData, {
+          period: pA,
+          matchedRegionIds,
+          matchedProductIds,
+          matchedSectorId: matchedSector?.id,
+          regionName,
+        })
+        const snapB = analyzeStockSnapshot(stockData, {
+          period: pB,
+          matchedRegionIds,
+          matchedProductIds,
+          matchedSectorId: matchedSector?.id,
+          regionName,
+        })
+        const diff = snapB.aktual - snapA.aktual
+        const pctDiff = snapA.aktual > 0 ? (diff / snapA.aktual) * 100 : 0
+        return withCtx({
+          headline: `Perbandingan Stok ${lblA} vs ${lblB}${matchedRegion ? ` (${matchedRegion.name})` : ''}: ${fmt(snapA.aktual)} ton → ${fmt(snapB.aktual)} ton.`,
+          metrics: [
+            { label: `Stok ${lblA}`, value: `${fmt(snapA.aktual)} ton` },
+            { label: `Stok ${lblB}`, value: `${fmt(snapB.aktual)} ton` },
+            { label: 'Selisih', value: `${diff >= 0 ? '+' : ''}${fmt(diff)} ton` },
+            { label: 'Perubahan', value: `${pctDiff >= 0 ? '+' : ''}${fmtPct(pctDiff)}` },
+          ],
+          bullets: [
+            `**${lblA}:** Aktual ${fmt(snapA.aktual)} ton vs Safety ${fmt(snapA.safety)} ton.`,
+            `**${lblB}:** Aktual ${fmt(snapB.aktual)} ton vs Safety ${fmt(snapB.safety)} ton.`,
+          ],
+          notes: scoredNotes,
+          sources: [`Stok ${lblA} & ${lblB}`],
+          followUps: ['Cek stok di bawah safety', 'Ringkasan eksekutif'],
+        }, snapA.matchedRows + snapB.matchedRows)
+      }
+
+      if (isDist) {
+        const sumDist = (rows: DataRecord[]) => {
+          let truk = 0
+          let kapal = 0
+          for (const r of rows) {
+            const v = num(r.TONASE)
+            if (txt(r.TRANSPORTASI).toUpperCase() === 'KAPAL') kapal += v
+            else truk += v
+          }
+          return { total: truk + kapal, truk, kapal }
+        }
+        const matchBaseDist = (r: DataRecord) =>
+          (matchedProductIds.size === 0 || matchedProductIds.has(txt(r.PRODUK_ID))) &&
+          (!matchedSector || txt(r.SEKTOR_ID) === matchedSector.id)
+        if (hasRegionPair) {
+          const [rA, rB] = matchedRegions
+          const rowsA = distribusiData.filter((r) => period.matchesPeriod(r.PERIODE) && txt(r.WILAYAH_ID) === rA.id && matchBaseDist(r))
+          const rowsB = distribusiData.filter((r) => period.matchesPeriod(r.PERIODE) && txt(r.WILAYAH_ID) === rB.id && matchBaseDist(r))
+          const dA = sumDist(rowsA)
+          const dB = sumDist(rowsB)
+          const diff = dA.total - dB.total
+          const lbl = periodDisplayLabel || qYear
+          return withCtx({
+            headline: `Perbandingan Distribusi ${rA.name} vs ${rB.name} (${lbl}): ${rA.name} ${fmt(dA.total)} ton vs ${rB.name} ${fmt(dB.total)} ton.`,
+            metrics: [
+              { label: rA.name, value: `${fmt(dA.total)} ton` },
+              { label: `Truk/Kapal ${rA.name}`, value: `${fmt(dA.truk)} / ${fmt(dA.kapal)}` },
+              { label: rB.name, value: `${fmt(dB.total)} ton` },
+              { label: `Truk/Kapal ${rB.name}`, value: `${fmt(dB.truk)} / ${fmt(dB.kapal)}` },
+            ],
+            bullets: [
+              `**${rA.name}:** Total ${fmt(dA.total)} ton (Truk ${fmt(dA.truk)} · Kapal ${fmt(dA.kapal)}).`,
+              `**${rB.name}:** Total ${fmt(dB.total)} ton (Truk ${fmt(dB.truk)} · Kapal ${fmt(dB.kapal)}).`,
+              `**Selisih:** ${diff >= 0 ? rA.name : rB.name} lebih tinggi ${fmt(Math.abs(diff))} ton.`,
+            ],
+            notes: scoredNotes,
+            sources: [`Distribusi ${lbl}`],
+            followUps: ['Ringkasan distribusi truk dan kapal', `Cek stok ${rA.name}`],
+          }, rowsA.length + rowsB.length, countRowsWithPositiveMetric([...rowsA, ...rowsB], ['TONASE']))
+        }
+        const matchA = (r: DataRecord) =>
+          (hasMonthPair
+            ? yearOf(r.PERIODE) === mAYear && monthOf(r.PERIODE) === compareMonthTokens[0]
+            : yearOf(r.PERIODE) === yA && matchesMonth(r.PERIODE)) &&
+          (!matchedRegion || txt(r.WILAYAH_ID) === matchedRegion.id) &&
+          matchBaseDist(r)
+        const matchB = (r: DataRecord) =>
+          (hasMonthPair
+            ? yearOf(r.PERIODE) === mBYear && monthOf(r.PERIODE) === compareMonthTokens[1]
+            : yearOf(r.PERIODE) === yB && matchesMonth(r.PERIODE)) &&
+          (!matchedRegion || txt(r.WILAYAH_ID) === matchedRegion.id) &&
+          matchBaseDist(r)
+        const rowsA = distribusiData.filter(matchA)
+        const rowsB = distribusiData.filter(matchB)
+        const dA = sumDist(rowsA)
+        const dB = sumDist(rowsB)
+        const diff = dB.total - dA.total
+        const pctDiff = dA.total > 0 ? (diff / dA.total) * 100 : 0
+        const lblA = hasMonthPair ? `${MONTHS[compareMonthTokens[0]]} ${mAYear}` : yA
+        const lblB = hasMonthPair ? `${MONTHS[compareMonthTokens[1]]} ${mBYear}` : yB
+        return withCtx({
+          headline: `Perbandingan Distribusi ${lblA} vs ${lblB}${matchedRegion ? ` (${matchedRegion.name})` : ''}: ${fmt(dA.total)} ton → ${fmt(dB.total)} ton.`,
+          metrics: [
+            { label: lblA, value: `${fmt(dA.total)} ton` },
+            { label: lblB, value: `${fmt(dB.total)} ton` },
+            { label: 'Selisih', value: `${diff >= 0 ? '+' : ''}${fmt(diff)} ton` },
+            { label: 'Perubahan', value: `${pctDiff >= 0 ? '+' : ''}${fmtPct(pctDiff)}` },
+          ],
+          bullets: [
+            `**${lblA}:** Total ${fmt(dA.total)} ton (Truk ${fmt(dA.truk)} · Kapal ${fmt(dA.kapal)}).`,
+            `**${lblB}:** Total ${fmt(dB.total)} ton (Truk ${fmt(dB.truk)} · Kapal ${fmt(dB.kapal)}).`,
+          ],
+          notes: scoredNotes,
+          sources: [`Distribusi ${lblA} & ${lblB}`],
+          followUps: ['Ringkasan distribusi truk dan kapal', 'Ringkasan eksekutif'],
+        }, rowsA.length + rowsB.length, countRowsWithPositiveMetric([...rowsA, ...rowsB], ['TONASE']))
+      }
+
+      if (isHarga) {
+        const prodFilterSet = new Set(matchedProducts.map((p) => normalizeAiText(p.name)))
+        const matchHargaBase = (r: DataRecord) =>
+          num(r.HARGA) > 0 &&
+          (prodFilterSet.size === 0 || prodFilterSet.has(normalizeAiText(txt(r.PRODUK))))
+        const lblA = hasMonthPair ? `${MONTHS[compareMonthTokens[0]]} ${mAYear}` : yA
+        const lblB = hasMonthPair ? `${MONTHS[compareMonthTokens[1]]} ${mBYear}` : yB
+        const rowsA = hargaGlobalData.filter(
+          (r) =>
+            matchHargaBase(r) &&
+            (hasMonthPair
+              ? yearOf(r.PERIODE) === mAYear && monthOf(r.PERIODE) === compareMonthTokens[0]
+              : yearOf(r.PERIODE) === yA && matchesMonth(r.PERIODE)),
+        )
+        const rowsB = hargaGlobalData.filter(
+          (r) =>
+            matchHargaBase(r) &&
+            (hasMonthPair
+              ? yearOf(r.PERIODE) === mBYear && monthOf(r.PERIODE) === compareMonthTokens[1]
+              : yearOf(r.PERIODE) === yB && matchesMonth(r.PERIODE)),
+        )
+        const mapKey = (r: DataRecord) => `${normalizeAiText(txt(r.PRODUK))}|${normalizeAiText(txt(r.WILAYAH_PASAR))}`
+        const latestPerKey = (rows: DataRecord[]) => {
+          const m = new Map<string, DataRecord>()
+          for (const r of [...rows].sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))) {
+            const k = mapKey(r)
+            if (!m.has(k)) m.set(k, r)
+          }
+          return m
+        }
+        const mapA = latestPerKey(rowsA)
+        const mapB = latestPerKey(rowsB)
+        const bullets: string[] = []
+        let firstPair: { prod: string; market: string; vA: number; vB: number; pct: number } | null = null
+        for (const [k, rB] of mapB.entries()) {
+          const rA = mapA.get(k)
+          if (!rA) continue
+          const vA = num(rA.HARGA)
+          const vB = num(rB.HARGA)
+          const diff = vB - vA
+          const pct = vA > 0 ? (diff / vA) * 100 : 0
+          const prod = toTitle(txt(rB.PRODUK) || 'Produk')
+          const market = txt(rB.WILAYAH_PASAR) || 'Global'
+          if (!firstPair) firstPair = { prod, market, vA, vB, pct }
+          bullets.push(
+            `**${prod} (${market}):** ${lblA} USD ${fmt(vA)}/ton → ${lblB} USD ${fmt(vB)}/ton (${diff >= 0 ? '+' : ''}${fmt(diff)} / ${pct >= 0 ? '+' : ''}${fmtPct(pct)}).`,
+          )
+        }
+        return withCtx({
+          headline: firstPair
+            ? `Perbandingan Harga Global ${lblA} vs ${lblB}: ${firstPair.prod} (${firstPair.market}) USD ${fmt(firstPair.vA)} → USD ${fmt(firstPair.vB)}/ton (${firstPair.pct >= 0 ? '+' : ''}${fmtPct(firstPair.pct)}).`
+            : `Belum ada pasangan data Harga Global yang sama antara ${lblA} dan ${lblB}.`,
+          metrics: firstPair
+            ? [
+                { label: lblA, value: `USD ${fmt(firstPair.vA)}/ton` },
+                { label: lblB, value: `USD ${fmt(firstPair.vB)}/ton` },
+                { label: 'Selisih', value: `${firstPair.vB - firstPair.vA >= 0 ? '+' : ''}USD ${fmt(firstPair.vB - firstPair.vA)}/ton` },
+                { label: 'Perubahan', value: `${firstPair.pct >= 0 ? '+' : ''}${fmtPct(firstPair.pct)}` },
+              ]
+            : undefined,
+          bullets,
+          notes: scoredNotes,
+          sources: [`Harga Global ${lblA} & ${lblB}`],
+          followUps: ['Update harga global terbaru', 'Ringkasan eksekutif'],
+        }, rowsA.length + rowsB.length, rowsA.length + rowsB.length)
+      }
+    }
+  }
+
+
+  if (isCompare && compareMonthTokens.length >= 2 && matchedRegions.length < 2 && yearsMentioned.length <= 2) {
     const mA = compareMonthTokens[0]
     const mB = compareMonthTokens[1]
-    const mALabel = `${MONTHS[mA]} ${qYear}`
-    const mBLabel = `${MONTHS[mB]} ${qYear}`
+    const mAYear = yearsMentioned.length >= 2 ? yearsMentioned[0] : qYear
+    const mBYear = yearsMentioned.length >= 2 ? yearsMentioned[1] : qYear
+    const mALabel = `${MONTHS[mA]} ${mAYear}`
+    const mBLabel = `${MONTHS[mB]} ${mBYear}`
     const isKorpMC = Boolean(matchedSector?.name.toLowerCase().includes('korporasi'))
     const includeKorpMC = !isKorpMC && !matchedSector && !matchedRegion
     const srcMC = isKorpMC ? korporasiData : includeKorpMC ? [...salesData, ...korporasiData] : salesData
@@ -1160,9 +1450,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     let matchedRowsMC = 0
     let validRowsMC = 0
     for (const row of srcMC) {
-      if (qYear && yearOf(row.PERIODE) !== qYear) continue
+      const rYear = yearOf(row.PERIODE)
       const mIdx = monthOf(row.PERIODE)
-      if (mIdx !== mA && mIdx !== mB) continue
+      const isPeriodA = (!mAYear || rYear === mAYear) && mIdx === mA
+      const isPeriodB = (!mBYear || rYear === mBYear) && mIdx === mB
+      if (!isPeriodA && !isPeriodB) continue
       const wid = txt(row.WILAYAH_ID)
       if (matchedRegion && wid !== matchedRegion.id) continue
       if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(row.PRODUK_ID))) continue
@@ -1178,7 +1470,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       const cur = spMapMC.get(spKey) || { secName: secLabel, prodName: productName(pid), aA: 0, rA: 0, aB: 0, rB: 0 }
       const j = txt(row.JENIS_DATA).toUpperCase()
       const v = num(row.TONASE)
-      if (mIdx === mA) {
+      if (isPeriodA) {
         if (j === 'ALOKASI') cur.aA += v
         else if (j === 'REALISASI') cur.rA += v
       } else {
@@ -1239,7 +1531,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       sectorCards: mcSectorCards.length > 0 ? mcSectorCards : undefined,
       bullets: mcBullets,
       notes: scoredNotes,
-      sources: [`${isKorpMC ? 'Korporasi' : 'Penjualan'} ${qYear}`],
+      sources: [`${isKorpMC ? 'Korporasi' : 'Penjualan'} ${mAYear === mBYear ? mAYear : `${mAYear} & ${mBYear}`}`],
       followUps: ['Saran agar realisasi tercapai', 'Ringkasan eksekutif'],
     }, matchedRowsMC, validRowsMC)
   }
@@ -1277,8 +1569,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         let matchedRowsCmp = 0
         let validRowsCmp = 0
         for (const row of srcSales) {
-          if (qYear && yearOf(row.PERIODE) !== qYear) continue
-          if (!matchesMonth(row.PERIODE)) continue
+          if (!period.matchesPeriod(row.PERIODE)) continue
           const wid = txt(row.WILAYAH_ID)
           if (wid !== rA.id && wid !== rB.id) continue
           if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(row.PRODUK_ID))) continue
@@ -1359,8 +1650,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         let a = 0
         let rl = 0
         for (const row of srcSales) {
-          if (qYear && yearOf(row.PERIODE) !== qYear) continue
-          if (!matchesMonth(row.PERIODE)) continue
+          if (!period.matchesPeriod(row.PERIODE)) continue
           if (txt(row.WILAYAH_ID) !== rid) continue
           if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(row.PRODUK_ID))) continue
           if (!isKorpCmp && matchedSector && txt(row.SEKTOR_ID) !== matchedSector.id) continue
@@ -1558,7 +1848,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     let totalReal = 0
     let maxMonthIdx = -1
     const byProd = new Map<string, { name: string; alok: number; real: number }>()
-    const byProv = new Map<string, { id: string; name: string; sectorName: string; alok: number; real: number }>()
+    const byProv = new Map<string, { id: string; name: string; secId: string; sectorName: string; alok: number; real: number }>()
     const bySectorProdAdv = new Map<string, { sectorName: string; prodName: string; alok: number; real: number }>()
 
 
@@ -1574,7 +1864,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
 
       const wid = txt(r.WILAYAH_ID)
-      const isKorpRow = isKorpAdv || (!wid && Boolean(txt(r.PASAR)))
+      const isKorpRow = isKorpAdv || isKorporasiRow(r)
       const spSecId = isKorpRow ? 'KORPORASI' : txt(r.SEKTOR_ID)
       const spSecName = isKorpRow ? 'Korporasi' : sectorName(spSecId)
 
@@ -1599,6 +1889,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         const wCur = byProv.get(key) || {
           id: wid,
           name: wid ? regionName(wid) : txt(r.PASAR) || 'Korporasi',
+          secId: spSecId,
           sectorName: spSecName,
           alok: 0,
           real: 0,
@@ -1653,9 +1944,9 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
     const sisa = Math.max(0, totalAlok - totalReal)
     const pct = totalAlok > 0 ? (totalReal / totalAlok) * 100 : 0
-    const remainingMonths = maxMonthIdx >= 0 ? Math.max(1, 11 - maxMonthIdx) : 1
+    const remainingMonths = maxMonthIdx >= 0 ? Math.max(1, 11 - maxMonthIdx) : 12
     const targetPerMonth = sisa / remainingMonths
-    const remStartIdx = maxMonthIdx >= 0 ? Math.min(11, maxMonthIdx + 1) : 11
+    const remStartIdx = maxMonthIdx >= 0 ? Math.min(11, maxMonthIdx + 1) : 0
     const remainingPeriodLabel =
       remainingMonths <= 1 ? `${MONTHS[remStartIdx]} ${qYear}` : `${MONTHS[remStartIdx]}–Des ${qYear}`
 
@@ -1663,7 +1954,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const laggingProvs = [...byProv.values()]
       .filter((w) => {
         if (w.alok <= 0 || w.real >= w.alok) return false
-        const st = getRegionTransitionStatus(w.id, w.name, qYear, qMonths)
+        const st = getRegionTransitionStatus(w.id, w.name, qYear, qMonths, w.secId)
         return st.status === 'normal'
       })
       .sort((a, b) => (a.real / a.alok) - (b.real / b.alok) || (b.alok - b.real) - (a.alok - a.real))
@@ -1692,6 +1983,8 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     })
     const trendDiag = analyzeSalesTrendAndCauses(sourceSalesAdv, {
       qYear,
+      months: qMonths,
+      ymRange: period.ymRange,
       matchedRegionIds,
       matchedProductIds,
       matchedSectorId: matchedSector?.id,
@@ -1701,7 +1994,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
 
     const distRowsAdv = distribusiData.filter((r) => {
-      if (qYear && yearOf(r.PERIODE) !== qYear) return false
+      if (!period.matchesPeriod(r.PERIODE)) return false
       if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
       if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) return false
       return true
@@ -1719,7 +2012,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
     let lini1ProdAdv = 0
     for (const r of lini1Data) {
-      if (qYear && yearOf(r.PERIODE) !== qYear) continue
+      if (!period.matchesPeriod(r.PERIODE)) continue
       if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) continue
       lini1ProdAdv += num(r.PRODUKSI)
     }
@@ -1727,7 +2020,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
     // Cross-check Harga Global terbaru vs bulan kalender tepat sebelumnya
     const hargaRowsAdv = hargaGlobalData
-      .filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
+      .filter((r) => period.matchesPeriod(r.PERIODE))
       .sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
     const hargaRowsAllAdv = [...hargaGlobalData].sort((a, b) =>
       txt(b.PERIODE).localeCompare(txt(a.PERIODE)),
@@ -1765,7 +2058,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     }
     const prevYmKey = parseLabelYm(trendDiag.prevYm)
     const latestYmKey = parseLabelYm(trendDiag.latestYm)
-    const maxYoyMonth = latestYmKey ? latestYmKey.slice(5, 7) : '12'
+    const activeMonthSet = new Set(trendDiag.activeMonths)
+    const matchesRowSectorAdv = (r: DataRecord, targetSecName: string) => {
+      const isKorpRow = isKorpAdv || isKorporasiRow(r)
+      if (isKorpRow) return toTitle(targetSecName) === 'Korporasi'
+      return toTitle(sectorName(r.SEKTOR_ID)) === toTitle(targetSecName)
+    }
 
 
     const isSubsidiAdvScope = Boolean(matchedSector && isSubsidiSec(matchedSector.id, matchedSector.name))
@@ -1813,8 +2111,8 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
             if (productName(r.PRODUK_ID).toUpperCase() !== sp.prodName.toUpperCase()) continue
             const p = txt(r.PERIODE)
             const y = p.slice(0, 4)
-            const m = p.slice(5, 7)
-            if (m > maxYoyMonth) continue
+            const mIdx = monthOf(p)
+            if (activeMonthSet.size > 0 && !activeMonthSet.has(mIdx)) continue
             if (y === trendDiag.yoyPrevYear) prevYR += num(r.TONASE)
             else if (y === qYear) curYR += num(r.TONASE)
           }
@@ -1877,7 +2175,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
             for (const r of sourceSalesAdv) {
               if (txt(r.JENIS_DATA).toUpperCase() !== 'REALISASI') continue
               if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) continue
-              if (!isKorpAdv && toTitle(sectorName(r.SEKTOR_ID)) !== toTitle(s.name)) continue
+              if (!matchesRowSectorAdv(r, s.name)) continue
               if (productName(r.PRODUK_ID).toUpperCase() !== sp.prodName.toUpperCase()) continue
               const ym = txt(r.PERIODE).slice(0, 7)
               if (ym === prevYmKey) prevR += num(r.TONASE)
@@ -1920,12 +2218,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
             for (const r of sourceSalesAdv) {
               if (txt(r.JENIS_DATA).toUpperCase() !== 'REALISASI') continue
               if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) continue
-              if (!isKorpAdv && toTitle(sectorName(r.SEKTOR_ID)) !== toTitle(s.name)) continue
+              if (!matchesRowSectorAdv(r, s.name)) continue
               if (productName(r.PRODUK_ID).toUpperCase() !== sp.prodName.toUpperCase()) continue
               const p = txt(r.PERIODE)
               const y = p.slice(0, 4)
-              const m = p.slice(5, 7)
-              if (m > maxYoyMonth) continue
+              const mIdx = monthOf(p)
+              if (activeMonthSet.size > 0 && !activeMonthSet.has(mIdx)) continue
               if (y === trendDiag.yoyPrevYear) prevYR += num(r.TONASE)
               else if (y === qYear) curYR += num(r.TONASE)
             }
@@ -2155,8 +2453,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     if (!matchedSector || isSubsidiAdvScope) {
       const subProvMap = new Map<string, { name: string; alok: number; real: number }>()
       for (const r of sourceSalesAdv) {
-        if (qYear && yearOf(r.PERIODE) !== qYear) continue
-        if (!matchesMonth(r.PERIODE)) continue
+        if (!period.matchesPeriod(r.PERIODE)) continue
         const wid = txt(r.WILAYAH_ID)
         if (!wid) continue
         if (matchedRegion && wid !== matchedRegion.id) continue
@@ -2301,7 +2598,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
     const advLiniRows = lini1Data.filter(
       (r) =>
-        (!qYear || yearOf(r.PERIODE) === qYear) &&
+        period.matchesPeriod(r.PERIODE) &&
         (matchedProductIds.size === 0 || matchedProductIds.has(txt(r.PRODUK_ID))),
     )
     const advStockRows = stockData.filter(
@@ -2311,12 +2608,24 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         (matchedProductIds.size === 0 || matchedProductIds.has(txt(r.PRODUK_ID))) &&
         (!matchedSector || txt(r.SEKTOR_ID) === matchedSector.id),
     )
+    const includeNationalInAdviceScore = filteredSalesAdv.length > 0 && !matchedRegion
+    const matchedAdviceRowsCount =
+      filteredSalesAdv.length === 0
+        ? 0
+        : filteredSalesAdv.length +
+          stockSnapAdv.matchedRows +
+          distRowsAdv.length +
+          (includeNationalInAdviceScore ? advLiniRows.length + hargaRowsAdv.length : 0)
     const validAdviceRows =
-      countRowsWithPositiveMetric(filteredSalesAdv, ['TONASE']) +
-      countRowsWithPositiveMetric(advStockRows, ['TONASE']) +
-      countRowsWithPositiveMetric(distRowsAdv, ['TONASE']) +
-      countRowsWithPositiveMetric(advLiniRows, ['PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI']) +
-      countRowsWithPositiveMetric(hargaRowsAdv, ['HARGA'])
+      filteredSalesAdv.length === 0
+        ? 0
+        : countRowsWithPositiveMetric(filteredSalesAdv, ['TONASE']) +
+          countRowsWithPositiveMetric(advStockRows, ['TONASE']) +
+          countRowsWithPositiveMetric(distRowsAdv, ['TONASE']) +
+          (includeNationalInAdviceScore
+            ? countRowsWithPositiveMetric(advLiniRows, ['PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI']) +
+              countRowsWithPositiveMetric(hargaRowsAdv, ['HARGA'])
+            : 0)
 
 
     return withCtx({
@@ -2357,9 +2666,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
               'Cek stok di bawah safety',
               'Update harga global terbaru',
             ],
-    }, filteredSalesAdv.length + stockSnapAdv.matchedRows + distRowsAdv.length +
-      advLiniRows.length +
-      hargaRowsAdv.length, validAdviceRows)
+    }, matchedAdviceRowsCount, validAdviceRows)
   }
 
 
@@ -2385,8 +2692,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       let matchedRowsBoth = 0
       let validSalesRowsBoth = 0
       for (const r of srcBoth) {
-        if (qYear && yearOf(r.PERIODE) !== qYear) continue
-        if (!matchesMonth(r.PERIODE)) continue
+        if (!period.matchesPeriod(r.PERIODE)) continue
         const wid = txt(r.WILAYAH_ID)
         const isKorpRow = isKorpBoth || (!wid && Boolean(txt(r.PASAR)))
         if (matchedRegion && wid !== matchedRegion.id) continue
@@ -2440,15 +2746,14 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           .map((p) => {
             const pct = p.alok > 0 ? (p.real / p.alok) * 100 : 0
             const isKorpItem = p.secId === 'KORPORASI'
-            const snap = isKorpItem
-              ? null
-              : analyzeStockSnapshot(stockData, {
-                  period,
-                  matchedRegionIds,
-                  matchedProductIds: new Set([p.pid]),
-                  matchedSectorId: p.secId,
-                  regionName,
-                })
+            const korpSectorId = txt(sectors.find((s) => normalizeAiText(txt(s.NAMA_SEKTOR)).includes('korporasi'))?.SEKTOR_ID) || 'SEC003'
+            const snap = analyzeStockSnapshot(stockData, {
+              period,
+              matchedRegionIds,
+              matchedProductIds: new Set([p.pid]),
+              matchedSectorId: isKorpItem ? korpSectorId : p.secId,
+              regionName,
+            })
             const isSub = isSubsidiSec(p.secId, secLabel)
             if (snap && isSub && (snap.aktual > 0 || snap.safety > 0)) {
               bullets.push(
@@ -2504,8 +2809,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     let matchedRowsBoth = 0
     let validSalesRowsBothSingle = 0
     for (const r of srcBoth) {
-      if (qYear && yearOf(r.PERIODE) !== qYear) continue
-      if (!matchesMonth(r.PERIODE)) continue
+      if (!period.matchesPeriod(r.PERIODE)) continue
       if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) continue
       if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) continue
       if (!isKorpBoth && matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) continue
@@ -2566,11 +2870,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       if (!isCausal) return []
       const withinWindow = (ym: string) => {
         if (!ym) return false
-        if (qMonths && qMonths.length === 1) {
+        if (qMonths && qMonths.length === 1 && !period.ymRange) {
           const requestedYm = `${qYear}-${String(qMonths[0] + 1).padStart(2, '0')}`
           return ym === requestedYm || ym === previousCalendarYm(requestedYm)
         }
-        return !qYear || ym.slice(0, 4) === qYear
+        return period.matchesPeriod(ym)
       }
       const monthlyTotals = (
         rows: DataRecord[],
@@ -2662,9 +2966,8 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         if (matchedRegionIds.size > 0 && !matchedRegionIds.has(txt(r.WILAYAH_ID))) continue
         if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) continue
         if (matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) continue
-        const secId = txt(r.SEKTOR_ID)
-        const pid = txt(r.PRODUK_ID)
-        if (!secId || !pid) continue
+        const secId = txt(r.SEKTOR_ID) || 'SEC001'
+        const pid = txt(r.PRODUK_ID) || 'PRD001'
         matchedRowsStock++
         if (num(r.TONASE) > 0) validRowsStock++
         const key = `${secId}|${pid}`
@@ -2817,8 +3120,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
   if (isDist) {
     const rows = distribusiData.filter((r) => {
-      if (qYear && yearOf(r.PERIODE) !== qYear) return false
-      if (!matchesMonth(r.PERIODE)) return false
+      if (!period.matchesPeriod(r.PERIODE)) return false
       if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
       if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) return false
       if (matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) return false
@@ -2872,11 +3174,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           }),
       }))
       return withCtx({
-        headline: `Rincian Distribusi ${scopeLabel || qYear} per sektor & produk:`,
+        headline: `Rincian Distribusi ${scopeLabel || periodDisplayLabel || qYear} per sektor & produk:`,
         sectorCards: sectorCards.length > 0 ? sectorCards : undefined,
         bullets: bullets.length > 0 ? bullets : ['Belum ada data distribusi pada filter ini.'],
         notes: scoredNotes,
-        sources: [`Data Distribusi ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
+        sources: [`Data Distribusi ${periodDisplayLabel || qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
         followUps: [
           matchedRegion ? `Cek stok ${matchedRegion.name}` : 'Cek stok di bawah safety',
           'Provinsi capaian terendah',
@@ -2898,7 +3200,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     }
     const total = truk + kapal
     return withCtx({
-      headline: `Total Distribusi ${scopeLabel || qYear} tercatat ${fmt(total)} ton.`,
+      headline: `Total Distribusi ${scopeLabel || periodDisplayLabel || qYear} tercatat ${fmt(total)} ton.`,
       metrics: [
         { label: 'Total Distribusi', value: `${fmt(total)} ton` },
         { label: 'Truk / Kapal', value: `${fmt(truk)} / ${fmt(kapal)}` },
@@ -2906,7 +3208,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         { label: 'Curah', value: `${fmt(curah)} ton` },
       ],
       notes: scoredNotes,
-      sources: [`Data Distribusi ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
+      sources: [`Data Distribusi ${periodDisplayLabel || qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
       followUps: [
         matchedRegion ? `Cek stok ${matchedRegion.name}` : 'Cek stok di bawah safety',
         'Provinsi capaian terendah',
@@ -2919,11 +3221,14 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const liniHasRegion = lini1Data.some((r) => Boolean(txt(r.WILAYAH_ID)))
     const rows = lini1Data.filter(
       (r) =>
-        (!qYear || yearOf(r.PERIODE) === qYear) &&
-        matchesMonth(r.PERIODE) &&
+        period.matchesPeriod(r.PERIODE) &&
         (!matchedRegion || !liniHasRegion || txt(r.WILAYAH_ID) === matchedRegion.id) &&
         (matchedProductIds.size === 0 || matchedProductIds.has(txt(r.PRODUK_ID))),
     )
+    const liniPeriodLabel = periodDisplayLabel || qYear
+    const isSubLini = matchedSector ? isSubsidiSec(matchedSector.id, matchedSector.name) : false
+    const isNonSubLini = Boolean(matchedSector && !isSubLini)
+    const sectorScopeTitle = isSubLini ? 'Subsidi ' : isNonSubLini ? `${toTitle(matchedSector!.name)} ` : ''
     const regionScopeNote =
       matchedRegion && !liniHasRegion
         ? `**Catatan Wilayah:** Data Lini 1 tidak memiliki dimensi wilayah. Angka berikut adalah produksi nasional, bukan khusus ${toTitle(matchedRegion.name)}.`
@@ -2941,37 +3246,54 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         byProdLini.set(pid, cur)
       }
       const prodItems = [...byProdLini.values()]
-        .filter((p) => p.prod > 0 || p.curah > 0 || p.sub > 0 || p.nonsub > 0)
-        .sort((a, b) => b.prod - a.prod)
-      const bullets = prodItems.map(
-        (p) =>
-          `**${toTitle(p.prodName)}:** Produksi ${fmt(p.prod)} ton (Subsidi ${fmt(p.sub)} · Non Subsidi ${fmt(p.nonsub)} · Curah ${fmt(p.curah)} ton).`,
+        .filter((p) => (isSubLini ? p.sub > 0 : isNonSubLini ? p.nonsub > 0 : p.prod > 0 || p.curah > 0 || p.sub > 0 || p.nonsub > 0))
+        .sort((a, b) => (isSubLini ? b.sub - a.sub : isNonSubLini ? b.nonsub - a.nonsub : b.prod - a.prod))
+      const bullets = prodItems.map((p) =>
+        isSubLini
+          ? `**${toTitle(p.prodName)}:** Produksi Subsidi ${fmt(p.sub)} ton (dari total produksi Lini 1 ${fmt(p.prod)} ton · Non Subsidi ${fmt(p.nonsub)} ton · Curah ${fmt(p.curah)} ton).`
+          : isNonSubLini
+            ? `**${toTitle(p.prodName)}:** Produksi Non Subsidi ${fmt(p.nonsub)} ton (dari total produksi Lini 1 ${fmt(p.prod)} ton · Subsidi ${fmt(p.sub)} ton · Curah ${fmt(p.curah)} ton).`
+            : `**${toTitle(p.prodName)}:** Produksi ${fmt(p.prod)} ton (Subsidi ${fmt(p.sub)} · Non Subsidi ${fmt(p.nonsub)} · Curah ${fmt(p.curah)} ton).`,
       )
       if (regionScopeNote) bullets.unshift(regionScopeNote)
       return withCtx({
         headline: isStock
-        ? `Data Lini 1 mencatat Produksi & Pengeluaran pabrik (bukan stok gudang wilayah). Berikut rincian Lini 1 ${monthLabel ? monthLabel + ' ' : ''}${qYear} per produk:`
-        : `Rincian Produksi Lini 1 ${monthLabel ? monthLabel + ' ' : ''}${qYear} per produk:`,
+          ? `Data Lini 1 mencatat Produksi & Pengeluaran pabrik (bukan stok gudang wilayah). Berikut rincian Lini 1 ${sectorScopeTitle}${liniPeriodLabel} per produk:`
+          : `Rincian Produksi Lini 1 ${sectorScopeTitle}${liniPeriodLabel} per produk:`,
         sectorCards:
           prodItems.length > 0
             ? [
                 {
-                  sector: 'Produksi Lini 1',
+                  sector: isSubLini ? 'Produksi Lini 1 · Subsidi' : isNonSubLini ? `Produksi Lini 1 · ${toTitle(matchedSector!.name)}` : 'Produksi Lini 1',
                   products: prodItems.map((p) => ({
                     name: toTitle(p.prodName),
-                    metrics: [
-                      { label: 'Produksi', value: `${fmt(p.prod)} ton` },
-                      { label: 'Curah', value: `${fmt(p.curah)} ton` },
-                      { label: 'Subsidi', value: `${fmt(p.sub)} ton` },
-                      { label: 'Non Subsidi', value: `${fmt(p.nonsub)} ton` },
-                    ],
+                    metrics: isSubLini
+                      ? [
+                          { label: 'Subsidi', value: `${fmt(p.sub)} ton` },
+                          { label: 'Total Produksi', value: `${fmt(p.prod)} ton` },
+                          { label: 'Curah', value: `${fmt(p.curah)} ton` },
+                          { label: 'Non Subsidi', value: `${fmt(p.nonsub)} ton` },
+                        ]
+                      : isNonSubLini
+                        ? [
+                            { label: 'Non Subsidi', value: `${fmt(p.nonsub)} ton` },
+                            { label: 'Total Produksi', value: `${fmt(p.prod)} ton` },
+                            { label: 'Curah', value: `${fmt(p.curah)} ton` },
+                            { label: 'Subsidi', value: `${fmt(p.sub)} ton` },
+                          ]
+                        : [
+                            { label: 'Produksi', value: `${fmt(p.prod)} ton` },
+                            { label: 'Curah', value: `${fmt(p.curah)} ton` },
+                            { label: 'Subsidi', value: `${fmt(p.sub)} ton` },
+                            { label: 'Non Subsidi', value: `${fmt(p.nonsub)} ton` },
+                          ],
                   })),
                 },
               ]
             : undefined,
         bullets: bullets.length > 0 ? bullets : ['Belum ada data produksi Lini 1 pada periode ini.'],
         notes: scoredNotes,
-        sources: [`Data Lini 1 ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
+        sources: [`Data Lini 1 ${liniPeriodLabel}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
         followUps: ['Ringkasan distribusi truk dan kapal', 'Berapa alokasi subsidi Sumatera Barat?'],
       }, rows.length, countRowsWithPositiveMetric(rows, ['PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI']))
     }
@@ -2987,17 +3309,33 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       sub += num(r.SUBSIDI)
       nonsub += num(r.NON_SUBSIDI)
     }
+    const primaryLiniVal = isSubLini ? sub : isNonSubLini ? nonsub : prod
+    const primaryLiniLbl = isSubLini ? 'produksi Subsidi' : isNonSubLini ? 'produksi Non Subsidi' : 'total produksi'
     return withCtx({
-      headline: `Ringkasan Lini 1 ${scopeLabel || `${monthLabel ? monthLabel + ' ' : ''}${qYear}`}: Total produksi ${fmt(prod)} ton.`,
-      metrics: [
-        { label: 'Produksi', value: `${fmt(prod)} ton` },
-        { label: 'Curah', value: `${fmt(curah)} ton` },
-        { label: 'Subsidi', value: `${fmt(sub)} ton` },
-        { label: 'Non Subsidi', value: `${fmt(nonsub)} ton` },
-      ],
+      headline: `Ringkasan Lini 1 ${scopeLabel || liniPeriodLabel}: ${primaryLiniLbl.charAt(0).toUpperCase() + primaryLiniLbl.slice(1)} ${fmt(primaryLiniVal)} ton.`,
+      metrics: isSubLini
+        ? [
+            { label: 'Subsidi', value: `${fmt(sub)} ton` },
+            { label: 'Total Produksi', value: `${fmt(prod)} ton` },
+            { label: 'Curah', value: `${fmt(curah)} ton` },
+            { label: 'Non Subsidi', value: `${fmt(nonsub)} ton` },
+          ]
+        : isNonSubLini
+          ? [
+              { label: 'Non Subsidi', value: `${fmt(nonsub)} ton` },
+              { label: 'Total Produksi', value: `${fmt(prod)} ton` },
+              { label: 'Curah', value: `${fmt(curah)} ton` },
+              { label: 'Subsidi', value: `${fmt(sub)} ton` },
+            ]
+          : [
+              { label: 'Produksi', value: `${fmt(prod)} ton` },
+              { label: 'Curah', value: `${fmt(curah)} ton` },
+              { label: 'Subsidi', value: `${fmt(sub)} ton` },
+              { label: 'Non Subsidi', value: `${fmt(nonsub)} ton` },
+            ],
       notes: scoredNotes,
       bullets: regionScopeNote ? [regionScopeNote] : undefined,
-      sources: [`Data Lini 1 ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
+      sources: [`Data Lini 1 ${liniPeriodLabel}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
       followUps: ['Ringkasan distribusi truk dan kapal', 'Berapa alokasi subsidi Sumatera Barat?'],
     }, rows.length, countRowsWithPositiveMetric(rows, ['PRODUKSI', 'CURAH', 'SUBSIDI', 'NON_SUBSIDI']))
   }
@@ -3005,26 +3343,52 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
   if (isHarga) {
     const requestedProducts = new Set(matchedProducts.map((p) => normalizeAiText(p.name)))
+    const qHargaNorm = lang.normalized || qCreatorNorm
     const genericHargaTokens = new Set([
       'global', 'terbaru', 'update', 'data', 'berapa', 'cek', 'untuk', 'di', 'dari', 'per',
-      'pasar', 'fob', 'usd', 'ton', 'tahun', 'bulan', 'saja', 'ini', 'itu', 'ya', 'dong',
+      'pasar', 'fob', 'cfr', 'cif', 'usd', 'ton', 'tahun', 'bulan', 'saja', 'ini', 'itu', 'ya', 'dong',
       'tolong', 'coba', 'apa', 'mana', 'adakah', 'kapan', 'sekarang', 'lalu', 'kemarin',
       'pupuk', 'produk', 'komoditas', 'komoditi', 'globalnya',
       'bagaimana', 'gimana', 'mengapa', 'kenapa', 'tren', 'trend', 'perkembangan',
       'pergerakan', 'kondisi', 'situasi', 'terkini', 'terakhir', 'naik', 'turun',
       'stabil', 'ekspor', 'domestik', 'lokal', 'internasional', 'negeri', 'dalam', 'brp',
+      'info', 'informasi', 'ringkasan', 'rekap', 'daftar', 'list', 'grafik', 'tabel',
+      'saat', 'hari', 'minggu', 'triwulan', 'kuartal', 'semester', 'tw', 'q1', 'q2', 'q3', 'q4',
+      'sampai', 'hingga', 'ke', 'dan', 'atau', 'yang', 'ada', 'dengan', 'pada', 'tentang', 'mengenai',
+      'apakah', 'kenaikan', 'penurunan', 'perbandingan', 'bandingkan', 'selisih', 'rata',
+      'paling', 'tinggi', 'rendah', 'tertinggi', 'terendah', 'mahal', 'murah', 'termahal', 'termurah',
+      'lihat', 'tampilkan', 'tunjukan', 'kini', 'harganya', 'itunya', 'tersebut', 'aja', 'nih', 'sih', 'kah', 'yuk',
       'januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus',
       'september', 'oktober', 'november', 'desember',
       'january', 'february', 'march', 'may', 'june', 'july', 'august',
       'september', 'october', 'november', 'december',
       'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
     ])
-    const hargaProductCandidate =
-      qCreatorNorm
-        .split(' ')
-        .filter((token) => token && !genericHargaTokens.has(token))
-        .find((token) => token !== 'harga' && !/^\d{4}$/.test(token)) ?? ''
-    const paddedQuery = ` ${qCreatorNorm} `
+    const paddedQuery = ` ${qHargaNorm} `
+    const knownMarkets = [
+      ...new Set(
+        hargaGlobalData
+          .map((r) => normalizeAiText(txt(r.WILAYAH_PASAR)))
+          .filter(Boolean),
+      ),
+    ].sort((a, b) => b.length - a.length)
+    const matchedMarkets = new Set<string>()
+    for (const mkt of knownMarkets) {
+      if (paddedQuery.includes(` ${mkt} `)) {
+        matchedMarkets.add(mkt)
+      }
+    }
+    if (matchedMarkets.size === 0) {
+      for (const mkt of knownMarkets) {
+        const mktWords = mkt.split(' ').filter((w) => w.length >= 4 && !genericHargaTokens.has(w))
+        if (mktWords.some((w) => paddedQuery.includes(` ${w} `))) {
+          matchedMarkets.add(mkt)
+        }
+      }
+    }
+    const marketTokens = new Set(
+      knownMarkets.flatMap((m) => m.split(' ')).filter(Boolean),
+    )
     const knownHargaProductNames = [
       ...new Set([
         ...products.map((p) => normalizeAiText(txt(p.NAMA_PRODUK))),
@@ -3038,26 +3402,46 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const explicitProductNames = new Set(
       multiWordPhraseMatches.length > 0 ? multiWordPhraseMatches : phraseMatches,
     )
-    if (explicitProductNames.size === 0 && hargaProductCandidate) {
-      const fuzzyMatch = knownHargaProductNames.find(
-        (name) => !name.includes(' ') && editDistanceAtMostOne(name, hargaProductCandidate),
+    const matchedExplicitProdTokens = new Set(
+      [...explicitProductNames].flatMap((n) => n.split(' ')).filter(Boolean),
+    )
+    const hargaCandidateTokens = qHargaNorm
+      .split(' ')
+      .filter(
+        (token) =>
+          token &&
+          token !== 'harga' &&
+          !/^\d+$/.test(token) &&
+          !genericHargaTokens.has(token) &&
+          !marketTokens.has(token) &&
+          !matchedExplicitProdTokens.has(token),
       )
-      if (fuzzyMatch) explicitProductNames.add(fuzzyMatch)
+    if (explicitProductNames.size === 0 && hargaCandidateTokens.length > 0) {
+      for (const cand of hargaCandidateTokens) {
+        const fuzzyMatch = knownHargaProductNames.find(
+          (name) => !name.includes(' ') && cand.length >= 5 && editDistanceAtMostOne(name, cand),
+        )
+        if (fuzzyMatch) {
+          explicitProductNames.add(fuzzyMatch)
+          break
+        }
+      }
     }
     const isProductContextFollowUp =
-      /\b(harganya|globalnya|produk itu|produk tersebut|itu|tersebut)\b/.test(qCreatorNorm)
+      /\b(harganya|globalnya|produk itu|produk tersebut|itu|tersebut)\b/.test(qHargaNorm)
     const useContextProduct =
       isProductContextFollowUp && plan.isFollowUpApplied && matchedProducts.length > 0
     const filteringProductNames = useContextProduct ? requestedProducts : explicitProductNames
     const hasUnknownProductCandidate =
-      !useContextProduct && explicitProductNames.size === 0 && Boolean(hargaProductCandidate)
+      !useContextProduct && explicitProductNames.size === 0 && hargaCandidateTokens.length > 0
     const hasRequestedProduct =
       useContextProduct || explicitProductNames.size > 0 || hasUnknownProductCandidate
     const eligibleRows = hargaGlobalData
       .filter(
         (r) =>
           num(r.HARGA) > 0 &&
-          (!hasRequestedProduct || filteringProductNames.has(normalizeAiText(txt(r.PRODUK)))),
+          (!hasRequestedProduct || filteringProductNames.has(normalizeAiText(txt(r.PRODUK)))) &&
+          (matchedMarkets.size === 0 || matchedMarkets.has(normalizeAiText(txt(r.WILAYAH_PASAR)))),
       )
       .sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
     const rows = eligibleRows.filter((r) => period.matchesPeriod(r.PERIODE))
@@ -3118,7 +3502,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const bySector = new Map<string, { name: string; alok: number; real: number }>()
     const byProd = new Map<string, { name: string; alok: number; real: number }>()
     const bySectorProd = new Map<string, { sectorName: string; prodName: string; alok: number; real: number }>()
-    const byProv = new Map<string, { name: string; alok: number; real: number }>()
+    const byProv = new Map<string, { id: string; name: string; secId: string; alok: number; real: number }>()
 
 
     for (const r of filteredSales) {
@@ -3158,7 +3542,13 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
       if (wid || isKorp) {
         const key = wid || txt(r.PASAR) || 'KORPORASI'
-        const wCur = byProv.get(key) || { name: wid ? regionName(wid) : txt(r.PASAR) || 'Korporasi', alok: 0, real: 0 }
+        const wCur = byProv.get(key) || {
+          id: wid,
+          name: wid ? regionName(wid) : txt(r.PASAR) || 'Korporasi',
+          secId: spSecId,
+          alok: 0,
+          real: 0,
+        }
         wCur.alok += alok
         wCur.real += real
         byProv.set(key, wCur)
@@ -3310,14 +3700,35 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     }
 
 
+    const rankByAlok =
+      rankingByVolume &&
+      lang.hasAny(['alokasi', 'kuota', 'jatah', 'pagu', 'rkap', 'target']) &&
+      !lang.hasAny(['realisasi', 'penjualan', 'penyaluran', 'serapan', 'terjual'])
+    const isActiveForRanking = (w: { id?: string; name: string; secId?: string; alok: number; real: number }) => {
+      if (!rankingByVolume && w.alok <= 0) return false
+      if (rankingByVolume && rankByAlok && w.alok <= 0) return false
+      if (w.id) {
+        const st = getRegionTransitionStatus(w.id, w.name, qYear, qMonths, w.secId || matchedSector?.id)
+        if (st.status === 'exited') return false
+      }
+      return w.alok > 0 || w.real > 0
+    }
+    const compareRankItems = (
+      a: { alok: number; real: number },
+      b: { alok: number; real: number },
+    ) => {
+      if (rankingByVolume) {
+        const va = rankByAlok ? a.alok : a.real
+        const vb = rankByAlok ? b.alok : b.real
+        return isLowest ? va - vb : vb - va
+      }
+      const pa = a.alok > 0 ? a.real / a.alok : 0
+      const pb = b.alok > 0 ? b.real / b.alok : 0
+      return isLowest ? pa - pb : pb - pa
+    }
     const provSorted = [...byProv.values()]
-      .filter((w) => w.alok > 0 || w.real > 0)
-      .sort((a, b) => {
-        if (rankingByVolume) return isLowest ? a.real - b.real : b.real - a.real
-        const pa = a.alok > 0 ? a.real / a.alok : 0
-        const pb = b.alok > 0 ? b.real / b.alok : 0
-        return isLowest ? pa - pb : pb - pa
-      })
+      .filter(isActiveForRanking)
+      .sort(compareRankItems)
       .slice(0, 5)
       .map(
         (w, i) =>
@@ -3336,7 +3747,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
             secName: string
             prodName: string
             alok: number
-            provs: Map<string, { name: string; alok: number; real: number }>
+            provs: Map<string, { id: string; name: string; secId: string; alok: number; real: number }>
           }
         >()
         for (const r of filteredSales) {
@@ -3361,7 +3772,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
             provs: new Map(),
           }
           entry.alok += alok
-          const pCur = entry.provs.get(provKey) || { name: provLabel, alok: 0, real: 0 }
+          const pCur = entry.provs.get(provKey) || { id: wid, name: provLabel, secId, alok: 0, real: 0 }
           pCur.alok += alok
           pCur.real += real
           entry.provs.set(provKey, pCur)
@@ -3372,13 +3783,8 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         )
         for (const grp of sortedGroups) {
           const topList = [...grp.provs.values()]
-            .filter((w) => w.alok > 0 || w.real > 0)
-            .sort((a, b) => {
-              if (rankingByVolume) return isLowest ? a.real - b.real : b.real - a.real
-              const pa = a.alok > 0 ? a.real / a.alok : 0
-              const pb = b.alok > 0 ? b.real / b.alok : 0
-              return isLowest ? pa - pb : pb - pa
-            })
+            .filter(isActiveForRanking)
+            .sort(compareRankItems)
             .slice(0, 5)
           if (topList.length === 0) continue
           const rankLabel = rankingByVolume
@@ -3405,7 +3811,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
 
     const regionTransCheck = matchedRegion
-      ? getRegionTransitionStatus(matchedRegion.id, matchedRegion.name, qYear, qMonths)
+      ? getRegionTransitionStatus(matchedRegion.id, matchedRegion.name, qYear, qMonths, matchedSector?.id)
       : null
     const isSisaAlokasiOnly = filteredSales.length > 0 && totalAlok === 0 && totalReal > 0
 
@@ -3517,8 +3923,8 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   }
 
 
-  if (qMonths !== null || yearsMentioned.length > 0) {
-    const pLabel = `${monthLabel ? monthLabel + ' ' : ''}${qYear}`
+  if (qMonths !== null || yearsMentioned.length > 0 || period.ymRange !== null) {
+    const pLabel = periodDisplayLabel || qYear
     const matchP = (r: DataRecord) => period.matchesPeriod(r.PERIODE)
     const bySecProdP = new Map<string, { sectorName: string; prodName: string; alok: number; real: number }>()
     const matchedSalesPeriodRows = [...salesData, ...korporasiData].filter(matchP)

@@ -75,7 +75,12 @@ export function parsePeriod(
     }
     foundMonths.sort((a, b) => a.pos - b.pos)
 
-    if (foundMonths.length >= 2 && /\b(sampai|hingga|ke)\b/.test(norm)) {
+    const hasDashRangeBetweenMonths =
+      foundMonths.length === 2 &&
+      /[-\u2013\u2014]/.test(lang.raw) &&
+      !/\b(bandingkan|banding|perbandingan|komparasi|dibanding|versus|vs|selisih|perbedaan)\b/.test(norm)
+
+    if (foundMonths.length >= 2 && (/\b(sampai|hingga|ke)\b/.test(norm) || hasDashRangeBetweenMonths)) {
       const mStart = foundMonths[0].idx
       const mEnd = foundMonths[foundMonths.length - 1].idx
       if (yearsMentioned.length >= 2) {

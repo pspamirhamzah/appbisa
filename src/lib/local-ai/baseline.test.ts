@@ -833,5 +833,207 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     )
   })
 
+  test('Audit #1 Harga Global: frasa umum tampil dan filter pasar konsisten di seluruh detail', () => {
+    const marketCtx = {
+      ...ctx,
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 320 },
+        { PERIODE: '2026-02', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 352 },
+        { PERIODE: '2026-02', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB Black Sea', HARGA: 310 },
+        { PERIODE: '2026-02', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 450 },
+      ],
+    }
+
+    for (const q of ['Info harga global 2026', 'Harga global saat ini 2026', 'Gmn harga global 2026?']) {
+      const res = answerLocalAi(q, marketCtx)
+      assert(!res.headline.includes('Belum ada data'), `${q} harus menampilkan data, got: ${res.headline}`)
+      assert((res.bullets?.length ?? 0) >= 2, `${q} harus menampilkan daftar produk/pasar`)
+    }
+
+    const aseanOnly = answerLocalAi('Harga global FOB ASEAN 2026', marketCtx)
+    assert(!aseanOnly.headline.includes('Belum ada data'), `FOB ASEAN harus tampil, got: ${aseanOnly.headline}`)
+    assert(
+      aseanOnly.bullets?.every((b) => b.includes('FOB ASEAN')) && !aseanOnly.bullets?.some((b) => b.includes('Black Sea')),
+      `Filter pasar FOB ASEAN harus konsisten di semua bullet, got: ${aseanOnly.bullets?.join(' | ')}`,
+    )
+
+    const blackSeaUrea = answerLocalAi('Harga global Urea FOB Black Sea 2026', marketCtx)
+    assert(blackSeaUrea.headline.includes('FOB Black Sea') && blackSeaUrea.headline.includes('USD 310/ton'), `Filter pasar + produk harus memilih Black Sea, got: ${blackSeaUrea.headline}`)
+    assert(!blackSeaUrea.headline.includes('MoM'), 'Black Sea tanpa bulan sebelumnya tidak boleh membandingkan dengan FOB ASEAN')
+    assert(
+      blackSeaUrea.bullets?.every((b) => b.includes('FOB Black Sea') && b.includes('Urea')),
+      `Semua detail harus tetap pada Urea + FOB Black Sea, got: ${blackSeaUrea.bullets?.join(' | ')}`,
+    )
+  })
+
+  test('Audit #2 Context bleed: quick prompt global bersih, pertanyaan non-data menjaga konteks, follow-up bawa intent', () => {
+    const first = answerLocalAi('Cek realisasi urea sumsel 2026', ctx)
+    const safetyChip = answerLocalAi('Cek stok di bawah safety', { ...ctx, lastContext: first.resolvedContext })
+    assert(!safetyChip.resolvedContext?.regionId, `Quick prompt safety tidak boleh membawa regionId lama, got: ${safetyChip.resolvedContext?.regionId}`)
+    assert(safetyChip.bullets?.some((b) => b.includes('Lampung')), `Quick prompt safety harus tetap mendeteksi Lampung kritis, got: ${safetyChip.bullets?.join(' | ')}`)
+
+    const rankChip = answerLocalAi('Provinsi capaian terendah', { ...ctx, lastContext: first.resolvedContext })
+    assert(!rankChip.resolvedContext?.regionId, `Quick prompt ranking tidak boleh membawa regionId lama, got: ${rankChip.resolvedContext?.regionId}`)
+    assert(rankChip.headline.toLowerCase().includes('terendah'), `Quick prompt ranking harus tetap menjawab peringkat, got: ${rankChip.headline}`)
+
+    const helpTurn = answerLocalAi('Kamu bisa apa aja?', { ...ctx, lastContext: first.resolvedContext })
+    assert(helpTurn.resolvedContext?.regionId === 'WIL001', `Pertanyaan non-data harus mempertahankan konteks lama, got: ${helpTurn.resolvedContext?.regionId}`)
+
+    const stockPrev = answerLocalAi('Cek stok Sumsel 2026', ctx)
+    const stockNext = answerLocalAi('Kalau Lampung?', { ...ctx, lastContext: stockPrev.resolvedContext })
+    assert(stockNext.debug?.intent === 'stock', `Follow-up entitas setelah stok harus tetap stok, got: ${stockNext.debug?.intent}`)
+    assert(stockNext.headline.toLowerCase().includes('stok') && stockNext.headline.includes('Lampung'), `Follow-up harus membahas stok Lampung, got: ${stockNext.headline}`)
+  })
+
+  test('Audit #3 Confidence Advice tanpa data relevan tidak terangkat data nasional', () => {
+    const emptyAdv = answerLocalAi('Saran agar realisasi Bengkulu tercapai 2026', ctx)
+    assert(emptyAdv.headline.includes('Belum ada data penjualan'), `Expected empty advice headline, got: ${emptyAdv.headline}`)
+    assert(emptyAdv.confidence?.level === 'rendah', `Confidence harus rendah saat data wilayah kosong, got: ${emptyAdv.confidence?.level} (${emptyAdv.confidence?.score})`)
+    assert((emptyAdv.confidence?.score ?? 1) <= 0.25, `Score maksimal 0.25 saat data relevan kosong, got: ${emptyAdv.confidence?.score}`)
+    assert(emptyAdv.bullets?.some((b) => b.includes('Catatan Data')), 'Harus menyertakan Catatan Data saat data kosong')
+  })
+
+  test('Audit #4 Compare: stok, distribusi, harga global, beda wilayah, dan bulan lintas tahun', () => {
+    const cmpStock = answerLocalAi('Bandingkan stok Sumsel dan Lampung 2026', ctx)
+    assert(cmpStock.sources.some((s) => s.includes('Stok')), `Compare stok harus bersumber Stok, got: ${cmpStock.sources.join(', ')}`)
+    assert(cmpStock.headline.includes('2.200') && cmpStock.headline.includes('900'), `Compare stok harus memakai angka stok, got: ${cmpStock.headline}`)
+
+    const cmpDist = answerLocalAi('Bandingkan distribusi Sumsel dan Lampung 2026', ctx)
+    assert(cmpDist.sources.some((s) => s.includes('Distribusi')), `Compare distribusi harus bersumber Distribusi, got: ${cmpDist.sources.join(', ')}`)
+    assert(cmpDist.headline.includes('4.000') && cmpDist.headline.includes('3.500'), `Compare distribusi harus memakai tonase distribusi, got: ${cmpDist.headline}`)
+
+    const cmpHarga = answerLocalAi('Bandingkan harga global Urea Januari dan Februari 2026', ctx)
+    assert(cmpHarga.sources.some((s) => s.includes('Harga Global')), `Compare harga global harus bersumber Harga Global, got: ${cmpHarga.sources.join(', ')}`)
+    assert(cmpHarga.headline.includes('340') && cmpHarga.headline.includes('357'), `Compare harga harus memakai harga Jan vs Feb, got: ${cmpHarga.headline}`)
+
+    const cmpDiff = answerLocalAi('Apa bedanya alokasi Sumsel dan Lampung 2026?', ctx)
+    assert(cmpDiff.headline.includes('Perbandingan') && cmpDiff.headline.includes('Sumatera Selatan') && cmpDiff.headline.includes('Lampung'), `Pertanyaan beda dua wilayah harus masuk perbandingan data, got: ${cmpDiff.headline}`)
+
+    const cmpCrossMonth = answerLocalAi('Bandingkan Januari 2025 dan Februari 2026 Sumsel', ctx)
+    assert(cmpCrossMonth.headline.includes('Jan 2025') && cmpCrossMonth.headline.includes('Feb 2026'), `Compare 2 bulan lintas tahun harus membandingkan Jan 2025 vs Feb 2026, got: ${cmpCrossMonth.headline}`)
+  })
+
+  test('Audit #5 Rentang periode lintas tahun di Distribusi, Lini 1, Stok+Realisasi, dash, dan period_summary', () => {
+    const crossCtx = {
+      ...ctx,
+      distribusiData: [
+        { PERIODE: '2025-11', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', TRANSPORTASI: 'TRUK', KEMASAN: 'INBAG', TONASE: 1000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', TRANSPORTASI: 'TRUK', KEMASAN: 'INBAG', TONASE: 4000 },
+      ],
+      lini1Data: [
+        { PERIODE: '2025-11', PRODUK_ID: 'PRD001', PRODUKSI: 10000, CURAH: 2000, SUBSIDI: 6000, NON_SUBSIDI: 4000 },
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD001', PRODUKSI: 50000, CURAH: 20000, SUBSIDI: 30000, NON_SUBSIDI: 20000 },
+      ],
+      salesData: [
+        ...ctx.salesData,
+        { PERIODE: '2025-11', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 2000 },
+        { PERIODE: '2025-11', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 1500 },
+      ],
+    }
+
+    const distRes = answerLocalAi('Distribusi Sumsel November 2025 sampai Februari 2026', crossCtx)
+    const distVal = distRes.sectorCards?.[0]?.products[0]?.metrics.find((m) => m.label === 'Total Distribusi')?.value
+    assert(distVal === '5.000 ton', `Distribusi lintas tahun harus menjumlahkan 2025+2026 (5.000 ton), got: ${distVal}`)
+
+    const liniRes = answerLocalAi('Produksi Lini 1 November 2025 sampai Februari 2026', crossCtx)
+    const liniVal = liniRes.sectorCards?.[0]?.products[0]?.metrics.find((m) => m.label === 'Produksi')?.value
+    assert(liniVal === '60.000 ton', `Lini 1 lintas tahun harus menjumlahkan 2025+2026 (60.000 ton), got: ${liniVal}`)
+    assert(!liniRes.headline.includes('2026 2025'), `Headline Lini 1 tidak boleh menggandakan tahun, got: ${liniRes.headline}`)
+
+    const bothRes = answerLocalAi('Stok dan realisasi Sumsel November 2025 sampai Februari 2026', crossCtx)
+    const bothReal = bothRes.sectorCards?.[0]?.products[0]?.metrics.find((m) => m.label === 'Realisasi')?.value
+    assert(Boolean(bothReal) && bothReal!.includes('10.500'), `Stok+Realisasi lintas tahun harus menjumlahkan Nov 2025 + Jan-Feb 2026 (10.500 ton), got: ${bothReal}`)
+
+    const dashPlan = buildQueryPlan('Penjualan Sumsel Januari - Maret 2026', ctx)
+    assert(dashPlan.period.months?.length === 3, `Rentang tanda hubung Januari - Maret harus 3 bulan, got: ${dashPlan.period.months?.join(',')}`)
+
+    const sumRes = answerLocalAi('November 2025 sampai Februari 2026', crossCtx)
+    assert(!sumRes.headline.includes('2026 2025'), `Ringkasan periode lintas tahun tidak boleh menggandakan tahun, got: ${sumRes.headline}`)
+  })
+
+  test('Audit #6 Fuzzy matching tidak salah mengenali kata umum 4-5 huruf', () => {
+    const baliCtx = { ...ctx, regions: [...ctx.regions, { WILAYAH_ID: 'WIL005', NAMA_WILAYAH: 'Bali' }] }
+
+    const siniRes = answerLocalAi('Cek stok di sini 2026', ctx)
+    assert(siniRes.debug?.intent === 'stock' && siniRes.headline.toLowerCase().includes('stok') && !siniRes.headline.includes('Lini 1'), `Kata "sini" tidak boleh berubah menjadi "lini", got: ${siniRes.headline}`)
+
+    const areaPlan = buildQueryPlan('Bagaimana kinerja area sumsel 2026?', ctx)
+    assert(areaPlan.entities.products.length === 0, `Kata "area" tidak boleh berubah menjadi Urea, got: ${areaPlan.entities.products.map((p) => p.name).join(',')}`)
+
+    const beliPlan = buildQueryPlan('Cara beli pupuk 2026?', baliCtx)
+    assert(beliPlan.entities.regions.length === 0, `Kata "beli" tidak boleh berubah menjadi Bali, got: ${beliPlan.entities.regions.map((r) => r.name).join(',')}`)
+
+    const laluPlan = buildQueryPlan('Penjualan bulan lalu 2026', ctx)
+    assert(!laluPlan.intent.isFollowUpCue, 'Kata "lalu" tidak boleh memicu isFollowUpCue dari "kalau"')
+  })
+
+  test('Audit #7 Ranking: 0-alokasi tidak #1 terendah, alokasi terbesar pakai alokasi, exited dikecualikan', () => {
+    const rankCtx = {
+      ...ctx,
+      salesData: [
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 20000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 500 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL002', JENIS_DATA: 'ALOKASI', TONASE: 1000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL002', JENIS_DATA: 'REALISASI', TONASE: 900 },
+        { PERIODE: '2026-03', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL003', JENIS_DATA: 'ALOKASI', TONASE: 0 },
+        { PERIODE: '2026-03', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL003', JENIS_DATA: 'REALISASI', TONASE: 500 },
+      ],
+    }
+
+    const lowest = answerLocalAi('Provinsi capaian terendah subsidi urea 2026', rankCtx)
+    assert(Boolean(lowest.bullets?.[0]?.includes('Sumatera Selatan')), `Terendah harus Sumatera Selatan (2,5%), bukan 0-alokasi Sumbar, got: ${lowest.bullets?.join(' | ')}`)
+    assert(!lowest.bullets?.some((b) => b.includes('Sumatera Barat')), `Wilayah 0-alokasi/exited tidak boleh masuk ranking capaian, got: ${lowest.bullets?.join(' | ')}`)
+
+    const largestAlok = answerLocalAi('Provinsi alokasi terbesar subsidi urea 2026', rankCtx)
+    assert(Boolean(largestAlok.bullets?.[0]?.includes('Sumatera Selatan')), `Alokasi terbesar harus Sumatera Selatan (20.000 ton), got: ${largestAlok.bullets?.join(' | ')}`)
+  })
+
+  test('Audit #8 Advice Korporasi: rincian MoM/YoY tanpa SEKTOR_ID dan ritme saat realisasi 0', () => {
+    const korpCtx = {
+      ...ctx,
+      korporasiData: [
+        { PERIODE: '2025-01', PRODUK_ID: 'PRD001', PASAR: 'Ekspor ASEAN', JENIS_DATA: 'REALISASI', TONASE: 8000 },
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD001', PASAR: 'Ekspor ASEAN', JENIS_DATA: 'ALOKASI', TONASE: 12000 },
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD001', PASAR: 'Ekspor ASEAN', JENIS_DATA: 'REALISASI', TONASE: 9600 },
+        { PERIODE: '2026-02', PRODUK_ID: 'PRD001', PASAR: 'Ekspor ASEAN', JENIS_DATA: 'REALISASI', TONASE: 5000 },
+      ],
+    }
+    const adv = answerLocalAi('Saran agar realisasi tercapai 2026', korpCtx)
+    const korpMom = adv.bullets?.find((b) => b.includes('Korporasi') && b.includes('-4.600'))
+    assert(Boolean(korpMom) && korpMom!.includes('Urea'), `MoM Korporasi harus memuat rincian produk Urea, got: ${korpMom}`)
+    const korpYoy = adv.bullets?.find((b) => b.includes('Korporasi') && b.includes('+6.600'))
+    assert(Boolean(korpYoy) && korpYoy!.includes('Urea'), `YoY Korporasi harus memuat rincian produk Urea, got: ${korpYoy}`)
+
+    const zeroRealCtx = {
+      ...ctx,
+      salesData: [
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 12000 },
+      ],
+      korporasiData: [],
+    }
+    const advZero = answerLocalAi('Saran agar realisasi subsidi urea sumsel tercapai 2026', zeroRealCtx)
+    const targetMetric = advZero.metrics?.find((m) => m.label === 'Pagu / Bulan')?.value
+    assert(targetMetric === '±1.000 ton', `Realisasi 0 harus membagi alokasi oleh 12 bulan (1.000 ton/bln), got: ${targetMetric}`)
+  })
+
+  test('Audit #9 Lini 1 menghormati filter sektor dan Executive Summary menghormati filter bulan', () => {
+    const liniSub = answerLocalAi('Produksi Lini 1 Subsidi 2026', ctx)
+    const subMetric = liniSub.sectorCards?.[0]?.products[0]?.metrics.find((m) => m.label === 'Subsidi')?.value
+    assert(subMetric === '30.000 ton', `Lini 1 Subsidi harus menampilkan metrik Subsidi 30.000 ton, got: ${subMetric}`)
+    assert(liniSub.sectorCards?.[0]?.sector.includes('Subsidi'), `Kartu Lini 1 harus menandai sektor Subsidi, got: ${liniSub.sectorCards?.[0]?.sector}`)
+
+    const execJan = answerLocalAi('Ringkasan eksekutif Januari 2026', ctx)
+    const janAlok = execJan.sectorCards?.find((s) => s.sector === 'Subsidi')?.products[0]?.metrics.find((m) => m.label === 'Alokasi')?.value
+    assert(janAlok === '18.000 ton', `Executive Januari 2026 hanya menghitung Jan (18.000 ton), bukan setahun penuh (23.000 ton), got: ${janAlok}`)
+  })
+
+  test('Audit #10 INFO_AI tidak mencampurkan catatan wilayah/produk yang tidak relevan', () => {
+    const bengkulu = answerLocalAi('Cek penjualan Bengkulu 2026', ctx)
+    assert((bengkulu.notes?.length ?? 0) === 0, `Catatan khusus Sumsel/Lampung tidak boleh muncul di kueri Bengkulu, got: ${JSON.stringify(bengkulu.notes)}`)
+
+    const npkRitel = answerLocalAi('Cek penjualan NPK Ritel 2026', ctx)
+    assert((npkRitel.notes?.length ?? 0) === 0, `Catatan khusus Urea tidak boleh muncul di kueri NPK, got: ${JSON.stringify(npkRitel.notes)}`)
+  })
+
   return { passed: results.length, results }
 }

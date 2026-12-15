@@ -31,12 +31,25 @@ export function resolveConversationContext(
 ): ContextResolutionOutput {
   let isFollowUpApplied = false
 
-  // Jika pengguna meminta ringkasan eksekutif atau audit global tanpa menyebut wilayah/produk, reset konteks lama
-  const isGlobalTopicReset =
-    (intent.isExecutive || intent.isAudit) &&
+  const isGlobalSafetyCheck =
+    intent.isStock &&
     entities.regions.length === 0 &&
-    entities.products.length === 0 &&
-    !entities.sector
+    !intent.isFollowUpCue &&
+    lang.hasAny(['safety', 'kritis', 'stok kritis', 'di bawah safety'])
+
+  const isGlobalRanking =
+    intent.isRanking &&
+    entities.regions.length === 0 &&
+    !intent.isFollowUpCue
+
+  // Jika pengguna meminta ringkasan eksekutif, audit global, cek stok kritis global, atau ranking provinsi tanpa menyebut wilayah, reset konteks lama
+  const isGlobalTopicReset =
+    ((intent.isExecutive || intent.isAudit) &&
+      entities.regions.length === 0 &&
+      entities.products.length === 0 &&
+      !entities.sector) ||
+    isGlobalSafetyCheck ||
+    isGlobalRanking
 
   const hasExplicitNewEntity =
     entities.regions.length > 0 || entities.products.length > 0 || Boolean(entities.sector)
