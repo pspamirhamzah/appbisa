@@ -40,7 +40,7 @@ export function parsePeriod(
     if (lang.hasAny(['tahun lalu', 'tahun kemarin', 'thn lalu'])) {
       qYear = String(Number(defaultYear || nowDate.getFullYear()) - 1)
     } else if (lang.hasAny(['tahun ini', 'thn ini'])) {
-      qYear = currentCalendarYear
+      qYear = defaultYear || currentCalendarYear
     }
   }
 

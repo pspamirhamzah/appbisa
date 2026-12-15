@@ -10,12 +10,16 @@ import { evaluateConfidence } from './confidenceEngine'
 export function finalizeReply(
   reply: LocalAiReply,
   plan: QueryPlan,
-  stats: { matchedRows: number },
+  stats: { matchedRows: number; validRows?: number },
 ): LocalAiReply {
   const hasNotes = Boolean(reply.notes && reply.notes.length > 0)
   const matchedRows = stats.matchedRows
 
-  const confidence = evaluateConfidence(plan, { matchedRows, hasNotes })
+  const confidence = evaluateConfidence(plan, {
+    matchedRows,
+    hasNotes,
+    validRows: stats.validRows,
+  })
   const bullets = [...(reply.bullets || [])]
 
   if (confidence.level === 'rendah' && matchedRows === 0 && !bullets.some((b) => b.includes('Catatan Data'))) {

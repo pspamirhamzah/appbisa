@@ -5,7 +5,7 @@ import {
   isVoiceSupported,
   type LocalAiContext,
 } from '../localAi'
-import { analyzeSalesTrendAndCauses, buildQueryPlan, evaluateConfidence, finalizeReply, tokenizeQuery } from './index'
+import { analyzeSalesTrendAndCauses, buildClarificationFollowUps, buildQueryPlan, evaluateConfidence, finalizeReply, tokenizeQuery } from './index'
 
 function assert(cond: unknown, msg: string): void {
   if (!cond) throw new Error(`Assertion failed: ${msg}`)
@@ -63,8 +63,8 @@ export function createSampleContext(): LocalAiContext {
       { PERIODE: '2026-01', PRODUK_ID: 'PRD001', PRODUKSI: 50000, CURAH: 20000, SUBSIDI: 30000, NON_SUBSIDI: 20000 },
     ],
     hargaGlobalData: [
-      { PERIODE: '2026-01', PASAR: 'FOB Middle East', HARGA: 340 },
-      { PERIODE: '2026-02', PASAR: 'FOB Middle East', HARGA: 357 },
+      { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB Middle East', HARGA: 340 },
+      { PERIODE: '2026-02', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB Middle East', HARGA: 357 },
     ],
     infoAiData: [
       {
@@ -243,6 +243,198 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     assert(pCmp.comparisonPlan?.mode === 'regions' && pCmp.comparisonPlan.regionA?.id === 'WIL001' && pCmp.comparisonPlan.regionB?.id === 'WIL002', 'Comparison plan regions')
   })
 
+  test('Harga Global: filter produk, pasar, dan pembanding MoM lintas tahun', () => {
+    const hargaCtx = {
+      ...ctx,
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+        { PERIODE: '2026-01', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 900 },
+        { PERIODE: '2025-12', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 80 },
+        { PERIODE: '2025-12', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 500 },
+      ],
+    }
+
+    const urea = answerLocalAi('Harga global Urea 2026', hargaCtx)
+    assert(urea.headline.includes('USD 100/ton'), 'Urea latest price')
+    assert(urea.headline.includes('Urea'), 'Urea headline includes product')
+    assert(urea.headline.includes('+25,0% MoM'), 'Urea cross-year MoM')
+    assert(!urea.headline.includes('900') && !urea.headline.includes('500'), 'Urea response excludes NPK')
+    assert(!urea.bullets?.some((b) => b.includes('900') || b.includes('500')), 'Urea bullets exclude NPK')
+    assert(urea.bullets?.some((b) => b.includes('Urea') && b.includes('FOB ASEAN')), 'Urea bullet includes product and market')
+
+    const differentMarket = answerLocalAi('Harga global Urea 2026', {
+      ...hargaCtx,
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+        { PERIODE: '2025-12', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB EROPA', HARGA: 80 },
+      ],
+    })
+    assert(differentMarket.headline.includes('USD 100/ton'), 'Different-market latest price')
+    assert(!differentMarket.headline.includes('MoM'), 'Different-market comparison omitted')
+
+    const noComparison = answerLocalAi('Harga global Urea 2026', {
+      ...hargaCtx,
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+      ],
+    })
+    assert(noComparison.headline.includes('USD 100/ton'), 'No-comparison latest price')
+    assert(!noComparison.headline.includes('MoM'), 'Missing comparison omitted')
+
+    const unavailableProduct = answerLocalAi('Harga global Urea 2026', {
+      ...hargaCtx,
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 900 },
+      ],
+    })
+    assert(unavailableProduct.headline.includes('Belum ada data Harga Global'), 'Unavailable product has empty response')
+    assert(!unavailableProduct.headline.includes('900'), 'Unavailable product excludes NPK')
+
+    const invalidComparison = answerLocalAi('Harga global Urea 2026', {
+      ...hargaCtx,
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+        { PERIODE: '2025-12', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 'bukan angka' },
+      ],
+    })
+    assert(invalidComparison.headline.includes('USD 100/ton'), 'Invalid-comparison latest price')
+    assert(!invalidComparison.headline.includes('MoM'), 'Invalid comparison omitted')
+
+    const zeroComparison = answerLocalAi('Harga global Urea 2026', {
+      ...hargaCtx,
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+        { PERIODE: '2025-12', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 0 },
+      ],
+    })
+    assert(zeroComparison.headline.includes('USD 100/ton'), 'Zero-comparison latest price')
+    assert(!zeroComparison.headline.includes('MoM'), 'Zero comparison omitted')
+  })
+
+  test('Harga Global: tanpa produk menampilkan semua, produk tidak dikenali tidak menampilkan produk lain', () => {
+    const noProduct = answerLocalAi('Harga global 2026', {
+      ...ctx,
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+        { PERIODE: '2026-02', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 900 },
+      ],
+    })
+    assert(noProduct.headline.includes('USD 900/ton'), 'No-product query uses latest available data')
+    assert(noProduct.bullets?.some((b) => b.includes('100')), 'No-product query keeps Urea')
+    assert(noProduct.bullets?.some((b) => b.includes('900')), 'No-product query keeps NPK')
+    assert(noProduct.bullets?.some((b) => b.includes('Urea') && b.includes('FOB ASEAN')), 'No-product query labels Urea')
+    assert(noProduct.bullets?.some((b) => b.includes('NPK') && b.includes('FOB ASEAN')), 'No-product query labels NPK')
+
+    const knownUrea = answerLocalAi('Harga global Urea 2026', ctx)
+    const unknownProduct = answerLocalAi('Harga Amonia 2026', {
+      ...ctx,
+      lastContext: knownUrea.resolvedContext,
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+        { PERIODE: '2026-01', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 900 },
+      ],
+    })
+    assert(unknownProduct.headline.includes('Belum ada data Harga Global'), 'Unknown product has empty response')
+    assert(!unknownProduct.headline.includes('100') && !unknownProduct.headline.includes('900'), 'Unknown product excludes other products')
+
+    const genericProduct = answerLocalAi('Harga pupuk global 2026', {
+      ...ctx,
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+        { PERIODE: '2026-02', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 900 },
+      ],
+    })
+    assert(genericProduct.headline.includes('USD 900/ton'), 'Generic product query uses latest available data')
+    assert(genericProduct.bullets?.some((b) => b.includes('100')), 'Generic product query keeps Urea')
+    assert(genericProduct.bullets?.some((b) => b.includes('900')), 'Generic product query keeps NPK')
+
+    const amoniaCtx = {
+      ...ctx,
+      products: [
+        ...ctx.products,
+        { PRODUK_ID: 'PRD003', NAMA_PRODUK: 'Amonia' },
+      ],
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+        { PERIODE: '2026-01', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 900 },
+        { PERIODE: '2026-01', PRODUK: 'AMONIA', WILAYAH_PASAR: 'CARRIBEAN', HARGA: 514 },
+      ],
+    }
+    const amonia = answerLocalAi('Harga global Amonia 2026', amoniaCtx)
+    assert(amonia.headline.includes('Amonia'), 'Amonia headline includes product')
+    assert(amonia.headline.includes('USD 514/ton'), 'Amonia only latest price')
+    assert(!amonia.headline.includes('100') && !amonia.headline.includes('900'), 'Amonia excludes Urea and NPK')
+
+    const aliasAmonia = answerLocalAi('Harga global Ammonia 2026', amoniaCtx)
+    assert(aliasAmonia.headline.includes('Amonia'), 'Fuzzy alias resolves Amonia master name')
+    assert(aliasAmonia.headline.includes('USD 514/ton'), 'Fuzzy alias uses Amonia price')
+    assert(!aliasAmonia.headline.includes('100') && !aliasAmonia.headline.includes('900'), 'Fuzzy alias excludes other products')
+
+    const genericUrea = answerLocalAi('Harga pupuk Urea global 2026', amoniaCtx)
+    assert(genericUrea.headline.includes('Urea'), 'Generic Urea phrase resolves Urea')
+    assert(genericUrea.headline.includes('USD 100/ton'), 'Generic Urea phrase uses Urea price')
+    assert(!genericUrea.headline.includes('514') && !genericUrea.headline.includes('900'), 'Generic Urea phrase excludes other products')
+
+    const genericAmonia = answerLocalAi('Harga produk Amonia global 2026', amoniaCtx)
+    assert(genericAmonia.headline.includes('Amonia'), 'Generic Amonia phrase resolves Amonia')
+    assert(genericAmonia.headline.includes('USD 514/ton'), 'Generic Amonia phrase uses Amonia price')
+    assert(!genericAmonia.headline.includes('100') && !genericAmonia.headline.includes('900'), 'Generic Amonia phrase excludes other products')
+
+    const allAfterAmonia = answerLocalAi('Harga global 2026', {
+      ...amoniaCtx,
+      lastContext: amonia.resolvedContext,
+    })
+    assert(allAfterAmonia.bullets?.length === 3, 'No-product follow-up keeps all available products')
+    assert(allAfterAmonia.bullets?.some((b) => b.includes('Urea')), 'No-product follow-up keeps Urea')
+    assert(allAfterAmonia.bullets?.some((b) => b.includes('NPK')), 'No-product follow-up keeps NPK')
+    assert(allAfterAmonia.bullets?.some((b) => b.includes('Amonia')), 'No-product follow-up keeps Amonia')
+
+    const contextFollowUp = answerLocalAi('Harga globalnya 2026', {
+      ...amoniaCtx,
+      lastContext: amonia.resolvedContext,
+    })
+    assert(contextFollowUp.headline.includes('Amonia'), 'Clear product follow-up keeps Amonia')
+    assert(contextFollowUp.headline.includes('USD 514/ton'), 'Clear product follow-up uses Amonia price')
+    assert(!contextFollowUp.headline.includes('100') && !contextFollowUp.headline.includes('900'), 'Clear product follow-up excludes other products')
+  })
+
+  test('Harga Global: tahun saja mengambil periode terbaru dan bulan eksplisit tetap tepat', () => {
+    const hargaCtx = {
+      ...ctx,
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+        { PERIODE: '2026-01', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 900 },
+        { PERIODE: '2026-02', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 120 },
+        { PERIODE: '2025-12', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 80 },
+        { PERIODE: '2026-02', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 900 },
+      ],
+    }
+
+    const yearOnly = answerLocalAi('Harga global Urea 2026', hargaCtx)
+    assert(yearOnly.headline.includes('Feb 2026'), 'Year-only uses latest available month')
+    assert(yearOnly.headline.includes('USD 120/ton'), 'Year-only latest Urea price')
+    assert(yearOnly.headline.includes('+20,0% MoM'), 'Year-only compares previous Urea month')
+    assert(!yearOnly.headline.includes('900'), 'Year-only excludes NPK')
+
+    const explicitMonth = answerLocalAi('Harga global Urea Januari 2026', hargaCtx)
+    assert(explicitMonth.headline.includes('Jan 2026'), 'Explicit month uses requested month')
+    assert(explicitMonth.headline.includes('USD 100/ton'), 'Explicit month latest Urea price')
+    assert(explicitMonth.headline.includes('+25,0% MoM'), 'Explicit month compares previous calendar month')
+    assert(!explicitMonth.headline.includes('120') && !explicitMonth.headline.includes('900'), 'Explicit month excludes later and NPK rows')
+
+    const genericJanuary = answerLocalAi('Harga global bulan Januari 2026', hargaCtx)
+    assert(genericJanuary.headline.includes('Jan 2026'), 'Generic January query uses requested month')
+    assert(genericJanuary.headline.includes('USD 100/ton'), 'Generic January query keeps Urea')
+    assert(genericJanuary.bullets?.some((b) => b.includes('Urea')), 'Generic January query keeps Urea product')
+    assert(genericJanuary.bullets?.some((b) => b.includes('NPK')), 'Generic January query keeps NPK product')
+
+    const genericFebruary = answerLocalAi('Harga global Februari 2026', hargaCtx)
+    assert(genericFebruary.headline.includes('Feb 2026'), 'Generic February query uses requested month')
+    assert(genericFebruary.headline.includes('USD 120/ton'), 'Generic February query keeps Urea')
+    assert(genericFebruary.bullets?.some((b) => b.includes('Urea')), 'Generic February query keeps Urea product')
+    assert(genericFebruary.bullets?.some((b) => b.includes('NPK')), 'Generic February query keeps NPK product')
+  })
+
 
   test('Urutan sektor 1. Subsidi -> 2. Ritel -> 3. Korporasi detail per produk tanpa total', () => {
     const res = answerLocalAi('Cek penjualan 2026', ctx)
@@ -321,6 +513,324 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     const feat = answerLocalAi('fitur apa saja disini', nextCtx)
     assert(feat.headline.includes('Administrasi Pemasaran dan Penjualan'), 'App features handler triggered')
     assert(feat.resolvedContext?.regionId === 'WIL001' || feat.resolvedContext?.regionId === undefined, 'No forced metric confusion')
+  })
+
+  test('T1: isSubsidiSec — Subsidi memakai Alokasi, Non Subsidi/Ritel/Korporasi memakai RKAP', () => {
+    const ctxSector = {
+      ...ctx,
+      sectors: [...ctx.sectors, { SEKTOR_ID: 'SEC004', NAMA_SEKTOR: 'Non Subsidi' }],
+      salesData: [
+        ...ctx.salesData,
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC004', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 1000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC004', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 400 },
+      ],
+    }
+    const res = answerLocalAi('Ringkasan eksekutif 2026', ctxSector)
+    const labels = (sector: string) => {
+      const card = res.sectorCards?.find((c) => c.sector === sector)
+      return card ? card.products.flatMap((p) => p.metrics.map((m) => m.label)) : []
+    }
+    assert(labels('Subsidi').includes('Alokasi'), 'Subsidi tetap memakai Alokasi')
+    assert(!labels('Subsidi').includes('RKAP'), 'Subsidi bukan RKAP')
+    for (const sector of ['Ritel', 'Korporasi', 'Non Subsidi']) {
+      assert(labels(sector).includes('RKAP'), `${sector} memakai RKAP`)
+      assert(!labels(sector).includes('Alokasi'), `${sector} tidak memakai Alokasi`)
+    }
+  })
+
+  test('T2: produksi curah Lini 1 vs distribusi curah/inbag', () => {
+    const prod = buildQueryPlan('Produksi curah Lini 1 2026', ctx)
+    assert(prod.intent.isLini1 && !prod.intent.isDist, 'Produksi curah -> Lini 1')
+    assert(prod.intent.primary === 'lini1', `Primary intent Lini 1, got ${prod.intent.primary}`)
+
+    const distCurah = buildQueryPlan('Distribusi pupuk curah 2026', ctx)
+    assert(distCurah.intent.isDist && !distCurah.intent.isLini1, 'Distribusi curah tetap distribusi')
+
+    const distInbag = buildQueryPlan('Pengiriman inbag 2026', ctx)
+    assert(distInbag.intent.isDist && !distInbag.intent.isLini1, 'Pengiriman inbag tetap distribusi')
+
+    const res = answerLocalAi('Produksi curah Lini 1 2026', ctx)
+    assert(res.headline.includes('Lini 1'), `Jawaban Lini 1, got: ${res.headline}`)
+  })
+
+  test('T3: audit kelengkapan eksplisit vs pertanyaan penjualan/cara input', () => {
+    const target = buildQueryPlan('Produk apa yang belum mencapai target 2026', ctx)
+    assert(!target.intent.isAudit, 'Pertanyaan target bukan audit')
+    assert(target.intent.primary === 'sales', `Target -> sales, got ${target.intent.primary}`)
+
+    const howTo = buildQueryPlan('Bagaimana cara input data penjualan?', ctx)
+    assert(!howTo.intent.isAudit && howTo.intent.primary !== 'audit', 'Cara input bukan audit')
+
+    const explicit = buildQueryPlan('Audit kelengkapan data 2026', ctx)
+    assert(explicit.intent.isAudit && explicit.intent.primary === 'audit', 'Audit eksplisit tetap audit')
+
+    const missing = buildQueryPlan('Data apa yang belum diisi 2026', ctx)
+    assert(missing.intent.isAudit && missing.intent.primary === 'audit', 'Data belum diisi -> audit')
+  })
+
+  test('T4: Harga Global umum, Urea, NPK Phonska, dan produk tak dikenal', () => {
+    const hargaCtx = {
+      ...ctx,
+      products: [...ctx.products, { PRODUK_ID: 'PRD003', NAMA_PRODUK: 'NPK Phonska' }],
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+        { PERIODE: '2026-01', PRODUK: 'NPK PHONSKA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 200 },
+      ],
+    }
+
+    const general = answerLocalAi('Bagaimana harga global 2026?', hargaCtx)
+    assert(!general.headline.includes('Belum ada data'), `Pertanyaan umum tampil, got: ${general.headline}`)
+    assert(general.bullets?.some((b) => b.includes('Urea')), 'Umum memuat Urea')
+    assert(general.bullets?.some((b) => b.toLowerCase().includes('phonska')), 'Umum memuat NPK Phonska')
+
+    const urea = answerLocalAi('Harga global Urea 2026', hargaCtx)
+    assert(urea.headline.includes('USD 100/ton'), 'Filter Urea')
+    assert(!urea.headline.includes('200'), 'Urea tidak memuat Phonska')
+
+    const phonska = answerLocalAi('Harga global NPK Phonska 2026', hargaCtx)
+    assert(phonska.headline.includes('USD 200/ton'), `Filter NPK Phonska multi-kata, got: ${phonska.headline}`)
+    assert(!phonska.headline.includes('USD 100/ton'), 'Phonska tidak memuat Urea')
+
+    const unknown = answerLocalAi('Harga global Zeta 2026', hargaCtx)
+    assert(unknown.headline.includes('Belum ada data Harga Global'), 'Produk tak dikenal kosong')
+    assert(!unknown.headline.includes('100') && !unknown.headline.includes('200'), 'Tak dikenal tidak menampilkan produk lain')
+  })
+
+  test('T5: MoM Harga Global memakai pasangan PRODUK + WILAYAH_PASAR yang sama', () => {
+    const execCtx = {
+      ...ctx,
+      hargaGlobalData: [
+        { PERIODE: '2026-02', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 120 },
+        { PERIODE: '2026-02', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 900 },
+        { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+        { PERIODE: '2026-01', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 800 },
+      ],
+    }
+    const exec = answerLocalAi('Ringkasan eksekutif 2026', execCtx)
+    const hargaBullet = exec.bullets?.find((b) => b.includes('Harga Global'))
+    assert(Boolean(hargaBullet), 'Executive memuat bullet Harga Global')
+    assert(hargaBullet!.includes('+20,0% MoM'), `MoM Urea vs Urea, got: ${hargaBullet}`)
+    assert(hargaBullet!.includes('FOB ASEAN'), `Label memakai WILAYAH_PASAR, got: ${hargaBullet}`)
+    assert(!hargaBullet!.includes('di Global'), 'Label bukan Global generik')
+
+    const advice = answerLocalAi('Saran agar realisasi tercapai 2026', execCtx)
+    const adviceText = [advice.headline, ...(advice.bullets ?? [])].join(' ')
+    assert(adviceText.includes('FOB ASEAN'), `Saran memakai WILAYAH_PASAR, got: ${adviceText}`)
+    assert(adviceText.includes('+20,0%'), `Saran membandingkan produk & pasar yang sama, got: ${adviceText}`)
+    assert(!adviceText.includes('Pasar Global'), 'Saran tidak memakai label Global generik')
+  })
+
+  test('T5 lanjutan: Januari 2026 dibandingkan dengan Desember 2025', () => {
+    const rows = [
+      { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 120 },
+      { PERIODE: '2025-12', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+    ]
+    const exec = answerLocalAi('Ringkasan eksekutif 2026', { ...ctx, hargaGlobalData: rows })
+    const execBullet = exec.bullets?.find((b) => b.includes('Harga Global'))
+    assert(Boolean(execBullet) && execBullet!.includes('+20,0% MoM'), `Eksekutif Jan vs Des, got: ${execBullet}`)
+
+    const handler = answerLocalAi('Harga global Urea Januari 2026', { ...ctx, hargaGlobalData: rows })
+    assert(handler.headline.includes('+20,0% MoM'), `Handler Jan vs Des, got: ${handler.headline}`)
+
+    const advice = answerLocalAi('Saran agar realisasi tercapai 2026', { ...ctx, hargaGlobalData: rows })
+    const adviceText = [advice.headline, ...(advice.bullets ?? [])].join(' ')
+    assert(adviceText.includes('+20,0%') && adviceText.includes('FOB ASEAN'), `Saran Jan vs Des, got: ${adviceText}`)
+  })
+
+  test('T5 lanjutan: Februari tanpa Januari tidak menampilkan MoM meski Desember tersedia', () => {
+    const rows = [
+      { PERIODE: '2026-02', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 120 },
+      { PERIODE: '2025-12', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+    ]
+    const exec = answerLocalAi('Ringkasan eksekutif 2026', { ...ctx, hargaGlobalData: rows })
+    const execBullet = exec.bullets?.find((b) => b.includes('Harga Global'))
+    assert(Boolean(execBullet) && !execBullet!.includes('MoM'), `Eksekutif tidak boleh lompat ke Des, got: ${execBullet}`)
+
+    const handler = answerLocalAi('Harga global Urea Februari 2026', { ...ctx, hargaGlobalData: rows })
+    assert(!handler.headline.includes('MoM'), `Handler tidak boleh lompat ke Des, got: ${handler.headline}`)
+
+    const advice = answerLocalAi('Saran agar realisasi tercapai 2026', { ...ctx, hargaGlobalData: rows })
+    const adviceText = [advice.headline, ...(advice.bullets ?? [])].join(' ')
+    assert(!adviceText.includes('Tren Harga Global (+'), `Saran tidak boleh lompat ke Des, got: ${adviceText}`)
+  })
+
+  test('T5 lanjutan: produk atau pasar berbeda tidak dibandingkan', () => {
+    const rows = [
+      { PERIODE: '2026-02', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 120 },
+      { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB EROPA', HARGA: 80 },
+      { PERIODE: '2026-01', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 900 },
+    ]
+    const exec = answerLocalAi('Ringkasan eksekutif 2026', { ...ctx, hargaGlobalData: rows })
+    const execBullet = exec.bullets?.find((b) => b.includes('Harga Global'))
+    assert(Boolean(execBullet) && !execBullet!.includes('MoM'), `Eksekutif tidak boleh lintas produk/pasar, got: ${execBullet}`)
+
+    const handler = answerLocalAi('Harga global Urea Februari 2026', { ...ctx, hargaGlobalData: rows })
+    assert(!handler.headline.includes('MoM'), `Handler tidak boleh lintas produk/pasar, got: ${handler.headline}`)
+
+    const advice = answerLocalAi('Saran agar realisasi tercapai 2026', { ...ctx, hargaGlobalData: rows })
+    const adviceText = [advice.headline, ...(advice.bullets ?? [])].join(' ')
+    assert(!adviceText.includes('Tren Harga Global (+'), `Saran tidak boleh lintas produk/pasar, got: ${adviceText}`)
+  })
+
+  test('T5 lanjutan: harga terbaru 0 tidak menghasilkan MoM', () => {
+    const rows = [
+      { PERIODE: '2026-02', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 0 },
+      { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+    ]
+    const exec = answerLocalAi('Ringkasan eksekutif 2026', { ...ctx, hargaGlobalData: rows })
+    const execBullet = exec.bullets?.find((b) => b.includes('Harga Global'))
+    assert(Boolean(execBullet) && !execBullet!.includes('MoM'), `Harga terbaru 0 tanpa MoM, got: ${execBullet}`)
+
+    const advice = answerLocalAi('Saran agar realisasi tercapai 2026', { ...ctx, hargaGlobalData: rows })
+    const adviceText = [advice.headline, ...(advice.bullets ?? [])].join(' ')
+    assert(!adviceText.includes('Tren Harga Global (+'), `Saran tanpa MoM saat harga 0, got: ${adviceText}`)
+  })
+
+  test('T5 lanjutan: PRODUK dan WILAYAH_PASAR dicocokkan tanpa membedakan kapitalisasi', () => {
+    const rows = [
+      { PERIODE: '2026-02', PRODUK: 'Urea', WILAYAH_PASAR: 'fob asean', HARGA: 120 },
+      { PERIODE: '2026-01', PRODUK: 'UREA', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 100 },
+    ]
+    const exec = answerLocalAi('Ringkasan eksekutif 2026', { ...ctx, hargaGlobalData: rows })
+    const execBullet = exec.bullets?.find((b) => b.includes('Harga Global'))
+    assert(Boolean(execBullet) && execBullet!.includes('+20,0% MoM'), `Eksekutif case-insensitive, got: ${execBullet}`)
+
+    const handler = answerLocalAi('Harga global Urea Februari 2026', { ...ctx, hargaGlobalData: rows })
+    assert(handler.headline.includes('+20,0% MoM'), `Handler case-insensitive, got: ${handler.headline}`)
+
+    const advice = answerLocalAi('Saran agar realisasi tercapai 2026', { ...ctx, hargaGlobalData: rows })
+    const adviceText = [advice.headline, ...(advice.bullets ?? [])].join(' ')
+    assert(adviceText.includes('+20,0%'), `Saran case-insensitive, got: ${adviceText}`)
+  })
+
+  test('T6: Lini 1 menghormati filter wilayah dan menjelaskan data nasional', () => {
+    const liniCtx = {
+      ...ctx,
+      lini1Data: [
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', PRODUKSI: 1000, CURAH: 100, SUBSIDI: 600, NON_SUBSIDI: 400 },
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL002', PRODUKSI: 5000, CURAH: 500, SUBSIDI: 3000, NON_SUBSIDI: 2000 },
+      ],
+    }
+    const scoped = answerLocalAi('Lini 1 Sumatera Selatan 2026', liniCtx)
+    const prodValue = scoped.sectorCards?.[0]?.products[0]?.metrics.find((m) => m.label === 'Produksi')?.value
+    assert(prodValue === '1.000 ton', `Lini 1 harus terfilter wilayah, got: ${prodValue}`)
+
+    const national = answerLocalAi('Lini 1 Sumatera Selatan 2026', ctx)
+    assert(
+      national.bullets?.some((b) => b.includes('tidak memiliki dimensi wilayah')),
+      `Lini 1 tanpa dimensi wilayah harus menjelaskan cakupan nasional, got: ${national.bullets?.join(' | ')}`,
+    )
+  })
+
+  test('T6: metrik audit mengikuti wilayah yang diminta', () => {
+    const metric = (reply: ReturnType<typeof answerLocalAi>, label: string) =>
+      reply.metrics?.find((m) => m.label === label)?.value
+    const all = answerLocalAi('Audit kelengkapan data 2026', ctx)
+    const sumsel = answerLocalAi('Audit kelengkapan data Sumatera Selatan 2026', ctx)
+    assert(metric(all, 'Baris Penjualan') === '8', `Audit semua wilayah penjualan 8, got: ${metric(all, 'Baris Penjualan')}`)
+    assert(metric(sumsel, 'Baris Penjualan') === '6', `Audit Sumsel penjualan 6, got: ${metric(sumsel, 'Baris Penjualan')}`)
+    assert(metric(all, 'Baris Stok') === '6', `Audit semua wilayah stok 6, got: ${metric(all, 'Baris Stok')}`)
+    assert(metric(sumsel, 'Baris Stok') === '4', `Audit Sumsel stok 4, got: ${metric(sumsel, 'Baris Stok')}`)
+  })
+
+  test('T6: perbandingan tahun ini vs tahun lalu memakai dua tahun kalender', () => {
+    const plan = buildQueryPlan('Bandingkan realisasi tahun ini vs tahun lalu', ctx)
+    assert(plan.comparisonPlan?.mode === 'years', `Comparison plan years, got: ${plan.comparisonPlan?.mode}`)
+    assert(
+      plan.comparisonPlan?.yearA === '2025' && plan.comparisonPlan?.yearB === '2026',
+      `Comparison years 2025 vs 2026, got: ${plan.comparisonPlan?.yearA} vs ${plan.comparisonPlan?.yearB}`,
+    )
+    const res = answerLocalAi('Bandingkan realisasi tahun ini vs tahun lalu', ctx)
+    assert(
+      res.headline.includes('2025') && res.headline.includes('2026'),
+      `Headline memuat kedua tahun, got: ${res.headline}`,
+    )
+  })
+
+  test('T6: penyebab penurunan stok dijelaskan dari data stok, penyaluran, dan distribusi', () => {
+    const causeCtx = {
+      ...ctx,
+      stockData: [
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_STOK: 'AKTUAL', TONASE: 2000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_STOK: 'SAFETY', TONASE: 1500 },
+        { PERIODE: '2026-02', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_STOK: 'AKTUAL', TONASE: 800 },
+        { PERIODE: '2026-02', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_STOK: 'SAFETY', TONASE: 1500 },
+      ],
+      salesData: [
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 5000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 1000 },
+        { PERIODE: '2026-02', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 5000 },
+        { PERIODE: '2026-02', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 3000 },
+      ],
+      distribusiData: [
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', TRANSPORTASI: 'TRUK', KEMASAN: 'INBAG', TONASE: 2000 },
+        { PERIODE: '2026-02', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', TRANSPORTASI: 'TRUK', KEMASAN: 'INBAG', TONASE: 500 },
+      ],
+    }
+    const res = answerLocalAi('Kenapa stok urea Sumsel menurun 2026?', causeCtx)
+    const text = [res.headline, ...(res.bullets ?? [])].join(' ')
+    assert(text.includes('Analisis Penyebab Penurunan Stok'), `Harus ada analisis penyebab, got: ${text}`)
+    assert(text.includes('stok terkuras'), `Harus menjelaskan penyaluran vs pasokan, got: ${text}`)
+    assert(text.includes('Realisasi penyaluran naik'), `Harus memakai data penyaluran, got: ${text}`)
+  })
+
+  test('T6: ranking terbesar memakai tonase, bukan persentase capaian', () => {
+    const rankCtx = {
+      ...ctx,
+      salesData: [
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 10000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 2000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL002', JENIS_DATA: 'ALOKASI', TONASE: 1000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL002', JENIS_DATA: 'REALISASI', TONASE: 900 },
+      ],
+    }
+    const res = answerLocalAi('Wilayah dengan realisasi terbesar Subsidi 2026', rankCtx)
+    assert(res.headline.includes('volume terbesar'), `Headline ranking volume, got: ${res.headline}`)
+    assert(
+      Boolean(res.bullets?.[0]?.includes('Sumatera Selatan')),
+      `Tonase terbesar harus Sumatera Selatan, got: ${res.bullets?.join(' | ')}`,
+    )
+  })
+
+  test('T6: confidence tidak tinggi saat baris metrik tidak valid', () => {
+    const zeroCtx = { ...ctx, salesData: ctx.salesData.map((r) => ({ ...r, TONASE: 0 })) }
+    const res = answerLocalAi('Cek realisasi urea Sumsel 2026', zeroCtx)
+    assert(res.confidence?.level !== 'tinggi', `Confidence tidak boleh tinggi, got: ${res.confidence?.level}`)
+    assert(
+      res.confidence?.reasons.some((reason) => reason.includes('tidak valid')),
+      `Alasan metrik tidak valid, got: ${res.confidence?.reasons.join(' | ')}`,
+    )
+    const direct = evaluateConfidence(buildQueryPlan('Realisasi 2026 Lampung Urea', ctx), {
+      matchedRows: 3,
+      validRows: 0,
+    })
+    assert(direct.level !== 'tinggi', `Direct confidence tidak boleh tinggi, got: ${direct.level}`)
+  })
+
+  test('T6: status Re-Rayon bercampur dalam rentang periode dilaporkan', () => {
+    const res = answerLocalAi('Penjualan Sumatera Barat Januari sampai Maret 2026', ctx)
+    const text = [res.headline, ...(res.bullets ?? [])].join(' ')
+    assert(text.includes('berubah di dalam rentang periode'), `Status campuran harus dilaporkan, got: ${text}`)
+  })
+
+  test('T6: klarifikasi memakai istilah sesuai konteks', () => {
+    const available = {
+      years: ['2025', '2026'],
+      sectorNames: ctx.sectors.map((s) => String(s.NAMA_SEKTOR)),
+      productNames: ctx.products.map((p) => String(p.NAMA_PRODUK)),
+    }
+    const stockPlan = buildQueryPlan('Hubungan stok dan realisasi bagaimana? 2026', ctx)
+    const stockClar = buildClarificationFollowUps(stockPlan, available)
+    assert(
+      stockClar.followUps.some((f) => f.includes('Stok & Realisasi')),
+      `Klarifikasi stok memakai istilah Stok & Realisasi, got: ${stockClar.followUps.join(' | ')}`,
+    )
+    const salesPlan = buildQueryPlan('Cek penjualan', ctx)
+    const salesClar = buildClarificationFollowUps(salesPlan, available)
+    assert(
+      salesClar.followUps.some((f) => f.startsWith('Alokasi')),
+      `Konteks penjualan tetap Alokasi, got: ${salesClar.followUps.join(' | ')}`,
+    )
   })
 
   return { passed: results.length, results }

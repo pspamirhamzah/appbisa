@@ -117,6 +117,17 @@ export function buildQueryPlan(rawQuestion: string, ctx: LocalAiContext, nowDate
         yearA: period.yearsMentioned[0],
         yearB: period.yearsMentioned[1],
       }
+    } else if (
+      period.yearsMentioned.length === 0 &&
+      lang.hasAny(['tahun ini', 'thn ini']) &&
+      lang.hasAny(['tahun lalu', 'tahun kemarin', 'thn lalu'])
+    ) {
+      const yB = defaultYear || currentCalendarYear
+      comparisonPlan = {
+        mode: 'years',
+        yearA: String(Number(yB) - 1),
+        yearB: yB,
+      }
     } else if (period.yearsMentioned.length === 1 || lang.hasAny(['tahun lalu', 'tahun kemarin', 'yoy'])) {
       const yB = period.year
       const yA = String(Number(yB) - 1)

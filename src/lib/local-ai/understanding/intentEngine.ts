@@ -11,11 +11,16 @@ export function classifyIntent(
   const norm = lang.correctedTokens.join(' ')
 
   const isStock = lang.hasAny(['stok', 'persediaan', 'gudang', 'safety', 'kritis', 'tipis', 'buffer'])
-  const isDist = lang.hasAny([
-    'distribusi', 'kirim', 'pengiriman', 'truk', 'kapal', 'inbag',
-    'curah', 'kantong', 'armada', 'angkutan', 'moda', 'pengangkutan',
+  // Konteks produksi vs distribusi: kata kemasan (curah/inbag/kantong) tidak
+  // otomatis berarti distribusi bila pertanyaan jelas tentang produksi/pabrik.
+  const hasProductionContext = lang.hasAny(['lini', 'produksi', 'pabrik'])
+  const hasDistributionAction = lang.hasAny([
+    'distribusi', 'kirim', 'pengiriman', 'truk', 'kapal', 'armada',
+    'angkutan', 'moda', 'pengangkutan',
   ])
-  const isLini1 = lang.hasAny(['lini', 'produksi', 'pabrik'])
+  const hasPackagingContext = lang.hasAny(['inbag', 'curah', 'kantong'])
+  const isLini1 = hasProductionContext
+  const isDist = hasDistributionAction || (hasPackagingContext && !hasProductionContext)
   const isHarga = lang.hasAny(['harga', 'global', 'fob', 'usd'])
   const isRanking = lang.hasAny([
     'tertinggi', 'terbesar', 'terbanyak', 'top', 'terbaik', 'teratas', 'juara',
@@ -53,7 +58,25 @@ export function classifyIntent(
       !entities.primaryRegion &&
       !entities.primaryProduct)
 
-  const isAudit = lang.hasAny(['belum', 'kosong', 'diinput', 'input', 'lengkap', 'kelengkapan', 'hilang', 'absen'])
+  // Audit kelengkapan hanya dianggap audit bila ada konteks data yang eksplisit.
+  // Kata "belum"/"input"/"lengkap" tunggal tidak cukup, dan pertanyaan "cara input"
+  // adalah panduan penggunaan, bukan audit data.
+  const asksHowToInput =
+    lang.hasAny(['cara', 'bagaimana', 'gimana', 'tutorial', 'panduan']) &&
+    lang.hasAny(['input', 'isi', 'unggah', 'upload', 'entry', 'entri'])
+  const hasCompletenessWord = lang.hasAny([
+    'belum', 'kosong', 'diinput', 'input', 'hilang', 'absen', 'lengkap', 'kelengkapan',
+  ])
+  const hasDataEntryContext = lang.hasAny([
+    'data', 'diisi', 'diinput', 'entry', 'entri', 'unggah', 'upload', 'modul',
+  ])
+  const isAudit =
+    !asksHowToInput &&
+    (lang.hasAny([
+      'audit', 'kelengkapan data', 'kelengkapan input', 'belum diinput', 'belum diisi',
+      'belum lengkap', 'belum masuk', 'tidak lengkap', 'data kosong', 'data hilang',
+    ]) ||
+      (hasCompletenessWord && hasDataEntryContext))
 
   const isFollowUpCue = lang.hasAny([
     'kalau', 'bagaimana', 'gimana', 'stoknya', 'kuotanya', 'realisasinya',

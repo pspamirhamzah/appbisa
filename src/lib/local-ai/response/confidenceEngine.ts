@@ -13,12 +13,19 @@ export interface ConfidenceResult {
  */
 export function evaluateConfidence(
   plan: QueryPlan,
-  stats: { matchedRows: number; hasNotes?: boolean },
+  stats: { matchedRows: number; hasNotes?: boolean; validRows?: number },
 ): ConfidenceResult {
   let score = 0.5
   const reasons: string[] = []
+  const hasMatchedRows = stats.matchedRows > 0
+  // Baris bisa ditemukan tetapi nilai metriknya kosong/tidak valid (mis. 0 ton atau NaN).
+  const hasInvalidMetricRows =
+    hasMatchedRows && stats.validRows !== undefined && stats.validRows <= 0
 
-  if (stats.matchedRows > 0) {
+  if (hasMatchedRows && hasInvalidMetricRows) {
+    score -= 0.2
+    reasons.push('Baris data ditemukan, tetapi nilai metriknya kosong atau tidak valid.')
+  } else if (hasMatchedRows) {
     score += 0.3
   } else if (stats.hasNotes) {
     reasons.push('Hanya ditemukan catatan informasi tanpa baris angka transaksi.')
@@ -39,7 +46,7 @@ export function evaluateConfidence(
     reasons.push('Pertanyaan belum menyebutkan indikator atau entitas spesifik.')
   }
 
-  const maxScore = stats.matchedRows === 0 ? 0.25 : 1
+  const maxScore = stats.matchedRows === 0 ? 0.25 : hasInvalidMetricRows ? 0.5 : 1
   const clamped = Math.max(0.1, Math.min(maxScore, Number(score.toFixed(2))))
   const level: ConfidenceLevel = clamped >= 0.8 ? 'tinggi' : clamped >= 0.55 ? 'sedang' : 'rendah'
 
