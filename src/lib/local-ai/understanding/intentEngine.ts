@@ -45,7 +45,7 @@ export function classifyIntent(
   ])
 
   const isCompare =
-    lang.hasAny(['bandingkan', 'banding', 'perbandingan', 'komparasi', 'dibanding', 'versus', 'selisih', 'perbedaan', 'bedanya', 'yoy']) ||
+    lang.hasAny(['bandingkan', 'banding', 'perbandingan', 'komparasi', 'dibanding', 'versus', 'selisih', 'perbedaan', 'beda', 'bedanya', 'yoy']) ||
     /\bvs\b/.test(norm)
 
   const isExecutive =
@@ -106,6 +106,8 @@ export function classifyIntent(
     primary = 'advice'
   } else if (isLini1) {
     primary = 'lini1'
+  } else if (isStock && isRanking) {
+    primary = 'stock'
   } else if (isStock && isSalesOrQuota) {
     primary = 'stock_sales'
   } else if (isStock) {

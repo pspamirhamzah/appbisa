@@ -3,7 +3,8 @@ import type { SynonymMatch } from '../types'
 export const PHRASE_SYNONYMS: Array<{ patterns: string[]; canonical: string }> = [
   { patterns: ['di bawah safety', 'dibawah safety', 'kurang dari safety', 'stok tipis', 'stok menipis'], canonical: 'stok kritis' },
   { patterns: ['penyerapan pupuk', 'serapan pupuk', 'serapan alokasi'], canonical: 'realisasi' },
-  { patterns: ['non subsidi', 'nonsubsidi', 'komersil', 'komersial', 'retail'], canonical: 'ritel' },
+  { patterns: ['nonsubsidi', 'komersil', 'komersial'], canonical: 'non subsidi' },
+  { patterns: ['retail'], canonical: 'ritel' },
   { patterns: ['paling lambat', 'paling rendah', 'paling kecil', 'paling sedikit', 'paling kurang'], canonical: 'terendah' },
   { patterns: ['paling tinggi', 'paling besar', 'paling banyak', 'paling cepat'], canonical: 'tertinggi' },
   { patterns: ['tahun sebelumnya', 'tahun kemarin', 'thn lalu'], canonical: 'tahun lalu' },
@@ -35,8 +36,6 @@ export const TOKEN_SYNONYMS: Record<string, string> = {
   kantong: 'inbag',
   kebijakan: 'strategi',
   komparasi: 'bandingkan',
-  komersial: 'ritel',
-  komersil: 'ritel',
   retail: 'ritel',
 }
 

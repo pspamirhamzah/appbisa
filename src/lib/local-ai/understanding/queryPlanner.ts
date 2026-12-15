@@ -122,11 +122,33 @@ export function buildQueryPlan(rawQuestion: string, ctx: LocalAiContext, nowDate
     Boolean(entities.sector) ||
     period.yearsMentioned.length > 0 ||
     period.months !== null
+  const isTopicRankingFollowUp =
+    Boolean(lastContext?.lastIntent && ['harga', 'stock', 'distribution', 'lini1', 'stock_sales'].includes(lastContext.lastIntent)) &&
+    intent.isRanking &&
+    !intent.isSalesOrQuota &&
+    !intent.isStock &&
+    !intent.isDist &&
+    !intent.isLini1 &&
+    !intent.isAudit &&
+    !intent.isExecutive &&
+    !intent.isCompare &&
+    !entities.sector &&
+    entities.regions.length === 0
+
+  if (isTopicRankingFollowUp && lastContext?.productId && entities.products.length === 0) {
+    const pFound = products.find((pr) => txt(pr.PRODUK_ID) === lastContext.productId)
+    if (pFound) {
+      const ref = { id: txt(pFound.PRODUK_ID), name: txt(pFound.NAMA_PRODUK) }
+      entities.products.push(ref)
+      entities.primaryProduct = ref
+      resolvedContext.productId = ref.id
+    }
+  }
+
   if (
     lastContext?.lastIntent &&
-    !hasExplicitMetric &&
-    hasEntityOrPeriod &&
-    (intent.isFollowUpCue || lang.contentTokens.length <= 3)
+    ((!hasExplicitMetric && hasEntityOrPeriod && (intent.isFollowUpCue || lang.contentTokens.length <= 3)) ||
+      isTopicRankingFollowUp)
   ) {
     if (lastContext.lastIntent === 'stock') {
       intent.isStock = true
@@ -150,11 +172,50 @@ export function buildQueryPlan(rawQuestion: string, ctx: LocalAiContext, nowDate
 
   let comparisonPlan: ComparisonPlan | null = null
   if (intent.isCompare) {
+    const qNormCmp = lang.normalized
+    const hasNonSubCmp = lang.hasAny(['non subsidi', 'nonsubsidi', 'komersil', 'komersial'])
+    const qNoNonSub = qNormCmp.replace(/\bnon\s+subsidi\b|\bnonsubsidi\b/g, ' ')
+    const hasSubCmp = /\b(subsidi|pso)\b/.test(qNoNonSub)
+    const hasRitelCmp = /\b(ritel|retail)\b/.test(qNormCmp)
+    const hasKorpCmp = /\b(korporasi|ekspor)\b/.test(qNormCmp)
+
+    const findSec = (kw: string, excludeKw?: string) => {
+      const f = sectors.find((s) => {
+        const nm = String(s.NAMA_SEKTOR || '').toLowerCase()
+        return nm.includes(kw) && (!excludeKw || !nm.includes(excludeKw))
+      })
+      return f ? { id: String(f.SEKTOR_ID || ''), name: String(f.NAMA_SEKTOR || '') } : null
+    }
+
+    const cmpSectors: Array<{ id: string; name: string }> = []
+    if (hasSubCmp) {
+      const s = findSec('subsidi', 'non')
+      if (s) cmpSectors.push(s)
+    }
+    if (hasNonSubCmp && !hasRitelCmp && !hasKorpCmp) {
+      cmpSectors.push({ id: 'NON_SUBSIDI', name: 'Non Subsidi' })
+    } else {
+      if (hasRitelCmp) {
+        const s = findSec('ritel') || findSec('non')
+        if (s) cmpSectors.push(s)
+      }
+      if (hasKorpCmp) {
+        const s = findSec('korporasi')
+        if (s) cmpSectors.push(s)
+      }
+    }
+
     if (entities.regions.length >= 2) {
       comparisonPlan = {
         mode: 'regions',
         regionA: entities.regions[0],
         regionB: entities.regions[1],
+      }
+    } else if (cmpSectors.length >= 2) {
+      comparisonPlan = {
+        mode: 'sectors',
+        sectorA: cmpSectors[0],
+        sectorB: cmpSectors[1],
       }
     } else if (period.yearsMentioned.length >= 2) {
       comparisonPlan = {

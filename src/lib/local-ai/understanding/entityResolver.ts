@@ -75,8 +75,18 @@ export function resolveEntities(
 
     const exactMatch = normForProd.includes(` ${pLow} `)
     const prodTokens = normForProd.trim().split(' ').filter(Boolean)
+    const stripNya = (tk: string) => (tk.length > 4 && tk.endsWith('nya') ? tk.slice(0, -3) : tk)
     const singleWordTokenMatch =
-      !pLow.includes(' ') && prodTokens.some((tk) => tk === pLow || (tk.length >= 5 && editDistanceAtMostOne(tk, pLow)))
+      !pLow.includes(' ') &&
+      prodTokens.some((rawTk) => {
+        const tk = stripNya(rawTk)
+        return (
+          tk === pLow ||
+          (tk.length >= 4 && editDistanceAtMostOne(tk, pLow)) ||
+          (pLow === 'ammonia' && (tk === 'amonia' || tk === 'amoniak')) ||
+          (pLow === 'amonia' && (tk === 'ammonia' || tk === 'amoniak'))
+        )
+      })
 
     if ((exactMatch || singleWordTokenMatch) && !matchedProducts.some((m) => m.id === pId)) {
       matchedProducts.push({ id: pId, name: pName })
@@ -84,36 +94,77 @@ export function resolveEntities(
     }
   }
 
-  // 3. Sektor
+  // 3. Sektor (abaikan penyebutan sektor yang dinegasikan, mis. "jangan sertakan Subsidi")
   let matchedSector: EntityRef | null = null
-  const sortedSectors = [...master.sectors].sort(
-    (a, b) => normalizeAiText(txt(b.NAMA_SEKTOR)).length - normalizeAiText(txt(a.NAMA_SEKTOR)).length,
-  )
-  for (const s of sortedSectors) {
-    const sId = txt(s.SEKTOR_ID)
-    const sName = txt(s.NAMA_SEKTOR)
-    const sLow = normalizeAiText(sName)
-    if (sLow && ` ${norm} `.includes(` ${sLow} `)) {
-      matchedSector = { id: sId, name: sName }
-      break
-    }
-  }
+  let matchedSectors: EntityRef[] = []
+  let isNonSubsidiGroup = false
 
-  if (!matchedSector && lang.hasAny(['non subsidi', 'nonsubsidi', 'komersil', 'komersial', 'retail', 'ritel'])) {
-    const found = master.sectors.find((s) => {
-      const nm = normalizeAiText(txt(s.NAMA_SEKTOR))
-      return nm.includes('non') || nm.includes('ritel')
-    })
-    if (found) matchedSector = { id: txt(found.SEKTOR_ID), name: txt(found.NAMA_SEKTOR) }
-  } else if (!matchedSector && lang.hasAny(['subsidi', 'pso'])) {
-    const found = master.sectors.find((s) => {
-      const nm = normalizeAiText(txt(s.NAMA_SEKTOR))
-      return nm.includes('subsidi') && !nm.includes('non')
-    })
-    if (found) matchedSector = { id: txt(found.SEKTOR_ID), name: txt(found.NAMA_SEKTOR) }
-  } else if (!matchedSector && lang.hasAny(['korporasi', 'ekspor'])) {
-    const found = master.sectors.find((s) => normalizeAiText(txt(s.NAMA_SEKTOR)).includes('korporasi'))
-    if (found) matchedSector = { id: txt(found.SEKTOR_ID), name: txt(found.NAMA_SEKTOR) }
+  const normForSector = norm
+    .replace(
+      /\b(jangan\s+(?:sertakan|masukkan|ikutkan|tampilkan|pakai)|tanpa|kecuali|selain|bukan)\s+(?:sektor\s+)?(non\s+subsidi|nonsubsidi|subsidi|pso|ritel|retail|korporasi|ekspor)\b/g,
+      ' ',
+    )
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  const mentionsRitel = /\b(ritel|retail)\b/.test(normForSector)
+  const mentionsKorporasi = /\b(korporasi|ekspor)\b/.test(normForSector)
+  const mentionsNonSubsidi = /\b(non\s+subsidi|nonsubsidi|komersil|komersial)\b/.test(normForSector)
+  const mentionsSubsidi = /\b(subsidi|pso)\b/.test(normForSector.replace(/\b(non\s+subsidi|nonsubsidi)\b/g, ' '))
+
+  if (mentionsNonSubsidi && !mentionsRitel && !mentionsKorporasi) {
+    const nonSubRefs = master.sectors
+      .filter((s) => {
+        const nm = normalizeAiText(txt(s.NAMA_SEKTOR))
+        return nm.includes('ritel') || nm.includes('retail') || nm.includes('korporasi') || (nm.includes('non') && nm.includes('subsidi'))
+      })
+      .map((s) => ({ id: txt(s.SEKTOR_ID), name: txt(s.NAMA_SEKTOR) }))
+    matchedSector = { id: 'NON_SUBSIDI', name: 'Non Subsidi' }
+    matchedSectors = nonSubRefs
+    isNonSubsidiGroup = true
+  } else {
+    const sortedSectors = [...master.sectors].sort(
+      (a, b) => normalizeAiText(txt(b.NAMA_SEKTOR)).length - normalizeAiText(txt(a.NAMA_SEKTOR)).length,
+    )
+    let bestPos = Infinity
+    for (const s of sortedSectors) {
+      const sId = txt(s.SEKTOR_ID)
+      const sName = txt(s.NAMA_SEKTOR)
+      const sLow = normalizeAiText(sName)
+      if (!sLow) continue
+      const pos = ` ${normForSector} `.indexOf(` ${sLow} `)
+      if (pos >= 0 && pos < bestPos) {
+        bestPos = pos
+        matchedSector = { id: sId, name: sName }
+        matchedSectors = [matchedSector]
+      }
+    }
+
+    if (!matchedSector && mentionsRitel) {
+      const found = master.sectors.find((s) => {
+        const nm = normalizeAiText(txt(s.NAMA_SEKTOR))
+        return nm.includes('ritel') || nm.includes('retail') || nm.includes('non')
+      })
+      if (found) {
+        matchedSector = { id: txt(found.SEKTOR_ID), name: txt(found.NAMA_SEKTOR) }
+        matchedSectors = [matchedSector]
+      }
+    } else if (!matchedSector && mentionsSubsidi && !mentionsNonSubsidi) {
+      const found = master.sectors.find((s) => {
+        const nm = normalizeAiText(txt(s.NAMA_SEKTOR))
+        return nm.includes('subsidi') && !nm.includes('non')
+      })
+      if (found) {
+        matchedSector = { id: txt(found.SEKTOR_ID), name: txt(found.NAMA_SEKTOR) }
+        matchedSectors = [matchedSector]
+      }
+    } else if (!matchedSector && mentionsKorporasi) {
+      const found = master.sectors.find((s) => normalizeAiText(txt(s.NAMA_SEKTOR)).includes('korporasi'))
+      if (found) {
+        matchedSector = { id: txt(found.SEKTOR_ID), name: txt(found.NAMA_SEKTOR) }
+        matchedSectors = [matchedSector]
+      }
+    }
   }
 
   return {
@@ -122,5 +173,7 @@ export function resolveEntities(
     products: matchedProducts,
     primaryProduct: matchedProducts[0] || null,
     sector: matchedSector,
+    sectors: matchedSectors,
+    isNonSubsidiGroup,
   }
 }

@@ -1113,5 +1113,356 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     assert(revUrea.headline === genUrea.headline, `Urutan dataset acak/terbalik harus menghasilkan headline identik: ${revUrea.headline} vs ${genUrea.headline}`)
   })
 
+  test('Masalah 1: Terminologi per sektor — terserap hanya Subsidi, Ritel & Korporasi memakai Realisasi melampaui RKAP', () => {
+    const termCtx = {
+      ...ctx,
+      salesData: [
+        // Subsidi Urea 100%, NPK 105%
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 10000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 10000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 5000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 5250 },
+        // Ritel NPK 228%
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC002', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 1000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC002', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 2280 },
+      ],
+      korporasiData: [
+        // Korporasi NPK 367,1%
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD002', PASAR: 'DALAM NEGERI', JENIS_DATA: 'ALOKASI', TONASE: 1000 },
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD002', PASAR: 'DALAM NEGERI', JENIS_DATA: 'REALISASI', TONASE: 3671 },
+      ],
+    }
+
+    const advAll = answerLocalAi('Saran agar realisasi tercapai 2026', termCtx)
+    const ritelBullet = advAll.bullets?.find((b) => b.includes('**Ritel:**')) || ''
+    const korpBullet = advAll.bullets?.find((b) => b.includes('**Korporasi:**')) || ''
+    const subsidiBullet = advAll.bullets?.find((b) => b.includes('**Subsidi:**') && b.includes('Urea')) || ''
+    assert(ritelBullet.includes('Realisasi melampaui RKAP (228,0%)'), `Ritel NPK 228% harus disebut Realisasi melampaui RKAP, got: ${ritelBullet}`)
+    assert(!ritelBullet.toLowerCase().includes('terserap'), `Ritel tidak boleh memakai kata terserap, got: ${ritelBullet}`)
+    assert(korpBullet.includes('Realisasi melampaui RKAP (367,1%)'), `Korporasi NPK 367,1% harus disebut Realisasi melampaui RKAP, got: ${korpBullet}`)
+    assert(!korpBullet.toLowerCase().includes('terserap'), `Korporasi tidak boleh memakai kata terserap, got: ${korpBullet}`)
+    assert(subsidiBullet.includes('terserap penuh'), `Subsidi tetap memakai istilah terserap penuh, got: ${subsidiBullet}`)
+
+    const advRitel = answerLocalAi('Saran strategi Ritel NPK 2026', termCtx)
+    const ritelSingleText = [advRitel.headline, ...(advRitel.bullets ?? [])].join(' ')
+    assert(ritelSingleText.includes('Realisasi melampaui RKAP') && !ritelSingleText.toLowerCase().includes('terserap'), `Advice Ritel tunggal harus pakai RKAP, got: ${ritelSingleText}`)
+
+    const execRes = answerLocalAi('Ringkasan eksekutif 2026', termCtx)
+    const ritelCardLabels = execRes.sectorCards?.find((s) => s.sector === 'Ritel')?.products[0]?.metrics.map((m) => m.label) || []
+    assert(ritelCardLabels.includes('RKAP') && !ritelCardLabels.includes('Alokasi'), `Executive Ritel harus memakai RKAP, got: ${ritelCardLabels.join(', ')}`)
+  })
+
+  test('Masalah 2: Wilayah re-rayon & master nonaktif keluar dari rekomendasi, wilayah pengganti aktif tampil', () => {
+    const rerayonCtx = {
+      ...ctx,
+      regions: [
+        { WILAYAH_ID: 'WIL_BALI', NAMA_WILAYAH: 'Bali', STATUS: 'NONAKTIF' },
+        { WILAYAH_ID: 'WIL_JATIM', NAMA_WILAYAH: 'Jawa Timur', STATUS: 'NONAKTIF' },
+        { WILAYAH_ID: 'WIL_SUMBAR', NAMA_WILAYAH: 'Sumatera Barat', STATUS: 'AKTIF' },
+        { WILAYAH_ID: 'WIL_RIAU', NAMA_WILAYAH: 'Riau', STATUS: 'AKTIF' },
+      ],
+      salesData: [
+        // Bali & Jatim sempat ada transaksi awal tahun sebelum keluar
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_BALI', JENIS_DATA: 'ALOKASI', TONASE: 5000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_BALI', JENIS_DATA: 'REALISASI', TONASE: 500 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_JATIM', JENIS_DATA: 'ALOKASI', TONASE: 8000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_JATIM', JENIS_DATA: 'REALISASI', TONASE: 800 },
+        // Sumbar & Riau aktif sebagai wilayah pengganti
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_SUMBAR', JENIS_DATA: 'ALOKASI', TONASE: 6000 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_SUMBAR', JENIS_DATA: 'REALISASI', TONASE: 2400 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_RIAU', JENIS_DATA: 'ALOKASI', TONASE: 4000 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_RIAU', JENIS_DATA: 'REALISASI', TONASE: 2000 },
+      ],
+      stockData: [
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_BALI', JENIS_STOK: 'AKTUAL', TONASE: 100 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_BALI', JENIS_STOK: 'SAFETY', TONASE: 1000 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_SUMBAR', JENIS_STOK: 'AKTUAL', TONASE: 500 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_SUMBAR', JENIS_STOK: 'SAFETY', TONASE: 1200 },
+      ],
+      regionTransitions: [
+        {
+          id: 'tr-rerayon',
+          effective_month: '2026-04',
+          transition_end_month: '2026-04',
+          outgoing_regions: ['Bali', 'Jawa Timur'],
+          incoming_regions: ['Sumatera Barat', 'Riau'],
+          sectors: ['Subsidi'],
+          note: 'Pengalihan wilayah kerja Subsidi',
+          created_at: '2026-03-20T00:00:00Z',
+        },
+      ],
+    }
+
+    const advSub = answerLocalAi('Rekomendasi strategi Subsidi 2026', rerayonCtx)
+    const advText = [advSub.headline, ...(advSub.bullets ?? [])].join(' ')
+    assert(!advText.includes('Bali') && !advText.includes('Jawa Timur'), `Wilayah nonaktif/exited Bali & Jawa Timur tidak boleh muncul di rekomendasi, got: ${advText}`)
+    assert(advText.includes('Sumatera Barat'), `Wilayah pengganti aktif Sumatera Barat harus muncul di prioritas, got: ${advText}`)
+
+    const execSub = answerLocalAi('Ringkasan eksekutif 2026', rerayonCtx)
+    const execBullets = (execSub.bullets ?? []).filter((b) => !b.includes('Re-Rayon')).join(' ')
+    assert(!execBullets.includes('Bali') && !execBullets.includes('Jawa Timur'), `Executive tidak boleh menandai Bali/Jawa Timur sebagai wilayah tertinggal/kritis aktif, got: ${execBullets}`)
+    assert(execBullets.includes('Sumatera Barat'), `Executive harus mengenali Sumatera Barat sebagai wilayah aktif, got: ${execBullets}`)
+
+    const rankLow = answerLocalAi('Provinsi capaian terendah subsidi 2026', rerayonCtx)
+    const rankText = (rankLow.bullets ?? []).join(' ')
+    assert(!rankText.includes('Bali') && !rankText.includes('Jawa Timur'), `Ranking tidak boleh memuat wilayah keluar, got: ${rankText}`)
+    assert(rankText.includes('Sumatera Barat') && rankText.includes('Riau'), `Ranking harus menampilkan wilayah aktif Sumbar & Riau, got: ${rankText}`)
+
+    // Sinkronisasi dinamis dari aturan Manajemen Data -> Informasi:
+    // Meski MASTER_WILAYAH belum dinonaktifkan & data transaksi hanya s.d. 2026-03, aturan efektif 2026-04 tetap mengeluarkan Bali/Jatim pada tahun berjalan.
+    const ruleOnlyCtx = {
+      ...rerayonCtx,
+      regions: rerayonCtx.regions.map((r) => ({ ...r, STATUS: 'AKTIF' })),
+      salesData: rerayonCtx.salesData.filter((r) => String(r.PERIODE) < '2026-04'),
+      stockData: rerayonCtx.stockData.filter((r) => String(r.PERIODE) < '2026-04'),
+    }
+    const ruleOnlyAdv = answerLocalAi('Rekomendasi strategi Subsidi 2026', ruleOnlyCtx)
+    const ruleOnlyText = [ruleOnlyAdv.headline, ...(ruleOnlyAdv.bullets ?? [])].join(' ')
+    assert(!ruleOnlyText.includes('Bali') && !ruleOnlyText.includes('Jawa Timur'), `Aturan re-rayon efektif 2026-04 harus otomatis menonaktifkan Bali/Jatim meski data hanya s.d. Mar 2026, got: ${ruleOnlyText}`)
+
+    // Sektor Ritel tidak terdampak oleh aturan Re-Rayon khusus Subsidi
+    const ritelCtx = {
+      ...rerayonCtx,
+      regions: rerayonCtx.regions.map((r) => ({ ...r, STATUS: 'AKTIF' })),
+      salesData: [
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC002', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_BALI', JENIS_DATA: 'ALOKASI', TONASE: 2000 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC002', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_BALI', JENIS_DATA: 'REALISASI', TONASE: 400 },
+      ],
+    }
+    const ritelAdv = answerLocalAi('Rekomendasi strategi Ritel 2026', ritelCtx)
+    assert(ritelAdv.bullets?.some((b) => b.includes('Bali')), `Aturan Re-Rayon khusus Subsidi tidak boleh mengeluarkan Bali di sektor Ritel, got: ${ritelAdv.bullets?.join(' | ')}`)
+  })
+
+  test('Masalah 3: Perubahan alokasi dipisah per sektor & produk bila tersedia, dan berlabel total Subsidi bila agregat', () => {
+    const splitAllocCtx = {
+      ...ctx,
+      korporasiData: [],
+      infoAiData: [],
+      salesData: [
+        // Urea Jan-Oct 100.000/bln -> Nov 180.000 (+80.000 / +80,0%)
+        ...Array.from({ length: 10 }, (_, i) => ({
+          PERIODE: `2026-${String(i + 1).padStart(2, '0')}`,
+          SEKTOR_ID: 'SEC001',
+          PRODUK_ID: 'PRD001',
+          WILAYAH_ID: 'WIL001',
+          JENIS_DATA: 'ALOKASI',
+          TONASE: 100000,
+        })),
+        { PERIODE: '2026-11', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 180000 },
+        // NPK Jan-Oct 99.000/bln -> Nov 149.324 (+50.324 / +50,8%)
+        ...Array.from({ length: 10 }, (_, i) => ({
+          PERIODE: `2026-${String(i + 1).padStart(2, '0')}`,
+          SEKTOR_ID: 'SEC001',
+          PRODUK_ID: 'PRD002',
+          WILAYAH_ID: 'WIL001',
+          JENIS_DATA: 'ALOKASI',
+          TONASE: 99000,
+        })),
+        { PERIODE: '2026-11', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 149324 },
+        { PERIODE: '2026-11', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 900000 },
+      ],
+    }
+    const splitAdv = answerLocalAi('Saran agar realisasi tercapai 2026', splitAllocCtx)
+    const ureaShift = splitAdv.bullets?.find((b) => b.includes('Alokasi Subsidi') && b.includes('Urea') && b.includes('Nov 2026')) || ''
+    const npkShift = splitAdv.bullets?.find((b) => b.includes('Alokasi Subsidi') && b.includes('NPK') && b.includes('Nov 2026')) || ''
+    assert(ureaShift.includes('+80.000 ton'), `Perubahan alokasi Urea harus terpisah (+80.000 ton), got: ${splitAdv.bullets?.join(' | ')}`)
+    assert(npkShift.includes('+50.324 ton'), `Perubahan alokasi NPK harus terpisah (+50.324 ton), got: ${splitAdv.bullets?.join(' | ')}`)
+    assert(!splitAdv.bullets?.some((b) => b.includes('130.324')), 'Tidak boleh menggabungkan Urea + NPK menjadi satu angka 130.324 ton tanpa pemisahan produk')
+
+    const aggAllocCtx = {
+      ...ctx,
+      korporasiData: [],
+      infoAiData: [],
+      salesData: [
+        { PERIODE: '2026-08', SEKTOR_ID: 'SEC001', PRODUK_ID: '', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 100000 },
+        { PERIODE: '2026-09', SEKTOR_ID: 'SEC001', PRODUK_ID: '', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 100000 },
+        { PERIODE: '2026-11', SEKTOR_ID: 'SEC001', PRODUK_ID: '', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 165500 },
+        { PERIODE: '2026-11', SEKTOR_ID: 'SEC001', PRODUK_ID: '', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 200000 },
+      ],
+    }
+    const aggAdv = answerLocalAi('Saran agar realisasi tercapai 2026', aggAllocCtx)
+    const aggShift = aggAdv.bullets?.find((b) => b.includes('Total Alokasi Subsidi') && b.includes('Nov 2026')) || ''
+    assert(aggShift.includes('+65.500 ton') && aggShift.includes('+65,5%'), `Data agregat tanpa produk harus dilabeli Total Alokasi Subsidi, got: ${aggAdv.bullets?.join(' | ')}`)
+    assert(!aggShift.includes('Urea') && !aggShift.includes('NPK'), `Data agregat tidak boleh menebak nama produk Urea/NPK, got: ${aggShift}`)
+  })
+
+  test('Aturan Bisnis Subsidi: cakupan Urea vs NPK dinamis dari Master + Re-Rayon, historis & provinsi baru', () => {
+    const subScopeCtx = {
+      ...ctx,
+      regions: [
+        { WILAYAH_ID: 'WIL_SUMSEL', NAMA_WILAYAH: 'Sumatera Selatan', STATUS: 'AKTIF', SUBSIDI_PRODUK: 'PRD001,PRD002' },
+        { WILAYAH_ID: 'WIL_LAMPUNG', NAMA_WILAYAH: 'Lampung', STATUS: 'AKTIF', SUBSIDI_PRODUK: 'PRD001,PRD002' },
+        { WILAYAH_ID: 'WIL_SUMBAR', NAMA_WILAYAH: 'Sumatera Barat', STATUS: 'AKTIF', SUBSIDI_PRODUK: 'PRD001' },
+        { WILAYAH_ID: 'WIL_RIAU', NAMA_WILAYAH: 'Riau', STATUS: 'AKTIF', SUBSIDI_PRODUK: 'PRD001' },
+        { WILAYAH_ID: 'WIL_BALI', NAMA_WILAYAH: 'Bali', STATUS: 'NONAKTIF', SUBSIDI_PRODUK: 'PRD001' },
+        { WILAYAH_ID: 'WIL_JATIM', NAMA_WILAYAH: 'Jawa Timur', STATUS: 'NONAKTIF', SUBSIDI_PRODUK: 'PRD001' },
+      ],
+      salesData: [
+        // Bali & Jatim historis sebelum 2026-04
+        { PERIODE: '2026-03', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_BALI', JENIS_DATA: 'ALOKASI', TONASE: 4000 },
+        { PERIODE: '2026-03', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_BALI', JENIS_DATA: 'REALISASI', TONASE: 400 },
+        { PERIODE: '2026-03', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_SUMSEL', JENIS_DATA: 'ALOKASI', TONASE: 5000 },
+        { PERIODE: '2026-03', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_SUMSEL', JENIS_DATA: 'REALISASI', TONASE: 4000 },
+        // April 2026: Urea Subsidi
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_RIAU', JENIS_DATA: 'ALOKASI', TONASE: 5000 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_RIAU', JENIS_DATA: 'REALISASI', TONASE: 3035 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_SUMBAR', JENIS_DATA: 'ALOKASI', TONASE: 4000 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_SUMBAR', JENIS_DATA: 'REALISASI', TONASE: 3400 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_SUMSEL', JENIS_DATA: 'ALOKASI', TONASE: 10000 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_SUMSEL', JENIS_DATA: 'REALISASI', TONASE: 8500 },
+        // April 2026: NPK Subsidi sah hanya Sumsel & Lampung + baris nyasar 0% di Riau yang harus diabaikan dari cakupan NPK
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_SUMSEL', JENIS_DATA: 'ALOKASI', TONASE: 3000 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_SUMSEL', JENIS_DATA: 'REALISASI', TONASE: 2400 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_LAMPUNG', JENIS_DATA: 'ALOKASI', TONASE: 2000 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_LAMPUNG', JENIS_DATA: 'REALISASI', TONASE: 1800 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_RIAU', JENIS_DATA: 'ALOKASI', TONASE: 1000 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_RIAU', JENIS_DATA: 'REALISASI', TONASE: 0 },
+        // Ritel 0% di Riau pada April 2026 tidak boleh menutupi Urea Subsidi Riau
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC002', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_RIAU', JENIS_DATA: 'ALOKASI', TONASE: 1000 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC002', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_RIAU', JENIS_DATA: 'REALISASI', TONASE: 0 },
+      ],
+      regionTransitions: [
+        {
+          id: 'tr-apr-2026',
+          effective_month: '2026-04',
+          transition_end_month: '2026-04',
+          outgoing_regions: ['Bali', 'Jawa Timur'],
+          incoming_regions: ['Riau', 'Sumatera Barat'],
+          sectors: ['Subsidi'],
+          products: ['Urea'],
+          note: 'Re-rayon Subsidi efektif April 2026',
+          created_at: '2026-03-25T00:00:00Z',
+        },
+      ],
+    }
+
+    const execApr = answerLocalAi('Ringkasan eksekutif April 2026', subScopeCtx)
+    const lagBullet = execApr.bullets?.find((b) => b.includes('Wilayah Tertinggal')) || ''
+    assert(
+      lagBullet.includes('Riau') && lagBullet.includes('Urea') && lagBullet.includes('60,7%'),
+      `Executive April 2026 harus menampilkan Riau sebagai wilayah tertinggal Urea Subsidi 60,7% bukan 0,0%, got: ${lagBullet}`,
+    )
+
+    // NPK Subsidi hanya boleh memeringkat Sumatera Selatan & Lampung (tidak boleh tercampur Riau/Sumbar/Bali)
+    const npkRank = answerLocalAi('Provinsi capaian terendah NPK Subsidi April 2026', subScopeCtx)
+    const npkRankText = (npkRank.bullets ?? []).join(' ')
+    assert(
+      npkRankText.includes('Sumatera Selatan') && npkRankText.includes('Lampung'),
+      `Ranking NPK Subsidi harus memuat Sumsel & Lampung, got: ${npkRankText}`,
+    )
+    assert(
+      !npkRankText.includes('Riau') && !npkRankText.includes('Sumatera Barat') && !npkRankText.includes('Bali'),
+      `NPK Subsidi tidak boleh memakai cakupan wilayah Urea (Riau/Sumbar/Bali), got: ${npkRankText}`,
+    )
+
+    // Urea Subsidi mengikuti master + Re-Rayon (Riau & Sumbar masuk, Bali & Jatim keluar)
+    const ureaRank = answerLocalAi('Provinsi capaian terendah Urea Subsidi April 2026', subScopeCtx)
+    const ureaRankText = (ureaRank.bullets ?? []).join(' ')
+    assert(
+      ureaRankText.includes('Riau') && ureaRankText.includes('60,7%'),
+      `Ranking Urea Subsidi April 2026 harus menampilkan Riau (60,7%), got: ${ureaRankText}`,
+    )
+    assert(
+      !ureaRankText.includes('Bali') && !ureaRankText.includes('Jawa Timur'),
+      `Ranking Urea Subsidi April 2026 tidak boleh menampilkan Bali/Jawa Timur, got: ${ureaRankText}`,
+    )
+
+    // Data historis Maret 2026 tetap mengikuti cakupan pada periode tersebut (Bali masih aktif, Riau belum masuk)
+    const ureaMarRank = answerLocalAi('Provinsi capaian terendah Urea Subsidi Maret 2026', subScopeCtx)
+    const ureaMarText = (ureaMarRank.bullets ?? []).join(' ')
+    assert(
+      ureaMarText.includes('Bali'),
+      `Historis Maret 2026 Urea Subsidi harus tetap menyertakan Bali sesuai cakupan periode tsb, got: ${ureaMarText}`,
+    )
+    assert(
+      !ureaMarText.includes('Riau'),
+      `Historis Maret 2026 tidak boleh menyertakan Riau yang baru efektif 2026-04, got: ${ureaMarText}`,
+    )
+
+    // Simulasi penambahan provinsi baru pada NPK Subsidi melalui master & Re-Rayon tanpa mengubah kode aturan
+    const expandedNpkCtx = {
+      ...subScopeCtx,
+      regions: [
+        ...subScopeCtx.regions,
+        { WILAYAH_ID: 'WIL_JAMBI', NAMA_WILAYAH: 'Jambi', STATUS: 'AKTIF', SUBSIDI_PRODUK: 'PRD001,PRD002' },
+      ],
+      salesData: [
+        ...subScopeCtx.salesData,
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_JAMBI', JENIS_DATA: 'ALOKASI', TONASE: 1000 },
+        { PERIODE: '2026-04', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_JAMBI', JENIS_DATA: 'REALISASI', TONASE: 200 },
+        { PERIODE: '2026-07', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_SUMSEL', JENIS_DATA: 'ALOKASI', TONASE: 3000 },
+        { PERIODE: '2026-07', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_SUMSEL', JENIS_DATA: 'REALISASI', TONASE: 2700 },
+        { PERIODE: '2026-07', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_LAMPUNG', JENIS_DATA: 'ALOKASI', TONASE: 2000 },
+        { PERIODE: '2026-07', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_LAMPUNG', JENIS_DATA: 'REALISASI', TONASE: 1900 },
+        { PERIODE: '2026-07', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_JAMBI', JENIS_DATA: 'ALOKASI', TONASE: 1500 },
+        { PERIODE: '2026-07', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL_JAMBI', JENIS_DATA: 'REALISASI', TONASE: 600 },
+      ],
+      regionTransitions: [
+        ...subScopeCtx.regionTransitions,
+        {
+          id: 'tr-jul-2026-npk',
+          effective_month: '2026-07',
+          outgoing_regions: [],
+          incoming_regions: ['Jambi'],
+          sectors: ['Subsidi'],
+          products: ['NPK'],
+          note: 'Ekspansi wilayah NPK Subsidi ke Jambi efektif Juli 2026',
+          created_at: '2026-06-25T00:00:00Z',
+        },
+      ],
+    }
+
+    const npkAprExpanded = answerLocalAi('Provinsi capaian terendah NPK Subsidi April 2026', expandedNpkCtx)
+    const npkAprExpandedText = (npkAprExpanded.bullets ?? []).join(' ')
+    assert(
+      !npkAprExpandedText.includes('Jambi'),
+      `NPK Subsidi April 2026 belum boleh memasukkan Jambi yang baru efektif Juli 2026, got: ${npkAprExpandedText}`,
+    )
+
+    const npkJulExpanded = answerLocalAi('Provinsi capaian terendah NPK Subsidi Juli 2026', expandedNpkCtx)
+    const npkJulExpandedText = (npkJulExpanded.bullets ?? []).join(' ')
+    assert(
+      npkJulExpandedText.includes('Jambi') && npkJulExpandedText.includes('Sumatera Selatan') && npkJulExpandedText.includes('Lampung'),
+      `NPK Subsidi Juli 2026 harus otomatis memasukkan Jambi dari master + Re-Rayon tanpa ubah kode, got: ${npkJulExpandedText}`,
+    )
+  })
+
+  test('22. Aturan sektor Non Subsidi (Ritel + Korporasi), Ritel, Korporasi, Subsidi & banding sektor', () => {
+    const nonSubProd = answerLocalAi('Produk Non Subsidi 2026', ctx)
+    assert(
+      nonSubProd.debug?.matchedSector === 'Non Subsidi',
+      `Produk Non Subsidi harus resolve ke Non Subsidi, got: ${nonSubProd.debug?.matchedSector}`,
+    )
+    const nonSubSecNames = (nonSubProd.sectorCards ?? []).map((c) => c.sector.toLowerCase())
+    assert(
+      nonSubSecNames.includes('ritel') && nonSubSecNames.includes('korporasi') && !nonSubSecNames.includes('subsidi'),
+      `Produk Non Subsidi harus menggabungkan Ritel + Korporasi tanpa Subsidi, got: ${nonSubSecNames.join(', ')}`,
+    )
+
+    const ritelOnly = answerLocalAi('Realisasi Ritel 2026', ctx)
+    assert(
+      ritelOnly.debug?.matchedSector?.toLowerCase().includes('ritel'),
+      `Realisasi Ritel harus ke Ritel saja, got: ${ritelOnly.debug?.matchedSector}`,
+    )
+
+    const korpOnly = answerLocalAi('Realisasi Korporasi 2026', ctx)
+    assert(
+      korpOnly.debug?.matchedSector?.toLowerCase().includes('korporasi'),
+      `Realisasi Korporasi harus ke Korporasi saja, got: ${korpOnly.debug?.matchedSector}`,
+    )
+
+    const subOnly = answerLocalAi('Produk Subsidi 2026', ctx)
+    assert(
+      subOnly.debug?.matchedSector?.toLowerCase() === 'subsidi',
+      `Produk Subsidi harus ke Subsidi saja, got: ${subOnly.debug?.matchedSector}`,
+    )
+
+    const cmpSec = answerLocalAi('Realisasi Ritel 2026 vs Korporasi 2026', ctx)
+    assert(
+      cmpSec.headline.toLowerCase().includes('ritel') && cmpSec.headline.toLowerCase().includes('korporasi'),
+      `Banding Ritel vs Korporasi harus menampilkan perbandingan kedua sektor, got: ${cmpSec.headline}`,
+    )
+  })
+
   return { passed: results.length, results }
 }

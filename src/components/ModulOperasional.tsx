@@ -3772,17 +3772,32 @@ export default function ModulOperasional({
                             {(() => {
                                 const q = search.trim().toLowerCase()
                                 const activeSecName = activeSector ? sectorName(activeSector).toLowerCase() : ''
+                                const resolveTransitionLabel = (val: string, lookup: DataRecord[], idKey: string, nameKey: string) => {
+                                    const clean = val.trim()
+                                    const found = lookup.find(
+                                        (row) => txt(row[idKey]).toLowerCase() === clean.toLowerCase() || txt(row[nameKey]).toLowerCase() === clean.toLowerCase(),
+                                    )
+                                    return found ? txt(found[nameKey]) || clean : clean
+                                }
                                 const visibleTransitions = regionTransitions.filter((rule) => {
-                                    if (activeSecName && rule.sectors && rule.sectors.length > 0) {
-                                        const matchSec = rule.sectors.some((s) => s.toLowerCase() === activeSecName)
+                                    if (activeSector && rule.sectors && rule.sectors.length > 0) {
+                                        const matchSec = rule.sectors.some((s) => {
+                                            const sl = s.trim().toLowerCase()
+                                            return (activeSecName && sl === activeSecName) || sl === activeSector.toLowerCase()
+                                        })
                                         if (!matchSec) return false
                                     }
                                     if (!q) return true
+                                    const resolvedSectors = (rule.sectors || []).map((s) => resolveTransitionLabel(s, sectors, 'SEKTOR_ID', 'NAMA_SEKTOR'))
+                                    const resolvedProducts = (rule.products || []).map((p) => resolveTransitionLabel(p, products, 'PRODUK_ID', 'NAMA_PRODUK'))
                                     const hay = [
                                         're-rayon',
                                         rule.effective_month,
                                         rule.transition_end_month || '',
                                         ...(rule.sectors || []),
+                                        ...resolvedSectors,
+                                        ...(rule.products || []),
+                                        ...resolvedProducts,
                                         ...(rule.outgoing_regions || []),
                                         ...(rule.incoming_regions || []),
                                         rule.note || '',
@@ -3804,7 +3819,10 @@ export default function ModulOperasional({
                                             </span>
                                         </div>
                                         <div className="grid grid-cols-1 gap-3">
-                                            {visibleTransitions.map((rule) => (
+                                            {visibleTransitions.map((rule) => {
+                                                const sectorLabels = (rule.sectors || []).map((s) => resolveTransitionLabel(s, sectors, 'SEKTOR_ID', 'NAMA_SEKTOR'))
+                                                const productLabels = (rule.products || []).map((p) => resolveTransitionLabel(p, products, 'PRODUK_ID', 'NAMA_PRODUK'))
+                                                return (
                                                 <div key={rule.id} className="rounded-xl border border-amber-200/70 bg-white p-3.5 shadow-2xs">
                                                     <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
                                                         <span className="rounded-full bg-[#204473]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#204473]">
@@ -3817,7 +3835,10 @@ export default function ModulOperasional({
                                                                 </span>
                                                             )}
                                                             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                                                                {rule.sectors && rule.sectors.length > 0 ? rule.sectors.join(', ') : 'Semua Sektor'}
+                                                                {sectorLabels.length > 0 ? sectorLabels.join(', ') : 'Semua Sektor'}
+                                                            </span>
+                                                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${productLabels.length > 0 ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}`}>
+                                                                {productLabels.length > 0 ? productLabels.join(', ') : 'Semua Produk'}
                                                             </span>
                                                         </div>
                                                     </div>
@@ -3842,7 +3863,8 @@ export default function ModulOperasional({
                                                         </p>
                                                     )}
                                                 </div>
-                                            ))}
+                                                )
+                                            })}
                                         </div>
                                     </section>
                                 )

@@ -101,6 +101,8 @@ export interface ResolvedEntities {
   products: EntityRef[]
   primaryProduct: EntityRef | null
   sector: EntityRef | null
+  sectors?: EntityRef[]
+  isNonSubsidiGroup?: boolean
 }
 
 export interface ParsedPeriod {
@@ -148,9 +150,11 @@ export interface IntentClassification {
 }
 
 export interface ComparisonPlan {
-  mode: 'regions' | 'years'
+  mode: 'regions' | 'years' | 'sectors'
   regionA?: EntityRef
   regionB?: EntityRef
+  sectorA?: EntityRef
+  sectorB?: EntityRef
   yearA?: string
   yearB?: string
 }

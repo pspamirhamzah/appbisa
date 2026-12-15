@@ -218,9 +218,8 @@ function SlidingMgmtPill<T extends string>({
             }}
             type="button"
             onClick={() => onSelect(item.id)}
-            className={`relative z-10 rounded-full transition-colors duration-200 ${buttonClass} ${
-              isActive ? 'text-white' : 'text-slate-600 hover:text-slate-900'
-            }`}
+            className={`relative z-10 rounded-full transition-colors duration-200 ${buttonClass} ${isActive ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
           >
             {item.label}
           </button>
@@ -300,6 +299,20 @@ export default function ManajemenData({
     }
   }
 
+  const resolveListLabels = useCallback(
+    (items: string[] | undefined, lookup: DataRecord[], idKey: string, nameKey: string) =>
+      (Array.isArray(items) ? items : []).map((raw) => {
+        const clean = raw.trim()
+        const found = lookup.find(
+          (row) =>
+            txt(row[nameKey]).toLowerCase() === clean.toLowerCase() ||
+            txt(row[idKey]).toLowerCase() === clean.toLowerCase(),
+        )
+        return found ? txt(found[nameKey]) || clean : clean
+      }),
+    [],
+  )
+
   async function handleCreateTransition(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setRrError('')
@@ -316,18 +329,27 @@ export default function ManajemenData({
         outgoing_regions: rrOutgoing,
         incoming_regions: rrIncoming,
         sectors: rrSectors,
+        products: rrProducts,
         note: rrNote.trim() || undefined,
       }
       const res = editingRuleId
         ? await updateRegionTransition(editingRuleId, payload)
         : await createRegionTransition(payload)
       if (!res.success) throw new Error(res.message || 'Gagal menyimpan aturan re-rayon.')
-      setRrNotice(res.message || (editingRuleId ? 'Aturan re-rayon diperbarui.' : 'Aturan re-rayon berhasil disimpan.'))
+      const savedProds = Array.isArray(res.data?.products) ? res.data.products : []
+      const workerDroppedProducts = rrProducts.length > 0 && savedProds.length === 0
+      const baseMsg = res.message || (editingRuleId ? 'Aturan re-rayon diperbarui.' : 'Aturan re-rayon berhasil disimpan.')
+      setRrNotice(
+        workerDroppedProducts
+          ? `${baseMsg} (Catatan: filter produk [${rrProducts.join(', ')}] belum tersimpan di server karena Worker belum mendukung kolom products.)`
+          : baseMsg,
+      )
       setEditingRuleId(null)
       setMode('DAFTAR')
       setRrOutgoing([])
       setRrIncoming([])
       setRrSectors([])
+      setRrProducts([])
       setRrEndMonth('')
       setRrNote('')
       await loadRegionTransitions()
@@ -345,9 +367,10 @@ export default function ManajemenData({
     setEditingRuleId(rule.id)
     setRrEffectiveMonth(rule.effective_month || '2026-04')
     setRrEndMonth(rule.transition_end_month || '')
-    setRrOutgoing(Array.isArray(rule.outgoing_regions) ? rule.outgoing_regions : [])
-    setRrIncoming(Array.isArray(rule.incoming_regions) ? rule.incoming_regions : [])
-    setRrSectors(Array.isArray(rule.sectors) ? rule.sectors : [])
+    setRrOutgoing(resolveListLabels(rule.outgoing_regions, regions, 'WILAYAH_ID', 'NAMA_WILAYAH'))
+    setRrIncoming(resolveListLabels(rule.incoming_regions, regions, 'WILAYAH_ID', 'NAMA_WILAYAH'))
+    setRrSectors(resolveListLabels(rule.sectors, sectors, 'SEKTOR_ID', 'NAMA_SEKTOR'))
+    setRrProducts(resolveListLabels(rule.products, products, 'PRODUK_ID', 'NAMA_PRODUK'))
     setRrNote(rule.note || '')
     setMode('CLOSING')
   }
@@ -376,6 +399,7 @@ export default function ManajemenData({
   const [rrOutgoing, setRrOutgoing] = useState<string[]>([])
   const [rrIncoming, setRrIncoming] = useState<string[]>([])
   const [rrSectors, setRrSectors] = useState<string[]>([])
+  const [rrProducts, setRrProducts] = useState<string[]>([])
   const [rrNote, setRrNote] = useState('')
 
   const [loading, setLoading] = useState(true)
@@ -416,6 +440,32 @@ export default function ManajemenData({
   const [products, setProducts] = useState<DataRecord[]>([])
   const [productSectors, setProductSectors] = useState<DataRecord[]>([])
   const [regions, setRegions] = useState<DataRecord[]>([])
+
+  const rrAvailableProducts = (() => {
+    if (rrSectors.length === 0 || productSectors.length === 0) return products
+    const selectedSectorIds = new Set(
+      sectors
+        .filter((s) =>
+          rrSectors.some(
+            (rs) =>
+              rs.toLowerCase() === txt(s.NAMA_SEKTOR).toLowerCase() ||
+              rs.toLowerCase() === txt(s.SEKTOR_ID).toLowerCase(),
+          ),
+        )
+        .map((s) => txt(s.SEKTOR_ID))
+        .filter(Boolean),
+    )
+    if (selectedSectorIds.size === 0) return products
+    const mappedProdIds = new Set(
+      productSectors
+        .filter((ps) => selectedSectorIds.has(txt(ps.SEKTOR_ID)))
+        .map((ps) => txt(ps.PRODUK_ID))
+        .filter(Boolean),
+    )
+    if (mappedProdIds.size === 0) return products
+    const filtered = products.filter((p) => mappedProdIds.has(txt(p.PRODUK_ID)))
+    return filtered.length > 0 ? filtered : products
+  })()
   const [rowsByTab, setRowsByTab] = useState<Record<TabName, DataRecord[]>>({
     Penjualan: [],
     Stok: [],
@@ -545,30 +595,31 @@ export default function ManajemenData({
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [
+    setLoading,
+    setError,
+    setSectors,
+    setProducts,
+    setProductSectors,
+    setRegions,
+    setRowsByTab,
+    setSektorId,
+    setProdukId,
+  ])
 
   useEffect(() => {
     void Promise.resolve().then(() => loadAll())
   }, [loadAll])
 
-  const sectorName = useCallback(
-    (id: unknown) =>
-      txt(sectors.find((i) => txt(i.SEKTOR_ID) === txt(id))?.NAMA_SEKTOR) || txt(id) || '—',
-    [sectors],
-  )
-  const productName = useCallback(
-    (id: unknown) =>
-      txt(products.find((i) => txt(i.PRODUK_ID) === txt(id))?.NAMA_PRODUK) || txt(id) || '—',
-    [products],
-  )
-  const regionName = useCallback(
-    (id: unknown) =>
-      txt(regions.find((i) => txt(i.WILAYAH_ID) === txt(id))?.NAMA_WILAYAH) || txt(id) || '—',
-    [regions],
-  )
+  const sectorName = (id: unknown) =>
+    txt(sectors.find((i) => txt(i.SEKTOR_ID) === txt(id))?.NAMA_SEKTOR) || txt(id) || '—'
+  const productName = (id: unknown) =>
+    txt(products.find((i) => txt(i.PRODUK_ID) === txt(id))?.NAMA_PRODUK) || txt(id) || '—'
+  const regionName = (id: unknown) =>
+    txt(regions.find((i) => txt(i.WILAYAH_ID) === txt(id))?.NAMA_WILAYAH) || txt(id) || '—'
 
   // Filter bertingkat Produk berdasarkan Sektor (untuk Penjualan, Stok, Distribusi, Korporasi)
-  const closingProducts = useMemo(() => {
+  const closingProducts = (() => {
     const targetSector = dataTab === 'Korporasi' ? 'SEC003' : effectiveSektorId
     const mappedIds = new Set(
       productSectors
@@ -578,7 +629,7 @@ export default function ManajemenData({
     )
     const filtered = mappedIds.size > 0 ? products.filter((p) => mappedIds.has(txt(p.PRODUK_ID))) : products
     return filtered.length > 0 ? filtered : products
-  }, [dataTab, effectiveSektorId, products, productSectors])
+  })()
 
   if (
     ['Penjualan', 'Stok', 'Korporasi', 'Distribusi'].includes(dataTab) &&
@@ -650,7 +701,7 @@ export default function ManajemenData({
   }, [rowsByTab, dataTab, periode, effectiveSektorId, produkId, hargaProduk])
 
   // Daftar entitas (baris) untuk Form Closing sesuai tab aktif, sektor, produk, & tahun referensi
-  const entityRows = useMemo(() => {
+  const entityRows = (() => {
     const refYear = closingReferenceInfo.refYear
     if (dataTab === 'Penjualan' || dataTab === 'Stok' || dataTab === 'Distribusi') {
       const usedRegionIds = new Set(
@@ -702,29 +753,17 @@ export default function ManajemenData({
       key: txt(p.PRODUK_ID),
       label: txt(p.NAMA_PRODUK) || txt(p.PRODUK_ID),
     }))
-  }, [
-    dataTab,
-    regions,
-    products,
-    rowsByTab,
-    closingReferenceInfo,
-    effectiveSektorId,
-    produkId,
-    hargaProduk,
-    pinnedRegionIds,
-    customKorporasiPasar,
-    customHargaPasar,
-  ])
+  })()
 
   // Filter daftar input berdasarkan pencarian di Input Closing
-  const visibleEntityRows = useMemo(() => {
+  const visibleEntityRows = (() => {
     const q = entitySearch.trim().toLowerCase()
     if (!q) return entityRows
     return entityRows.filter((e) => e.label.toLowerCase().includes(q))
-  }, [entityRows, entitySearch])
+  })()
 
   // Cari di MASTER_WILAYAH database jika belum ada di daftar tahun berjalan
-  const dbRegionMatches = useMemo(() => {
+  const dbRegionMatches = (() => {
     if (!['Penjualan', 'Stok', 'Distribusi'].includes(dataTab)) return []
     const q = entitySearch.trim().toLowerCase()
     if (!q) return []
@@ -734,16 +773,16 @@ export default function ManajemenData({
         !currentKeys.has(txt(r.WILAYAH_ID)) &&
         txt(r.NAMA_WILAYAH).toLowerCase().includes(q),
     )
-  }, [dataTab, entitySearch, entityRows, regions])
+  })()
 
-  const exactMatchInDb = useMemo(() => {
+  const exactMatchInDb = (() => {
     const q = entitySearch.trim().toUpperCase()
     if (!q) return true
     if (dataTab === 'Korporasi' || dataTab === 'Harga Global') {
       return entityRows.some((e) => e.label.toUpperCase() === q)
     }
     return regions.some((r) => txt(r.NAMA_WILAYAH).toUpperCase() === q)
-  }, [dataTab, entitySearch, entityRows, regions])
+  })()
 
   // Cari data yang sudah tersimpan di Google Sheets untuk kombinasi header closing saat ini
   const existingRecordByKey = useMemo(() => {
@@ -888,6 +927,7 @@ export default function ManajemenData({
       }
       setEntitySearch('')
       setSuccess(res.message || `Provinsi ${name} berhasil ditambahkan ke MASTER_WILAYAH.`)
+      onRegionTransitionsUpdated?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menambahkan provinsi baru.')
     } finally {
@@ -1100,19 +1140,19 @@ export default function ManajemenData({
         ['No', 'Provinsi', 'Urea', '', 'NPK', ''],
         ['', '', 'Urea', 'Alokasi', 'NPK', 'Alokasi'],
       ]
-      ;[...defaultSubsidiProvs, ...extraProvs].forEach((provName, idx) => {
-        const reg = resolveRegionByLabel(provName)
-        const wId = txt(reg?.WILAYAH_ID)
-        const displayProv = toTitleCase(txt(reg?.NAMA_WILAYAH) || provName)
-        aoa.push([
-          idx + 1,
-          displayProv,
-          getSubsidiVal(wId, ureaId, 'REALISASI'),
-          getSubsidiVal(wId, ureaId, 'ALOKASI'),
-          getSubsidiVal(wId, npkId, 'REALISASI'),
-          getSubsidiVal(wId, npkId, 'ALOKASI'),
-        ])
-      })
+        ;[...defaultSubsidiProvs, ...extraProvs].forEach((provName, idx) => {
+          const reg = resolveRegionByLabel(provName)
+          const wId = txt(reg?.WILAYAH_ID)
+          const displayProv = toTitleCase(txt(reg?.NAMA_WILAYAH) || provName)
+          aoa.push([
+            idx + 1,
+            displayProv,
+            getSubsidiVal(wId, ureaId, 'REALISASI'),
+            getSubsidiVal(wId, ureaId, 'ALOKASI'),
+            getSubsidiVal(wId, npkId, 'REALISASI'),
+            getSubsidiVal(wId, npkId, 'ALOKASI'),
+          ])
+        })
 
       const ws = XLSX.utils.aoa_to_sheet(aoa)
       ws['!merges'] = [
@@ -1205,20 +1245,20 @@ export default function ManajemenData({
       const extraMarkets = [...new Set([...korpFromData, ...customKorporasiPasar])]
         .filter((m) => m !== 'DALAM NEGERI' && m !== 'EKSPOR')
         .sort((a, b) => a.localeCompare(b, 'id'))
-      ;[...baseMarkets, ...extraMarkets].forEach((pasarLabel) => {
-        const isEkspor = pasarLabel.toUpperCase() === 'EKSPOR'
-        aoa.push([
-          rowNo++,
-          toTitleCase(pasarLabel),
-          'Korporasi',
-          getKorpVal(pasarLabel, ureaId, 'REALISASI'),
-          getKorpVal(pasarLabel, ureaId, 'ALOKASI'),
-          isEkspor ? '' : getKorpVal(pasarLabel, npkId, 'REALISASI'),
-          isEkspor ? '' : getKorpVal(pasarLabel, npkId, 'ALOKASI'),
-          getKorpVal(pasarLabel, nh3Id, 'REALISASI'),
-          getKorpVal(pasarLabel, nh3Id, 'ALOKASI'),
-        ])
-      })
+        ;[...baseMarkets, ...extraMarkets].forEach((pasarLabel) => {
+          const isEkspor = pasarLabel.toUpperCase() === 'EKSPOR'
+          aoa.push([
+            rowNo++,
+            toTitleCase(pasarLabel),
+            'Korporasi',
+            getKorpVal(pasarLabel, ureaId, 'REALISASI'),
+            getKorpVal(pasarLabel, ureaId, 'ALOKASI'),
+            isEkspor ? '' : getKorpVal(pasarLabel, npkId, 'REALISASI'),
+            isEkspor ? '' : getKorpVal(pasarLabel, npkId, 'ALOKASI'),
+            getKorpVal(pasarLabel, nh3Id, 'REALISASI'),
+            getKorpVal(pasarLabel, nh3Id, 'ALOKASI'),
+          ])
+        })
 
       const ws = XLSX.utils.aoa_to_sheet(aoa)
       ws['!merges'] = [
@@ -1342,25 +1382,25 @@ export default function ManajemenData({
             const pId = txt(prod.PRODUK_ID)
             const pLabel = txt(prod.NAMA_PRODUK) || pId
             const distProvs = getRegionsForScope('Distribusi', secId, pId)
-            ;['INBAG', 'CURAH'].forEach((kemOpt) => {
-              distProvs.forEach((prov) => {
-                const wId = regionIdByName.get(prov.toUpperCase()) || ''
-                const months = EXCEL_MONTHS.map((_, mIdx) => {
-                  const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
-                  const ex = rowsByTab.Distribusi.find(
-                    (r) =>
-                      txt(r.PERIODE) === per &&
-                      txt(r.SEKTOR_ID) === secId &&
-                      txt(r.PRODUK_ID) === pId &&
-                      txt(r.WILAYAH_ID) === wId &&
-                      txt(r.TRANSPORTASI).toUpperCase() === trans &&
-                      (txt(r.KEMASAN).toUpperCase() === 'CURAH' ? 'CURAH' : 'INBAG') === kemOpt,
-                  )
-                  return ex ? prefillCell(ex.TONASE) : ''
+              ;['INBAG', 'CURAH'].forEach((kemOpt) => {
+                distProvs.forEach((prov) => {
+                  const wId = regionIdByName.get(prov.toUpperCase()) || ''
+                  const months = EXCEL_MONTHS.map((_, mIdx) => {
+                    const per = `${targetYear}-${String(mIdx + 1).padStart(2, '0')}`
+                    const ex = rowsByTab.Distribusi.find(
+                      (r) =>
+                        txt(r.PERIODE) === per &&
+                        txt(r.SEKTOR_ID) === secId &&
+                        txt(r.PRODUK_ID) === pId &&
+                        txt(r.WILAYAH_ID) === wId &&
+                        txt(r.TRANSPORTASI).toUpperCase() === trans &&
+                        (txt(r.KEMASAN).toUpperCase() === 'CURAH' ? 'CURAH' : 'INBAG') === kemOpt,
+                    )
+                    return ex ? prefillCell(ex.TONASE) : ''
+                  })
+                  aoa.push([targetYear, secLabel, pLabel, kemOpt, prov, ...months])
                 })
-                aoa.push([targetYear, secLabel, pLabel, kemOpt, prov, ...months])
               })
-            })
           })
         })
         const ws = XLSX.utils.aoa_to_sheet(aoa)
@@ -2049,6 +2089,7 @@ export default function ManajemenData({
       setSuccess(`${excelPreview.items.length} data dari Excel (tahun ${excelPreview.year}) berhasil disimpan.`)
       setExcelPreview(null)
       await loadAll()
+      onRegionTransitionsUpdated?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan data Excel.')
     } finally {
@@ -2185,6 +2226,7 @@ export default function ManajemenData({
       }
       setSuccess(res.message || 'Data closing berhasil disimpan.')
       await loadAll()
+      onRegionTransitionsUpdated?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan data closing.')
     } finally {
@@ -2238,26 +2280,26 @@ export default function ManajemenData({
   })()
 
   // Daftar + Edit + Hapus
-  const historyRows = useMemo(() => {
+  const historyRows = (() => {
     const q = search.trim().toLowerCase()
     let list: DataRecord[] = dataTab === 'Re-Rayon' ? [] : rowsByTab[dataTab]
     if (activeTab === 'Subsidi') list = list.filter((r) => txt(r.SEKTOR_ID) === 'SEC001')
     else if (activeTab === 'Non Subsidi' && nonSubsidiSubTab === 'Ritel') list = list.filter((r) => txt(r.SEKTOR_ID) === 'SEC002')
     const filtered = q
       ? list.filter((r) =>
-          [
-            ...Object.values(r).map(txt),
-            sectorName(r.SEKTOR_ID),
-            productName(r.PRODUK_ID),
-            regionName(r.WILAYAH_ID),
-          ]
-            .join(' ')
-            .toLowerCase()
-            .includes(q),
-        )
+        [
+          ...Object.values(r).map(txt),
+          sectorName(r.SEKTOR_ID),
+          productName(r.PRODUK_ID),
+          regionName(r.WILAYAH_ID),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(q),
+      )
       : list
     return [...filtered].sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
-  }, [rowsByTab, activeTab, nonSubsidiSubTab, dataTab, search, sectorName, productName, regionName])
+  })()
 
   const totalPages = Math.max(1, Math.ceil(historyRows.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
@@ -2387,6 +2429,7 @@ export default function ManajemenData({
       setEditingRow(null)
       setSuccess('Perubahan data berhasil disimpan.')
       await loadAll()
+      onRegionTransitionsUpdated?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memperbarui data.')
     } finally {
@@ -2408,6 +2451,7 @@ export default function ManajemenData({
       else await deleteHargaGlobal(recordId)
       setSuccess('Data berhasil dihapus.')
       await loadAll()
+      onRegionTransitionsUpdated?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menghapus data.')
     } finally {
@@ -2587,11 +2631,20 @@ export default function ManajemenData({
                             </div>
                             {Array.isArray(rule.sectors) && rule.sectors.length > 0 ? (
                               <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[11px] font-semibold text-sky-800">
-                                Sektor: {rule.sectors.join(', ')}
+                                Sektor: {resolveListLabels(rule.sectors, sectors, 'SEKTOR_ID', 'NAMA_SEKTOR').join(', ')}
                               </span>
                             ) : (
                               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
                                 Semua Sektor
+                              </span>
+                            )}
+                            {Array.isArray(rule.products) && rule.products.length > 0 ? (
+                              <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
+                                Produk: {resolveListLabels(rule.products, products, 'PRODUK_ID', 'NAMA_PRODUK').join(', ')}
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+                                Semua Produk
                               </span>
                             )}
                             {rule.transition_end_month && (
@@ -2678,135 +2731,189 @@ export default function ManajemenData({
                       <span>{rrError}</span>
                     </div>
                   )}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="block text-xs font-semibold text-slate-600">
-                        Bulan Efektif Re-Rayon
-                        <input
-                          type="month"
-                          required
-                          value={rrEffectiveMonth}
-                          onChange={(e) => setRrEffectiveMonth(e.target.value)}
-                          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
-                        />
-                      </label>
-                      <label className="block text-xs font-semibold text-slate-600">
-                        Batas Sisa Alokasi (Opsional)
-                        <input
-                          type="month"
-                          value={rrEndMonth}
-                          onChange={(e) => setRrEndMonth(e.target.value)}
-                          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
-                        />
-                      </label>
-                    </div>
-
-                    <div>
-                      <div className="mb-1.5 text-xs font-semibold text-slate-600">
-                        Sektor Berlaku ({rrSectors.length === 0 ? 'Semua Sektor' : `${rrSectors.length} dipilih`})
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {sectors.map((s) => {
-                          const sName = String(s.NAMA_SEKTOR ?? '').trim()
-                          if (!sName) return null
-                          const active = rrSectors.includes(sName)
-                          return (
-                            <button
-                              key={`sec-${String(s.SEKTOR_ID ?? sName)}`}
-                              type="button"
-                              onClick={() =>
-                                setRrSectors((prev) =>
-                                  prev.includes(sName) ? prev.filter((x) => x !== sName) : [...prev, sName]
-                                )
-                              }
-                              className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${
-                                active
-                                  ? 'border-[#204473] bg-[#204473] text-white'
-                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                              }`}
-                            >
-                              {sName}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="mb-1.5 text-xs font-semibold text-slate-600">
-                        Provinsi Keluar ({rrOutgoing.length} dipilih)
-                      </div>
-                      <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-2.5">
-                        {regions.map((r) => {
-                          const name = String(r.NAMA_WILAYAH ?? '').trim()
-                          if (!name) return null
-                          const active = rrOutgoing.includes(name)
-                          return (
-                            <button
-                              key={`out-${String(r.WILAYAH_ID ?? name)}`}
-                              type="button"
-                              onClick={() => toggleRegionPick(name, rrOutgoing, setRrOutgoing, rrIncoming, setRrIncoming)}
-                              className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${
-                                active
-                                  ? 'border-rose-300 bg-rose-600 text-white'
-                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                              }`}
-                            >
-                              {name}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="mb-1.5 text-xs font-semibold text-slate-600">
-                        Provinsi Masuk ({rrIncoming.length} dipilih)
-                      </div>
-                      <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-2.5">
-                        {regions.map((r) => {
-                          const name = String(r.NAMA_WILAYAH ?? '').trim()
-                          if (!name) return null
-                          const active = rrIncoming.includes(name)
-                          return (
-                            <button
-                              key={`in-${String(r.WILAYAH_ID ?? name)}`}
-                              type="button"
-                              onClick={() => toggleRegionPick(name, rrIncoming, setRrIncoming, rrOutgoing, setRrOutgoing)}
-                              className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${
-                                active
-                                  ? 'border-emerald-300 bg-emerald-600 text-white'
-                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                              }`}
-                            >
-                              {name}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="block text-xs font-semibold text-slate-600">
-                      Catatan Kebijakan (Opsional)
+                      Bulan Efektif Re-Rayon
                       <input
-                        type="text"
-                        maxLength={300}
-                        value={rrNote}
-                        onChange={(e) => setRrNote(e.target.value)}
-                        placeholder="Contoh: Bali & Jatim selesai sisa alokasi Mei 2026; Riau mulai realisasi Mei 2026"
+                        type="month"
+                        required
+                        value={rrEffectiveMonth}
+                        onChange={(e) => setRrEffectiveMonth(e.target.value)}
+                        className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
+                      />
+                    </label>
+                    <label className="block text-xs font-semibold text-slate-600">
+                      Batas Sisa Alokasi (Opsional)
+                      <input
+                        type="month"
+                        value={rrEndMonth}
+                        onChange={(e) => setRrEndMonth(e.target.value)}
                         className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
                       />
                     </label>
                   </div>
 
-                  <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5">
-                    <button type="button" onClick={() => { setEditingRuleId(null); setMode('DAFTAR') }} disabled={rrSaving} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
-                      Kembali ke Data
-                    </button>
-                    <button type="submit" disabled={rrSaving} className="inline-flex items-center gap-2 rounded-xl bg-[#204473] px-5 py-2 text-xs font-bold text-white hover:bg-[#19365c] disabled:opacity-50">
-                      {rrSaving && <LoaderCircle size={14} className="animate-spin" />} Simpan Aturan
-                    </button>
+                  <div>
+                    <div className="mb-1.5 text-xs font-semibold text-slate-600">
+                      Sektor Berlaku ({rrSectors.length === 0 ? 'Semua Sektor' : `${rrSectors.length} dipilih`})
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {sectors.map((s) => {
+                        const sName = String(s.NAMA_SEKTOR ?? '').trim()
+                        if (!sName) return null
+                        const active = rrSectors.some((x) => x.toLowerCase() === sName.toLowerCase())
+                        return (
+                          <button
+                            key={`sec-${String(s.SEKTOR_ID ?? sName)}`}
+                            type="button"
+                            onClick={() => {
+                              const nextSectors = active
+                                ? rrSectors.filter((x) => x.toLowerCase() !== sName.toLowerCase())
+                                : [...rrSectors, sName]
+                              setRrSectors(nextSectors)
+                              if (nextSectors.length > 0 && productSectors.length > 0) {
+                                const nextSecIds = new Set(
+                                  sectors
+                                    .filter((secRow) =>
+                                      nextSectors.some(
+                                        (ns) =>
+                                          ns.toLowerCase() === txt(secRow.NAMA_SEKTOR).toLowerCase() ||
+                                          ns.toLowerCase() === txt(secRow.SEKTOR_ID).toLowerCase(),
+                                      ),
+                                    )
+                                    .map((secRow) => txt(secRow.SEKTOR_ID)),
+                                )
+                                const allowedPidSet = new Set(
+                                  productSectors
+                                    .filter((ps) => nextSecIds.has(txt(ps.SEKTOR_ID)))
+                                    .map((ps) => txt(ps.PRODUK_ID)),
+                                )
+                                if (allowedPidSet.size > 0) {
+                                  const allowedProdNames = new Set(
+                                    products
+                                      .filter((pr) => allowedPidSet.has(txt(pr.PRODUK_ID)))
+                                      .map((pr) => txt(pr.NAMA_PRODUK).toLowerCase()),
+                                  )
+                                  setRrProducts((prev) => prev.filter((pn) => allowedProdNames.has(pn.toLowerCase())))
+                                }
+                              }
+                            }}
+                            className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
+                              ? 'border-[#204473] bg-[#204473] text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                              }`}
+                          >
+                            {sName}
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
-                </form>
+
+                  <div>
+                    <div className="mb-1.5 text-xs font-semibold text-slate-600">
+                      Produk Berlaku ({rrProducts.length === 0 ? 'Semua Produk' : `${rrProducts.length} dipilih`})
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {rrAvailableProducts.map((p) => {
+                        const pName = String(p.NAMA_PRODUK ?? '').trim()
+                        if (!pName) return null
+                        const active = rrProducts.some((x) => x.toLowerCase() === pName.toLowerCase())
+                        return (
+                          <button
+                            key={`prd-${String(p.PRODUK_ID ?? pName)}`}
+                            type="button"
+                            onClick={() =>
+                              setRrProducts((prev) =>
+                                active ? prev.filter((x) => x.toLowerCase() !== pName.toLowerCase()) : [...prev, pName]
+                              )
+                            }
+                            className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
+                              ? 'border-indigo-600 bg-indigo-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                              }`}
+                          >
+                            {pName}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 text-xs font-semibold text-slate-600">
+                      Provinsi Keluar ({rrOutgoing.length} dipilih)
+                    </div>
+                    <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-2.5">
+                      {regions.map((r) => {
+                        const name = String(r.NAMA_WILAYAH ?? '').trim()
+                        if (!name) return null
+                        const active = rrOutgoing.includes(name)
+                        return (
+                          <button
+                            key={`out-${String(r.WILAYAH_ID ?? name)}`}
+                            type="button"
+                            onClick={() => toggleRegionPick(name, rrOutgoing, setRrOutgoing, rrIncoming, setRrIncoming)}
+                            className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
+                              ? 'border-rose-300 bg-rose-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                              }`}
+                          >
+                            {name}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 text-xs font-semibold text-slate-600">
+                      Provinsi Masuk ({rrIncoming.length} dipilih)
+                    </div>
+                    <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-2.5">
+                      {regions.map((r) => {
+                        const name = String(r.NAMA_WILAYAH ?? '').trim()
+                        if (!name) return null
+                        const active = rrIncoming.includes(name)
+                        return (
+                          <button
+                            key={`in-${String(r.WILAYAH_ID ?? name)}`}
+                            type="button"
+                            onClick={() => toggleRegionPick(name, rrIncoming, setRrIncoming, rrOutgoing, setRrOutgoing)}
+                            className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
+                              ? 'border-emerald-300 bg-emerald-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                              }`}
+                          >
+                            {name}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Catatan Kebijakan (Opsional)
+                    <input
+                      type="text"
+                      maxLength={300}
+                      value={rrNote}
+                      onChange={(e) => setRrNote(e.target.value)}
+                      placeholder="Contoh: Bali & Jatim selesai sisa alokasi Mei 2026; Riau mulai realisasi Mei 2026"
+                      className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5">
+                  <button type="button" onClick={() => { setEditingRuleId(null); setMode('DAFTAR') }} disabled={rrSaving} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                    Kembali ke Data
+                  </button>
+                  <button type="submit" disabled={rrSaving} className="inline-flex items-center gap-2 rounded-xl bg-[#204473] px-5 py-2 text-xs font-bold text-white hover:bg-[#19365c] disabled:opacity-50">
+                    {rrSaving && <LoaderCircle size={14} className="animate-spin" />} Simpan Aturan
+                  </button>
+                </div>
+              </form>
             </div>
           )}
 
@@ -3192,15 +3299,14 @@ export default function ManajemenData({
             )}
 
             <div
-              className={`grid grid-cols-2 gap-2.5 sm:gap-3.5 ${
-                activeTab === 'Non Subsidi' || dataTab === 'Stok'
-                  ? 'lg:grid-cols-4'
-                  : dataTab === 'Penjualan'
-                    ? 'lg:grid-cols-3'
-                    : dataTab === 'Distribusi'
-                      ? 'lg:grid-cols-5'
-                      : 'lg:grid-cols-2'
-              }`}
+              className={`grid grid-cols-2 gap-2.5 sm:gap-3.5 ${activeTab === 'Non Subsidi' || dataTab === 'Stok'
+                ? 'lg:grid-cols-4'
+                : dataTab === 'Penjualan'
+                  ? 'lg:grid-cols-3'
+                  : dataTab === 'Distribusi'
+                    ? 'lg:grid-cols-5'
+                    : 'lg:grid-cols-2'
+                }`}
             >
               <div className={activeTab !== 'Non Subsidi' && ['Distribusi', 'Lini 1'].includes(dataTab) ? 'col-span-2 sm:col-span-1' : ''}>
                 <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -3245,19 +3351,19 @@ export default function ManajemenData({
                   </label>
                   <div className="relative">
                     <select
-                    value={sektorId}
-                    onChange={(e) => {
-                      setSektorId(e.target.value)
-                      setPinnedRegionIds([])
-                    }}
-                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                  >
-                    {(nonCorporateSectors.length > 0 ? nonCorporateSectors : sectors).map((s) => (
-                      <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>
-                        {txt(s.NAMA_SEKTOR)}
-                      </option>
-                    ))}
-                  </select>
+                      value={sektorId}
+                      onChange={(e) => {
+                        setSektorId(e.target.value)
+                        setPinnedRegionIds([])
+                      }}
+                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
+                    >
+                      {(nonCorporateSectors.length > 0 ? nonCorporateSectors : sectors).map((s) => (
+                        <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>
+                          {txt(s.NAMA_SEKTOR)}
+                        </option>
+                      ))}
+                    </select>
                     <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
                 </div>
@@ -3270,19 +3376,19 @@ export default function ManajemenData({
                   </label>
                   <div className="relative">
                     <select
-                    value={produkId}
-                    onChange={(e) => {
-                      setProdukId(e.target.value)
-                      setPinnedRegionIds([])
-                    }}
-                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                  >
-                    {closingProducts.map((p) => (
-                      <option key={txt(p.PRODUK_ID)} value={txt(p.PRODUK_ID)}>
-                        {txt(p.NAMA_PRODUK)}
-                      </option>
-                    ))}
-                  </select>
+                      value={produkId}
+                      onChange={(e) => {
+                        setProdukId(e.target.value)
+                        setPinnedRegionIds([])
+                      }}
+                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
+                    >
+                      {closingProducts.map((p) => (
+                        <option key={txt(p.PRODUK_ID)} value={txt(p.PRODUK_ID)}>
+                          {txt(p.NAMA_PRODUK)}
+                        </option>
+                      ))}
+                    </select>
                     <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
                 </div>
@@ -3295,19 +3401,19 @@ export default function ManajemenData({
                   </label>
                   <div className="relative">
                     <select
-                    value={jenisData}
-                    onChange={(e) => setJenisData(e.target.value as 'REALISASI' | 'ALOKASI')}
-                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                  >
-                    <option value="REALISASI">REALISASI</option>
-                    <option value="ALOKASI">
-                      {dataTab === 'Korporasi' || sectorName(effectiveSektorId).toUpperCase().includes('RITEL') || effectiveSektorId === 'SEC002'
-                        ? 'RKAP'
-                        : sektorId === 'SEC001' || sectorName(effectiveSektorId).toUpperCase().includes('SUBSIDI')
-                          ? 'ALOKASI'
-                          : 'ALOKASI / RKAP'}
-                    </option>
-                  </select>
+                      value={jenisData}
+                      onChange={(e) => setJenisData(e.target.value as 'REALISASI' | 'ALOKASI')}
+                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
+                    >
+                      <option value="REALISASI">REALISASI</option>
+                      <option value="ALOKASI">
+                        {dataTab === 'Korporasi' || sectorName(effectiveSektorId).toUpperCase().includes('RITEL') || effectiveSektorId === 'SEC002'
+                          ? 'RKAP'
+                          : sektorId === 'SEC001' || sectorName(effectiveSektorId).toUpperCase().includes('SUBSIDI')
+                            ? 'ALOKASI'
+                            : 'ALOKASI / RKAP'}
+                      </option>
+                    </select>
                     <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
                 </div>
@@ -3320,13 +3426,13 @@ export default function ManajemenData({
                   </label>
                   <div className="relative">
                     <select
-                    value={jenisStok}
-                    onChange={(e) => setJenisStok(e.target.value)}
-                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                  >
-                    <option value="AKTUAL">AKTUAL</option>
-                    {stockHasSafetyForSector && <option value="SAFETY">SAFETY</option>}
-                  </select>
+                      value={jenisStok}
+                      onChange={(e) => setJenisStok(e.target.value)}
+                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
+                    >
+                      <option value="AKTUAL">AKTUAL</option>
+                      {stockHasSafetyForSector && <option value="SAFETY">SAFETY</option>}
+                    </select>
                     <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
                 </div>
@@ -3339,32 +3445,32 @@ export default function ManajemenData({
                       Kemasan
                     </label>
                     <div className="relative">
-                    <select
-                      value={kemasan}
-                      onChange={(e) => setKemasan(e.target.value)}
-                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                    >
-                      <option value="INBAG">INBAG</option>
-                      <option value="CURAH">CURAH</option>
-                    </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
+                      <select
+                        value={kemasan}
+                        onChange={(e) => setKemasan(e.target.value)}
+                        className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
+                      >
+                        <option value="INBAG">INBAG</option>
+                        <option value="CURAH">CURAH</option>
+                      </select>
+                      <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    </div>
                   </div>
                   <div>
                     <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Transportasi
                     </label>
                     <div className="relative">
-                    <select
-                      value={transportasi}
-                      onChange={(e) => setTransportasi(e.target.value)}
-                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                    >
-                      <option value="TRUK">TRUK</option>
-                      <option value="KAPAL">KAPAL</option>
-                    </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
+                      <select
+                        value={transportasi}
+                        onChange={(e) => setTransportasi(e.target.value)}
+                        className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
+                      >
+                        <option value="TRUK">TRUK</option>
+                        <option value="KAPAL">KAPAL</option>
+                      </select>
+                      <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    </div>
                   </div>
                 </>
               )}
@@ -3376,16 +3482,16 @@ export default function ManajemenData({
                   </label>
                   <div className="relative">
                     <select
-                    value={hargaProduk}
-                    onChange={(e) => setHargaProduk(e.target.value)}
-                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                  >
-                    {hargaGlobalProductOptions.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
+                      value={hargaProduk}
+                      onChange={(e) => setHargaProduk(e.target.value)}
+                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
+                    >
+                      {hargaGlobalProductOptions.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
                     <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   </div>
                 </div>
@@ -3489,9 +3595,8 @@ export default function ManajemenData({
                       <div className="mb-3 flex items-center justify-between gap-2">
                         <span className="text-sm font-bold text-slate-900">{ent.label}</span>
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                            existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
-                          }`}
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
+                            }`}
                         >
                           {existing ? 'Tersimpan' : 'Baru'}
                         </span>
@@ -3544,9 +3649,8 @@ export default function ManajemenData({
                           <span className="truncate text-sm font-bold text-slate-900">{ent.label}</span>
                         </div>
                         <span
-                          className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                            existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
-                          }`}
+                          className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
+                            }`}
                         >
                           {existing ? 'Tersimpan' : 'Baru'}
                         </span>
@@ -3599,9 +3703,8 @@ export default function ManajemenData({
                           <td className="px-4 py-3 font-bold text-slate-800">{ent.label}</td>
                           <td className="px-4 py-3">
                             <span
-                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                                existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
-                              }`}
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
+                                }`}
                             >
                               {existing ? 'Tersimpan' : 'Baru'}
                             </span>
@@ -3658,9 +3761,8 @@ export default function ManajemenData({
                           <td className="px-4 py-2.5 text-sm font-semibold text-slate-800">{ent.label}</td>
                           <td className="px-4 py-2.5">
                             <span
-                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                                existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
-                              }`}
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${existing ? 'bg-[#55A63F]/15 text-[#3f832d]' : 'bg-slate-100 text-slate-500'
+                                }`}
                             >
                               {existing ? 'Tersimpan' : 'Baru'}
                             </span>
@@ -4039,11 +4141,10 @@ export default function ManajemenData({
 
       {toast && (
         <div
-          className={`appbisa-toast fixed bottom-5 right-5 z-[110] flex max-w-sm items-center gap-2.5 rounded-2xl border bg-white px-4 py-3 text-xs font-semibold shadow-xl ${
-            toast.type === 'success'
-              ? 'border-[#55A63F]/30 text-slate-800'
-              : 'border-rose-200 text-rose-700'
-          }`}
+          className={`appbisa-toast fixed bottom-5 right-5 z-[110] flex max-w-sm items-center gap-2.5 rounded-2xl border bg-white px-4 py-3 text-xs font-semibold shadow-xl ${toast.type === 'success'
+            ? 'border-[#55A63F]/30 text-slate-800'
+            : 'border-rose-200 text-rose-700'
+            }`}
         >
           {toast.type === 'success' ? (
             <CheckCircle2 size={17} className="shrink-0 text-[#55A63F]" />

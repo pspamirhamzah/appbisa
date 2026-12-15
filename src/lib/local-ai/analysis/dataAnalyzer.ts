@@ -45,16 +45,21 @@ export function analyzeStockSnapshot(
     matchedRegionIds: Set<string>
     matchedProductIds: Set<string>
     matchedSectorId?: string
+    matchedSectorIds?: Set<string>
     regionName: (id: unknown) => string
   },
 ): StockSnapshotResult {
-  const { period, matchedRegionIds, matchedProductIds, matchedSectorId, regionName } = opts
+  const { period, matchedRegionIds, matchedProductIds, matchedSectorId, matchedSectorIds, regionName } = opts
 
   const filtered = stockData.filter((r) => {
     if (!period.matchesPeriod(r.PERIODE)) return false
     if (matchedRegionIds.size > 0 && !matchedRegionIds.has(txt(r.WILAYAH_ID))) return false
     if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) return false
-    if (matchedSectorId && txt(r.SEKTOR_ID) !== matchedSectorId) return false
+    if (matchedSectorIds && matchedSectorIds.size > 0) {
+      if (!matchedSectorIds.has(txt(r.SEKTOR_ID))) return false
+    } else if (matchedSectorId && txt(r.SEKTOR_ID) !== matchedSectorId) {
+      return false
+    }
     return true
   })
 

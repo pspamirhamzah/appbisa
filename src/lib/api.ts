@@ -851,6 +851,7 @@ export interface RegionTransitionRule {
   outgoing_regions: string[];
   incoming_regions: string[];
   sectors?: string[];
+  products?: string[];
   note?: string;
   created_by?: string;
   created_at?: string;
@@ -862,18 +863,55 @@ export interface CreateRegionTransitionInput {
   outgoing_regions: string[];
   incoming_regions: string[];
   sectors?: string[];
+  products?: string[];
   note?: string;
 }
 
+function parseTransitionStringList(val: unknown): string[] {
+  if (Array.isArray(val)) {
+    return val.map((item) => String(item ?? '').trim()).filter(Boolean);
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed) as unknown;
+        if (Array.isArray(parsed)) {
+          return parsed.map((item) => String(item ?? '').trim()).filter(Boolean);
+        }
+      } catch {
+        // fallback ke pemisahan koma
+      }
+    }
+    return trimmed.split(/[,;|]/).map((item) => item.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+function normalizeTransitionRule(rule: RegionTransitionRule): RegionTransitionRule {
+  return {
+    ...rule,
+    outgoing_regions: parseTransitionStringList(rule.outgoing_regions),
+    incoming_regions: parseTransitionStringList(rule.incoming_regions),
+    sectors: parseTransitionStringList(rule.sectors),
+    products: parseTransitionStringList(rule.products),
+  };
+}
+
 export async function getRegionTransitions(): Promise<ApiResponse<RegionTransitionRule[]>> {
-  return request<ApiResponse<RegionTransitionRule[]>>('/api/data/region-transitions');
+  const res = await request<ApiResponse<RegionTransitionRule[]>>('/api/data/region-transitions');
+  return {
+    ...res,
+    data: Array.isArray(res.data) ? res.data.map(normalizeTransitionRule) : [],
+  };
 }
 
 export async function createRegionTransition(
   data: CreateRegionTransitionInput
 ): Promise<ApiResponse<RegionTransitionRule>> {
   const csrfToken = await getCsrfToken();
-  return request<ApiResponse<RegionTransitionRule>>('/api/admin/region-transitions/create', {
+  const res = await request<ApiResponse<RegionTransitionRule>>('/api/admin/region-transitions/create', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -881,6 +919,10 @@ export async function createRegionTransition(
     },
     body: JSON.stringify(data),
   });
+  return {
+    ...res,
+    data: res.data ? normalizeTransitionRule(res.data) : undefined,
+  };
 }
 
 export async function updateRegionTransition(
@@ -888,7 +930,7 @@ export async function updateRegionTransition(
   data: CreateRegionTransitionInput
 ): Promise<ApiResponse<RegionTransitionRule>> {
   const csrfToken = await getCsrfToken();
-  return request<ApiResponse<RegionTransitionRule>>('/api/admin/region-transitions/update', {
+  const res = await request<ApiResponse<RegionTransitionRule>>('/api/admin/region-transitions/update', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -896,6 +938,10 @@ export async function updateRegionTransition(
     },
     body: JSON.stringify({ id, ...data }),
   });
+  return {
+    ...res,
+    data: res.data ? normalizeTransitionRule(res.data) : undefined,
+  };
 }
 
 export async function deleteRegionTransition(id: string): Promise<ApiResponse> {
