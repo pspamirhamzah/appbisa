@@ -1,5 +1,14 @@
 import { createPortal } from 'react-dom'
-import { useEffect, useLayoutEffect, useMemo, useState, type FormEvent, useRef } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type MouseEvent as ReactMouseEvent,
+  useRef,
+} from 'react'
 import ReactECharts from 'echarts-for-react'
 import {
   Activity,
@@ -73,13 +82,14 @@ function MarqueePromptChip({
   onClick,
 }: {
   label: string
-  onClick: () => void
+  onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void
   variant?: 'followup' | 'quick'
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      data-prompt={label}
       className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50/90 px-3 py-1.5 text-xs font-semibold leading-tight text-[#204473] transition hover:border-[#25A6D9]/60 hover:bg-[#25A6D9]/8 active:scale-95"
     >
       <span>{label}</span>
@@ -816,6 +826,8 @@ function App() {
   const [logoutLoading, setLogoutLoading] = useState(false)
 
   const [activePage, setActivePage] = useState('Dashboard')
+  const [previousUser, setPreviousUser] = useState<AuthUser | null>(null)
+  const [previousActivePage, setPreviousActivePage] = useState(activePage)
   const [infoInitialTab, setInfoInitialTab] = useState<'CATATAN' | 'DISKUSI' | 'FEEDBACK'>('CATATAN')
   const [diskusiIds, setDiskusiIds] = useState<number[]>([])
   const [feedbackIds, setFeedbackIds] = useState<number[]>([])
@@ -886,7 +898,6 @@ function App() {
   const [aiDrawerCopiedId, setAiDrawerCopiedId] = useState<string | null>(null)
   const [aiDrawerShowScrollDown, setAiDrawerShowScrollDown] = useState(false)
   const aiDrawerScrollRef = useRef<HTMLDivElement | null>(null)
-  const aiDrawerEndRef = useRef<HTMLDivElement | null>(null)
   const [aiDrawerListening, setAiDrawerListening] = useState(false)
   const [aiDrawerVoiceError, setAiDrawerVoiceError] = useState('')
   const aiDrawerStopVoiceRef = useRef<(() => void) | null>(null)
@@ -1052,6 +1063,10 @@ async function loadDashboardData() {
     setRegionTransitions([])
     setDataError('')
     setDataLoading(false)
+    setDiskusiIds([])
+    setFeedbackIds([])
+    setLastSeenDiskusiId(0)
+    setLastSeenFeedbackId(0)
     setSelectedYear('')
     setSector('SEC001')
     setSelectedProduct('')
@@ -1071,8 +1086,23 @@ async function loadDashboardData() {
       try {
         const response = await getCurrentUser()
         if (mounted && response.authenticated) setUser(response.user)
+        if (mounted && !response.authenticated) {
+          loadDashboardSeqRef.current += 1
+          setDiskusiIds([])
+          setFeedbackIds([])
+          setLastSeenDiskusiId(0)
+          setLastSeenFeedbackId(0)
+          setUser(null)
+        }
       } catch {
-        if (mounted) setUser(null)
+        if (mounted) {
+          loadDashboardSeqRef.current += 1
+          setDiskusiIds([])
+          setFeedbackIds([])
+          setLastSeenDiskusiId(0)
+          setLastSeenFeedbackId(0)
+          setUser(null)
+        }
       } finally {
         if (mounted) setAuthLoading(false)
       }
@@ -1137,15 +1167,9 @@ async function loadDashboardData() {
     }
   }
 
-  useEffect(() => {
-    if (!user) {
-      loadDashboardSeqRef.current += 1
-      setDiskusiIds([])
-      setFeedbackIds([])
-      setLastSeenDiskusiId(0)
-      setLastSeenFeedbackId(0)
-      return
-    }
+  if (previousUser !== user) {
+    setPreviousUser(user)
+    if (user) {
     try {
       const rawD = localStorage.getItem(`appbisa_last_seen_diskusi_${user.username}`)
       const rawF = localStorage.getItem(`appbisa_last_seen_feedback_${user.username}`)
@@ -1171,8 +1195,13 @@ async function loadDashboardData() {
         })?.label || 'Pengaturan'
       setActivePage(firstAllowed)
     }
-    void loadDashboardData()
-    void loadUnreadDiscussions()
+    }
+  }
+
+  useEffect(() => {
+    if (!user) return
+    void Promise.resolve().then(() => loadDashboardData())
+    void Promise.resolve().then(() => loadUnreadDiscussions())
   }, [user])
 
   async function handleChangeOwnPassword(e: FormEvent<HTMLFormElement>) {
@@ -1258,26 +1287,29 @@ async function loadDashboardData() {
 
   const activeYear = availableYears.includes(selectedYear) ? selectedYear : availableYears[0] ?? ''
 
-  function handleAskDrawerAi(questionText: string) {
+  const handleAskDrawerAi = useCallback((questionText: string, getScrollContainer: () => HTMLDivElement | null) => {
     const clean = questionText.trim()
     if (!clean || aiDrawerThinking) return
-    const scrollLatestQuestionToTop = () => {
-      const container = aiDrawerScrollRef.current
-      if (!container) return
-      const latestUser = container.querySelector('[data-ai-latest-user="true"]') as HTMLElement | null
-      const target = latestUser || (container.querySelector('[data-ai-latest-bot="true"]') as HTMLElement | null)
-      if (target) {
-        const top = target.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 12
-        container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
-      } else {
-        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
-      }
+    const scheduleScroll = (delay: number) => {
+      setTimeout(() => {
+        const container = getScrollContainer()
+        if (!container) return
+        const latestUser = container.querySelector('[data-ai-latest-user="true"]') as HTMLElement | null
+        const target = latestUser || (container.querySelector('[data-ai-latest-bot="true"]') as HTMLElement | null)
+        if (target) {
+          const top = target.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 12
+          container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+        } else {
+          container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
+        }
+      }, delay)
     }
-    const userMsg: LocalAiMessage = { id: `du-${Date.now()}`, role: 'user', text: clean, timestamp: new Date().toISOString() }
+    const now = new Date()
+    const userMsg: LocalAiMessage = { id: `du-${now.getTime()}`, role: 'user', text: clean, timestamp: now.toISOString() }
     setAiDrawerMessages((prev) => [...prev, userMsg])
     setAiDrawerInput('')
     setAiDrawerThinking(true)
-    setTimeout(scrollLatestQuestionToTop, 40)
+    scheduleScroll(40)
     setTimeout(() => {
       const lastAssistant = [...aiDrawerMessages].reverse().find((m) => m.role === 'assistant' && m.reply?.resolvedContext)
       const reply = answerLocalAi(clean, {
@@ -1340,9 +1372,32 @@ async function loadDashboardData() {
       }
       setAiDrawerMessages((prev) => [...prev, botMsg])
       setAiDrawerThinking(false)
-      setTimeout(scrollLatestQuestionToTop, 60)
+      scheduleScroll(60)
     }, 260)
-  }
+  }, [
+    activePage,
+    activeYear,
+    aiDrawerMessages,
+    aiDrawerThinking,
+    distribusiData,
+    hargaGlobalData,
+    infoAiData,
+    korporasiData,
+    lini1Data,
+    productData,
+    regionData,
+    regionTransitions,
+    salesData,
+    sectorData,
+    stockData,
+    user,
+  ])
+
+  const handleAskDrawerPrompt = useCallback((event: ReactMouseEvent<HTMLButtonElement>) => {
+    const prompt = event.currentTarget.dataset.prompt
+    if (!prompt) return
+    handleAskDrawerAi(prompt, () => aiDrawerScrollRef.current)
+  }, [handleAskDrawerAi])
 
   function toggleDrawerVoice() {
     setAiDrawerVoiceError('')
@@ -1362,7 +1417,7 @@ async function loadDashboardData() {
           aiDrawerStopVoiceRef.current?.()
           aiDrawerStopVoiceRef.current = null
           setAiDrawerListening(false)
-          handleAskDrawerAi(text)
+          handleAskDrawerAi(text, () => aiDrawerScrollRef.current)
           lastTranscript = ''
         }
       },
@@ -1370,7 +1425,7 @@ async function loadDashboardData() {
         setAiDrawerListening(false)
         aiDrawerStopVoiceRef.current = null
         if (lastTranscript.trim()) {
-          handleAskDrawerAi(lastTranscript.trim())
+          handleAskDrawerAi(lastTranscript.trim(), () => aiDrawerScrollRef.current)
         }
       },
       onError: (msg) => {
@@ -1384,6 +1439,10 @@ async function loadDashboardData() {
     } else {
       aiDrawerStopVoiceRef.current = stop
     }
+  }
+
+  function handleScrollToBottom() {
+    aiDrawerScrollRef.current?.scrollTo({ top: aiDrawerScrollRef.current.scrollHeight, behavior: 'smooth' })
   }
 
   const availableProducts = useMemo(() => {
@@ -1429,10 +1488,11 @@ async function loadDashboardData() {
     })
   }, [productSectorData, productData, sector, activePage, lini1Data, hargaGlobalData])
 
-  useEffect(() => {
+  if (previousActivePage !== activePage) {
+    setPreviousActivePage(activePage)
     setSectorExpanded(false)
     setProductExpanded(false)
-  }, [activePage])
+  }
 
   useEffect(() => {
     function handleOutside(e: PointerEvent) {
@@ -1447,12 +1507,11 @@ async function loadDashboardData() {
     return () => document.removeEventListener('pointerdown', handleOutside)
   }, [sectorExpanded, productExpanded])
 
-  useEffect(() => {
-    if (availableProducts.length === 0) return setSelectedProduct('')
-    if (!availableProducts.some((p) => getText(p.PRODUK_ID) === selectedProduct)) {
-      setSelectedProduct(getText(availableProducts[0].PRODUK_ID))
-    }
-  }, [availableProducts, selectedProduct])
+  if (availableProducts.length === 0) {
+    if (selectedProduct !== '') setSelectedProduct('')
+  } else if (!availableProducts.some((p) => getText(p.PRODUK_ID) === selectedProduct)) {
+    setSelectedProduct(getText(availableProducts[0].PRODUK_ID))
+  }
 
   const activeProduct = useMemo(() => {
     if (availableProducts.some((p) => getText(p.PRODUK_ID) === selectedProduct)) return selectedProduct
@@ -2000,15 +2059,13 @@ async function loadDashboardData() {
     return matched.length > 0 ? matched : sectorChips
   }, [activePage, sectorChips, stockData, distribusiData])
 
-  useEffect(() => {
-    if (
-      (activePage === 'Stok' || activePage === 'Distribusi') &&
-      visibleSectorChips.length > 0 &&
-      !visibleSectorChips.some((s) => s.id === sector)
-    ) {
-      setSector(visibleSectorChips[0].id)
-    }
-  }, [activePage, visibleSectorChips, sector])
+  if (
+    (activePage === 'Stok' || activePage === 'Distribusi') &&
+    visibleSectorChips.length > 0 &&
+    !visibleSectorChips.some((s) => s.id === sector)
+  ) {
+    setSector(visibleSectorChips[0].id)
+  }
 
   if (authLoading) {
     return (
@@ -4283,7 +4340,8 @@ async function loadDashboardData() {
                         <button
                           key={prompt}
                           type="button"
-                          onClick={() => handleAskDrawerAi(prompt)}
+                          data-prompt={prompt}
+                          onClick={handleAskDrawerPrompt}
                           className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/85 px-3.5 py-2 text-left text-xs font-medium text-[#204473] shadow-2xs transition hover:border-[#25A6D9]/60 hover:bg-[#25A6D9]/8 active:scale-[0.98]"
                         >
                           <span className="leading-snug">{prompt}</span>
@@ -4494,7 +4552,7 @@ async function loadDashboardData() {
                           {msg.reply && !isStreamingMsg && msgIdx === aiDrawerMessages.length - 1 && msg.reply.followUps.length > 0 && (
                             <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                               {msg.reply.followUps.map((fq) => (
-                                <MarqueePromptChip key={fq} label={fq} onClick={() => handleAskDrawerAi(fq)} variant="followup" />
+                                <MarqueePromptChip key={fq} label={fq} onClick={handleAskDrawerPrompt} variant="followup" />
                               ))}
                             </div>
                           )}
@@ -4544,12 +4602,12 @@ async function loadDashboardData() {
                     </>
                   )
                 })()}
-                <div ref={aiDrawerEndRef} />
+                <div />
               </div>
               {aiDrawerShowScrollDown && (
                 <button
                   type="button"
-                  onClick={() => aiDrawerScrollRef.current?.scrollTo({ top: aiDrawerScrollRef.current.scrollHeight, behavior: 'smooth' })}
+                  onClick={handleScrollToBottom}
                   aria-label="Gulir ke bawah"
                   className="absolute bottom-[70px] left-1/2 z-20 inline-flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-[#204473] shadow-md backdrop-blur-xs transition hover:bg-slate-50 active:scale-95"
                 >
@@ -4564,7 +4622,7 @@ async function loadDashboardData() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault()
-                    handleAskDrawerAi(aiDrawerInput)
+                    handleAskDrawerAi(aiDrawerInput, () => aiDrawerScrollRef.current)
                   }}
                   className="appbisa-chat-input-pill pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 py-1.5 pl-4 pr-1.5 shadow-md backdrop-blur-md transition focus-within:border-[#25A6D9] focus-within:shadow-lg"
                 >

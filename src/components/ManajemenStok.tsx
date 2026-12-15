@@ -16,7 +16,7 @@ const emptyForm = {
   SEKTOR_ID: '',
   PRODUK_ID: '',
   WILAYAH_ID: '',
-  JENIS_STOK: 'AKTUAL' as 'AKTUAL',
+  JENIS_STOK: 'AKTUAL' as const,
   TONASE: '',
 }
 
@@ -90,7 +90,7 @@ export default function ManajemenStok() {
   }
 
   useEffect(() => {
-    void loadData()
+    void Promise.resolve().then(() => loadData())
   }, [])
 
   const sectors = masters.MASTER_SEKTOR ?? []

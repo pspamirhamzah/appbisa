@@ -84,7 +84,9 @@ export default function ManajemenPenjualan() {
     }
   }
 
-  useEffect(() => { void loadData() }, [])
+  useEffect(() => {
+    void Promise.resolve().then(() => loadData())
+  }, [])
 
   const sectors = masters.MASTER_SEKTOR ?? []
   const products = masters.MASTER_PRODUK ?? []

@@ -256,19 +256,17 @@ export default function ManajemenData({
     canPenjualan ? 'Ritel' : 'Korporasi',
   )
 
-  useEffect(() => {
-    if (visibleTabs.length > 0 && !visibleTabs.includes(activeTab)) {
-      setActiveTab(visibleTabs[0])
-    }
-  }, [visibleTabs, activeTab])
+  if (visibleTabs.length > 0 && !visibleTabs.includes(activeTab)) {
+    setActiveTab(visibleTabs[0])
+  }
 
-  useEffect(() => {
-    if (nonSubsidiSubTab === 'Ritel' && !canPenjualan && canKorporasi) {
-      setNonSubsidiSubTab('Korporasi')
-    } else if (nonSubsidiSubTab === 'Korporasi' && !canKorporasi && canPenjualan) {
-      setNonSubsidiSubTab('Ritel')
-    }
-  }, [nonSubsidiSubTab, canPenjualan, canKorporasi])
+  if (nonSubsidiSubTab === 'Ritel' && !canPenjualan && canKorporasi) {
+    setNonSubsidiSubTab('Korporasi')
+  } else if (nonSubsidiSubTab === 'Korporasi' && !canKorporasi && canPenjualan) {
+    setNonSubsidiSubTab('Ritel')
+  }
+
+  const [rrLoading, setRrLoading] = useState(false)
 
   async function loadRegionTransitions() {
     if (!canManageReRayon) return
@@ -282,7 +280,7 @@ export default function ManajemenData({
   }
 
   useEffect(() => {
-    void loadRegionTransitions()
+    void Promise.resolve().then(() => loadRegionTransitions())
   }, [canManageReRayon])
 
   function toggleRegionPick(
@@ -369,7 +367,6 @@ export default function ManajemenData({
   }
   const [mode, setMode] = useState<ModeName>('DAFTAR')
   const [transitions, setTransitions] = useState<RegionTransitionRule[]>([])
-  const [rrLoading, setRrLoading] = useState(false)
   const [rrSaving, setRrSaving] = useState(false)
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null)
   const [rrError, setRrError] = useState('')
@@ -396,18 +393,17 @@ export default function ManajemenData({
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+  const [previousToastInputs, setPreviousToastInputs] = useState({ success, error })
 
-  useEffect(() => {
+  if (previousToastInputs.success !== success || previousToastInputs.error !== error) {
+    setPreviousToastInputs({ success, error })
     if (success) {
       setToast({ type: 'success', text: success })
     }
-  }, [success])
-
-  useEffect(() => {
     if (error) {
       setToast({ type: 'error', text: error })
     }
-  }, [error])
+  }
 
   useEffect(() => {
     if (!toast) return
@@ -479,11 +475,25 @@ export default function ManajemenData({
   const [editOriginalTonase, setEditOriginalTonase] = useState(0)
   const [editRowRevisiChecked, setEditRowRevisiChecked] = useState(false)
   const [editRowRevisiNote, setEditRowRevisiNote] = useState('')
+  const [previousClosingRevisiInputs, setPreviousClosingRevisiInputs] = useState({
+    dataTab,
+    periode,
+    effectiveSektorId,
+    produkId,
+    jenisData,
+  })
 
-  useEffect(() => {
+  if (
+    previousClosingRevisiInputs.dataTab !== dataTab ||
+    previousClosingRevisiInputs.periode !== periode ||
+    previousClosingRevisiInputs.effectiveSektorId !== effectiveSektorId ||
+    previousClosingRevisiInputs.produkId !== produkId ||
+    previousClosingRevisiInputs.jenisData !== jenisData
+  ) {
+    setPreviousClosingRevisiInputs({ dataTab, periode, effectiveSektorId, produkId, jenisData })
     setClosingRevisiChecked(false)
     setClosingRevisiNote('')
-  }, [dataTab, periode, effectiveSektorId, produkId, jenisData])
+  }
 
   async function loadAll() {
     setLoading(true)
@@ -531,7 +541,7 @@ export default function ManajemenData({
   }
 
   useEffect(() => {
-    void loadAll()
+    void Promise.resolve().then(() => loadAll())
   }, [])
 
   const sectorName = (id: unknown) =>
@@ -554,15 +564,13 @@ export default function ManajemenData({
     return filtered.length > 0 ? filtered : products
   }, [dataTab, effectiveSektorId, products, productSectors])
 
-  useEffect(() => {
-    if (
-      ['Penjualan', 'Stok', 'Korporasi', 'Distribusi'].includes(dataTab) &&
-      closingProducts.length > 0 &&
-      !closingProducts.some((p) => txt(p.PRODUK_ID) === produkId)
-    ) {
-      setProdukId(txt(closingProducts[0].PRODUK_ID))
-    }
-  }, [dataTab, closingProducts, produkId])
+  if (
+    ['Penjualan', 'Stok', 'Korporasi', 'Distribusi'].includes(dataTab) &&
+    closingProducts.length > 0 &&
+    !closingProducts.some((p) => txt(p.PRODUK_ID) === produkId)
+  ) {
+    setProdukId(txt(closingProducts[0].PRODUK_ID))
+  }
 
   const stockHasSafetyForSector = useMemo(() => {
     if (effectiveSektorId === 'SEC001') return true
@@ -571,26 +579,22 @@ export default function ManajemenData({
     )
   }, [effectiveSektorId, rowsByTab.Stok])
 
-  useEffect(() => {
-    if (dataTab === 'Stok' && !stockHasSafetyForSector && jenisStok !== 'AKTUAL') {
-      setJenisStok('AKTUAL')
-    }
-  }, [dataTab, stockHasSafetyForSector, jenisStok])
+  if (dataTab === 'Stok' && !stockHasSafetyForSector && jenisStok !== 'AKTUAL') {
+    setJenisStok('AKTUAL')
+  }
 
   const hargaGlobalProductOptions = useMemo(() => {
     const fromData = [...new Set(rowsByTab['Harga Global'].map((r) => txt(r.PRODUK).toUpperCase()).filter(Boolean))]
     return fromData.length > 0 ? fromData : ['UREA', 'AMMONIA']
   }, [rowsByTab])
 
-  useEffect(() => {
-    if (
-      dataTab === 'Harga Global' &&
-      hargaGlobalProductOptions.length > 0 &&
-      !hargaGlobalProductOptions.includes(hargaProduk.toUpperCase())
-    ) {
-      setHargaProduk(hargaGlobalProductOptions[0])
-    }
-  }, [dataTab, hargaGlobalProductOptions, hargaProduk])
+  if (
+    dataTab === 'Harga Global' &&
+    hargaGlobalProductOptions.length > 0 &&
+    !hargaGlobalProductOptions.includes(hargaProduk.toUpperCase())
+  ) {
+    setHargaProduk(hargaGlobalProductOptions[0])
+  }
 
   // Tahun referensi untuk daftar provinsi/pasar di Input Closing (berdasarkan Sektor + Produk):
   // Pakai tahun berjalan (dari periode), jika belum ada data sama sekali, ambil tahun sebelumnya
@@ -802,8 +806,19 @@ export default function ManajemenData({
     hargaProduk,
   ])
 
+  const [previousFormSyncInputs, setPreviousFormSyncInputs] = useState({
+    dataTab,
+    entityRows,
+    existingRecordByKey,
+  })
+
   // Sinkronkan isi form setiap kali header closing atau data berubah
-  useEffect(() => {
+  if (
+    previousFormSyncInputs.dataTab !== dataTab ||
+    previousFormSyncInputs.entityRows !== entityRows ||
+    previousFormSyncInputs.existingRecordByKey !== existingRecordByKey
+  ) {
+    setPreviousFormSyncInputs({ dataTab, entityRows, existingRecordByKey })
     if (dataTab === 'Lini 1') {
       const next: Record<string, { PRODUKSI: string; CURAH: string; SUBSIDI: string; NON_SUBSIDI: string }> = {}
       entityRows.forEach((e) => {
@@ -824,7 +839,7 @@ export default function ManajemenData({
       })
       setValueMap(next)
     }
-  }, [dataTab, entityRows, existingRecordByKey])
+  }
 
   async function handleAddNewEntity() {
     const name = entitySearch.trim().toUpperCase()
@@ -2182,7 +2197,7 @@ export default function ManajemenData({
     return { filled, total, unit: dataTab === 'Harga Global' ? 'USD akumulasi' : 'ton' }
   }, [dataTab, valueMap, lini1Map])
 
-  const closingAlokChanges = useMemo(() => {
+  const closingAlokChanges = (() => {
     if ((dataTab !== 'Penjualan' && dataTab !== 'Korporasi') || jenisData !== 'ALOKASI') return []
     const changes: Array<{ key: string; label: string; orig: number; val: number; diff: number; isHuge: boolean }> = []
     entityRows.forEach((ent) => {
@@ -2204,7 +2219,7 @@ export default function ManajemenData({
       }
     })
     return changes
-  }, [dataTab, jenisData, entityRows, valueMap, existingRecordByKey])
+  })()
 
   // Daftar + Edit + Hapus
   const historyRows = useMemo(() => {

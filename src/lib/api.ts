@@ -153,10 +153,10 @@ async function getCsrfToken(): Promise<string> {
     );
   }
 
-  let result: any;
+  let result: ApiResponse & { csrf_token?: string };
 
   try {
-    result = await response.json();
+    result = await response.json() as ApiResponse & { csrf_token?: string };
   } catch {
     throw new ApiError('Respons CSRF dari server tidak valid.', response.status);
   }
@@ -231,10 +231,10 @@ async function request<T>(
     );
   }
 
-  let result: any;
+  let result: ApiResponse;
 
   try {
-    result = await response.json();
+    result = await response.json() as ApiResponse;
   } catch {
     throw new ApiError(
       'Server memberikan respons yang tidak dapat dibaca.',

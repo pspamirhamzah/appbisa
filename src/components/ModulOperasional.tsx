@@ -674,6 +674,18 @@ export default function ModulOperasional({
     const isDark = colorMode === 'dark'
     const isEditorial = chartTheme === 'klasik'
     const [filterSector, setFilterSector] = useState('')
+    const [relativeTimeNow, setRelativeTimeNow] = useState(0)
+    useEffect(() => {
+        const updateTime = () => setRelativeTimeNow(Date.now())
+
+        const initialTimer = window.setTimeout(updateTime, 0)
+        const interval = window.setInterval(updateTime, 60_000)
+
+        return () => {
+            window.clearTimeout(initialTimer)
+            window.clearInterval(interval)
+        }
+    }, [])
     const [filterProduct, setFilterProduct] = useState('')
     const [salesTab, setSalesTab] = useState<SalesTableTab>('REALISASI')
     const [stockTab, setStockTab] = useState<StockTableTab>('AKTUAL')
@@ -685,6 +697,13 @@ export default function ModulOperasional({
     const [distTrendScope, setDistTrendScope] = useState<string>('NASIONAL')
     const [search, setSearch] = useState('')
     const [infoTab, setInfoTab] = useState<'CATATAN' | 'DISKUSI' | 'FEEDBACK'>(initialInfoTab || 'CATATAN')
+    const [previousInitialInfoTab, setPreviousInitialInfoTab] = useState(initialInfoTab)
+    if (previousInitialInfoTab !== initialInfoTab) {
+        setPreviousInitialInfoTab(initialInfoTab)
+        if (initialInfoTab) {
+            setInfoTab(initialInfoTab)
+        }
+    }
     const [discussions, setDiscussions] = useState<AdminDiscussionItem[]>([])
     const [discussionsLoading, setDiscussionsLoading] = useState(false)
     const [discussionComposerOpen, setDiscussionComposerOpen] = useState(false)
@@ -772,14 +791,8 @@ export default function ModulOperasional({
     }
 
     useEffect(() => {
-        if (initialInfoTab) {
-            setInfoTab(initialInfoTab)
-        }
-    }, [initialInfoTab])
-
-    useEffect(() => {
         if (modul === 'Informasi') {
-            void loadDiscussions()
+            void Promise.resolve().then(() => loadDiscussions())
         }
     }, [modul])
 
@@ -789,15 +802,13 @@ export default function ModulOperasional({
     const hasFeedbackAccess = Boolean(isSuperAdmin || (allowedTabs && allowedTabs.includes('Feedback')))
     const requiresSenderName = Boolean(!isAdminOrSuper && userRole === 'USER')
 
-    useEffect(() => {
-        if (infoTab === 'CATATAN' && !canViewCatatan) {
-            setInfoTab(canViewDiskusi ? 'DISKUSI' : hasFeedbackAccess ? 'FEEDBACK' : 'CATATAN')
-        } else if (infoTab === 'DISKUSI' && !canViewDiskusi) {
-            setInfoTab(canViewCatatan ? 'CATATAN' : hasFeedbackAccess ? 'FEEDBACK' : 'DISKUSI')
-        } else if (infoTab === 'FEEDBACK' && !hasFeedbackAccess) {
-            setInfoTab(canViewCatatan ? 'CATATAN' : canViewDiskusi ? 'DISKUSI' : 'CATATAN')
-        }
-    }, [infoTab, canViewCatatan, canViewDiskusi, hasFeedbackAccess])
+    if (infoTab === 'CATATAN' && !canViewCatatan) {
+        setInfoTab(canViewDiskusi ? 'DISKUSI' : hasFeedbackAccess ? 'FEEDBACK' : 'CATATAN')
+    } else if (infoTab === 'DISKUSI' && !canViewDiskusi) {
+        setInfoTab(canViewCatatan ? 'CATATAN' : hasFeedbackAccess ? 'FEEDBACK' : 'DISKUSI')
+    } else if (infoTab === 'FEEDBACK' && !hasFeedbackAccess) {
+        setInfoTab(canViewCatatan ? 'CATATAN' : canViewDiskusi ? 'DISKUSI' : 'CATATAN')
+    }
 
     useEffect(() => {
         if (modul === 'Informasi' && (infoTab === 'DISKUSI' || infoTab === 'FEEDBACK') && discussions.length > 0 && onDiscussionsSeen) {
@@ -848,15 +859,19 @@ export default function ModulOperasional({
     }
 
     const fmtRelativeTime = (iso: string) => {
-        const ms = Date.now() - new Date(iso).getTime()
-        if (!Number.isFinite(ms) || ms < 60_000) return 'Baru saja'
+        const ms = relativeTimeNow - new Date(iso).getTime()
+        if (!relativeTimeNow || !Number.isFinite(ms) || ms < 60_000) return 'Baru saja'
         const mins = Math.floor(ms / 60_000)
         if (mins < 60) return `${mins} mnt lalu`
         const hrs = Math.floor(mins / 60)
         if (hrs < 24) return `${hrs} jam lalu`
         const days = Math.floor(hrs / 24)
         if (days < 7) return `${days} hari lalu`
-        return new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+        return new Date(iso).toLocaleDateString('id-ID', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+        })
     }
 
 
@@ -1936,11 +1951,9 @@ export default function ModulOperasional({
         return { rows, avgByMonth, grandAvg }
     }, [modul, filtered, matrixSortKey, matrixSortDir])
 
-    useEffect(() => {
-        if (modul === 'Stok' && !stockMatrix.hasSafety && stockTab !== 'AKTUAL') {
-            setStockTab('AKTUAL')
-        }
-    }, [modul, stockMatrix.hasSafety, stockTab])
+    if (modul === 'Stok' && !stockMatrix.hasSafety && stockTab !== 'AKTUAL') {
+        setStockTab('AKTUAL')
+    }
 
     function toggleMatrixSort(key: 'LABEL' | 'TOTAL') {
         if (matrixSortKey === key) {
@@ -3205,7 +3218,7 @@ export default function ModulOperasional({
         }
 
         const periodeStr = `${activeYear}-${String(editingCell.monthIdx + 1).padStart(2, '0')}`
-        let sheet: 'PENJUALAN' | 'KORPORASI' | 'STOK' | 'DISTRIBUSI' | 'LINI_1' | 'HARGA_GLOBAL' = 'PENJUALAN'
+        let sheet: 'PENJUALAN' | 'KORPORASI' | 'STOK' | 'DISTRIBUSI' | 'LINI_1' | 'HARGA_GLOBAL'
         let item: DataRecord
 
         if (modul === 'Stok') {

@@ -48,7 +48,7 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
 
     useEffect(() => {
         void isSuperAdmin
-        void loadUsers()
+        void Promise.resolve().then(() => loadUsers())
     }, [isSuperAdmin])
 
     function toggleTabSelection(

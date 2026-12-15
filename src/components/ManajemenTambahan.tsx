@@ -136,6 +136,7 @@ export default function ManajemenTambahan({ jenis }: { jenis: keyof typeof confi
   const [search, setSearch] = useState('')
   const [period, setPeriod] = useState('')
   const [page, setPage] = useState(1)
+  const [previousJenis, setPreviousJenis] = useState(jenis)
 
   async function loadData() {
     setLoading(true)
@@ -153,11 +154,15 @@ export default function ManajemenTambahan({ jenis }: { jenis: keyof typeof confi
     }
   }
 
-  useEffect(() => {
+  if (previousJenis !== jenis) {
+    setPreviousJenis(jenis)
     setPage(1)
     setSearch('')
     setPeriod('')
-    void loadData()
+  }
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadData())
   }, [jenis])
 
   function displayCell(row: DataRecord, key: string): string {
