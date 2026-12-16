@@ -229,13 +229,35 @@ function SlidingMgmtPill<T extends string>({
   )
 }
 
+export interface ManajemenDataInitial {
+  sectors?: DataRecord[]
+  products?: DataRecord[]
+  productSectors?: DataRecord[]
+  regions?: DataRecord[]
+  sales?: DataRecord[]
+  stock?: DataRecord[]
+  korporasi?: DataRecord[]
+  distribusi?: DataRecord[]
+  lini1?: DataRecord[]
+  hargaGlobal?: DataRecord[]
+  regionTransitions?: RegionTransitionRule[]
+}
+
 export default function ManajemenData({
   allowedTabs,
   onRegionTransitionsUpdated,
+  initialData,
 }: {
   allowedTabs?: DataTabPermission[]
   onRegionTransitionsUpdated?: () => void
+  initialData?: ManajemenDataInitial
 }) {
+  const hasInitialData = Boolean(
+    initialData &&
+      ((initialData.sectors?.length ?? 0) > 0 ||
+        (initialData.sales?.length ?? 0) > 0 ||
+        (initialData.stock?.length ?? 0) > 0),
+  )
   const canManageReRayon = !allowedTabs || allowedTabs.includes('Re-Rayon')
   const canPenjualan = !allowedTabs || allowedTabs.includes('Penjualan')
   const canKorporasi = !allowedTabs || allowedTabs.includes('Korporasi')
@@ -389,7 +411,7 @@ export default function ManajemenData({
     }
   }
   const [mode, setMode] = useState<ModeName>('DAFTAR')
-  const [transitions, setTransitions] = useState<RegionTransitionRule[]>([])
+  const [transitions, setTransitions] = useState<RegionTransitionRule[]>(() => initialData?.regionTransitions ?? [])
   const [rrSaving, setRrSaving] = useState(false)
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null)
   const [rrError, setRrError] = useState('')
@@ -402,7 +424,7 @@ export default function ManajemenData({
   const [rrProducts, setRrProducts] = useState<string[]>([])
   const [rrNote, setRrNote] = useState('')
 
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !hasInitialData)
   const [saving, setSaving] = useState(false)
   const [addingMaster, setAddingMaster] = useState(false)
   const excelInputRef = useRef<HTMLInputElement>(null)
@@ -436,10 +458,10 @@ export default function ManajemenData({
   }, [toast])
 
   // Master & Data
-  const [sectors, setSectors] = useState<DataRecord[]>([])
-  const [products, setProducts] = useState<DataRecord[]>([])
-  const [productSectors, setProductSectors] = useState<DataRecord[]>([])
-  const [regions, setRegions] = useState<DataRecord[]>([])
+  const [sectors, setSectors] = useState<DataRecord[]>(() => initialData?.sectors ?? [])
+  const [products, setProducts] = useState<DataRecord[]>(() => initialData?.products ?? [])
+  const [productSectors, setProductSectors] = useState<DataRecord[]>(() => initialData?.productSectors ?? [])
+  const [regions, setRegions] = useState<DataRecord[]>(() => initialData?.regions ?? [])
 
   const rrAvailableProducts = (() => {
     if (rrSectors.length === 0 || productSectors.length === 0) return products
@@ -466,14 +488,14 @@ export default function ManajemenData({
     const filtered = products.filter((p) => mappedProdIds.has(txt(p.PRODUK_ID)))
     return filtered.length > 0 ? filtered : products
   })()
-  const [rowsByTab, setRowsByTab] = useState<Record<TabName, DataRecord[]>>({
-    Penjualan: [],
-    Stok: [],
-    Korporasi: [],
-    Distribusi: [],
-    'Lini 1': [],
-    'Harga Global': [],
-  })
+  const [rowsByTab, setRowsByTab] = useState<Record<TabName, DataRecord[]>>(() => ({
+    Penjualan: initialData?.sales ?? [],
+    Stok: initialData?.stock ?? [],
+    Korporasi: initialData?.korporasi ?? [],
+    Distribusi: initialData?.distribusi ?? [],
+    'Lini 1': initialData?.lini1 ?? [],
+    'Harga Global': initialData?.hargaGlobal ?? [],
+  }))
 
   // Header Closing Controls
   const [periode, setPeriode] = useState(new Date().toISOString().slice(0, 7))

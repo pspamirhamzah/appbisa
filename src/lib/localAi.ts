@@ -350,9 +350,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     if (/\bblack\s+sea\b/.test(qNormH)) explicitMarket = 'BLACK SEA'
     else if (/\b(mid\s+east|middle\s+east|timur\s+tengah)\b/.test(qNormH)) explicitMarket = 'MID EAST'
     else if (/\b(china|tiongkok)\b/.test(qNormH)) explicitMarket = 'CHINA'
+    else if (/\b(carribean|caribbean|karibia)\b/.test(qNormH)) explicitMarket = 'CARRIBEAN'
+    else if (/\bpsp\b/.test(qNormH)) explicitMarket = 'PSP'
     else if (/\bfob\s+asean\b/.test(qNormH)) explicitMarket = 'FOB ASEAN'
     else if (/\bfob\s+eropa\b/.test(qNormH)) explicitMarket = 'FOB EROPA'
-    else if (/\bsea\b/.test(qNormH)) explicitMarket = 'SEA'
+    else if (/\b(sea|south\s*east\s+asia|asia\s+tenggara|asean)\b/.test(qNormH)) explicitMarket = 'SEA'
 
     let explicitProdKey: string | null = null
     const hasGenericProdWordH = /\b(pupuk|komoditas|produk)\b/.test(qNormH)
@@ -367,9 +369,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     } else if (opts.rawQ && !hasGenericProdWordH) {
       const stopHargaWords = new Set([
         'harga', 'global', 'globalnya', 'terbaru', 'update', 'bagaimana', 'gimana', 'gmn', 'berapa',
-        'tren', 'kondisi', 'data', 'info', 'pasar', 'wilayah', 'sea', 'black', 'mid', 'middle', 'east',
-        'china', 'tiongkok', 'fob', 'asean', 'eropa', 'timur', 'tengah', 'tahun', 'bulan', 'di',
-        'dan', 'untuk', 'saat', 'ini', 'sekarang',
+        'tren', 'trend', 'perkembangan', 'pergerakan', 'fluktuasi', 'grafik', 'posisi', 'kondisi', 'data', 'info',
+        'pasar', 'wilayah', 'sea', 'south', 'southeast', 'asia', 'tenggara', 'black', 'mid', 'middle', 'east',
+        'china', 'tiongkok', 'fob', 'asean', 'eropa', 'timur', 'tengah', 'carribean', 'caribbean', 'karibia', 'psp',
+        'tertinggi', 'terendah', 'tertingginya', 'terendahnya', 'paling', 'mana', 'apa', 'yang', 'dari', 'pada',
+        'tahun', 'bulan', 'di', 'dan', 'untuk', 'saat', 'ini', 'sekarang',
         'januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember',
         'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'agu', 'ags', 'sep', 'okt', 'nov', 'des',
         ...MONTHS.map((m) => m.toLowerCase()),

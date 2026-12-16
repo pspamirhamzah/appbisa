@@ -1,14 +1,5 @@
 import { createPortal } from 'react-dom'
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useState,
-  type FormEvent,
-  type MouseEvent as ReactMouseEvent,
-  useRef,
-} from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, type FormEvent, useRef } from 'react'
 import ReactECharts from 'echarts-for-react'
 import {
   Activity,
@@ -82,14 +73,13 @@ function MarqueePromptChip({
   onClick,
 }: {
   label: string
-  onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void
+  onClick: () => void
   variant?: 'followup' | 'quick'
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      data-prompt={label}
       className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50/90 px-3 py-1.5 text-xs font-semibold leading-tight text-[#204473] transition hover:border-[#25A6D9]/60 hover:bg-[#25A6D9]/8 active:scale-95"
     >
       <span>{label}</span>
@@ -303,7 +293,7 @@ function SlidingPill({
 
   const itemsKey = items.map((i) => i.id).join('|')
 
-  const updateIndicator = useCallback(() => {
+  const updateIndicator = () => {
     const activeBtn = btnRefs.current[activeId]
     if (!activeBtn) return
     setIndicator((prev) =>
@@ -311,11 +301,11 @@ function SlidingPill({
         ? prev
         : { left: activeBtn.offsetLeft, width: activeBtn.offsetWidth, ready: true },
     )
-  }, [activeId])
+  }
 
   useLayoutEffect(() => {
     updateIndicator()
-  }, [updateIndicator, itemsKey])
+  }, [activeId, itemsKey])
 
   useEffect(() => {
     const el = containerRef.current
@@ -323,7 +313,7 @@ function SlidingPill({
     const ro = new ResizeObserver(() => updateIndicator())
     ro.observe(el)
     return () => ro.disconnect()
-  }, [updateIndicator, itemsKey])
+  }, [activeId, itemsKey])
 
   return (
     <div ref={containerRef} className={`relative ${containerClass}`}>
@@ -348,9 +338,8 @@ function SlidingPill({
             }}
             type="button"
             onClick={() => onSelect(item.id)}
-            className={`relative z-10 transition-colors duration-200 ${buttonClass} ${
-              isActive ? activeTextClass : inactiveTextClass
-            }`}
+            className={`relative z-10 transition-colors duration-200 ${buttonClass} ${isActive ? activeTextClass : inactiveTextClass
+              }`}
           >
             {item.label}
           </button>
@@ -555,17 +544,17 @@ function applyDashboardChartTheme(
       !isEditorial && isDark
         ? typeof rawBaseColor === 'object' && rawBaseColor !== null && rawBaseColor.type === 'linear' && Array.isArray(rawBaseColor.colorStops)
           ? {
-              ...rawBaseColor,
-              colorStops: rawBaseColor.colorStops.map((stop: { offset: number; color: string }) => ({
-                ...stop,
-                color:
-                  stop.color === '#204473'
-                    ? '#a16207'
-                    : stop.color === '#25A6D9'
-                      ? '#F2CE16'
-                      : stop.color,
-              })),
-            }
+            ...rawBaseColor,
+            colorStops: rawBaseColor.colorStops.map((stop: { offset: number; color: string }) => ({
+              ...stop,
+              color:
+                stop.color === '#204473'
+                  ? '#a16207'
+                  : stop.color === '#25A6D9'
+                    ? '#F2CE16'
+                    : stop.color,
+            })),
+          }
           : baseColor
         : s.itemStyle?.color
     const isTargetLine = s.name === 'Alokasi' || s.name === 'RKAP'
@@ -666,18 +655,18 @@ function applyDashboardChartTheme(
       const resolvedAreaStyle =
         !isEditorial && isDark && s.areaStyle
           ? {
-              color: {
-                type: 'linear',
-                x: 0,
-                y: 0,
-                x2: 0,
-                y2: 1,
-                colorStops: [
-                  { offset: 0, color: resolvedLineColor === '#F2CE16' ? 'rgba(242, 206, 22, 0.20)' : 'rgba(163, 163, 163, 0.16)' },
-                  { offset: 1, color: 'rgba(0, 0, 0, 0.0)' },
-                ],
-              },
-            }
+            color: {
+              type: 'linear',
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: resolvedLineColor === '#F2CE16' ? 'rgba(242, 206, 22, 0.20)' : 'rgba(163, 163, 163, 0.16)' },
+                { offset: 1, color: 'rgba(0, 0, 0, 0.0)' },
+              ],
+            },
+          }
           : s.areaStyle
       if (chartTheme === 'kapsul') {
         return {
@@ -716,18 +705,18 @@ function applyDashboardChartTheme(
           areaStyle: isTargetLine
             ? undefined
             : {
-                color: {
-                  type: 'linear',
-                  x: 0,
-                  y: 0,
-                  x2: 0,
-                  y2: 1,
-                  colorStops: [
-                    { offset: 0, color: isDark ? 'rgba(244,244,245,0.14)' : 'rgba(17,17,17,0.10)' },
-                    { offset: 1, color: 'rgba(17,17,17,0.0)' },
-                  ],
-                },
+              color: {
+                type: 'linear',
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: isDark ? 'rgba(244,244,245,0.14)' : 'rgba(17,17,17,0.10)' },
+                  { offset: 1, color: 'rgba(17,17,17,0.0)' },
+                ],
               },
+            },
         }
       }
       return {
@@ -757,17 +746,17 @@ function applyDashboardChartTheme(
       : undefined,
     xAxis: option.xAxis
       ? {
-          ...option.xAxis,
-          axisLabel: { ...option.xAxis.axisLabel, color: axisLabelColor },
-          axisLine: { ...option.xAxis.axisLine, lineStyle: { ...option.xAxis.axisLine?.lineStyle, color: axisLineColor } },
-        }
+        ...option.xAxis,
+        axisLabel: { ...option.xAxis.axisLabel, color: axisLabelColor },
+        axisLine: { ...option.xAxis.axisLine, lineStyle: { ...option.xAxis.axisLine?.lineStyle, color: axisLineColor } },
+      }
       : undefined,
     yAxis: option.yAxis
       ? {
-          ...option.yAxis,
-          axisLabel: { ...option.yAxis.axisLabel, color: axisLabelColor },
-          splitLine: { ...option.yAxis.splitLine, lineStyle: { ...option.yAxis.splitLine?.lineStyle, color: splitLineColor } },
-        }
+        ...option.yAxis,
+        axisLabel: { ...option.yAxis.axisLabel, color: axisLabelColor },
+        splitLine: { ...option.yAxis.splitLine, lineStyle: { ...option.yAxis.splitLine?.lineStyle, color: splitLineColor } },
+      }
       : undefined,
     series,
   }
@@ -826,8 +815,6 @@ function App() {
   const [logoutLoading, setLogoutLoading] = useState(false)
 
   const [activePage, setActivePage] = useState('Dashboard')
-  const [previousUser, setPreviousUser] = useState<AuthUser | null>(null)
-  const [previousActivePage, setPreviousActivePage] = useState(activePage)
   const [infoInitialTab, setInfoInitialTab] = useState<'CATATAN' | 'DISKUSI' | 'FEEDBACK'>('CATATAN')
   const [diskusiIds, setDiskusiIds] = useState<number[]>([])
   const [feedbackIds, setFeedbackIds] = useState<number[]>([])
@@ -898,6 +885,7 @@ function App() {
   const [aiDrawerCopiedId, setAiDrawerCopiedId] = useState<string | null>(null)
   const [aiDrawerShowScrollDown, setAiDrawerShowScrollDown] = useState(false)
   const aiDrawerScrollRef = useRef<HTMLDivElement | null>(null)
+  const aiDrawerEndRef = useRef<HTMLDivElement | null>(null)
   const [aiDrawerListening, setAiDrawerListening] = useState(false)
   const [aiDrawerVoiceError, setAiDrawerVoiceError] = useState('')
   const aiDrawerStopVoiceRef = useRef<(() => void) | null>(null)
@@ -965,13 +953,8 @@ function App() {
   const [dataLoading, setDataLoading] = useState(false)
   const [dataError, setDataError] = useState('')
   const loadDashboardSeqRef = useRef(0)
-  const sectorRef = useRef(sector)
 
-  useEffect(() => {
-    sectorRef.current = sector
-  }, [sector])
-
-  const loadDashboardData = useCallback(async () => {
+  async function loadDashboardData() {
     const requestSeq = ++loadDashboardSeqRef.current
     setDataLoading(true)
     setDataError('')
@@ -1032,9 +1015,10 @@ function App() {
       setInfoAiData(infoAi)
       setRegionTransitions(regionTransitionsResponse.success ? regionTransitionsResponse.data ?? [] : [])
 
-      if (sectors.length > 0 && !sectors.some((s) => getText(s.SEKTOR_ID) === sectorRef.current)) {
+      if (sectors.length > 0 && !sectors.some((s) => getText(s.SEKTOR_ID) === sector)) {
         setSector(getText(sectors[0].SEKTOR_ID))
       }
+
 
     } catch (error) {
       if (requestSeq !== loadDashboardSeqRef.current) return
@@ -1045,7 +1029,7 @@ function App() {
         setDataLoading(false)
       }
     }
-  }, [])
+  }
 
   function resetClientSessionState() {
     loadDashboardSeqRef.current += 1
@@ -1067,10 +1051,6 @@ function App() {
     setRegionTransitions([])
     setDataError('')
     setDataLoading(false)
-    setDiskusiIds([])
-    setFeedbackIds([])
-    setLastSeenDiskusiId(0)
-    setLastSeenFeedbackId(0)
     setSelectedYear('')
     setSector('SEC001')
     setSelectedProduct('')
@@ -1090,23 +1070,8 @@ function App() {
       try {
         const response = await getCurrentUser()
         if (mounted && response.authenticated) setUser(response.user)
-        if (mounted && !response.authenticated) {
-          loadDashboardSeqRef.current += 1
-          setDiskusiIds([])
-          setFeedbackIds([])
-          setLastSeenDiskusiId(0)
-          setLastSeenFeedbackId(0)
-          setUser(null)
-        }
       } catch {
-        if (mounted) {
-          loadDashboardSeqRef.current += 1
-          setDiskusiIds([])
-          setFeedbackIds([])
-          setLastSeenDiskusiId(0)
-          setLastSeenFeedbackId(0)
-          setUser(null)
-        }
+        if (mounted) setUser(null)
       } finally {
         if (mounted) setAuthLoading(false)
       }
@@ -1171,9 +1136,15 @@ function App() {
     }
   }
 
-  if (previousUser !== user) {
-    setPreviousUser(user)
-    if (user) {
+  useEffect(() => {
+    if (!user) {
+      loadDashboardSeqRef.current += 1
+      setDiskusiIds([])
+      setFeedbackIds([])
+      setLastSeenDiskusiId(0)
+      setLastSeenFeedbackId(0)
+      return
+    }
     try {
       const rawD = localStorage.getItem(`appbisa_last_seen_diskusi_${user.username}`)
       const rawF = localStorage.getItem(`appbisa_last_seen_feedback_${user.username}`)
@@ -1199,14 +1170,9 @@ function App() {
         })?.label || 'Pengaturan'
       setActivePage(firstAllowed)
     }
-    }
-  }
-
-  useEffect(() => {
-    if (!user) return
-    void Promise.resolve().then(() => loadDashboardData())
-    void Promise.resolve().then(() => loadUnreadDiscussions())
-  }, [user, loadDashboardData])
+    void loadDashboardData()
+    void loadUnreadDiscussions()
+  }, [user])
 
   async function handleChangeOwnPassword(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -1291,29 +1257,26 @@ function App() {
 
   const activeYear = availableYears.includes(selectedYear) ? selectedYear : availableYears[0] ?? ''
 
-  const handleAskDrawerAi = useCallback((questionText: string, getScrollContainer: () => HTMLDivElement | null) => {
+  function handleAskDrawerAi(questionText: string) {
     const clean = questionText.trim()
     if (!clean || aiDrawerThinking) return
-    const scheduleScroll = (delay: number) => {
-      setTimeout(() => {
-        const container = getScrollContainer()
-        if (!container) return
-        const latestUser = container.querySelector('[data-ai-latest-user="true"]') as HTMLElement | null
-        const target = latestUser || (container.querySelector('[data-ai-latest-bot="true"]') as HTMLElement | null)
-        if (target) {
-          const top = target.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 12
-          container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
-        } else {
-          container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
-        }
-      }, delay)
+    const scrollLatestQuestionToTop = () => {
+      const container = aiDrawerScrollRef.current
+      if (!container) return
+      const latestUser = container.querySelector('[data-ai-latest-user="true"]') as HTMLElement | null
+      const target = latestUser || (container.querySelector('[data-ai-latest-bot="true"]') as HTMLElement | null)
+      if (target) {
+        const top = target.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 12
+        container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+      } else {
+        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
+      }
     }
-    const now = new Date()
-    const userMsg: LocalAiMessage = { id: `du-${now.getTime()}`, role: 'user', text: clean, timestamp: now.toISOString() }
+    const userMsg: LocalAiMessage = { id: `du-${Date.now()}`, role: 'user', text: clean, timestamp: new Date().toISOString() }
     setAiDrawerMessages((prev) => [...prev, userMsg])
     setAiDrawerInput('')
     setAiDrawerThinking(true)
-    scheduleScroll(40)
+    setTimeout(scrollLatestQuestionToTop, 40)
     setTimeout(() => {
       const lastAssistant = [...aiDrawerMessages].reverse().find((m) => m.role === 'assistant' && m.reply?.resolvedContext)
       const reply = answerLocalAi(clean, {
@@ -1376,32 +1339,9 @@ function App() {
       }
       setAiDrawerMessages((prev) => [...prev, botMsg])
       setAiDrawerThinking(false)
-      scheduleScroll(60)
+      setTimeout(scrollLatestQuestionToTop, 60)
     }, 260)
-  }, [
-    activePage,
-    activeYear,
-    aiDrawerMessages,
-    aiDrawerThinking,
-    distribusiData,
-    hargaGlobalData,
-    infoAiData,
-    korporasiData,
-    lini1Data,
-    productData,
-    regionData,
-    regionTransitions,
-    salesData,
-    sectorData,
-    stockData,
-    user,
-  ])
-
-  const handleAskDrawerPrompt = useCallback((event: ReactMouseEvent<HTMLButtonElement>) => {
-    const prompt = event.currentTarget.dataset.prompt
-    if (!prompt) return
-    handleAskDrawerAi(prompt, () => aiDrawerScrollRef.current)
-  }, [handleAskDrawerAi])
+  }
 
   function toggleDrawerVoice() {
     setAiDrawerVoiceError('')
@@ -1421,7 +1361,7 @@ function App() {
           aiDrawerStopVoiceRef.current?.()
           aiDrawerStopVoiceRef.current = null
           setAiDrawerListening(false)
-          handleAskDrawerAi(text, () => aiDrawerScrollRef.current)
+          handleAskDrawerAi(text)
           lastTranscript = ''
         }
       },
@@ -1429,7 +1369,7 @@ function App() {
         setAiDrawerListening(false)
         aiDrawerStopVoiceRef.current = null
         if (lastTranscript.trim()) {
-          handleAskDrawerAi(lastTranscript.trim(), () => aiDrawerScrollRef.current)
+          handleAskDrawerAi(lastTranscript.trim())
         }
       },
       onError: (msg) => {
@@ -1443,10 +1383,6 @@ function App() {
     } else {
       aiDrawerStopVoiceRef.current = stop
     }
-  }
-
-  function handleScrollToBottom() {
-    aiDrawerScrollRef.current?.scrollTo({ top: aiDrawerScrollRef.current.scrollHeight, behavior: 'smooth' })
   }
 
   const availableProducts = useMemo(() => {
@@ -1492,11 +1428,10 @@ function App() {
     })
   }, [productSectorData, productData, sector, activePage, lini1Data, hargaGlobalData])
 
-  if (previousActivePage !== activePage) {
-    setPreviousActivePage(activePage)
+  useEffect(() => {
     setSectorExpanded(false)
     setProductExpanded(false)
-  }
+  }, [activePage])
 
   useEffect(() => {
     function handleOutside(e: PointerEvent) {
@@ -1511,11 +1446,12 @@ function App() {
     return () => document.removeEventListener('pointerdown', handleOutside)
   }, [sectorExpanded, productExpanded])
 
-  if (availableProducts.length === 0) {
-    if (selectedProduct !== '') setSelectedProduct('')
-  } else if (!availableProducts.some((p) => getText(p.PRODUK_ID) === selectedProduct)) {
-    setSelectedProduct(getText(availableProducts[0].PRODUK_ID))
-  }
+  useEffect(() => {
+    if (availableProducts.length === 0) return setSelectedProduct('')
+    if (!availableProducts.some((p) => getText(p.PRODUK_ID) === selectedProduct)) {
+      setSelectedProduct(getText(availableProducts[0].PRODUK_ID))
+    }
+  }, [availableProducts, selectedProduct])
 
   const activeProduct = useMemo(() => {
     if (availableProducts.some((p) => getText(p.PRODUK_ID) === selectedProduct)) return selectedProduct
@@ -1648,7 +1584,7 @@ function App() {
     }
   }, [productData, productSectorData, sector])
 
-  const calculateCategoryKPI = useCallback((category: 'ALL' | 'UREA' | 'NPK' | 'AMONIA'): CategoryKPI => {
+  function calculateCategoryKPI(category: 'ALL' | 'UREA' | 'NPK' | 'AMONIA'): CategoryKPI {
     const productIds = categoryProductIds[category]
     const available = productIds.length > 0
     const matchesMarket = (row: DataRecord) =>
@@ -1703,16 +1639,13 @@ function App() {
       previousRealization,
       monthlySeries,
     }
-  }, [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
+  }
 
-  const kpiTotalPenjualan = useMemo(() => calculateCategoryKPI('ALL'), [calculateCategoryKPI])
-  const kpiUrea = useMemo(() => calculateCategoryKPI('UREA'), [calculateCategoryKPI])
-  const kpiNpk = useMemo(() => calculateCategoryKPI('NPK'), [calculateCategoryKPI])
-  const kpiAmonia = useMemo(() => calculateCategoryKPI('AMONIA'), [calculateCategoryKPI])
-  const productName = useCallback(
-    (id: string) => getText(productData.find((i) => getText(i.PRODUK_ID) === id)?.NAMA_PRODUK) || id,
-    [productData],
-  )
+  const kpiTotalPenjualan = useMemo(() => calculateCategoryKPI('ALL'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
+  const kpiUrea = useMemo(() => calculateCategoryKPI('UREA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
+  const kpiNpk = useMemo(() => calculateCategoryKPI('NPK'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
+  const kpiAmonia = useMemo(() => calculateCategoryKPI('AMONIA'), [combinedSalesData, activeYear, sector, ytdMonth, categoryProductIds, isKorporasiSector, isAllScope, activeProvince])
+  const productName = (id: string) => getText(productData.find((i) => getText(i.PRODUK_ID) === id)?.NAMA_PRODUK) || id
 
   const activeProvinceName = useMemo(() => {
     if (activeProvince === 'NASIONAL') return 'NASIONAL'
@@ -1776,92 +1709,92 @@ function App() {
       },
       series: isKorporasiSector
         ? [
-            {
-              name: 'Realisasi',
-              type: 'bar',
-              barWidth: '48%',
-              data: monthly.map((i) => i.realisasi),
-              itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
-            },
-            {
-              name: targetLabel,
-              type: 'line',
-              smooth: true,
-              showSymbol: false,
-              lineStyle: { width: 3, color: '#25A6D9' },
-              itemStyle: { color: '#25A6D9' },
-              areaStyle: {
-                color: {
-                  type: 'linear',
-                  x: 0,
-                  y: 0,
-                  x2: 0,
-                  y2: 1,
-                  colorStops: [
-                    { offset: 0, color: 'rgba(37, 166, 217, 0.20)' },
-                    { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
-                  ],
-                },
+          {
+            name: 'Realisasi',
+            type: 'bar',
+            barWidth: '48%',
+            data: monthly.map((i) => i.realisasi),
+            itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
+          },
+          {
+            name: targetLabel,
+            type: 'line',
+            smooth: true,
+            showSymbol: false,
+            lineStyle: { width: 3, color: '#25A6D9' },
+            itemStyle: { color: '#25A6D9' },
+            areaStyle: {
+              color: {
+                type: 'linear',
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: 'rgba(37, 166, 217, 0.20)' },
+                  { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
+                ],
               },
-              data: monthly.map((i) => i.alokasi),
             },
-          ]
+            data: monthly.map((i) => i.alokasi),
+          },
+        ]
         : [
-            {
-              name: 'Stok',
-              type: 'bar',
-              barWidth: '48%',
-              data: monthly.map((i) => i.stok),
-              itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
-            },
-            {
-              name: targetLabel,
-              type: 'line',
-              smooth: true,
-              showSymbol: false,
-              lineStyle: { width: 2.5, color: '#204473' },
-              itemStyle: { color: '#204473' },
-              areaStyle: {
-                color: {
-                  type: 'linear',
-                  x: 0,
-                  y: 0,
-                  x2: 0,
-                  y2: 1,
-                  colorStops: [
-                    { offset: 0, color: 'rgba(32, 68, 115, 0.16)' },
-                    { offset: 1, color: 'rgba(32, 68, 115, 0.0)' },
-                  ],
-                },
+          {
+            name: 'Stok',
+            type: 'bar',
+            barWidth: '48%',
+            data: monthly.map((i) => i.stok),
+            itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
+          },
+          {
+            name: targetLabel,
+            type: 'line',
+            smooth: true,
+            showSymbol: false,
+            lineStyle: { width: 2.5, color: '#204473' },
+            itemStyle: { color: '#204473' },
+            areaStyle: {
+              color: {
+                type: 'linear',
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: 'rgba(32, 68, 115, 0.16)' },
+                  { offset: 1, color: 'rgba(32, 68, 115, 0.0)' },
+                ],
               },
-              data: monthly.map((i) => i.alokasi),
             },
-            {
-              name: 'Realisasi',
-              type: 'line',
-              smooth: true,
-              showSymbol: false,
-              lineStyle: {
-                width: 3,
-                color: '#25A6D9',
-              },
-              itemStyle: { color: '#25A6D9' },
-              areaStyle: {
-                color: {
-                  type: 'linear',
-                  x: 0,
-                  y: 0,
-                  x2: 0,
-                  y2: 1,
-                  colorStops: [
-                    { offset: 0, color: 'rgba(37, 166, 217, 0.22)' },
-                    { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
-                  ],
-                },
-              },
-              data: monthly.map((i) => i.realisasi),
+            data: monthly.map((i) => i.alokasi),
+          },
+          {
+            name: 'Realisasi',
+            type: 'line',
+            smooth: true,
+            showSymbol: false,
+            lineStyle: {
+              width: 3,
+              color: '#25A6D9',
             },
-          ],
+            itemStyle: { color: '#25A6D9' },
+            areaStyle: {
+              color: {
+                type: 'linear',
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: 'rgba(37, 166, 217, 0.22)' },
+                  { offset: 1, color: 'rgba(37, 166, 217, 0.0)' },
+                ],
+              },
+            },
+            data: monthly.map((i) => i.realisasi),
+          },
+        ],
     }
   }, [scopedSales, scopedStock, activeYear, isKorporasiSector, targetLabel])
 
@@ -1899,7 +1832,7 @@ function App() {
         },
       ],
     }
-  }, [scopedSalesBySector, productName])
+  }, [scopedSalesBySector, productData])
 
   // Snapshot Ringkasan Lintas Modul untuk Dashboard (Stok, Distribusi, Lini 1, Harga Global)
   const operationalSnapshots = useMemo(() => {
@@ -2043,7 +1976,7 @@ function App() {
         avgVsPeakPct: korpAvgVsPeakPct,
       },
     }
-  }, [stockData, distribusiData, lini1Data, hargaGlobalData, scopedSales, activeYear, sector, activeProduct, productName])
+  }, [stockData, distribusiData, lini1Data, hargaGlobalData, scopedSales, activeYear, sector, activeProduct, productData])
 
   const sectorChips = useMemo(
     () =>
@@ -2066,13 +1999,15 @@ function App() {
     return matched.length > 0 ? matched : sectorChips
   }, [activePage, sectorChips, stockData, distribusiData])
 
-  if (
-    (activePage === 'Stok' || activePage === 'Distribusi') &&
-    visibleSectorChips.length > 0 &&
-    !visibleSectorChips.some((s) => s.id === sector)
-  ) {
-    setSector(visibleSectorChips[0].id)
-  }
+  useEffect(() => {
+    if (
+      (activePage === 'Stok' || activePage === 'Distribusi') &&
+      visibleSectorChips.length > 0 &&
+      !visibleSectorChips.some((s) => s.id === sector)
+    ) {
+      setSector(visibleSectorChips[0].id)
+    }
+  }, [activePage, visibleSectorChips, sector])
 
   if (authLoading) {
     return (
@@ -2247,15 +2182,14 @@ function App() {
     <div
       data-theme={colorMode}
       data-style={isEditorial ? 'editorial' : 'default'}
-      className={`min-h-screen transition-colors duration-200 ${
-        colorMode === 'dark'
-          ? isEditorial
-            ? 'bg-[#0b0b0b] text-[#ededeb]'
-            : 'appbisa-default-dark-bg bg-[#212121] text-[#ececec]'
-          : isEditorial
-            ? 'appbisa-editorial-bg bg-[#efefed] text-[#121212]'
-            : 'appbisa-default-bg bg-[#f8fafd] text-slate-800'
-      }`}
+      className={`min-h-screen transition-colors duration-200 ${colorMode === 'dark'
+        ? isEditorial
+          ? 'bg-[#0b0b0b] text-[#ededeb]'
+          : 'appbisa-default-dark-bg bg-[#212121] text-[#ececec]'
+        : isEditorial
+          ? 'appbisa-editorial-bg bg-[#efefed] text-[#121212]'
+          : 'appbisa-default-bg bg-[#f8fafd] text-slate-800'
+        }`}
     >
       <style>{`
         .appbisa-default-bg {
@@ -2641,17 +2575,15 @@ function App() {
 
       {/* Sidebar Kiri Ringkas ala Gemini (Overlay, tanpa scroll, tanpa logo header) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-200/80 bg-[#f7f9fc] text-slate-800 shadow-2xl transition-transform duration-300 ease-out sm:rounded-r-3xl ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-200/80 bg-[#f7f9fc] text-slate-800 shadow-2xl transition-transform duration-300 ease-out sm:rounded-r-3xl ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
       >
         <nav ref={sidebarNavRef} className="relative flex-1 space-y-3 overflow-y-auto px-3.5 pt-5 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {sidebarIndicator.ready && sidebarIndicator.height > 0 && (
             <span
               aria-hidden="true"
-              className={`pointer-events-none absolute left-3.5 right-3.5 rounded-full shadow-sm transition-[transform,height] duration-250 ease-out will-change-transform ${
-                isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'
-              }`}
+              className={`pointer-events-none absolute left-3.5 right-3.5 rounded-full shadow-sm transition-[transform,height] duration-250 ease-out will-change-transform ${isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'
+                }`}
               style={{
                 transform: `translate3d(0, ${sidebarIndicator.top}px, 0)`,
                 height: `${sidebarIndicator.height}px`,
@@ -2709,29 +2641,27 @@ function App() {
                           setActivePage(item.label)
                           setSidebarOpen(false)
                         }}
-                        className={`group relative z-10 flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-left text-[13px] transition-[transform,background-color,color,box-shadow] duration-200 ease-out ${
-                          active
-                            ? 'font-semibold text-white'
-                            : colorMode === 'dark'
-                              ? isEditorial
-                                ? 'font-medium text-slate-300 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-[#242422] hover:text-white hover:shadow-sm'
-                                : 'font-medium text-slate-300 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-slate-800/90 hover:text-white hover:shadow-sm'
-                              : isEditorial
-                                ? 'font-medium text-slate-700 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-[#fcfcfb] hover:text-[#121212] hover:shadow-xs'
-                                : 'font-medium text-slate-700 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-white hover:text-[#204473] hover:shadow-xs'
-                        }`}
+                        className={`group relative z-10 flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-left text-[13px] transition-[transform,background-color,color,box-shadow] duration-200 ease-out ${active
+                          ? 'font-semibold text-white'
+                          : colorMode === 'dark'
+                            ? isEditorial
+                              ? 'font-medium text-slate-300 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-[#242422] hover:text-white hover:shadow-sm'
+                              : 'font-medium text-slate-300 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-slate-800/90 hover:text-white hover:shadow-sm'
+                            : isEditorial
+                              ? 'font-medium text-slate-700 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-[#fcfcfb] hover:text-[#121212] hover:shadow-xs'
+                              : 'font-medium text-slate-700 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-white hover:text-[#204473] hover:shadow-xs'
+                          }`}
                       >
                         <Icon
                           size={17}
-                          className={`transition-transform duration-200 ease-out ${
-                            active
-                              ? 'text-white'
-                              : colorMode === 'dark'
-                                ? 'text-slate-400 group-hover:scale-110 group-hover:text-white'
-                                : isEditorial
-                                  ? 'text-slate-500 group-hover:scale-110 group-hover:text-[#121212]'
-                                  : 'text-slate-500 group-hover:scale-110 group-hover:text-[#25A6D9]'
-                          }`}
+                          className={`transition-transform duration-200 ease-out ${active
+                            ? 'text-white'
+                            : colorMode === 'dark'
+                              ? 'text-slate-400 group-hover:scale-110 group-hover:text-white'
+                              : isEditorial
+                                ? 'text-slate-500 group-hover:scale-110 group-hover:text-[#121212]'
+                                : 'text-slate-500 group-hover:scale-110 group-hover:text-[#25A6D9]'
+                            }`}
                         />
                         <span className={`transition-transform duration-200 ease-out ${active ? '' : 'group-hover:translate-x-0.5'}`}>
                           {item.label === 'Dashboard' ? 'Overview' : item.label}
@@ -2769,19 +2699,19 @@ function App() {
               >
                 {colorMode === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
               </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSidebarOpen(false)
-                void handleLogout()
-              }}
-              disabled={logoutLoading}
-              aria-label="Logout"
-              title="Logout"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-200/70 hover:text-rose-600 disabled:opacity-60"
-            >
-              {logoutLoading ? <LoaderCircle size={17} className="animate-spin" /> : <LogOut size={17} />}
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarOpen(false)
+                  void handleLogout()
+                }}
+                disabled={logoutLoading}
+                aria-label="Logout"
+                title="Logout"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-200/70 hover:text-rose-600 disabled:opacity-60"
+              >
+                {logoutLoading ? <LoaderCircle size={17} className="animate-spin" /> : <LogOut size={17} />}
+              </button>
             </div>
           </div>
         </div>
@@ -2798,15 +2728,14 @@ function App() {
                 onClick={() => setSidebarOpen(true)}
                 aria-label="Buka menu navigasi"
                 title="Menu Navigasi"
-                className={`group relative inline-flex h-[46px] w-[46px] shrink-0 cursor-pointer items-center justify-center rounded-full border shadow-md sm:backdrop-blur-md transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-95 ${
-                  sidebarOpen
-                    ? isEditorial
-                      ? 'scale-105 border-[#121212] bg-[#121212] text-white shadow-lg shadow-black/20'
-                      : 'scale-105 border-[#204473] bg-[#204473] text-white shadow-lg shadow-[#204473]/25'
-                    : isEditorial
-                      ? 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#121212] hover:bg-[#121212] hover:text-white hover:shadow-lg hover:shadow-black/20'
-                      : 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#204473] hover:bg-[#204473] hover:text-white hover:shadow-lg hover:shadow-[#204473]/25'
-                }`}
+                className={`group relative inline-flex h-[46px] w-[46px] shrink-0 cursor-pointer items-center justify-center rounded-full border shadow-md sm:backdrop-blur-md transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-95 ${sidebarOpen
+                  ? isEditorial
+                    ? 'scale-105 border-[#121212] bg-[#121212] text-white shadow-lg shadow-black/20'
+                    : 'scale-105 border-[#204473] bg-[#204473] text-white shadow-lg shadow-[#204473]/25'
+                  : isEditorial
+                    ? 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#121212] hover:bg-[#121212] hover:text-white hover:shadow-lg hover:shadow-black/20'
+                    : 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#204473] hover:bg-[#204473] hover:text-white hover:shadow-lg hover:shadow-[#204473]/25'
+                  }`}
               >
                 <svg
                   width="18"
@@ -2855,9 +2784,8 @@ function App() {
                             setSelectedProduct('')
                             setSectorExpanded(false)
                           }}
-                          className={`w-full rounded-xl px-3.5 py-2 text-left text-xs font-bold transition ${
-                            sector === s.id ? 'bg-[#204473] text-white shadow-xs' : 'text-slate-700 hover:bg-slate-100'
-                          }`}
+                          className={`w-full rounded-xl px-3.5 py-2 text-left text-xs font-bold transition ${sector === s.id ? 'bg-[#204473] text-white shadow-xs' : 'text-slate-700 hover:bg-slate-100'
+                            }`}
                         >
                           {s.label}
                         </button>
@@ -2874,11 +2802,10 @@ function App() {
                 items={visibleSectorChips.map((s) => ({ id: s.id, label: s.label }))}
                 activeId={sector}
                 onSelect={(id) => setSector(id)}
-                containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 sm:backdrop-blur-md sm:inline-flex ${
-                  isEditorial
-                    ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-sm'
-                    : 'border-slate-200/80 bg-white/95 shadow-md shadow-slate-900/5'
-                }`}
+                containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 sm:backdrop-blur-md sm:inline-flex ${isEditorial
+                  ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-sm'
+                  : 'border-slate-200/80 bg-white/95 shadow-md shadow-slate-900/5'
+                  }`}
                 indicatorClass={isEditorial ? 'bg-[#121212] shadow-sm' : 'bg-[#204473] shadow-sm'}
                 activeTextClass="text-white"
                 inactiveTextClass="text-slate-600 hover:text-slate-900"
@@ -2965,11 +2892,10 @@ function App() {
                     setInfoInitialTab(unreadFeedbackCount > 0 && unreadDiskusiCount === 0 ? 'FEEDBACK' : 'DISKUSI')
                     setActivePage('Informasi')
                   }}
-                  className={`mb-3.5 flex w-full items-center justify-between gap-2 rounded-2xl border px-3.5 py-2 text-left text-xs transition hover:-translate-y-0.5 active:scale-[0.995] ${
-                    isEditorial
-                      ? 'border-black/15 bg-[#fcfcfb] text-[#121212] hover:bg-white'
-                      : 'border-[#25A6D9]/35 bg-[#25A6D9]/10 text-[#204473] hover:bg-[#25A6D9]/15'
-                  }`}
+                  className={`mb-3.5 flex w-full items-center justify-between gap-2 rounded-2xl border px-3.5 py-2 text-left text-xs transition hover:-translate-y-0.5 active:scale-[0.995] ${isEditorial
+                    ? 'border-black/15 bg-[#fcfcfb] text-[#121212] hover:bg-white'
+                    : 'border-[#25A6D9]/35 bg-[#25A6D9]/10 text-[#204473] hover:bg-[#25A6D9]/15'
+                    }`}
                 >
                   <span className="flex min-w-0 items-center gap-2 font-semibold">
                     <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
@@ -2985,600 +2911,590 @@ function App() {
                 </button>
               )}
               <div key={`dash-${activePage}`} className="appbisa-enter">
-              <div className={`-mx-4 mb-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:grid lg:gap-4 lg:overflow-visible lg:px-0 lg:pb-0 ${kpiCards.length >= 4 ? 'lg:grid-cols-2 xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
-                {kpiCards.map((item, kpiIdx) => {
-                  const data = item.data
-                  const growth = data.growth
-                  const positive = growth !== null && growth >= 0
-                  const isHeroDark = isEditorial && kpiIdx === 0
-                  const editorialToneClass =
-                    kpiIdx === 0
-                      ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
-                      : kpiIdx === 1
-                        ? 'border-black/[0.07] bg-[#fcfcfb]'
-                        : kpiIdx === 2
-                          ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
-                          : 'appbisa-tonal-3 border-black/[0.08] bg-[#dcdcd7]'
+                <div className={`-mx-4 mb-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:grid lg:gap-4 lg:overflow-visible lg:px-0 lg:pb-0 ${kpiCards.length >= 4 ? 'lg:grid-cols-2 xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
+                  {kpiCards.map((item, kpiIdx) => {
+                    const data = item.data
+                    const growth = data.growth
+                    const positive = growth !== null && growth >= 0
+                    const isHeroDark = isEditorial && kpiIdx === 0
+                    const editorialToneClass =
+                      kpiIdx === 0
+                        ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
+                        : kpiIdx === 1
+                          ? 'border-black/[0.07] bg-[#fcfcfb]'
+                          : kpiIdx === 2
+                            ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
+                            : 'appbisa-tonal-3 border-black/[0.08] bg-[#dcdcd7]'
 
-                  return (
-                    <section
-                      key={item.title}
-                      className={`relative flex h-full w-[74%] shrink-0 snap-start min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-4 shadow-sm transition-shadow duration-200 lg:w-auto lg:transition-all lg:hover:-translate-y-0.5 lg:hover:shadow-md lg:shrink lg:p-6 ${
-                        isEditorial ? editorialToneClass : 'border-slate-200 bg-white'
-                      }`}
-                    >
+                    return (
+                      <section
+                        key={item.title}
+                        className={`relative flex h-full w-[74%] shrink-0 snap-start min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-4 shadow-sm transition-shadow duration-200 lg:w-auto lg:transition-all lg:hover:-translate-y-0.5 lg:hover:shadow-md lg:shrink lg:p-6 ${isEditorial ? editorialToneClass : 'border-slate-200 bg-white'
+                          }`}
+                      >
 
-                      <div className="relative z-10 flex min-w-0 items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className={`truncate text-xs font-bold lg:text-sm lg:font-semibold ${isHeroDark ? 'text-zinc-300' : 'text-slate-600 lg:text-slate-500'}`}>
-                            {item.title}
-                          </p>
-                          <p className={`mt-0.5 text-[10px] lg:mt-1 lg:text-[11px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>
-                            <span className="lg:hidden">{ytdMobileLabel}</span>
-                            <span className="hidden lg:inline">{ytdLabel}</span>
-                          </p>
+                        <div className="relative z-10 flex min-w-0 items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className={`truncate text-xs font-bold lg:text-sm lg:font-semibold ${isHeroDark ? 'text-zinc-300' : 'text-slate-600 lg:text-slate-500'}`}>
+                              {item.title}
+                            </p>
+                            <p className={`mt-0.5 text-[10px] lg:mt-1 lg:text-[11px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>
+                              <span className="lg:hidden">{ytdMobileLabel}</span>
+                              <span className="hidden lg:inline">{ytdLabel}</span>
+                            </p>
+                          </div>
+                          {!dataLoading && (
+                            <KpiMiniVisual
+                              variant={(kpiIdx % 4) as 0 | 1 | 2 | 3}
+                              data={data}
+                              ytdMonth={ytdMonth}
+                              isEditorial={isEditorial}
+                              isHero={isHeroDark}
+                              isDark={colorMode === 'dark'}
+                            />
+                          )}
                         </div>
-                        {!dataLoading && (
-                          <KpiMiniVisual
-                            variant={(kpiIdx % 4) as 0 | 1 | 2 | 3}
-                            data={data}
-                            ytdMonth={ytdMonth}
-                            isEditorial={isEditorial}
-                            isHero={isHeroDark}
-                            isDark={colorMode === 'dark'}
-                          />
-                        )}
-                      </div>
 
-                      <div className="mt-3 lg:mt-5">
-                        <div className="flex flex-wrap items-baseline gap-1 lg:gap-2">
-                          <span className={`font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums lg:text-4xl ${isHeroDark ? 'text-white' : 'text-slate-900'}`}>
-                            {dataLoading ? (
-                              <span className="appbisa-shimmer inline-block h-6 w-24 rounded-lg align-middle lg:h-9 lg:w-36" />
-                            ) : data.available ? (
-                              <AnimatedNumber value={data.realisasi} formatter={formatTonRounded} />
-                            ) : (
-                              '—'
-                            )}
-                          </span>
-                          <span className={`text-[11px] font-medium lg:text-sm ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
+                        <div className="mt-3 lg:mt-5">
+                          <div className="flex flex-wrap items-baseline gap-1 lg:gap-2">
+                            <span className={`font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums lg:text-4xl ${isHeroDark ? 'text-white' : 'text-slate-900'}`}>
+                              {dataLoading ? (
+                                <span className="appbisa-shimmer inline-block h-6 w-24 rounded-lg align-middle lg:h-9 lg:w-36" />
+                              ) : data.available ? (
+                                <AnimatedNumber value={data.realisasi} formatter={formatTonRounded} />
+                              ) : (
+                                '—'
+                              )}
+                            </span>
+                            <span className={`text-[11px] font-medium lg:text-sm ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
+                          </div>
+                          <p className={`mt-0.5 text-[10px] lg:mt-1 lg:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Total realisasi penjualan</p>
                         </div>
-                        <p className={`mt-0.5 text-[10px] lg:mt-1 lg:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Total realisasi penjualan</p>
-                      </div>
 
-                      <div className="mt-3.5 lg:mt-6">
-                        <div className="mb-1.5 flex items-center justify-between gap-1.5 lg:mb-2 lg:gap-2">
-                          <span className={`text-[10px] font-medium lg:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-500'}`}>
-                            <span className="lg:hidden">Capaian</span>
-                            <span className="hidden lg:inline">Pencapaian {targetLabelLower}</span>
-                          </span>
-                          <span className={`text-xs font-bold tabular-nums lg:text-sm ${isHeroDark ? 'text-white' : isEditorial ? 'text-zinc-900' : 'text-[#204473]'}`}>
-                            {dataLoading ? (
-                              <span className="appbisa-shimmer inline-block h-4 w-12 rounded-md align-middle" />
-                            ) : data.available ? (
-                              <AnimatedNumber value={data.achievement} formatter={formatPercent} />
-                            ) : (
-                              '—'
-                            )}
-                          </span>
-                        </div>
-                        <div className={`h-1.5 w-full overflow-hidden rounded-full ${isHeroDark ? 'bg-white/15' : 'bg-slate-100'}`}>
-                          <div
-                            className={`h-full rounded-full transition-all duration-500 ${
-                              isHeroDark
+                        <div className="mt-3.5 lg:mt-6">
+                          <div className="mb-1.5 flex items-center justify-between gap-1.5 lg:mb-2 lg:gap-2">
+                            <span className={`text-[10px] font-medium lg:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-500'}`}>
+                              <span className="lg:hidden">Capaian</span>
+                              <span className="hidden lg:inline">Pencapaian {targetLabelLower}</span>
+                            </span>
+                            <span className={`text-xs font-bold tabular-nums lg:text-sm ${isHeroDark ? 'text-white' : isEditorial ? 'text-zinc-900' : 'text-[#204473]'}`}>
+                              {dataLoading ? (
+                                <span className="appbisa-shimmer inline-block h-4 w-12 rounded-md align-middle" />
+                              ) : data.available ? (
+                                <AnimatedNumber value={data.achievement} formatter={formatPercent} />
+                              ) : (
+                                '—'
+                              )}
+                            </span>
+                          </div>
+                          <div className={`h-1.5 w-full overflow-hidden rounded-full ${isHeroDark ? 'bg-white/15' : 'bg-slate-100'}`}>
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${isHeroDark
                                 ? 'bg-white'
                                 : isEditorial
                                   ? 'bg-[#111111]'
                                   : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'
-                            }`}
-                            style={{ width: `${data.available ? Math.min(Math.max(data.achievement, 0), 100) : 0}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Mobile (< sm): 2 baris ringkas agar angka tidak berhimpitan */}
-                      <div className={`mt-3 space-y-1.5 border-t pt-2.5 lg:hidden ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className={`font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{targetLabel}</span>
-                          <span className={`font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>
-                            {dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className={`font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>YoY</span>
-                          <span className={`font-bold tabular-nums ${growth === null ? (isHeroDark ? 'text-zinc-400' : 'text-slate-400') : positive ? (isHeroDark ? 'text-emerald-400' : 'text-[#55A63F]') : (isHeroDark ? 'text-rose-400' : 'text-rose-600')}`}>
-                            {dataLoading ? '...' : !data.available || growth === null ? '—' : `${positive ? '↑' : '↓'} ${growth >= 0 ? '+' : ''}${formatPercent(growth)}`}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Desktop (sm+): Kiri rata kiri (Alokasi), Kanan rata kanan (Growth YoY) */}
-                      <div className={`mt-5 hidden items-start justify-between gap-4 border-t pt-4 lg:flex ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
-                        <div className="min-w-0">
-                          <p className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{targetLabel}</p>
-                          <p className={`mt-1 break-words text-base font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>{dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}</p>
-                          <p className={`mt-0.5 text-[10px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Ton</p>
-                        </div>
-                        <div className="flex min-w-0 flex-col items-end text-right">
-                          <p className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Growth YoY</p>
-                          <div className={`mt-1 flex items-center justify-end gap-1 text-base font-bold tabular-nums ${growth === null ? (isHeroDark ? 'text-zinc-400' : 'text-slate-400') : positive ? (isHeroDark ? 'text-emerald-400' : 'text-[#55A63F]') : (isHeroDark ? 'text-rose-400' : 'text-rose-600')}`}>
-                            {dataLoading ? <span>...</span> : !data.available || growth === null ? <span>—</span> : <><span>{positive ? '↑' : '↓'}</span><span>{growth >= 0 ? '+' : ''}{formatPercent(growth)}</span></>}
+                                }`}
+                              style={{ width: `${data.available ? Math.min(Math.max(data.achievement, 0), 100) : 0}%` }}
+                            />
                           </div>
-                          <p className={`mt-0.5 whitespace-nowrap text-[10px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>vs Tahun Lalu</p>
                         </div>
+
+                        {/* Mobile (< sm): 2 baris ringkas agar angka tidak berhimpitan */}
+                        <div className={`mt-3 space-y-1.5 border-t pt-2.5 lg:hidden ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className={`font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{targetLabel}</span>
+                            <span className={`font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>
+                              {dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className={`font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>YoY</span>
+                            <span className={`font-bold tabular-nums ${growth === null ? (isHeroDark ? 'text-zinc-400' : 'text-slate-400') : positive ? (isHeroDark ? 'text-emerald-400' : 'text-[#55A63F]') : (isHeroDark ? 'text-rose-400' : 'text-rose-600')}`}>
+                              {dataLoading ? '...' : !data.available || growth === null ? '—' : `${positive ? '↑' : '↓'} ${growth >= 0 ? '+' : ''}${formatPercent(growth)}`}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Desktop (sm+): Kiri rata kiri (Alokasi), Kanan rata kanan (Growth YoY) */}
+                        <div className={`mt-5 hidden items-start justify-between gap-4 border-t pt-4 lg:flex ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
+                          <div className="min-w-0">
+                            <p className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{targetLabel}</p>
+                            <p className={`mt-1 break-words text-base font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>{dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}</p>
+                            <p className={`mt-0.5 text-[10px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Ton</p>
+                          </div>
+                          <div className="flex min-w-0 flex-col items-end text-right">
+                            <p className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Growth YoY</p>
+                            <div className={`mt-1 flex items-center justify-end gap-1 text-base font-bold tabular-nums ${growth === null ? (isHeroDark ? 'text-zinc-400' : 'text-slate-400') : positive ? (isHeroDark ? 'text-emerald-400' : 'text-[#55A63F]') : (isHeroDark ? 'text-rose-400' : 'text-rose-600')}`}>
+                              {dataLoading ? <span>...</span> : !data.available || growth === null ? <span>—</span> : <><span>{positive ? '↑' : '↓'}</span><span>{growth >= 0 ? '+' : ''}{formatPercent(growth)}</span></>}
+                            </div>
+                            <p className={`mt-0.5 whitespace-nowrap text-[10px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>vs Tahun Lalu</p>
+                          </div>
+                        </div>
+                      </section>
+                    )
+                  })}
+
+                </div>
+
+                {/* Baris Grafik Utama: Penjualan & Stok (Filter Nasional / Provinsi) + Komposisi Produk */}
+                <div className="mb-6 grid grid-cols-1 gap-5 xl:grid-cols-3">
+                  <section className={`rounded-2xl border p-5 shadow-sm xl:col-span-2 ${isEditorial ? 'border-black/[0.07] bg-[#fcfcfb]' : 'border-slate-200 bg-white'}`}>
+                    <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                      <div>
+                        <h2 className="text-sm font-bold text-slate-800">{isKorporasiSector ? 'Tren Penjualan Korporasi' : 'Tren Penjualan & Stok'}</h2>
+                        <p className="mt-1 text-xs text-slate-400">
+                          {activeProvince === 'NASIONAL' ? 'Nasional' : activeProvince === 'ALL' ? 'Semua Pasar' : activeProvinceName} · {activeProduct ? productName(activeProduct) : 'Produk'} {activeYear}
+                        </p>
                       </div>
-                    </section>
-                  )
-                })}
 
-              </div>
-
-              {/* Baris Grafik Utama: Penjualan & Stok (Filter Nasional / Provinsi) + Komposisi Produk */}
-              <div className="mb-6 grid grid-cols-1 gap-5 xl:grid-cols-3">
-                <section className={`rounded-2xl border p-5 shadow-sm xl:col-span-2 ${isEditorial ? 'border-black/[0.07] bg-[#fcfcfb]' : 'border-slate-200 bg-white'}`}>
-                  <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                    <div>
-                      <h2 className="text-sm font-bold text-slate-800">{isKorporasiSector ? 'Tren Penjualan Korporasi' : 'Tren Penjualan & Stok'}</h2>
-                      <p className="mt-1 text-xs text-slate-400">
-                        {activeProvince === 'NASIONAL' ? 'Nasional' : activeProvince === 'ALL' ? 'Semua Pasar' : activeProvinceName} · {activeProduct ? productName(activeProduct) : 'Produk'} {activeYear}
-                      </p>
-                    </div>
-
-                    <div className="flex w-full items-center gap-2 sm:w-auto">
-                      <div className="group relative flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-3 pr-9 transition hover:border-[#25A6D9] focus-within:border-[#25A6D9] sm:flex-initial sm:py-1.5 sm:pl-2.5">
-                        <MapPin size={14} className="shrink-0 text-[#204473]" />
-                        <select
-                          aria-label="Filter Wilayah Grafik"
-                          value={activeProvince}
-                          onChange={(e) => setSelectedProvince(e.target.value)}
-                          className="w-full cursor-pointer appearance-none bg-transparent text-xs font-bold text-[#204473] outline-none sm:w-auto"
-                        >
-                          <option value={defaultScopeValue}>{isKorporasiSector ? 'All (DN & Ekspor)' : 'Nasional'}</option>
-                          {availableScopeOptions.map((o) => (
-                            <option key={o.value} value={o.value}>
-                              {o.label}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedProvince(defaultScopeValue)}
-                        disabled={isAllScope}
-                        aria-label={isKorporasiSector ? 'Reset ke Semua Pasar' : 'Reset ke Nasional'}
-                        title={!isAllScope ? (isKorporasiSector ? 'Reset ke Semua Pasar' : 'Reset ke Nasional') : 'Sudah menampilkan semua'}
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
-                          !isAllScope
+                      <div className="flex w-full items-center gap-2 sm:w-auto">
+                        <div className="group relative flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-3 pr-9 transition hover:border-[#25A6D9] focus-within:border-[#25A6D9] sm:flex-initial sm:py-1.5 sm:pl-2.5">
+                          <MapPin size={14} className="shrink-0 text-[#204473]" />
+                          <select
+                            aria-label="Filter Wilayah Grafik"
+                            value={activeProvince}
+                            onChange={(e) => setSelectedProvince(e.target.value)}
+                            className="w-full cursor-pointer appearance-none bg-transparent text-xs font-bold text-[#204473] outline-none sm:w-auto"
+                          >
+                            <option value={defaultScopeValue}>{isKorporasiSector ? 'All (DN & Ekspor)' : 'Nasional'}</option>
+                            {availableScopeOptions.map((o) => (
+                              <option key={o.value} value={o.value}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedProvince(defaultScopeValue)}
+                          disabled={isAllScope}
+                          aria-label={isKorporasiSector ? 'Reset ke Semua Pasar' : 'Reset ke Nasional'}
+                          title={!isAllScope ? (isKorporasiSector ? 'Reset ke Semua Pasar' : 'Reset ke Nasional') : 'Sudah menampilkan semua'}
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${!isAllScope
                             ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
                             : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
-                        }`}
-                      >
-                        <RotateCcw size={14} />
-                      </button>
+                            }`}
+                        >
+                          <RotateCcw size={14} />
+                        </button>
+                      </div>
                     </div>
-                  </div>
 
-                  {dataLoading && scopedSales.length === 0 && scopedStock.length === 0 ? (
-                    <div className="flex h-[300px] items-end gap-3 rounded-xl border border-slate-100 bg-slate-50/40 p-5">
-                      {[42, 68, 55, 82, 64, 74, 90, 62, 78, 85, 70, 88].map((h, i) => (
-                        <div key={i} className="appbisa-shimmer flex-1 rounded-t-lg" style={{ height: `${h}%` }} />
-                      ))}
-                    </div>
-                  ) : scopedSales.length > 0 || scopedStock.length > 0 ? (
-                    <ReactECharts option={applyDashboardChartTheme(dashboardTrendOption, chartTheme, colorMode, chartAnimation)} style={{ height: 300, width: '100%' }} notMerge lazyUpdate />
-                  ) : (
-                    <div className="flex min-h-[240px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
-                      Belum ada data penjualan atau stok
-                    </div>
-                  )}
-                </section>
+                    {dataLoading && scopedSales.length === 0 && scopedStock.length === 0 ? (
+                      <div className="flex h-[300px] items-end gap-3 rounded-xl border border-slate-100 bg-slate-50/40 p-5">
+                        {[42, 68, 55, 82, 64, 74, 90, 62, 78, 85, 70, 88].map((h, i) => (
+                          <div key={i} className="appbisa-shimmer flex-1 rounded-t-lg" style={{ height: `${h}%` }} />
+                        ))}
+                      </div>
+                    ) : scopedSales.length > 0 || scopedStock.length > 0 ? (
+                      <ReactECharts option={applyDashboardChartTheme(dashboardTrendOption, chartTheme, colorMode, chartAnimation)} style={{ height: 300, width: '100%' }} notMerge lazyUpdate />
+                    ) : (
+                      <div className="flex min-h-[240px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
+                        Belum ada data penjualan atau stok
+                      </div>
+                    )}
+                  </section>
 
-                <section className={`rounded-2xl border p-5 shadow-sm ${isEditorial ? 'border-black/[0.07] bg-[#fcfcfb]' : 'border-slate-200 bg-white'}`}>
-                  <div className="mb-4 flex items-center justify-between">
-                    <div>
-                      <h2 className="text-sm font-bold text-slate-800">Komposisi Produk</h2>
-                      <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{activeProvinceName}</p>
+                  <section className={`rounded-2xl border p-5 shadow-sm ${isEditorial ? 'border-black/[0.07] bg-[#fcfcfb]' : 'border-slate-200 bg-white'}`}>
+                    <div className="mb-4 flex items-center justify-between">
+                      <div>
+                        <h2 className="text-sm font-bold text-slate-800">Komposisi Produk</h2>
+                        <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{activeProvinceName}</p>
+                      </div>
+                      <Activity className={isEditorial ? 'text-[#121212]' : 'text-[#204473]'} size={21} />
                     </div>
-                    <Activity className={isEditorial ? 'text-[#121212]' : 'text-[#204473]'} size={21} />
-                  </div>
-                  {dataLoading && scopedSalesBySector.length === 0 ? (
-                    <div className="flex h-[300px] flex-col items-center justify-center gap-4">
-                      <div className="appbisa-shimmer h-40 w-40 rounded-full" />
-                      <div className="appbisa-shimmer h-3 w-36 rounded-full" />
-                    </div>
-                  ) : scopedSalesBySector.some((r) => getText(r.JENIS_DATA).toUpperCase() === 'REALISASI') ? (
-                    <ReactECharts option={applyDashboardChartTheme(dashboardProductOption, chartTheme, colorMode, chartAnimation)} style={{ height: 300, width: '100%' }} notMerge lazyUpdate />
-                  ) : (
-                    <div className="flex min-h-[240px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
-                      Belum ada data realisasi
-                    </div>
-                  )}
-                </section>
-              </div>
-
-              {/* Ringkasan Operasional Lintas Modul (Stok, Distribusi, Lini 1, Harga Global) */}
-              <div className="mb-3 flex items-center justify-between">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-800">Ringkasan Operasional</h2>
+                    {dataLoading && scopedSalesBySector.length === 0 ? (
+                      <div className="flex h-[300px] flex-col items-center justify-center gap-4">
+                        <div className="appbisa-shimmer h-40 w-40 rounded-full" />
+                        <div className="appbisa-shimmer h-3 w-36 rounded-full" />
+                      </div>
+                    ) : scopedSalesBySector.some((r) => getText(r.JENIS_DATA).toUpperCase() === 'REALISASI') ? (
+                      <ReactECharts option={applyDashboardChartTheme(dashboardProductOption, chartTheme, colorMode, chartAnimation)} style={{ height: 300, width: '100%' }} notMerge lazyUpdate />
+                    ) : (
+                      <div className="flex min-h-[240px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-sm text-slate-500">
+                        Belum ada data realisasi
+                      </div>
+                    )}
+                  </section>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
-                {isKorporasiSector ? (
-                  <>
-                    {/* 1. Snapshot Bauran Pasar Korporasi */}
-                    <button
-                      type="button"
-                      onClick={() => setActivePage('Penjualan')}
-                      className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
-                        isEditorial
+                {/* Ringkasan Operasional Lintas Modul (Stok, Distribusi, Lini 1, Harga Global) */}
+                <div className="mb-3 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-800">Ringkasan Operasional</h2>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+                  {isKorporasiSector ? (
+                    <>
+                      {/* 1. Snapshot Bauran Pasar Korporasi */}
+                      <button
+                        type="button"
+                        onClick={() => setActivePage('Penjualan')}
+                        className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
                           ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
                           : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
-                      }`}
-                    >
-                      <div className="relative z-10 w-full">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={`text-xs font-bold ${isEditorial ? 'text-white' : 'text-[#204473]'}`}>
-                            Bauran Pasar
-                          </span>
-                          <span className={`inline-flex items-center gap-1 text-[11px] font-semibold transition ${isEditorial ? 'text-zinc-400 group-hover:text-white' : 'text-slate-400 group-hover:text-[#204473]'}`}>
-                            {activeYear || '—'} <ArrowRight size={12} />
-                          </span>
-                        </div>
-                        <div className="mt-3 flex items-end justify-between gap-2">
-                          <div className="flex items-baseline gap-1.5">
-                            <span className={`font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums ${isEditorial ? 'text-white' : 'text-slate-900'}`}>
-                              {formatTonRounded(operationalSnapshots.korp.totalReal)}
+                          }`}
+                      >
+                        <div className="relative z-10 w-full">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`text-xs font-bold ${isEditorial ? 'text-white' : 'text-[#204473]'}`}>
+                              Bauran Pasar
                             </span>
-                            <span className={`text-xs font-medium ${isEditorial ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
+                            <span className={`inline-flex items-center gap-1 text-[11px] font-semibold transition ${isEditorial ? 'text-zinc-400 group-hover:text-white' : 'text-slate-400 group-hover:text-[#204473]'}`}>
+                              {activeYear || '—'} <ArrowRight size={12} />
+                            </span>
                           </div>
-                          <div className="flex h-7 items-end gap-1" aria-hidden="true">
-                            <span className={`w-2 rounded-sm ${isEditorial ? 'bg-white' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, operationalSnapshots.korp.domPct)}%` }} />
-                            <span className={`w-2 rounded-sm ${isEditorial ? 'bg-zinc-400' : 'bg-[#204473]'}`} style={{ height: `${Math.max(25, operationalSnapshots.korp.eksPct)}%` }} />
+                          <div className="mt-3 flex items-end justify-between gap-2">
+                            <div className="flex items-baseline gap-1.5">
+                              <span className={`font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums ${isEditorial ? 'text-white' : 'text-slate-900'}`}>
+                                {formatTonRounded(operationalSnapshots.korp.totalReal)}
+                              </span>
+                              <span className={`text-xs font-medium ${isEditorial ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
+                            </div>
+                            <div className="flex h-7 items-end gap-1" aria-hidden="true">
+                              <span className={`w-2 rounded-sm ${isEditorial ? 'bg-white' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, operationalSnapshots.korp.domPct)}%` }} />
+                              <span className={`w-2 rounded-sm ${isEditorial ? 'bg-zinc-400' : 'bg-[#204473]'}`} style={{ height: `${Math.max(25, operationalSnapshots.korp.eksPct)}%` }} />
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="mt-3.5 w-full space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className={`font-medium ${isEditorial ? 'text-zinc-300' : 'text-[#25A6D9]'}`}>
-                            Domestik {formatPercent(operationalSnapshots.korp.domPct)}
-                          </span>
-                          <span className={`font-medium ${isEditorial ? 'text-zinc-400' : 'text-[#204473]'}`}>
-                            Ekspor {formatPercent(operationalSnapshots.korp.eksPct)}
-                          </span>
+                        <div className="mt-3.5 w-full space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className={`font-medium ${isEditorial ? 'text-zinc-300' : 'text-[#25A6D9]'}`}>
+                              Domestik {formatPercent(operationalSnapshots.korp.domPct)}
+                            </span>
+                            <span className={`font-medium ${isEditorial ? 'text-zinc-400' : 'text-[#204473]'}`}>
+                              Ekspor {formatPercent(operationalSnapshots.korp.eksPct)}
+                            </span>
+                          </div>
+                          <div className={`flex h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-white/15' : 'bg-slate-100'}`}>
+                            <div className={isEditorial ? 'h-full bg-white' : 'h-full bg-[#25A6D9]'} style={{ width: `${operationalSnapshots.korp.domPct}%` }} />
+                            <div className={isEditorial ? 'h-full bg-zinc-500' : 'h-full bg-[#204473]'} style={{ width: `${operationalSnapshots.korp.eksPct}%` }} />
+                          </div>
                         </div>
-                        <div className={`flex h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-white/15' : 'bg-slate-100'}`}>
-                          <div className={isEditorial ? 'h-full bg-white' : 'h-full bg-[#25A6D9]'} style={{ width: `${operationalSnapshots.korp.domPct}%` }} />
-                          <div className={isEditorial ? 'h-full bg-zinc-500' : 'h-full bg-[#204473]'} style={{ width: `${operationalSnapshots.korp.eksPct}%` }} />
-                        </div>
-                      </div>
-                    </button>
+                      </button>
 
-                    {/* 2. Snapshot Serapan Alokasi Korporasi */}
+                      {/* 2. Snapshot Serapan Alokasi Korporasi */}
+                      <button
+                        type="button"
+                        onClick={() => setActivePage('Penjualan')}
+                        className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
+                          ? 'border-black/[0.07] bg-[#fcfcfb]'
+                          : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                          }`}
+                      >
+                        <div className="relative z-10 w-full">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                              Serapan RKAP
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                              {isAllScope ? 'Semua Pasar' : activeProvince} <ArrowRight size={12} />
+                            </span>
+                          </div>
+                          <div className="mt-3 flex items-end justify-between gap-2">
+                            <div className="flex items-baseline gap-1.5">
+                              <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                                {operationalSnapshots.korp.totalAlok > 0 ? formatPercent(operationalSnapshots.korp.pctAlok) : '—'}
+                              </span>
+                              <span className="text-xs font-medium text-slate-400">capaian</span>
+                            </div>
+                            {operationalSnapshots.korp.totalAlok > 0 && (
+                              <svg width="32" height="32" viewBox="0 0 32 32" className="-rotate-90 shrink-0" aria-hidden="true">
+                                <circle cx="16" cy="16" r="12" fill="none" stroke={isEditorial ? 'rgba(0,0,0,0.1)' : 'rgba(37,166,217,0.22)'} strokeWidth="3.5" />
+                                <circle
+                                  cx="16"
+                                  cy="16"
+                                  r="12"
+                                  fill="none"
+                                  stroke={isEditorial ? '#121212' : '#204473'}
+                                  strokeWidth="3.5"
+                                  strokeLinecap="round"
+                                  strokeDasharray={2 * Math.PI * 12}
+                                  strokeDashoffset={2 * Math.PI * 12 * (1 - Math.min(Math.max(operationalSnapshots.korp.pctAlok, 0), 100) / 100)}
+                                />
+                              </svg>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mt-3.5 w-full space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-slate-400">RKAP: {formatTonRounded(operationalSnapshots.korp.totalAlok)} t</span>
+                            <span className="font-bold tabular-nums text-[#204473]">
+                              Amonia {formatPercent(operationalSnapshots.korp.amoniaPct)}
+                            </span>
+                          </div>
+                          <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-black/10' : 'bg-slate-100'}`}>
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-[#121212]' : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'}`}
+                              style={{ width: `${Math.min(Math.max(operationalSnapshots.korp.pctAlok, 0), 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {/* 1. Snapshot Stok */}
+                      <button
+                        type="button"
+                        onClick={() => setActivePage('Stok')}
+                        className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
+                          ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
+                          : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                          }`}
+                      >
+                        <div className="relative z-10 w-full">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`text-xs font-bold ${isEditorial ? 'text-white' : 'text-[#204473]'}`}>
+                              Stok Akhir
+                            </span>
+                            <span className={`inline-flex items-center gap-1 text-[11px] font-semibold transition ${isEditorial ? 'text-zinc-400 group-hover:text-white' : 'text-slate-400 group-hover:text-[#204473]'}`}>
+                              {operationalSnapshots.stok.monthLabel} <ArrowRight size={12} />
+                            </span>
+                          </div>
+                          <div className="mt-3 flex items-end justify-between gap-2">
+                            <div className="flex items-baseline gap-1.5">
+                              <span className={`font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums ${isEditorial ? 'text-white' : 'text-slate-900'}`}>
+                                {formatTonRounded(operationalSnapshots.stok.aktual)}
+                              </span>
+                              <span className={`text-xs font-medium ${isEditorial ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
+                            </div>
+                            {operationalSnapshots.stok.safety > 0 && (
+                              <svg width="32" height="32" viewBox="0 0 32 32" className="-rotate-90 shrink-0" aria-hidden="true">
+                                <circle cx="16" cy="16" r="12" fill="none" stroke={isEditorial ? 'rgba(255,255,255,0.2)' : 'rgba(37,166,217,0.22)'} strokeWidth="3.5" />
+                                <circle
+                                  cx="16"
+                                  cy="16"
+                                  r="12"
+                                  fill="none"
+                                  stroke={isEditorial ? '#ffffff' : '#204473'}
+                                  strokeWidth="3.5"
+                                  strokeLinecap="round"
+                                  strokeDasharray={2 * Math.PI * 12}
+                                  strokeDashoffset={2 * Math.PI * 12 * (1 - Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100) / 100)}
+                                />
+                              </svg>
+                            )}
+                          </div>
+                        </div>
+
+                        {operationalSnapshots.stok.safety > 0 ? (
+                          <div className="mt-3.5 w-full space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className={isEditorial ? 'text-zinc-400' : 'text-slate-400'}>Safety: {formatTonRounded(operationalSnapshots.stok.safety)} t</span>
+                              <span className={`font-bold tabular-nums ${isEditorial ? 'text-white' : 'text-[#204473]'}`}>
+                                {formatPercent(operationalSnapshots.stok.pct)}
+                              </span>
+                            </div>
+                            <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-white/15' : 'bg-slate-100'}`}>
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-white' : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'}`}
+                                style={{ width: `${Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100)}%` }}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <div className={`mt-3.5 border-t pt-2 text-[11px] ${isEditorial ? 'border-white/15 text-zinc-400' : 'border-slate-100 text-slate-400'}`}>
+                            Posisi stok aktual terakhir
+                          </div>
+                        )}
+                      </button>
+
+                      {/* 2. Snapshot Distribusi */}
+                      <button
+                        type="button"
+                        onClick={() => setActivePage('Distribusi')}
+                        className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
+                          ? 'border-black/[0.07] bg-[#fcfcfb]'
+                          : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                          }`}
+                      >
+                        <div className="relative z-10 w-full">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                              Distribusi
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                              {activeYear || '—'} <ArrowRight size={12} />
+                            </span>
+                          </div>
+                          <div className="mt-3 flex items-end justify-between gap-2">
+                            <div className="flex items-baseline gap-1.5">
+                              <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                                {formatTonRounded(operationalSnapshots.dist.total)}
+                              </span>
+                              <span className="text-xs font-medium text-slate-400">ton</span>
+                            </div>
+                            <div className="flex h-7 items-end gap-1" aria-hidden="true">
+                              <span className={`w-2 rounded-sm ${isEditorial ? 'bg-[#121212]' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, operationalSnapshots.dist.trukPct)}%` }} />
+                              <span className={`w-2 rounded-sm ${isEditorial ? 'bg-zinc-400' : 'bg-[#204473]'}`} style={{ height: `${Math.max(25, operationalSnapshots.dist.kapalPct)}%` }} />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="mt-3.5 w-full space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className={`font-medium ${isEditorial ? 'text-zinc-600' : 'text-[#25A6D9]'}`}>Truk {formatPercent(operationalSnapshots.dist.trukPct)}</span>
+                            <span className="font-medium text-[#204473]">Kapal {formatPercent(operationalSnapshots.dist.kapalPct)}</span>
+                          </div>
+                          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div className={isEditorial ? 'h-full bg-[#121212]' : 'h-full bg-[#25A6D9]'} style={{ width: `${operationalSnapshots.dist.trukPct}%` }} />
+                            <div className={isEditorial ? 'h-full bg-zinc-400' : 'h-full bg-[#204473]'} style={{ width: `${operationalSnapshots.dist.kapalPct}%` }} />
+                          </div>
+                        </div>
+                      </button>
+                    </>
+                  )}
+
+                  {/* 3. Snapshot Korporasi (Rata-rata & Puncak Bulanan) atau Lini 1 */}
+                  {isKorporasiSector ? (
                     <button
                       type="button"
                       onClick={() => setActivePage('Penjualan')}
-                      className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
-                        isEditorial
-                          ? 'border-black/[0.07] bg-[#fcfcfb]'
-                          : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
-                      }`}
+                      className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
+                        ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
+                        : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                        }`}
                     >
                       <div className="relative z-10 w-full">
                         <div className="flex items-center justify-between gap-2">
                           <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
-                            Serapan RKAP
+                            Rata-rata Bulanan
                           </span>
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
-                            {isAllScope ? 'Semua Pasar' : activeProvince} <ArrowRight size={12} />
+                            {operationalSnapshots.korp.activeMonths} bln <ArrowRight size={12} />
                           </span>
                         </div>
                         <div className="mt-3 flex items-end justify-between gap-2">
                           <div className="flex items-baseline gap-1.5">
                             <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
-                              {operationalSnapshots.korp.totalAlok > 0 ? formatPercent(operationalSnapshots.korp.pctAlok) : '—'}
+                              {formatTonRounded(operationalSnapshots.korp.monthlyAvg)}
                             </span>
-                            <span className="text-xs font-medium text-slate-400">capaian</span>
+                            <span className="text-xs font-medium text-slate-400">t/bln</span>
                           </div>
-                          {operationalSnapshots.korp.totalAlok > 0 && (
-                            <svg width="32" height="32" viewBox="0 0 32 32" className="-rotate-90 shrink-0" aria-hidden="true">
-                              <circle cx="16" cy="16" r="12" fill="none" stroke={isEditorial ? 'rgba(0,0,0,0.1)' : 'rgba(37,166,217,0.22)'} strokeWidth="3.5" />
-                              <circle
-                                cx="16"
-                                cy="16"
-                                r="12"
-                                fill="none"
-                                stroke={isEditorial ? '#121212' : '#204473'}
-                                strokeWidth="3.5"
-                                strokeLinecap="round"
-                                strokeDasharray={2 * Math.PI * 12}
-                                strokeDashoffset={2 * Math.PI * 12 * (1 - Math.min(Math.max(operationalSnapshots.korp.pctAlok, 0), 100) / 100)}
-                              />
-                            </svg>
-                          )}
+                          <div className="flex h-7 items-end gap-1" aria-hidden="true">
+                            <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-zinc-500' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, Math.min(operationalSnapshots.korp.avgVsPeakPct, 100))}%` }} />
+                            <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}`} style={{ height: '95%' }} />
+                          </div>
                         </div>
                       </div>
 
                       <div className="mt-3.5 w-full space-y-1.5">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-slate-400">RKAP: {formatTonRounded(operationalSnapshots.korp.totalAlok)} t</span>
+                          <span className="text-slate-400">Puncak: {operationalSnapshots.korp.peakLabel}</span>
                           <span className="font-bold tabular-nums text-[#204473]">
-                            Amonia {formatPercent(operationalSnapshots.korp.amoniaPct)}
+                            {formatTonRounded(operationalSnapshots.korp.peakVal)} t
+                          </span>
+                        </div>
+                        <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-black/10' : 'bg-slate-100'}`}>
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-[#121212]' : 'bg-gradient-to-r from-[#25A6D9] to-[#204473]'}`}
+                            style={{ width: `${Math.min(Math.max(operationalSnapshots.korp.avgVsPeakPct, 0), 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setActivePage('Lini 1')}
+                      className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
+                        ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
+                        : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                        }`}
+                    >
+                      <div className="relative z-10 w-full">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                            Produksi Lini 1
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                            {activeYear || '—'} <ArrowRight size={12} />
+                          </span>
+                        </div>
+                        <div className="mt-3 flex items-end justify-between gap-2">
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                              {formatTonRounded(operationalSnapshots.lini1.prod)}
+                            </span>
+                            <span className="text-xs font-medium text-slate-400">ton</span>
+                          </div>
+                          <div className="flex h-7 items-end gap-1" aria-hidden="true">
+                            <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}`} style={{ height: '90%' }} />
+                            <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-zinc-500' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, Math.min(operationalSnapshots.lini1.pct, 100))}%` }} />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-3.5 w-full space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-400">Keluar: {formatTonRounded(operationalSnapshots.lini1.exp)} t</span>
+                          <span className="font-bold tabular-nums text-[#204473]">
+                            {operationalSnapshots.lini1.prod > 0 ? formatPercent(operationalSnapshots.lini1.pct) : '—'}
                           </span>
                         </div>
                         <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-black/10' : 'bg-slate-100'}`}>
                           <div
                             className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-[#121212]' : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'}`}
-                            style={{ width: `${Math.min(Math.max(operationalSnapshots.korp.pctAlok, 0), 100)}%` }}
+                            style={{ width: `${Math.min(Math.max(operationalSnapshots.lini1.pct, 0), 100)}%` }}
                           />
                         </div>
                       </div>
                     </button>
-                  </>
-                ) : (
-                  <>
-                {/* 1. Snapshot Stok */}
-                <button
-                  type="button"
-                  onClick={() => setActivePage('Stok')}
-                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
-                    isEditorial
-                      ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
-                      : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
-                  }`}
-                >
-                  <div className="relative z-10 w-full">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-xs font-bold ${isEditorial ? 'text-white' : 'text-[#204473]'}`}>
-                        Stok Akhir
-                      </span>
-                      <span className={`inline-flex items-center gap-1 text-[11px] font-semibold transition ${isEditorial ? 'text-zinc-400 group-hover:text-white' : 'text-slate-400 group-hover:text-[#204473]'}`}>
-                        {operationalSnapshots.stok.monthLabel} <ArrowRight size={12} />
-                      </span>
-                    </div>
-                    <div className="mt-3 flex items-end justify-between gap-2">
-                      <div className="flex items-baseline gap-1.5">
-                        <span className={`font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums ${isEditorial ? 'text-white' : 'text-slate-900'}`}>
-                          {formatTonRounded(operationalSnapshots.stok.aktual)}
-                        </span>
-                        <span className={`text-xs font-medium ${isEditorial ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
-                      </div>
-                      {operationalSnapshots.stok.safety > 0 && (
-                        <svg width="32" height="32" viewBox="0 0 32 32" className="-rotate-90 shrink-0" aria-hidden="true">
-                          <circle cx="16" cy="16" r="12" fill="none" stroke={isEditorial ? 'rgba(255,255,255,0.2)' : 'rgba(37,166,217,0.22)'} strokeWidth="3.5" />
-                          <circle
-                            cx="16"
-                            cy="16"
-                            r="12"
-                            fill="none"
-                            stroke={isEditorial ? '#ffffff' : '#204473'}
-                            strokeWidth="3.5"
-                            strokeLinecap="round"
-                            strokeDasharray={2 * Math.PI * 12}
-                            strokeDashoffset={2 * Math.PI * 12 * (1 - Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100) / 100)}
-                          />
-                        </svg>
-                      )}
-                    </div>
-                  </div>
-
-                  {operationalSnapshots.stok.safety > 0 ? (
-                    <div className="mt-3.5 w-full space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className={isEditorial ? 'text-zinc-400' : 'text-slate-400'}>Safety: {formatTonRounded(operationalSnapshots.stok.safety)} t</span>
-                        <span className={`font-bold tabular-nums ${isEditorial ? 'text-white' : 'text-[#204473]'}`}>
-                          {formatPercent(operationalSnapshots.stok.pct)}
-                        </span>
-                      </div>
-                      <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-white/15' : 'bg-slate-100'}`}>
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-white' : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'}`}
-                          style={{ width: `${Math.min(Math.max(operationalSnapshots.stok.pct, 0), 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <div className={`mt-3.5 border-t pt-2 text-[11px] ${isEditorial ? 'border-white/15 text-zinc-400' : 'border-slate-100 text-slate-400'}`}>
-                      Posisi stok aktual terakhir
-                    </div>
                   )}
-                </button>
 
-                {/* 2. Snapshot Distribusi */}
-                <button
-                  type="button"
-                  onClick={() => setActivePage('Distribusi')}
-                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
-                    isEditorial
-                      ? 'border-black/[0.07] bg-[#fcfcfb]'
-                      : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
-                  }`}
-                >
-                  <div className="relative z-10 w-full">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
-                        Distribusi
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
-                        {activeYear || '—'} <ArrowRight size={12} />
-                      </span>
-                    </div>
-                    <div className="mt-3 flex items-end justify-between gap-2">
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
-                          {formatTonRounded(operationalSnapshots.dist.total)}
-                        </span>
-                        <span className="text-xs font-medium text-slate-400">ton</span>
-                      </div>
-                      <div className="flex h-7 items-end gap-1" aria-hidden="true">
-                        <span className={`w-2 rounded-sm ${isEditorial ? 'bg-[#121212]' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, operationalSnapshots.dist.trukPct)}%` }} />
-                        <span className={`w-2 rounded-sm ${isEditorial ? 'bg-zinc-400' : 'bg-[#204473]'}`} style={{ height: `${Math.max(25, operationalSnapshots.dist.kapalPct)}%` }} />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-3.5 w-full space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className={`font-medium ${isEditorial ? 'text-zinc-600' : 'text-[#25A6D9]'}`}>Truk {formatPercent(operationalSnapshots.dist.trukPct)}</span>
-                      <span className="font-medium text-[#204473]">Kapal {formatPercent(operationalSnapshots.dist.kapalPct)}</span>
-                    </div>
-                    <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div className={isEditorial ? 'h-full bg-[#121212]' : 'h-full bg-[#25A6D9]'} style={{ width: `${operationalSnapshots.dist.trukPct}%` }} />
-                      <div className={isEditorial ? 'h-full bg-zinc-400' : 'h-full bg-[#204473]'} style={{ width: `${operationalSnapshots.dist.kapalPct}%` }} />
-                    </div>
-                  </div>
-                </button>
-                  </>
-                )}
-
-                {/* 3. Snapshot Korporasi (Rata-rata & Puncak Bulanan) atau Lini 1 */}
-                {isKorporasiSector ? (
+                  {/* 4. Snapshot Harga Global */}
                   <button
                     type="button"
-                    onClick={() => setActivePage('Penjualan')}
-                    className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
-                      isEditorial
-                        ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
-                        : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
-                    }`}
-                  >
-                    <div className="relative z-10 w-full">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
-                          Rata-rata Bulanan
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
-                          {operationalSnapshots.korp.activeMonths} bln <ArrowRight size={12} />
-                        </span>
-                      </div>
-                      <div className="mt-3 flex items-end justify-between gap-2">
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
-                            {formatTonRounded(operationalSnapshots.korp.monthlyAvg)}
-                          </span>
-                          <span className="text-xs font-medium text-slate-400">t/bln</span>
-                        </div>
-                        <div className="flex h-7 items-end gap-1" aria-hidden="true">
-                          <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-zinc-500' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, Math.min(operationalSnapshots.korp.avgVsPeakPct, 100))}%` }} />
-                          <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}`} style={{ height: '95%' }} />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-3.5 w-full space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-400">Puncak: {operationalSnapshots.korp.peakLabel}</span>
-                        <span className="font-bold tabular-nums text-[#204473]">
-                          {formatTonRounded(operationalSnapshots.korp.peakVal)} t
-                        </span>
-                      </div>
-                      <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-black/10' : 'bg-slate-100'}`}>
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-[#121212]' : 'bg-gradient-to-r from-[#25A6D9] to-[#204473]'}`}
-                          style={{ width: `${Math.min(Math.max(operationalSnapshots.korp.avgVsPeakPct, 0), 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setActivePage('Lini 1')}
-                    className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
-                      isEditorial
-                        ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
-                        : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
-                    }`}
-                  >
-                    <div className="relative z-10 w-full">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
-                          Produksi Lini 1
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
-                          {activeYear || '—'} <ArrowRight size={12} />
-                        </span>
-                      </div>
-                      <div className="mt-3 flex items-end justify-between gap-2">
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
-                            {formatTonRounded(operationalSnapshots.lini1.prod)}
-                          </span>
-                          <span className="text-xs font-medium text-slate-400">ton</span>
-                        </div>
-                        <div className="flex h-7 items-end gap-1" aria-hidden="true">
-                          <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-[#121212]' : 'bg-[#204473]'}`} style={{ height: '90%' }} />
-                          <span className={`w-1.5 rounded-full ${isEditorial ? 'bg-zinc-500' : 'bg-[#25A6D9]'}`} style={{ height: `${Math.max(25, Math.min(operationalSnapshots.lini1.pct, 100))}%` }} />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-3.5 w-full space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-400">Keluar: {formatTonRounded(operationalSnapshots.lini1.exp)} t</span>
-                        <span className="font-bold tabular-nums text-[#204473]">
-                          {operationalSnapshots.lini1.prod > 0 ? formatPercent(operationalSnapshots.lini1.pct) : '—'}
-                        </span>
-                      </div>
-                      <div className={`h-1.5 w-full overflow-hidden rounded-full ${isEditorial ? 'bg-black/10' : 'bg-slate-100'}`}>
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${isEditorial ? 'bg-[#121212]' : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'}`}
-                          style={{ width: `${Math.min(Math.max(operationalSnapshots.lini1.pct, 0), 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  </button>
-                )}
-
-                {/* 4. Snapshot Harga Global */}
-                <button
-                  type="button"
-                  onClick={() => setActivePage('Harga Global')}
-                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${
-                    isEditorial
+                    onClick={() => setActivePage('Harga Global')}
+                    className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
                       ? 'appbisa-tonal-3 border-black/[0.08] bg-[#dcdcd7]'
                       : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
-                  }`}
-                >
-                  <div className="relative z-10 w-full">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
-                        Harga Global
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
-                        {operationalSnapshots.harga.totalMarkets} Pasar <ArrowRight size={12} />
-                      </span>
-                    </div>
-                    <div className="mt-3 flex items-end justify-between gap-2">
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
-                          ${formatTonRounded(operationalSnapshots.harga.avg)}
+                      }`}
+                  >
+                    <div className="relative z-10 w-full">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-xs font-bold ${isEditorial ? 'text-[#121212]' : 'text-[#204473]'}`}>
+                          Harga Global
                         </span>
-                        <span className="text-xs font-medium text-slate-400">/ ton</span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 transition group-hover:text-[#204473]">
+                          {operationalSnapshots.harga.totalMarkets} Pasar <ArrowRight size={12} />
+                        </span>
                       </div>
-                      <svg width="46" height="22" viewBox="0 0 46 22" className="shrink-0 overflow-visible" aria-hidden="true">
-                        <path d="M2,16 L12,11 L22,14 L33,6 L44,8" fill="none" stroke={isEditorial ? '#121212' : colorMode === 'dark' ? '#F2CE16' : '#204473'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                        <circle cx="44" cy="8" r="2.5" fill={isEditorial ? '#121212' : colorMode === 'dark' ? '#F2CE16' : '#25A6D9'} />
-                      </svg>
-                    </div>
-                  </div>
-
-                  <div className={`mt-3 w-full space-y-1 border-t pt-2 ${isEditorial ? 'border-black/10' : 'border-slate-100'}`}>
-                    {operationalSnapshots.harga.markets.length > 0 ? (
-                      operationalSnapshots.harga.markets.map((m) => (
-                        <div key={m.name} className="flex items-center justify-between text-[11px]">
-                          <span className="truncate text-slate-500">{m.name}</span>
-                          <span className="font-bold tabular-nums text-slate-700">${formatTonRounded(m.avg)}</span>
+                      <div className="mt-3 flex items-end justify-between gap-2">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="font-['Plus_Jakarta_Sans'] text-xl font-extrabold tabular-nums text-slate-900">
+                            ${formatTonRounded(operationalSnapshots.harga.avg)}
+                          </span>
+                          <span className="text-xs font-medium text-slate-400">/ ton</span>
                         </div>
-                      ))
-                    ) : (
-                      <div className="text-[11px] text-slate-400">Belum ada data pasar</div>
-                    )}
-                  </div>
-                </button>
-              </div>
+                        <svg width="46" height="22" viewBox="0 0 46 22" className="shrink-0 overflow-visible" aria-hidden="true">
+                          <path d="M2,16 L12,11 L22,14 L33,6 L44,8" fill="none" stroke={isEditorial ? '#121212' : colorMode === 'dark' ? '#F2CE16' : '#204473'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                          <circle cx="44" cy="8" r="2.5" fill={isEditorial ? '#121212' : colorMode === 'dark' ? '#F2CE16' : '#25A6D9'} />
+                        </svg>
+                      </div>
+                    </div>
+
+                    <div className={`mt-3 w-full space-y-1 border-t pt-2 ${isEditorial ? 'border-black/10' : 'border-slate-100'}`}>
+                      {operationalSnapshots.harga.markets.length > 0 ? (
+                        operationalSnapshots.harga.markets.map((m) => (
+                          <div key={m.name} className="flex items-center justify-between text-[11px]">
+                            <span className="truncate text-slate-500">{m.name}</span>
+                            <span className="font-bold tabular-nums text-slate-700">${formatTonRounded(m.avg)}</span>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="text-[11px] text-slate-400">Belum ada data pasar</div>
+                      )}
+                    </div>
+                  </button>
+                </div>
 
               </div>
             </>
@@ -3623,6 +3539,19 @@ function App() {
           ) : activePage === 'Manajemen Data' ? (
             <ManajemenData
               onRegionTransitionsUpdated={loadDashboardData}
+              initialData={{
+                sectors: sectorData,
+                products: productData,
+                productSectors: productSectorData,
+                regions: regionData,
+                sales: salesData,
+                stock: stockData,
+                korporasi: korporasiData,
+                distribusi: distribusiData,
+                lini1: lini1Data,
+                hargaGlobal: hargaGlobalData,
+                regionTransitions,
+              }}
               allowedTabs={
                 user.username?.toLowerCase() === 'admin' || user.is_super_admin === true
                   ? ALL_DATA_TABS
@@ -3659,9 +3588,8 @@ function App() {
                       ref={(el) => { settingsTabBtnRefs.current[id] = el }}
                       type="button"
                       onClick={() => setSettingsTab(id)}
-                      className={`relative z-10 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors duration-200 ${
-                        settingsTab === id ? 'text-white' : 'text-slate-600 hover:text-slate-900'
-                      }`}
+                      className={`relative z-10 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors duration-200 ${settingsTab === id ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                        }`}
                     >
                       {label}
                     </button>
@@ -3670,177 +3598,172 @@ function App() {
               )}
 
               {(settingsTab === 'TEMA' || !(user.username?.toLowerCase() === 'admin' || user.is_super_admin === true)) && (
-              <section className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6">
-                <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-base font-bold text-slate-900">Tampilan & Tema Grafik</h2>
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                        Tersimpan otomatis
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500">Sesuaikan gaya visual dashboard, grafik, serta mode terang atau gelap</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setChartTheme('kapsul')
-                      setColorMode('light')
-                      setChartAnimation(true)
-                    }}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 active:scale-[0.99] sm:w-auto"
-                  >
-                    <RotateCcw size={13} />
-                    Kembalikan ke Default
-                  </button>
-                </div>
-
-                <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
-                  <div className="space-y-5 lg:col-span-7">
+                <section className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6">
+                  <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
                     <div>
-                      <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Mode Tampilan</div>
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setColorMode('light')}
-                          className={`flex items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition sm:px-4 ${
-                            colorMode === 'light'
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-base font-bold text-slate-900">Tampilan & Tema Grafik</h2>
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          Tersimpan otomatis
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500">Sesuaikan gaya visual dashboard, grafik, serta mode terang atau gelap</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChartTheme('kapsul')
+                        setColorMode('light')
+                        setChartAnimation(true)
+                      }}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 active:scale-[0.99] sm:w-auto"
+                    >
+                      <RotateCcw size={13} />
+                      Kembalikan ke Default
+                    </button>
+                  </div>
+
+                  <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
+                    <div className="space-y-5 lg:col-span-7">
+                      <div>
+                        <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Mode Tampilan</div>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setColorMode('light')}
+                            className={`flex items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition sm:px-4 ${colorMode === 'light'
                               ? 'border-[#204473] bg-[#204473]/8 text-[#204473] shadow-xs'
                               : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2 text-xs font-bold sm:text-sm">
-                            <Sun size={16} className="shrink-0" />
-                            <span>Terang</span>
-                          </span>
-                          {colorMode === 'light' && <Check size={15} className="shrink-0" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setColorMode('dark')}
-                          className={`flex items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition sm:px-4 ${
-                            colorMode === 'dark'
+                              }`}
+                          >
+                            <span className="flex items-center gap-2 text-xs font-bold sm:text-sm">
+                              <Sun size={16} className="shrink-0" />
+                              <span>Terang</span>
+                            </span>
+                            {colorMode === 'light' && <Check size={15} className="shrink-0" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setColorMode('dark')}
+                            className={`flex items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition sm:px-4 ${colorMode === 'dark'
                               ? 'border-[#25A6D9] bg-[#25A6D9]/20 text-[#38bdf8] shadow-xs'
                               : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2 text-xs font-bold sm:text-sm">
-                            <Moon size={16} className="shrink-0" />
-                            <span>Mode Gelap</span>
-                          </span>
-                          {colorMode === 'dark' && <Check size={15} className="shrink-0" />}
-                        </button>
+                              }`}
+                          >
+                            <span className="flex items-center gap-2 text-xs font-bold sm:text-sm">
+                              <Moon size={16} className="shrink-0" />
+                              <span>Mode Gelap</span>
+                            </span>
+                            {colorMode === 'dark' && <Check size={15} className="shrink-0" />}
+                          </button>
+                        </div>
                       </div>
-                    </div>
 
-                    <div>
-                      <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Gaya Grafik & Tema</div>
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        {(
-                          [
-                            { id: 'kapsul', title: 'Kapsul Track (Default)', desc: 'Batang pil modern dengan latar biru-kuning' },
-                            { id: 'klasik', title: 'Editorial Monokrom', desc: 'Nuansa monokrom Corbel: hero gelap & batang arsir' },
-                            { id: 'dot-matrix', title: 'Dot Matrix', desc: 'Tumpukan titik modern & bersih' },
-                            { id: 'minimalis', title: 'Area Minimalis', desc: 'Kurva halus dengan titik puncak' },
-                          ] as const
-                        ).map((t) => {
-                          const active = chartTheme === t.id
-                          return (
-                            <button
-                              key={t.id}
-                              type="button"
-                              onClick={() => setChartTheme(t.id)}
-                              className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition ${
-                                active
+                      <div>
+                        <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Gaya Grafik & Tema</div>
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          {(
+                            [
+                              { id: 'kapsul', title: 'Kapsul Track (Default)', desc: 'Batang pil modern dengan latar biru-kuning' },
+                              { id: 'klasik', title: 'Editorial Monokrom', desc: 'Nuansa monokrom Corbel: hero gelap & batang arsir' },
+                              { id: 'dot-matrix', title: 'Dot Matrix', desc: 'Tumpukan titik modern & bersih' },
+                              { id: 'minimalis', title: 'Area Minimalis', desc: 'Kurva halus dengan titik puncak' },
+                            ] as const
+                          ).map((t) => {
+                            const active = chartTheme === t.id
+                            return (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => setChartTheme(t.id)}
+                                className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition ${active
                                   ? 'border-[#25A6D9] bg-[#25A6D9]/10 shadow-xs'
                                   : 'border-slate-200 hover:bg-slate-50'
-                              }`}
-                            >
-                              <div
-                                className={`flex h-10 w-11 shrink-0 items-end justify-center rounded-xl border p-1.5 ${
-                                  t.id === 'klasik'
+                                  }`}
+                              >
+                                <div
+                                  className={`flex h-10 w-11 shrink-0 items-end justify-center rounded-xl border p-1.5 ${t.id === 'klasik'
                                     ? 'border-neutral-300 bg-neutral-900'
                                     : colorMode === 'dark'
                                       ? 'border-slate-700 bg-slate-800/80'
                                       : 'border-slate-200/80 bg-slate-50'
-                                }`}
-                                aria-hidden="true"
-                              >
-                                {t.id === 'kapsul' && (
-                                  <svg viewBox="0 0 36 24" className="h-full w-full">
-                                    <rect x="2" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
-                                    <rect x="2" y="10" width="6" height="12" rx="3" fill="#204473" />
-                                    <rect x="11" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
-                                    <rect x="11" y="6" width="6" height="16" rx="3" fill="#25A6D9" />
-                                    <rect x="20" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
-                                    <rect x="20" y="12" width="6" height="10" rx="3" fill="#697174" />
-                                    <rect x="29" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
-                                    <rect x="29" y="4" width="6" height="18" rx="3" fill="#F2CE16" />
-                                  </svg>
-                                )}
-                                {t.id === 'klasik' && (
-                                  <svg viewBox="0 0 36 24" className="h-full w-full">
-                                    <rect x="2" y="11" width="6" height="11" rx="1.5" fill="#737373" />
-                                    <rect x="11" y="7" width="6" height="15" rx="1.5" fill="#a3a3a3" />
-                                    <rect x="20" y="13" width="6" height="9" rx="1.5" fill="#737373" />
-                                    <rect x="29" y="3" width="6" height="19" rx="1.5" fill="#ffffff" />
-                                  </svg>
-                                )}
-                                {t.id === 'dot-matrix' && (
-                                  <svg viewBox="0 0 36 24" className="h-full w-full">
-                                    {[5, 14, 23, 32].map((cx, colIdx) =>
-                                      [19, 14, 9, 4].map((cy, rowIdx) => {
-                                        const filled = (colIdx === 0 && rowIdx < 2) || (colIdx === 1 && rowIdx < 3) || (colIdx === 2 && rowIdx < 2) || colIdx === 3
-                                        return (
-                                          <circle
-                                            key={`${colIdx}-${rowIdx}`}
-                                            cx={cx}
-                                            cy={cy}
-                                            r="2.1"
-                                            fill={filled ? (colIdx === 3 ? '#25A6D9' : '#697174') : '#94a3b8'}
-                                            opacity={filled ? 1 : 0.3}
-                                          />
-                                        )
-                                      }),
-                                    )}
-                                  </svg>
-                                )}
-                                {t.id === 'minimalis' && (
-                                  <svg viewBox="0 0 36 24" className="h-full w-full" fill="none">
-                                    <path d="M2 18 C8 16, 12 9, 18 11 C24 13, 28 5, 34 6 L34 22 L2 22 Z" fill="#25A6D9" opacity="0.22" />
-                                    <path d="M2 18 C8 16, 12 9, 18 11 C24 13, 28 5, 34 6" stroke="#25A6D9" strokeWidth="2.2" strokeLinecap="round" />
-                                    <circle cx="34" cy="6" r="2.5" fill="#204473" stroke="#ffffff" strokeWidth="1" />
-                                  </svg>
-                                )}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="truncate text-xs font-bold text-slate-900">{t.title}</span>
-                                  {active && (
-                                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#25A6D9] text-white">
-                                      <Check size={10} />
-                                    </span>
+                                    }`}
+                                  aria-hidden="true"
+                                >
+                                  {t.id === 'kapsul' && (
+                                    <svg viewBox="0 0 36 24" className="h-full w-full">
+                                      <rect x="2" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
+                                      <rect x="2" y="10" width="6" height="12" rx="3" fill="#204473" />
+                                      <rect x="11" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
+                                      <rect x="11" y="6" width="6" height="16" rx="3" fill="#25A6D9" />
+                                      <rect x="20" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
+                                      <rect x="20" y="12" width="6" height="10" rx="3" fill="#697174" />
+                                      <rect x="29" y="2" width="6" height="20" rx="3" fill="#cbd5e1" opacity="0.45" />
+                                      <rect x="29" y="4" width="6" height="18" rx="3" fill="#F2CE16" />
+                                    </svg>
+                                  )}
+                                  {t.id === 'klasik' && (
+                                    <svg viewBox="0 0 36 24" className="h-full w-full">
+                                      <rect x="2" y="11" width="6" height="11" rx="1.5" fill="#737373" />
+                                      <rect x="11" y="7" width="6" height="15" rx="1.5" fill="#a3a3a3" />
+                                      <rect x="20" y="13" width="6" height="9" rx="1.5" fill="#737373" />
+                                      <rect x="29" y="3" width="6" height="19" rx="1.5" fill="#ffffff" />
+                                    </svg>
+                                  )}
+                                  {t.id === 'dot-matrix' && (
+                                    <svg viewBox="0 0 36 24" className="h-full w-full">
+                                      {[5, 14, 23, 32].map((cx, colIdx) =>
+                                        [19, 14, 9, 4].map((cy, rowIdx) => {
+                                          const filled = (colIdx === 0 && rowIdx < 2) || (colIdx === 1 && rowIdx < 3) || (colIdx === 2 && rowIdx < 2) || colIdx === 3
+                                          return (
+                                            <circle
+                                              key={`${colIdx}-${rowIdx}`}
+                                              cx={cx}
+                                              cy={cy}
+                                              r="2.1"
+                                              fill={filled ? (colIdx === 3 ? '#25A6D9' : '#697174') : '#94a3b8'}
+                                              opacity={filled ? 1 : 0.3}
+                                            />
+                                          )
+                                        }),
+                                      )}
+                                    </svg>
+                                  )}
+                                  {t.id === 'minimalis' && (
+                                    <svg viewBox="0 0 36 24" className="h-full w-full" fill="none">
+                                      <path d="M2 18 C8 16, 12 9, 18 11 C24 13, 28 5, 34 6 L34 22 L2 22 Z" fill="#25A6D9" opacity="0.22" />
+                                      <path d="M2 18 C8 16, 12 9, 18 11 C24 13, 28 5, 34 6" stroke="#25A6D9" strokeWidth="2.2" strokeLinecap="round" />
+                                      <circle cx="34" cy="6" r="2.5" fill="#204473" stroke="#ffffff" strokeWidth="1" />
+                                    </svg>
                                   )}
                                 </div>
-                                <span className="mt-0.5 block text-[11px] leading-snug text-slate-500">{t.desc}</span>
-                              </div>
-                            </button>
-                          )
-                        })}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="truncate text-xs font-bold text-slate-900">{t.title}</span>
+                                    {active && (
+                                      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#25A6D9] text-white">
+                                        <Check size={10} />
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="mt-0.5 block text-[11px] leading-snug text-slate-500">{t.desc}</span>
+                                </div>
+                              </button>
+                            )
+                          })}
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 px-4 py-3">
-                      <div>
-                        <div className="text-xs font-bold text-slate-800">Animasi Transisi Grafik</div>
-                        <div className="text-[11px] text-slate-500">Matikan jika ingin tampilan lebih instan di HP</div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setChartAnimation((v) => !v)}
-                        aria-label="Toggle animasi transisi grafik"
-                        className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-                          chartAnimation
+                      <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 px-4 py-3">
+                        <div>
+                          <div className="text-xs font-bold text-slate-800">Animasi Transisi Grafik</div>
+                          <div className="text-[11px] text-slate-500">Matikan jika ingin tampilan lebih instan di HP</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setChartAnimation((v) => !v)}
+                          aria-label="Toggle animasi transisi grafik"
+                          className={`relative h-6 w-11 shrink-0 rounded-full transition ${chartAnimation
                             ? isEditorial
                               ? colorMode === 'dark'
                                 ? 'bg-white'
@@ -3849,179 +3772,171 @@ function App() {
                             : colorMode === 'dark'
                               ? 'bg-slate-700'
                               : 'bg-slate-300'
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full shadow transition-transform ${
-                            isEditorial && colorMode === 'dark' && chartAnimation ? 'bg-[#121212]' : 'bg-white'
-                          } ${chartAnimation ? 'translate-x-5' : 'translate-x-0'}`}
-                        />
-                      </button>
+                            }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full shadow transition-transform ${isEditorial && colorMode === 'dark' && chartAnimation ? 'bg-[#121212]' : 'bg-white'
+                              } ${chartAnimation ? 'translate-x-5' : 'translate-x-0'}`}
+                          />
+                        </button>
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Mini Dashboard Preview (ikut berubah sesuai mode gelap/terang & tema) */}
-                  <div
-                    className={`rounded-2xl border p-4 transition-colors lg:col-span-5 ${
-                      colorMode === 'dark'
+                    {/* Mini Dashboard Preview (ikut berubah sesuai mode gelap/terang & tema) */}
+                    <div
+                      className={`rounded-2xl border p-4 transition-colors lg:col-span-5 ${colorMode === 'dark'
                         ? isEditorial
                           ? 'border-white/10 bg-[#141414]'
                           : 'border-slate-800 bg-slate-950'
                         : isEditorial
                           ? 'border-black/10 bg-[#f6f6f4]'
                           : 'border-slate-200 bg-gradient-to-br from-[#f8fafc] via-white to-[#fefce8]/70'
-                    }`}
-                  >
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                      <span className={`text-xs font-bold ${colorMode === 'dark' ? 'text-slate-100' : 'text-slate-800'}`}>
-                        Preview Langsung
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            colorMode === 'dark'
+                        }`}
+                    >
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <span className={`text-xs font-bold ${colorMode === 'dark' ? 'text-slate-100' : 'text-slate-800'}`}>
+                          Preview Langsung
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${colorMode === 'dark'
                               ? 'bg-white/10 text-slate-200'
                               : 'bg-slate-200/70 text-slate-700'
-                          }`}
-                        >
-                          {colorMode === 'dark' ? 'Gelap' : 'Terang'}
-                        </span>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                            isEditorial
+                              }`}
+                          >
+                            {colorMode === 'dark' ? 'Gelap' : 'Terang'}
+                          </span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${isEditorial
                               ? colorMode === 'dark'
                                 ? 'bg-white text-neutral-900'
                                 : 'bg-neutral-900 text-white'
                               : 'bg-[#25A6D9]/15 text-[#204473]'
-                          }`}
-                        >
-                          {chartTheme === 'klasik' ? 'EDITORIAL' : chartTheme.toUpperCase()}
-                        </span>
+                              }`}
+                          >
+                            {chartTheme === 'klasik' ? 'EDITORIAL' : chartTheme.toUpperCase()}
+                          </span>
+                        </div>
                       </div>
-                    </div>
 
-                    {/* 2 Mini KPI Preview Cards */}
-                    <div className="mb-3 grid grid-cols-2 gap-2">
-                      <div
-                        className={`rounded-xl border p-2.5 ${
-                          isEditorial
+                      {/* 2 Mini KPI Preview Cards */}
+                      <div className="mb-3 grid grid-cols-2 gap-2">
+                        <div
+                          className={`rounded-xl border p-2.5 ${isEditorial
                             ? 'border-neutral-800 bg-[#181818] text-white'
                             : colorMode === 'dark'
                               ? 'border-slate-800 bg-slate-900 text-slate-100'
                               : 'border-slate-200/80 bg-white text-slate-900 shadow-xs'
-                        }`}
-                      >
-                        <div className={`text-[10px] font-semibold ${isEditorial || colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                          Realisasi
+                            }`}
+                        >
+                          <div className={`text-[10px] font-semibold ${isEditorial || colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                            Realisasi
+                          </div>
+                          <div className="mt-0.5 flex items-baseline justify-between gap-1">
+                            <span className="text-sm font-extrabold tabular-nums">142,8 rb</span>
+                            <span className={`text-[10px] font-bold ${isEditorial ? 'text-neutral-300' : 'text-[#25A6D9]'}`}>
+                              +12,4%
+                            </span>
+                          </div>
                         </div>
-                        <div className="mt-0.5 flex items-baseline justify-between gap-1">
-                          <span className="text-sm font-extrabold tabular-nums">142,8 rb</span>
-                          <span className={`text-[10px] font-bold ${isEditorial ? 'text-neutral-300' : 'text-[#25A6D9]'}`}>
-                            +12,4%
-                          </span>
-                        </div>
-                      </div>
-                      <div
-                        className={`rounded-xl border p-2.5 ${
-                          colorMode === 'dark'
+                        <div
+                          className={`rounded-xl border p-2.5 ${colorMode === 'dark'
                             ? isEditorial
                               ? 'border-white/10 bg-[#1f1f1f] text-white'
                               : 'border-slate-800 bg-slate-900 text-slate-100'
                             : 'border-slate-200/80 bg-white text-slate-900 shadow-xs'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between text-[10px] font-semibold">
-                          <span className={colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}>Capaian</span>
-                          <span className={colorMode === 'dark' ? 'text-slate-200' : 'text-slate-700'}>94,2%</span>
-                        </div>
-                        <div className={`mt-2 h-1.5 w-full overflow-hidden rounded-full ${colorMode === 'dark' ? 'bg-white/10' : 'bg-slate-100'}`}>
-                          <div
-                            className={`h-full rounded-full ${
-                              isEditorial
+                            }`}
+                        >
+                          <div className="flex items-center justify-between text-[10px] font-semibold">
+                            <span className={colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}>Capaian</span>
+                            <span className={colorMode === 'dark' ? 'text-slate-200' : 'text-slate-700'}>94,2%</span>
+                          </div>
+                          <div className={`mt-2 h-1.5 w-full overflow-hidden rounded-full ${colorMode === 'dark' ? 'bg-white/10' : 'bg-slate-100'}`}>
+                            <div
+                              className={`h-full rounded-full ${isEditorial
                                 ? colorMode === 'dark'
                                   ? 'bg-white'
                                   : 'bg-neutral-900'
                                 : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'
-                            }`}
-                            style={{ width: '94%' }}
-                          />
+                                }`}
+                              style={{ width: '94%' }}
+                            />
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    {/* Mini Chart Container */}
-                    <div
-                      className={`rounded-xl border p-2.5 ${
-                        colorMode === 'dark'
+                      {/* Mini Chart Container */}
+                      <div
+                        className={`rounded-xl border p-2.5 ${colorMode === 'dark'
                           ? isEditorial
                             ? 'border-white/10 bg-[#1a1a1a]'
                             : 'border-slate-800 bg-slate-900/90'
                           : 'border-slate-200/80 bg-white'
-                      }`}
-                    >
-                      <div className="mb-1 flex items-center justify-between px-1 text-[10px]">
-                        <span className={`font-semibold ${colorMode === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>
-                          Tren 6 Bulan
-                        </span>
-                        <div className="flex items-center gap-2.5">
-                          <span className={`inline-flex items-center gap-1 ${colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${isEditorial ? (colorMode === 'dark' ? 'bg-white' : 'bg-neutral-900') : 'bg-[#697174]'}`} />
-                            Realisasi
+                          }`}
+                      >
+                        <div className="mb-1 flex items-center justify-between px-1 text-[10px]">
+                          <span className={`font-semibold ${colorMode === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}>
+                            Tren 6 Bulan
                           </span>
-                          <span className={`inline-flex items-center gap-1 ${colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                            <span className={`h-0.5 w-2.5 rounded-full ${isEditorial ? 'bg-neutral-400' : 'bg-[#25A6D9]'}`} />
-                            Alokasi
-                          </span>
+                          <div className="flex items-center gap-2.5">
+                            <span className={`inline-flex items-center gap-1 ${colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                              <span className={`h-1.5 w-1.5 rounded-full ${isEditorial ? (colorMode === 'dark' ? 'bg-white' : 'bg-neutral-900') : 'bg-[#697174]'}`} />
+                              Realisasi
+                            </span>
+                            <span className={`inline-flex items-center gap-1 ${colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
+                              <span className={`h-0.5 w-2.5 rounded-full ${isEditorial ? 'bg-neutral-400' : 'bg-[#25A6D9]'}`} />
+                              Alokasi
+                            </span>
+                          </div>
                         </div>
+                        <ReactECharts
+                          option={applyDashboardChartTheme(
+                            {
+                              tooltip: { trigger: 'axis' },
+                              grid: { left: 6, right: 6, top: 10, bottom: 20, containLabel: true },
+                              xAxis: {
+                                type: 'category',
+                                data: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun'],
+                                axisLabel: { color: '#64748b', fontSize: 10 },
+                                axisLine: { lineStyle: { color: '#e2e8f0' } },
+                              },
+                              yAxis: {
+                                type: 'value',
+                                splitNumber: 3,
+                                axisLabel: { color: '#64748b', fontSize: 10 },
+                                splitLine: { lineStyle: { color: '#f1f5f9' } },
+                              },
+                              series: [
+                                {
+                                  name: 'Realisasi',
+                                  type: 'bar',
+                                  barWidth: '48%',
+                                  data: [42, 58, 51, 74, 68, 86],
+                                  itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
+                                },
+                                {
+                                  name: 'Alokasi',
+                                  type: 'line',
+                                  smooth: true,
+                                  showSymbol: false,
+                                  lineStyle: { width: 2.5, color: '#25A6D9' },
+                                  itemStyle: { color: '#25A6D9' },
+                                  data: [50, 55, 60, 70, 72, 80],
+                                },
+                              ],
+                            },
+                            chartTheme,
+                            colorMode,
+                            chartAnimation,
+                          )}
+                          style={{ height: 185, width: '100%' }}
+                          notMerge
+                          lazyUpdate
+                        />
                       </div>
-                      <ReactECharts
-                        option={applyDashboardChartTheme(
-                          {
-                            tooltip: { trigger: 'axis' },
-                            grid: { left: 6, right: 6, top: 10, bottom: 20, containLabel: true },
-                            xAxis: {
-                              type: 'category',
-                              data: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun'],
-                              axisLabel: { color: '#64748b', fontSize: 10 },
-                              axisLine: { lineStyle: { color: '#e2e8f0' } },
-                            },
-                            yAxis: {
-                              type: 'value',
-                              splitNumber: 3,
-                              axisLabel: { color: '#64748b', fontSize: 10 },
-                              splitLine: { lineStyle: { color: '#f1f5f9' } },
-                            },
-                            series: [
-                              {
-                                name: 'Realisasi',
-                                type: 'bar',
-                                barWidth: '48%',
-                                data: [42, 58, 51, 74, 68, 86],
-                                itemStyle: { color: '#697174', borderRadius: [6, 6, 0, 0] },
-                              },
-                              {
-                                name: 'Alokasi',
-                                type: 'line',
-                                smooth: true,
-                                showSymbol: false,
-                                lineStyle: { width: 2.5, color: '#25A6D9' },
-                                itemStyle: { color: '#25A6D9' },
-                                data: [50, 55, 60, 70, 72, 80],
-                              },
-                            ],
-                          },
-                          chartTheme,
-                          colorMode,
-                          chartAnimation,
-                        )}
-                        style={{ height: 185, width: '100%' }}
-                        notMerge
-                        lazyUpdate
-                      />
                     </div>
                   </div>
-                </div>
-              </section>
+                </section>
               )}
 
               {(settingsTab === 'TEMA' || !(user.username?.toLowerCase() === 'admin' || user.is_super_admin === true)) &&
@@ -4040,11 +3955,10 @@ function App() {
                     <form onSubmit={(e) => void handleChangeOwnPassword(e)} className="mt-4 space-y-3.5">
                       {ownPwdMsg && (
                         <div
-                          className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
-                            ownPwdMsg.type === 'success'
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                              : 'border-rose-200 bg-rose-50 text-rose-700'
-                          }`}
+                          className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${ownPwdMsg.type === 'success'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border-rose-200 bg-rose-50 text-rose-700'
+                            }`}
                         >
                           {ownPwdMsg.type === 'success' ? <Check size={14} /> : <AlertCircle size={14} />}
                           <span>{ownPwdMsg.text}</span>
@@ -4161,9 +4075,8 @@ function App() {
                         setSelectedProduct(productId)
                         setProductExpanded(false)
                       }}
-                      className={`w-full rounded-xl px-3.5 py-2 text-left font-['Plus_Jakarta_Sans'] text-xs font-bold transition ${
-                        isActive ? 'bg-[#204473] text-white shadow-xs' : 'text-slate-700 hover:bg-slate-100'
-                      }`}
+                      className={`w-full rounded-xl px-3.5 py-2 text-left font-['Plus_Jakarta_Sans'] text-xs font-bold transition ${isActive ? 'bg-[#204473] text-white shadow-xs' : 'text-slate-700 hover:bg-slate-100'
+                        }`}
                     >
                       {formatProductLabel(getText(product.NAMA_PRODUK))}
                     </button>
@@ -4181,11 +4094,10 @@ function App() {
             }))}
             activeId={activeProduct}
             onSelect={(id) => setSelectedProduct(id)}
-            containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 sm:backdrop-blur-md sm:flex ${
-              isEditorial
-                ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-lg shadow-black/10'
-                : 'border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/15'
-            }`}
+            containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 sm:backdrop-blur-md sm:flex ${isEditorial
+              ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-lg shadow-black/10'
+              : 'border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/15'
+              }`}
             indicatorClass={isEditorial ? 'bg-[#121212] shadow-sm' : 'bg-[#204473] shadow-sm'}
             activeTextClass="text-white"
             inactiveTextClass="text-slate-600 hover:text-slate-900"
@@ -4201,11 +4113,10 @@ function App() {
           onClick={() => setAiDrawerOpen(true)}
           aria-label="Tanya APP Bisa"
           title="Tanya APP Bisa"
-          className={`group fixed bottom-5 right-4 z-30 inline-flex h-[46px] w-[46px] cursor-pointer items-center justify-center gap-2 rounded-full border shadow-xl transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 sm:right-6 sm:w-auto sm:px-5 ${
-            isEditorial
-              ? 'border-[#121212] bg-[#121212] text-white shadow-black/20 hover:bg-[#27272a]'
-              : 'border-[#204473] bg-[#204473] text-white shadow-[#204473]/25 hover:bg-[#19365c]'
-          }`}
+          className={`group fixed bottom-5 right-4 z-30 inline-flex h-[46px] w-[46px] cursor-pointer items-center justify-center gap-2 rounded-full border shadow-xl transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 sm:right-6 sm:w-auto sm:px-5 ${isEditorial
+            ? 'border-[#121212] bg-[#121212] text-white shadow-black/20 hover:bg-[#27272a]'
+            : 'border-[#204473] bg-[#204473] text-white shadow-[#204473]/25 hover:bg-[#19365c]'
+            }`}
         >
           <GeminiStarIcon size={15} className="shrink-0" />
           <span className="hidden font-['Plus_Jakarta_Sans'] text-[13px] font-bold leading-none sm:inline">Tanya</span>
@@ -4225,17 +4136,16 @@ function App() {
               style={
                 aiDrawerDragY !== 0
                   ? {
-                      transform: `translateY(${aiDrawerDragY > 0 ? aiDrawerDragY : 0}px)`,
-                      height:
-                        aiDrawerDragY < 0 && !aiDrawerExpanded
-                          ? `min(100dvh, calc(82dvh + ${Math.abs(aiDrawerDragY)}px))`
-                          : undefined,
-                    }
+                    transform: `translateY(${aiDrawerDragY > 0 ? aiDrawerDragY : 0}px)`,
+                    height:
+                      aiDrawerDragY < 0 && !aiDrawerExpanded
+                        ? `min(100dvh, calc(82dvh + ${Math.abs(aiDrawerDragY)}px))`
+                        : undefined,
+                  }
                   : undefined
               }
-              className={`appbisa-modal appbisa-chat-drawer flex w-full flex-col overflow-hidden border border-slate-200/90 bg-white shadow-xl shadow-slate-900/15 sm:h-[calc(100dvh-2rem)] sm:rounded-3xl ${
-                aiDrawerDragging ? 'transition-none' : 'transition-all duration-200'
-              } ${aiDrawerExpanded ? 'h-[100dvh] rounded-none sm:max-w-[760px]' : 'h-[82dvh] rounded-t-3xl sm:max-w-[400px]'}`}
+              className={`appbisa-modal appbisa-chat-drawer flex w-full flex-col overflow-hidden border border-slate-200/90 bg-white shadow-xl shadow-slate-900/15 sm:h-[calc(100dvh-2rem)] sm:rounded-3xl ${aiDrawerDragging ? 'transition-none' : 'transition-all duration-200'
+                } ${aiDrawerExpanded ? 'h-[100dvh] rounded-none sm:max-w-[760px]' : 'h-[82dvh] rounded-t-3xl sm:max-w-[400px]'}`}
             >
               <div
                 onTouchStart={(e) => {
@@ -4324,350 +4234,347 @@ function App() {
               </div>
 
               <div className="appbisa-chat-body relative flex min-h-0 flex-1 flex-col bg-gradient-to-b from-white via-slate-50/40 to-slate-50/80">
-              <div
-                ref={aiDrawerScrollRef}
-                onScroll={(e) => {
-                  const el = e.currentTarget
-                  setAiDrawerShowScrollDown(el.scrollHeight - el.scrollTop - el.clientHeight > 72)
-                }}
-                className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 pt-4 pb-20 sm:px-5 sm:pt-5 sm:pb-24"
-              >
-                {aiDrawerMessages.length === 0 ? (
-                  <div className="flex min-h-full flex-col justify-end pb-1 pt-8">
-                    <div className="px-0.5">
-                      <h3 className="font-['Plus_Jakarta_Sans'] text-[22px] font-bold leading-snug tracking-tight text-slate-800 sm:text-2xl">
-                        Mau cek data apa hari ini?
-                      </h3>
-                      <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-                        Tanya realisasi, stok, distribusi, atau saran strategi wilayah.
-                      </p>
-                    </div>
-                    <div className="mt-5 flex flex-wrap gap-2">
-                      {getQuickPromptsForPage(activePage).map((prompt) => (
-                        <button
-                          key={prompt}
-                          type="button"
-                          data-prompt={prompt}
-                          onClick={handleAskDrawerPrompt}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/85 px-3.5 py-2 text-left text-xs font-medium text-[#204473] shadow-2xs transition hover:border-[#25A6D9]/60 hover:bg-[#25A6D9]/8 active:scale-[0.98]"
-                        >
-                          <span className="leading-snug">{prompt}</span>
-                          <span className="shrink-0 text-[#25A6D9]">→</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : (() => {
-                  const lastUserIdx = aiDrawerMessages.reduce((acc, m, idx) => (m.role === 'user' ? idx : acc), -1)
-                  const renderDrawerMsg = (msg: LocalAiMessage, msgIdx: number) =>
-                    msg.role === 'user' ? (
-                      <div key={msg.id} data-ai-latest-user={msgIdx === lastUserIdx ? 'true' : undefined} className="flex justify-end">
-                        <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#204473] px-3.5 py-2 text-xs font-medium text-white shadow-xs">
-                          {msg.text}
-                        </div>
+                <div
+                  ref={aiDrawerScrollRef}
+                  onScroll={(e) => {
+                    const el = e.currentTarget
+                    setAiDrawerShowScrollDown(el.scrollHeight - el.scrollTop - el.clientHeight > 72)
+                  }}
+                  className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 pt-4 pb-20 sm:px-5 sm:pt-5 sm:pb-24"
+                >
+                  {aiDrawerMessages.length === 0 ? (
+                    <div className="flex min-h-full flex-col justify-end pb-1 pt-8">
+                      <div className="px-0.5">
+                        <h3 className="font-['Plus_Jakarta_Sans'] text-[22px] font-bold leading-snug tracking-tight text-slate-800 sm:text-2xl">
+                          Mau cek data apa hari ini?
+                        </h3>
+                        <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                          Tanya realisasi, stok, distribusi, atau saran strategi wilayah.
+                        </p>
                       </div>
-                    ) : (() => {
-                      const isStreamingMsg = Boolean(aiDrawerStream && aiDrawerStream.msgId === msg.id && !aiDrawerStream.done)
-                      let remWords = isStreamingMsg && aiDrawerStream ? aiDrawerStream.wordCount : Number.MAX_SAFE_INTEGER
-                      const headWords = msg.text.trim().split(/\s+/).filter(Boolean)
-                      const visibleHead = isStreamingMsg
-                        ? headWords.slice(0, Math.max(0, remWords)).join(' ')
-                        : msg.text
-                      if (isStreamingMsg) remWords = Math.max(0, remWords - headWords.length)
-                      const visibleBullets: string[] = []
-                      if (msg.reply?.bullets) {
-                        for (const b of msg.reply.bullets) {
-                          if (!isStreamingMsg) {
-                            visibleBullets.push(b)
-                            continue
+                      <div className="mt-5 flex flex-wrap gap-2">
+                        {getQuickPromptsForPage(activePage).map((prompt) => (
+                          <button
+                            key={prompt}
+                            type="button"
+                            onClick={() => handleAskDrawerAi(prompt)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/85 px-3.5 py-2 text-left text-xs font-medium text-[#204473] shadow-2xs transition hover:border-[#25A6D9]/60 hover:bg-[#25A6D9]/8 active:scale-[0.98]"
+                          >
+                            <span className="leading-snug">{prompt}</span>
+                            <span className="shrink-0 text-[#25A6D9]">→</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (() => {
+                    const lastUserIdx = aiDrawerMessages.reduce((acc, m, idx) => (m.role === 'user' ? idx : acc), -1)
+                    const renderDrawerMsg = (msg: LocalAiMessage, msgIdx: number) =>
+                      msg.role === 'user' ? (
+                        <div key={msg.id} data-ai-latest-user={msgIdx === lastUserIdx ? 'true' : undefined} className="flex justify-end">
+                          <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#204473] px-3.5 py-2 text-xs font-medium text-white shadow-xs">
+                            {msg.text}
+                          </div>
+                        </div>
+                      ) : (() => {
+                        const isStreamingMsg = Boolean(aiDrawerStream && aiDrawerStream.msgId === msg.id && !aiDrawerStream.done)
+                        let remWords = isStreamingMsg && aiDrawerStream ? aiDrawerStream.wordCount : Number.MAX_SAFE_INTEGER
+                        const headWords = msg.text.trim().split(/\s+/).filter(Boolean)
+                        const visibleHead = isStreamingMsg
+                          ? headWords.slice(0, Math.max(0, remWords)).join(' ')
+                          : msg.text
+                        if (isStreamingMsg) remWords = Math.max(0, remWords - headWords.length)
+                        const visibleBullets: string[] = []
+                        if (msg.reply?.bullets) {
+                          for (const b of msg.reply.bullets) {
+                            if (!isStreamingMsg) {
+                              visibleBullets.push(b)
+                              continue
+                            }
+                            if (remWords <= 0) break
+                            const isSub3 = b.startsWith('    - ')
+                            const isSub = !isSub3 && b.startsWith('  - ')
+                            const body = isSub3 ? b.slice(6) : isSub ? b.slice(4) : b
+                            const bWords = body.trim().split(/\s+/).filter(Boolean)
+                            let sliced = bWords.slice(0, remWords).join(' ')
+                            if ((sliced.match(/\*\*/g)?.length ?? 0) % 2 === 1) sliced += '**'
+                            const singleStars = sliced.replace(/\*\*/g, '').match(/\*/g)?.length ?? 0
+                            if (singleStars % 2 === 1) sliced += '*'
+                            if ((sliced.match(/~/g)?.length ?? 0) % 2 === 1) sliced += '~'
+                            visibleBullets.push(isSub3 ? `    - ${sliced}` : isSub ? `  - ${sliced}` : sliced)
+                            remWords = Math.max(0, remWords - bWords.length)
                           }
-                          if (remWords <= 0) break
-                          const isSub3 = b.startsWith('    - ')
-                          const isSub = !isSub3 && b.startsWith('  - ')
-                          const body = isSub3 ? b.slice(6) : isSub ? b.slice(4) : b
-                          const bWords = body.trim().split(/\s+/).filter(Boolean)
-                          let sliced = bWords.slice(0, remWords).join(' ')
-                          if ((sliced.match(/\*\*/g)?.length ?? 0) % 2 === 1) sliced += '**'
-                          const singleStars = sliced.replace(/\*\*/g, '').match(/\*/g)?.length ?? 0
-                          if (singleStars % 2 === 1) sliced += '*'
-                          if ((sliced.match(/~/g)?.length ?? 0) % 2 === 1) sliced += '~'
-                          visibleBullets.push(isSub3 ? `    - ${sliced}` : isSub ? `  - ${sliced}` : sliced)
-                          remWords = Math.max(0, remWords - bWords.length)
                         }
-                      }
-                      const showHeadCursor = isStreamingMsg && visibleBullets.length === 0
-                      const isOlderTurn = lastUserIdx > 0 && msgIdx < lastUserIdx
-                      const hasCollapsibleDetail = Boolean(
-                        !isStreamingMsg &&
+                        const showHeadCursor = isStreamingMsg && visibleBullets.length === 0
+                        const isOlderTurn = lastUserIdx > 0 && msgIdx < lastUserIdx
+                        const hasCollapsibleDetail = Boolean(
+                          !isStreamingMsg &&
                           (visibleBullets.length > 0 ||
                             (msg.reply?.metrics && msg.reply.metrics.length > 0) ||
                             (msg.reply?.productGroups && msg.reply.productGroups.length > 0) ||
                             (msg.reply?.sectorCards && msg.reply.sectorCards.length > 0) ||
                             (msg.reply?.notes && msg.reply.notes.length > 0)),
-                      )
-                      const isCollapsed = hasCollapsibleDetail
-                        ? aiCollapsedOverrides[msg.id] !== undefined
-                          ? aiCollapsedOverrides[msg.id]
-                          : isOlderTurn
-                        : false
-                      return (
-                      <div key={msg.id} data-ai-latest-bot={msgIdx === aiDrawerMessages.length - 1 ? 'true' : undefined} className="flex flex-col items-start gap-1 scroll-mt-2">
-                        <div className="w-full space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs">
-                          <div className="flex items-start justify-between gap-2">
-                            <p className={`min-w-0 flex-1 text-xs font-semibold leading-relaxed text-slate-800 ${isCollapsed ? 'line-clamp-2' : ''}`}>
-                              {visibleHead.split(/(\*\*.+?\*\*|\*[^*]+?\*|~[^~]+?~)/g).map((part, pi) =>
-                                part.startsWith('**') && part.endsWith('**') ? (
-                                  <strong key={pi} className="font-bold">{part.slice(2, -2)}</strong>
-                                ) : part.startsWith('*') && part.endsWith('*') && part.length > 2 ? (
-                                  <em key={pi} className="italic">{part.slice(1, -1)}</em>
-                                ) : part.startsWith('~') && part.endsWith('~') && part.length > 2 ? (
-                                  <span key={pi} className="font-normal opacity-75">{part.slice(1, -1)}</span>
-                                ) : (
-                                  <span key={pi}>{part}</span>
-                                ),
+                        )
+                        const isCollapsed = hasCollapsibleDetail
+                          ? aiCollapsedOverrides[msg.id] !== undefined
+                            ? aiCollapsedOverrides[msg.id]
+                            : isOlderTurn
+                          : false
+                        return (
+                          <div key={msg.id} data-ai-latest-bot={msgIdx === aiDrawerMessages.length - 1 ? 'true' : undefined} className="flex flex-col items-start gap-1 scroll-mt-2">
+                            <div className="w-full space-y-2.5 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white p-3.5 text-slate-800 shadow-xs">
+                              <div className="flex items-start justify-between gap-2">
+                                <p className={`min-w-0 flex-1 text-xs font-semibold leading-relaxed text-slate-800 ${isCollapsed ? 'line-clamp-2' : ''}`}>
+                                  {visibleHead.split(/(\*\*.+?\*\*|\*[^*]+?\*|~[^~]+?~)/g).map((part, pi) =>
+                                    part.startsWith('**') && part.endsWith('**') ? (
+                                      <strong key={pi} className="font-bold">{part.slice(2, -2)}</strong>
+                                    ) : part.startsWith('*') && part.endsWith('*') && part.length > 2 ? (
+                                      <em key={pi} className="italic">{part.slice(1, -1)}</em>
+                                    ) : part.startsWith('~') && part.endsWith('~') && part.length > 2 ? (
+                                      <span key={pi} className="font-normal opacity-75">{part.slice(1, -1)}</span>
+                                    ) : (
+                                      <span key={pi}>{part}</span>
+                                    ),
+                                  )}
+                                  {showHeadCursor && <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-[#25A6D9] align-middle" />}
+                                </p>
+                                {hasCollapsibleDetail && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setAiCollapsedOverrides((prev) => ({ ...prev, [msg.id]: !isCollapsed }))
+                                    }
+                                    title={isCollapsed ? 'Tampilkan detail jawaban' : 'Ringkas jawaban'}
+                                    aria-label={isCollapsed ? 'Tampilkan detail jawaban' : 'Ringkas jawaban'}
+                                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-[#204473] active:scale-95"
+                                  >
+                                    <ChevronDown size={14} className={`transition-transform duration-200 ${isCollapsed ? '' : 'rotate-180'}`} />
+                                  </button>
+                                )}
+                              </div>
+
+                              {!isCollapsed && (
+                                <>
+
+                                  {msg.reply?.sectorCards && msg.reply.sectorCards.length > 0 && (
+                                    <div className="space-y-2.5">
+                                      {msg.reply.sectorCards.map((sc) => (
+                                        <div key={sc.sector} className="rounded-xl border border-[#F2CE16]/55 bg-[#F2CE16]/12 p-2.5">
+                                          <div className="mb-2 flex items-center justify-between border-b border-[#F2CE16]/35 pb-1">
+                                            <span className="text-xs font-extrabold uppercase tracking-wide text-[#204473]">{sc.sector}</span>
+                                            <span className="text-[10px] font-semibold text-slate-500">{sc.products.length} produk</span>
+                                          </div>
+                                          <div className="space-y-2">
+                                            {sc.products.map((pr) => (
+                                              <div key={pr.name} className="rounded-lg bg-white/80 p-2">
+                                                <div className="mb-1 text-[11px] font-bold text-[#204473]">{pr.name}</div>
+                                                <div className="grid grid-cols-2 gap-1.5">
+                                                  {pr.metrics.map((m) => (
+                                                    <div key={m.label} className="rounded-md bg-slate-50/90 px-2 py-1">
+                                                      <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
+                                                      <div className="text-[11px] font-extrabold tabular-nums text-[#204473]">{m.value}</div>
+                                                    </div>
+                                                  ))}
+                                                </div>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {msg.reply?.productGroups && msg.reply.productGroups.length > 0 && (
+                                    <div className="space-y-2">
+                                      {msg.reply.productGroups.map((pg) => (
+                                        <div key={pg.title} className="rounded-xl border border-[#F2CE16]/50 bg-[#F2CE16]/12 p-2.5">
+                                          <div className="mb-1.5 text-[11px] font-bold text-[#204473]">{pg.title}</div>
+                                          <div className="grid grid-cols-2 gap-1.5">
+                                            {pg.metrics.map((m) => (
+                                              <div key={m.label} className="rounded-lg bg-white/75 px-2 py-1.5">
+                                                <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
+                                                <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-[#204473]">{m.value}</div>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {msg.reply?.metrics && msg.reply.metrics.length > 0 && (
+                                    <div className="grid grid-cols-2 gap-1.5">
+                                      {msg.reply.metrics.map((m) => (
+                                        <div key={m.label} className="rounded-xl border border-[#F2CE16]/45 bg-[#F2CE16]/12 p-2">
+                                          <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
+                                          <div className="mt-0.5 text-xs font-extrabold tabular-nums text-[#204473]">{m.value}</div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {visibleBullets.length > 0 && (
+                                    <ul className="space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
+                                      {visibleBullets.map((b, bi) => {
+                                        const isSub3 = b.startsWith('    - ')
+                                        const isSub = !isSub3 && b.startsWith('  - ')
+                                        const rawLine = isSub3 ? b.slice(6) : isSub ? b.slice(4) : b
+                                        const parts = rawLine.split(/(\*\*.+?\*\*|\*[^*]+?\*)/g)
+                                        const rendered = parts.map((part, pi) =>
+                                          part.startsWith('**') && part.endsWith('**') ? (
+                                            <strong key={pi} className="font-semibold text-slate-800">{part.slice(2, -2)}</strong>
+                                          ) : part.startsWith('*') && part.endsWith('*') && part.length > 2 ? (
+                                            <em key={pi} className="italic">{part.slice(1, -1)}</em>
+                                          ) : (
+                                            <span key={pi}>{part}</span>
+                                          ),
+                                        )
+                                        return isSub3 ? (
+                                          <li key={bi} className="ml-8 flex items-start gap-2 leading-relaxed text-slate-500">
+                                            <span className="mt-[8px] h-1 w-2 shrink-0 rounded-full bg-slate-300" />
+                                            <span className="min-w-0 flex-1">{rendered}</span>
+                                          </li>
+                                        ) : isSub ? (
+                                          <li key={bi} className="ml-4 flex items-start gap-2 leading-relaxed text-slate-600">
+                                            <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full border border-slate-400" />
+                                            <span className="min-w-0 flex-1">{rendered}</span>
+                                          </li>
+                                        ) : (
+                                          <li key={bi} className="flex items-start gap-2 leading-relaxed">
+                                            <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#204473]/75" />
+                                            <span className="min-w-0 flex-1">{rendered}</span>
+                                          </li>
+                                        )
+                                      })}
+                                    </ul>
+                                  )}
+
+                                  {msg.reply?.notes && msg.reply.notes.length > 0 && (
+                                    <div className="space-y-1.5 border-t border-slate-100 pt-2">
+                                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#204473]">
+                                        Catatan Informasi
+                                      </div>
+                                      {msg.reply.notes.map((n, ni) => (
+                                        <div key={ni} className="rounded-xl border border-[#F2CE16]/40 bg-[#F2CE16]/10 p-2 text-[11px] text-slate-700">
+                                          <div className="mb-0.5 flex items-center justify-between gap-2 text-[10px] font-semibold text-[#204473]">
+                                            <span>{n.kategori}</span>
+                                            <span className="text-slate-400">{n.periode}</span>
+                                          </div>
+                                          <p className="leading-relaxed">{n.text}</p>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {msg.reply && !isStreamingMsg && msgIdx === aiDrawerMessages.length - 1 && msg.reply.followUps.length > 0 && (
+                                    <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                                      {msg.reply.followUps.map((fq) => (
+                                        <MarqueePromptChip key={fq} label={fq} onClick={() => handleAskDrawerAi(fq)} variant="followup" />
+                                      ))}
+                                    </div>
+                                  )}
+                                </>
                               )}
-                              {showHeadCursor && <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-[#25A6D9] align-middle" />}
-                            </p>
-                            {hasCollapsibleDetail && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setAiCollapsedOverrides((prev) => ({ ...prev, [msg.id]: !isCollapsed }))
-                                }
-                                title={isCollapsed ? 'Tampilkan detail jawaban' : 'Ringkas jawaban'}
-                                aria-label={isCollapsed ? 'Tampilkan detail jawaban' : 'Ringkas jawaban'}
-                                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-[#204473] active:scale-95"
-                              >
-                                <ChevronDown size={14} className={`transition-transform duration-200 ${isCollapsed ? '' : 'rotate-180'}`} />
-                              </button>
+                            </div>
+                            {msg.reply && !isStreamingMsg && (
+                              <div className="flex items-center gap-1 pl-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (!msg.reply) return
+                                    navigator.clipboard?.writeText(formatReplyForWhatsApp(msg.reply))
+                                    setAiDrawerCopiedId(msg.id)
+                                    setTimeout(() => setAiDrawerCopiedId((cur) => (cur === msg.id ? null : cur)), 1800)
+                                  }}
+                                  aria-label="Salin jawaban"
+                                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 active:scale-95"
+                                >
+                                  {aiDrawerCopiedId === msg.id ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                                  <span className={aiDrawerCopiedId === msg.id ? 'text-emerald-600' : ''}>
+                                    {aiDrawerCopiedId === msg.id ? 'Disalin' : 'Salin'}
+                                  </span>
+                                </button>
+                              </div>
                             )}
                           </div>
-
-                          {!isCollapsed && (
-                            <>
-
-                          {msg.reply?.sectorCards && msg.reply.sectorCards.length > 0 && (
-                            <div className="space-y-2.5">
-                              {msg.reply.sectorCards.map((sc) => (
-                                <div key={sc.sector} className="rounded-xl border border-[#F2CE16]/55 bg-[#F2CE16]/12 p-2.5">
-                                  <div className="mb-2 flex items-center justify-between border-b border-[#F2CE16]/35 pb-1">
-                                    <span className="text-xs font-extrabold uppercase tracking-wide text-[#204473]">{sc.sector}</span>
-                                    <span className="text-[10px] font-semibold text-slate-500">{sc.products.length} produk</span>
-                                  </div>
-                                  <div className="space-y-2">
-                                    {sc.products.map((pr) => (
-                                      <div key={pr.name} className="rounded-lg bg-white/80 p-2">
-                                        <div className="mb-1 text-[11px] font-bold text-[#204473]">{pr.name}</div>
-                                        <div className="grid grid-cols-2 gap-1.5">
-                                          {pr.metrics.map((m) => (
-                                            <div key={m.label} className="rounded-md bg-slate-50/90 px-2 py-1">
-                                              <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
-                                              <div className="text-[11px] font-extrabold tabular-nums text-[#204473]">{m.value}</div>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          {msg.reply?.productGroups && msg.reply.productGroups.length > 0 && (
-                            <div className="space-y-2">
-                              {msg.reply.productGroups.map((pg) => (
-                                <div key={pg.title} className="rounded-xl border border-[#F2CE16]/50 bg-[#F2CE16]/12 p-2.5">
-                                  <div className="mb-1.5 text-[11px] font-bold text-[#204473]">{pg.title}</div>
-                                  <div className="grid grid-cols-2 gap-1.5">
-                                    {pg.metrics.map((m) => (
-                                      <div key={m.label} className="rounded-lg bg-white/75 px-2 py-1.5">
-                                        <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
-                                        <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-[#204473]">{m.value}</div>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          {msg.reply?.metrics && msg.reply.metrics.length > 0 && (
-                            <div className="grid grid-cols-2 gap-1.5">
-                              {msg.reply.metrics.map((m) => (
-                                <div key={m.label} className="rounded-xl border border-[#F2CE16]/45 bg-[#F2CE16]/12 p-2">
-                                  <div className="text-[10px] font-semibold text-slate-500">{m.label}</div>
-                                  <div className="mt-0.5 text-xs font-extrabold tabular-nums text-[#204473]">{m.value}</div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          {visibleBullets.length > 0 && (
-                            <ul className="space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
-                              {visibleBullets.map((b, bi) => {
-                                const isSub3 = b.startsWith('    - ')
-                                const isSub = !isSub3 && b.startsWith('  - ')
-                                const rawLine = isSub3 ? b.slice(6) : isSub ? b.slice(4) : b
-                                const parts = rawLine.split(/(\*\*.+?\*\*|\*[^*]+?\*)/g)
-                                const rendered = parts.map((part, pi) =>
-                                  part.startsWith('**') && part.endsWith('**') ? (
-                                    <strong key={pi} className="font-semibold text-slate-800">{part.slice(2, -2)}</strong>
-                                  ) : part.startsWith('*') && part.endsWith('*') && part.length > 2 ? (
-                                    <em key={pi} className="italic">{part.slice(1, -1)}</em>
-                                  ) : (
-                                    <span key={pi}>{part}</span>
-                                  ),
-                                )
-                                return isSub3 ? (
-                                  <li key={bi} className="ml-8 flex items-start gap-2 leading-relaxed text-slate-500">
-                                    <span className="mt-[8px] h-1 w-2 shrink-0 rounded-full bg-slate-300" />
-                                    <span className="min-w-0 flex-1">{rendered}</span>
-                                  </li>
-                                ) : isSub ? (
-                                  <li key={bi} className="ml-4 flex items-start gap-2 leading-relaxed text-slate-600">
-                                    <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full border border-slate-400" />
-                                    <span className="min-w-0 flex-1">{rendered}</span>
-                                  </li>
-                                ) : (
-                                  <li key={bi} className="flex items-start gap-2 leading-relaxed">
-                                    <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#204473]/75" />
-                                    <span className="min-w-0 flex-1">{rendered}</span>
-                                  </li>
-                                )
-                              })}
-                            </ul>
-                          )}
-
-                          {msg.reply?.notes && msg.reply.notes.length > 0 && (
-                            <div className="space-y-1.5 border-t border-slate-100 pt-2">
-                              <div className="text-[10px] font-bold uppercase tracking-wider text-[#204473]">
-                                Catatan Informasi
-                              </div>
-                              {msg.reply.notes.map((n, ni) => (
-                                <div key={ni} className="rounded-xl border border-[#F2CE16]/40 bg-[#F2CE16]/10 p-2 text-[11px] text-slate-700">
-                                  <div className="mb-0.5 flex items-center justify-between gap-2 text-[10px] font-semibold text-[#204473]">
-                                    <span>{n.kategori}</span>
-                                    <span className="text-slate-400">{n.periode}</span>
-                                  </div>
-                                  <p className="leading-relaxed">{n.text}</p>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          {msg.reply && !isStreamingMsg && msgIdx === aiDrawerMessages.length - 1 && msg.reply.followUps.length > 0 && (
-                            <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-slate-100 pt-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                              {msg.reply.followUps.map((fq) => (
-                                <MarqueePromptChip key={fq} label={fq} onClick={handleAskDrawerPrompt} variant="followup" />
-                              ))}
-                            </div>
-                          )}
-                            </>
-                          )}
+                        )
+                      })()
+                    const earlierMsgs = lastUserIdx > 0 ? aiDrawerMessages.slice(0, lastUserIdx) : []
+                    const latestTurnMsgs = lastUserIdx >= 0 ? aiDrawerMessages.slice(lastUserIdx) : aiDrawerMessages
+                    const thinkingEl = aiDrawerThinking ? (
+                      <div className="flex justify-start">
+                        <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 shadow-2xs">
+                          <LoaderCircle size={13} className="animate-spin text-[#204473]" />
+                          Menganalisis data...
                         </div>
-                        {msg.reply && !isStreamingMsg && (
-                          <div className="flex items-center gap-1 pl-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!msg.reply) return
-                                navigator.clipboard?.writeText(formatReplyForWhatsApp(msg.reply))
-                                setAiDrawerCopiedId(msg.id)
-                                setTimeout(() => setAiDrawerCopiedId((cur) => (cur === msg.id ? null : cur)), 1800)
-                              }}
-                              aria-label="Salin jawaban"
-                              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 active:scale-95"
-                            >
-                              {aiDrawerCopiedId === msg.id ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
-                              <span className={aiDrawerCopiedId === msg.id ? 'text-emerald-600' : ''}>
-                                {aiDrawerCopiedId === msg.id ? 'Disalin' : 'Salin'}
-                              </span>
-                            </button>
-                          </div>
-                        )}
                       </div>
-                      )
-                    })()
-                  const earlierMsgs = lastUserIdx > 0 ? aiDrawerMessages.slice(0, lastUserIdx) : []
-                  const latestTurnMsgs = lastUserIdx >= 0 ? aiDrawerMessages.slice(lastUserIdx) : aiDrawerMessages
-                  const thinkingEl = aiDrawerThinking ? (
-                    <div className="flex justify-start">
-                      <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 shadow-2xs">
-                        <LoaderCircle size={13} className="animate-spin text-[#204473]" />
-                        Menganalisis data...
-                      </div>
-                    </div>
-                  ) : null
-                  return (
-                    <>
-                      {earlierMsgs.map((m, i) => renderDrawerMsg(m, i))}
-                      <div className="flex min-h-full flex-col gap-3.5">
-                        {latestTurnMsgs.map((m, i) => renderDrawerMsg(m, (lastUserIdx >= 0 ? lastUserIdx : 0) + i))}
-                        {thinkingEl}
-                      </div>
-                    </>
-                  )
-                })()}
-                <div />
-              </div>
-              {aiDrawerShowScrollDown && (
-                <button
-                  type="button"
-                  onClick={handleScrollToBottom}
-                  aria-label="Gulir ke bawah"
-                  className="absolute bottom-[70px] left-1/2 z-20 inline-flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-[#204473] shadow-md backdrop-blur-xs transition hover:bg-slate-50 active:scale-95"
-                >
-                  <ArrowDown size={15} />
-                </button>
-              )}
-
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-3 pb-3 pt-2">
-                {aiDrawerVoiceError && (
-                  <p className="pointer-events-auto mb-1.5 px-2 text-[11px] font-medium text-rose-600">{aiDrawerVoiceError}</p>
+                    ) : null
+                    return (
+                      <>
+                        {earlierMsgs.map((m, i) => renderDrawerMsg(m, i))}
+                        <div className="flex min-h-full flex-col gap-3.5">
+                          {latestTurnMsgs.map((m, i) => renderDrawerMsg(m, (lastUserIdx >= 0 ? lastUserIdx : 0) + i))}
+                          {thinkingEl}
+                        </div>
+                      </>
+                    )
+                  })()}
+                  <div ref={aiDrawerEndRef} />
+                </div>
+                {aiDrawerShowScrollDown && (
+                  <button
+                    type="button"
+                    onClick={() => aiDrawerScrollRef.current?.scrollTo({ top: aiDrawerScrollRef.current.scrollHeight, behavior: 'smooth' })}
+                    aria-label="Gulir ke bawah"
+                    className="absolute bottom-[70px] left-1/2 z-20 inline-flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-[#204473] shadow-md backdrop-blur-xs transition hover:bg-slate-50 active:scale-95"
+                  >
+                    <ArrowDown size={15} />
+                  </button>
                 )}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    handleAskDrawerAi(aiDrawerInput, () => aiDrawerScrollRef.current)
-                  }}
-                  className="appbisa-chat-input-pill pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 py-1.5 pl-4 pr-1.5 shadow-md backdrop-blur-md transition focus-within:border-[#25A6D9] focus-within:shadow-lg"
-                >
-                  <input
-                    value={aiDrawerInput}
-                    onChange={(e) => setAiDrawerInput(e.target.value)}
-                    placeholder={aiDrawerListening ? 'Mendengarkan...' : 'Kepoin angka & ceritanya...'}
-                    className="min-w-0 flex-1 bg-transparent text-xs outline-none sm:text-sm"
-                  />
-                  {aiDrawerInput.trim() ? (
-                    <button
-                      type="submit"
-                      disabled={aiDrawerThinking}
-                      aria-label="Kirim pertanyaan"
-                      className={`appbisa-chat-send-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-xs transition active:scale-95 disabled:opacity-50 ${
-                        isEditorial ? 'bg-[#121212] hover:bg-[#27272a]' : 'bg-[#204473] hover:bg-[#19365c]'
-                      }`}
-                    >
-                      <ArrowUp size={16} />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={toggleDrawerVoice}
-                      disabled={aiDrawerThinking}
-                      aria-label={aiDrawerListening ? 'Hentikan suara' : 'Input suara'}
-                      title={aiDrawerListening ? 'Hentikan suara' : 'Tanya pakai suara'}
-                      className={`appbisa-chat-mic-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-50 ${
-                        aiDrawerListening
+
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-3 pb-3 pt-2">
+                  {aiDrawerVoiceError && (
+                    <p className="pointer-events-auto mb-1.5 px-2 text-[11px] font-medium text-rose-600">{aiDrawerVoiceError}</p>
+                  )}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      handleAskDrawerAi(aiDrawerInput)
+                    }}
+                    className="appbisa-chat-input-pill pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 py-1.5 pl-4 pr-1.5 shadow-md backdrop-blur-md transition focus-within:border-[#25A6D9] focus-within:shadow-lg"
+                  >
+                    <input
+                      value={aiDrawerInput}
+                      onChange={(e) => setAiDrawerInput(e.target.value)}
+                      placeholder={aiDrawerListening ? 'Mendengarkan...' : 'Kepoin angka & ceritanya...'}
+                      className="min-w-0 flex-1 bg-transparent text-xs outline-none sm:text-sm"
+                    />
+                    {aiDrawerInput.trim() ? (
+                      <button
+                        type="submit"
+                        disabled={aiDrawerThinking}
+                        aria-label="Kirim pertanyaan"
+                        className={`appbisa-chat-send-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-xs transition active:scale-95 disabled:opacity-50 ${isEditorial ? 'bg-[#121212] hover:bg-[#27272a]' : 'bg-[#204473] hover:bg-[#19365c]'
+                          }`}
+                      >
+                        <ArrowUp size={16} />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={toggleDrawerVoice}
+                        disabled={aiDrawerThinking}
+                        aria-label={aiDrawerListening ? 'Hentikan suara' : 'Input suara'}
+                        title={aiDrawerListening ? 'Hentikan suara' : 'Tanya pakai suara'}
+                        className={`appbisa-chat-mic-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-50 ${aiDrawerListening
                           ? 'appbisa-mic-active animate-pulse bg-rose-600 text-white shadow-sm'
                           : 'bg-slate-200/80 text-slate-700 hover:bg-[#204473] hover:text-white'
-                      }`}
-                    >
-                      {aiDrawerListening ? <Square size={13} fill="currentColor" /> : <Mic size={16} />}
-                    </button>
-                  )}
-                </form>
-              </div>
+                          }`}
+                      >
+                        {aiDrawerListening ? <Square size={13} fill="currentColor" /> : <Mic size={16} />}
+                      </button>
+                    )}
+                  </form>
+                </div>
               </div>
             </div>
           </div>,
