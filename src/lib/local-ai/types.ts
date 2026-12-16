@@ -48,6 +48,8 @@ export interface LocalAiMessage {
   text: string
   reply?: LocalAiReply
   timestamp?: string
+  auditId?: string
+  feedback?: 'up' | 'down'
 }
 
 export interface LocalAiContext {
@@ -179,4 +181,5 @@ export interface LocalAiAuditEntry {
   activeYear?: string
   question: string
   reply: LocalAiReply
+  feedback?: 'up' | 'down'
 }

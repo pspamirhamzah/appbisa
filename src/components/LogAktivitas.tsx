@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, ChevronDown, Download, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react'
+import { AlertCircle, Download, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react'
+import FilterSelect from './FilterSelect'
 import { getAuditLogs, clearAuditLogs, getAiChatLogs, clearAiChatLogs, type AuditLogItem } from '../lib/api'
 import {
     getChatAuditLog, clearChatAuditLog, downloadChatAuditLog, deduplicateAndSortAuditLogs,
@@ -242,9 +243,8 @@ export default function LogAktivitas() {
                             ref={(el) => { tabBtnRefs.current[id] = el }}
                             type="button"
                             onClick={() => setActiveTab(id)}
-                            className={`relative z-10 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors duration-200 ${
-                                activeTab === id ? 'text-white' : 'text-slate-600 hover:text-slate-900'
-                            }`}
+                            className={`relative z-10 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors duration-200 ${activeTab === id ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                                }`}
                         >
                             {label}
                         </button>
@@ -353,213 +353,235 @@ export default function LogAktivitas() {
             ) : (
                 <>
 
-            {error && (
-                <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                    <AlertCircle size={18} className="shrink-0" />
-                    <span>{error}</span>
-                </div>
-            )}
-
-            {/* Ringkasan KPI Mini (2x2 di HP, 4 kolom di Desktop) */}
-            <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
-                <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
-                    <div className="text-[11px] font-semibold text-slate-500">Total Log</div>
-                    <div className="mt-1 text-lg font-bold tabular-nums text-slate-900 sm:text-xl">{stats.total}</div>
-                </div>
-                <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
-                    <div className="text-[11px] font-semibold text-slate-500">Hari Ini</div>
-                    <div className="mt-1 text-lg font-bold tabular-nums text-[#204473] sm:text-xl">{stats.today}</div>
-                </div>
-                <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
-                    <div className="text-[11px] font-semibold text-slate-500">Ubah Data</div>
-                    <div className="mt-1 text-lg font-bold tabular-nums text-emerald-700 sm:text-xl">{stats.mutation}</div>
-                </div>
-                <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
-                    <div className="text-[11px] font-semibold text-slate-500">Aktivitas Login</div>
-                    <div className="mt-1 text-lg font-bold tabular-nums text-[#25A6D9] sm:text-xl">{stats.login}</div>
-                </div>
-            </section>
-
-            {/* Filter & Pencarian */}
-            <section className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:p-4">
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12 sm:gap-3">
-                    <div className="relative sm:col-span-5">
-                        <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                        <input
-                            value={search}
-                            onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-                            placeholder="Cari username, modul, ID, IP..."
-                            className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-[#25A6D9] focus:ring-2 focus:ring-[#25A6D9]/15"
-                        />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2.5 sm:col-span-7 sm:flex sm:items-center sm:gap-3">
-                        <div className="relative w-full sm:flex-1">
-                            <select
-                                value={filterAction}
-                                onChange={(e) => { setFilterAction(e.target.value); setPage(1) }}
-                                className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white py-2.5 pl-3 pr-9 text-sm outline-none transition focus:border-[#25A6D9]"
-                            >
-                                <option value="">Semua Aksi</option>
-                                {actions.map((a) => <option key={a} value={a}>{a}</option>)}
-                            </select>
-                            <ChevronDown size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    {error && (
+                        <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                            <AlertCircle size={18} className="shrink-0" />
+                            <span>{error}</span>
                         </div>
-                        <div className="relative w-full sm:flex-1">
-                            <select
-                                value={filterEntity}
-                                onChange={(e) => { setFilterEntity(e.target.value); setPage(1) }}
-                                className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white py-2.5 pl-3 pr-9 text-sm outline-none transition focus:border-[#25A6D9]"
-                            >
-                                <option value="">Semua Modul</option>
-                                {entities.map((e) => <option key={e} value={e}>{e}</option>)}
-                            </select>
-                            <ChevronDown size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                        </div>
-                        {hasActiveFilter && (
-                            <button
-                                type="button"
-                                onClick={resetFilters}
-                                className="col-span-2 inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 sm:col-span-1"
-                            >
-                                <RotateCcw size={13} /> Reset
-                            </button>
-                        )}
-                    </div>
-                </div>
-            </section>
+                    )}
 
-            {/* Daftar Log (Card di HP, Tabel di Desktop) */}
-            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
-                {loading ? (
-                    <div className="space-y-3 p-4">
-                        <div className="space-y-2.5 sm:hidden">
-                            {Array.from({ length: 4 }).map((_, idx) => (
-                                <div key={idx} className="rounded-xl border border-slate-100 p-3.5">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <div className="appbisa-shimmer h-5 w-20 rounded-full" />
-                                        <div className="appbisa-shimmer h-3.5 w-28 rounded-md" />
-                                    </div>
-                                    <div className="appbisa-shimmer mt-2.5 h-4 w-44 rounded-md" />
-                                    <div className="appbisa-shimmer mt-2 h-3 w-32 rounded-md" />
+                    {/* Ringkasan KPI Mini (2x2 di HP, 4 kolom di Desktop) */}
+                    <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+                        <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
+                            <div className="text-[11px] font-semibold text-slate-500">Total Log</div>
+                            <div className="mt-1 text-lg font-bold tabular-nums text-slate-900 sm:text-xl">{stats.total}</div>
+                        </div>
+                        <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
+                            <div className="text-[11px] font-semibold text-slate-500">Hari Ini</div>
+                            <div className="mt-1 text-lg font-bold tabular-nums text-[#204473] sm:text-xl">{stats.today}</div>
+                        </div>
+                        <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
+                            <div className="text-[11px] font-semibold text-slate-500">Ubah Data</div>
+                            <div className="mt-1 text-lg font-bold tabular-nums text-emerald-700 sm:text-xl">{stats.mutation}</div>
+                        </div>
+                        <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
+                            <div className="text-[11px] font-semibold text-slate-500">Aktivitas Login</div>
+                            <div className="mt-1 text-lg font-bold tabular-nums text-[#25A6D9] sm:text-xl">{stats.login}</div>
+                        </div>
+                    </section>
+
+                    {/* Filter & Pencarian */}
+                    <section className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:p-4">
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12 sm:gap-3">
+                            <div className="relative sm:col-span-5">
+                                <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                <input
+                                    value={search}
+                                    onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+                                    placeholder="Cari username, modul, ID, IP..."
+                                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-[#25A6D9] focus:ring-2 focus:ring-[#25A6D9]/15"
+                                />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2.5 sm:col-span-7 sm:flex sm:items-center sm:gap-3">
+                                <div className="w-full sm:flex-1">
+                                    <FilterSelect
+                                        ariaLabel="Filter Aksi Log"
+                                        value={filterAction}
+                                        onChange={(val) => { setFilterAction(val); setPage(1) }}
+                                        options={[
+                                            { value: '', label: 'Semua Aksi' },
+                                            ...actions.map((a) => ({ value: a, label: a })),
+                                        ]}
+                                        buttonClassName="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 hover:border-[#25A6D9]"
+                                    />
                                 </div>
-                            ))}
+                                <div className="w-full sm:flex-1">
+                                    <FilterSelect
+                                        ariaLabel="Filter Modul Log"
+                                        value={filterEntity}
+                                        onChange={(val) => { setFilterEntity(val); setPage(1) }}
+                                        options={[
+                                            { value: '', label: 'Semua Modul' },
+                                            ...entities.map((e) => ({ value: e, label: e })),
+                                        ]}
+                                        buttonClassName="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 hover:border-[#25A6D9]"
+                                    />
+                                </div>
+                                {hasActiveFilter && (
+                                    <button
+                                        type="button"
+                                        onClick={resetFilters}
+                                        className="col-span-2 inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 sm:col-span-1"
+                                    >
+                                        <RotateCcw size={13} /> Reset
+                                    </button>
+                                )}
+                            </div>
                         </div>
-                        <div className="hidden space-y-2.5 sm:block">
-                            {Array.from({ length: 6 }).map((_, idx) => (
-                                <div key={idx} className="appbisa-shimmer h-10 w-full rounded-lg" />
-                            ))}
-                        </div>
-                    </div>
-                ) : (
-                    <>
-                        {/* Tampilan HP (< sm): Card Timeline */}
-                        <div className="divide-y divide-slate-100 sm:hidden">
-                            {visible.map((log) => (
-                                <div key={log.id} className="space-y-2 p-3.5">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <div className="flex min-w-0 items-center gap-1.5">
-                                            <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${actionBadge(log.action)}`}>
-                                                {log.action}
-                                            </span>
-                                            <span className="truncate text-xs font-semibold text-slate-700">{log.entity}</span>
-                                        </div>
-                                        <span className="shrink-0 text-[11px] text-slate-400">{formatTime(log.created_at)}</span>
-                                    </div>
+                    </section>
 
-                                    <div className="flex items-baseline justify-between gap-2">
-                                        <div className="min-w-0">
-                                            <div className="truncate text-sm font-semibold text-slate-800">
-                                                {log.display_name || log.username || '—'}
+                    {/* Daftar Log (Card di HP, Tabel di Desktop) */}
+                    <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+                        {loading ? (
+                            <div className="space-y-3 p-4">
+                                <div className="space-y-2.5 sm:hidden">
+                                    {Array.from({ length: 4 }).map((_, idx) => (
+                                        <div key={idx} className="rounded-xl border border-slate-100 p-3.5">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="appbisa-shimmer h-5 w-20 rounded-full" />
+                                                <div className="appbisa-shimmer h-3.5 w-28 rounded-md" />
                                             </div>
-                                            {log.username && (
-                                                <div className="truncate text-[11px] text-slate-400">
-                                                    @{log.username}{log.role ? ` · ${log.role}` : ''}
-                                                </div>
-                                            )}
+                                            <div className="appbisa-shimmer mt-2.5 h-4 w-44 rounded-md" />
+                                            <div className="appbisa-shimmer mt-2 h-3 w-32 rounded-md" />
                                         </div>
-                                    </div>
-
-                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-500">
-                                        <span className="truncate font-mono">ID: {log.entity_id || '—'}</span>
-                                        <span className="ml-auto shrink-0">IP: {log.ip_address || '—'}</span>
-                                    </div>
+                                    ))}
                                 </div>
-                            ))}
-                            {visible.length === 0 && (
-                                <div className="px-4 py-10 text-center text-sm text-slate-400">
-                                    {hasActiveFilter ? 'Tidak ada log yang cocok dengan filter.' : 'Belum ada log aktivitas.'}
+                                <div className="hidden space-y-2.5 sm:block">
+                                    {Array.from({ length: 6 }).map((_, idx) => (
+                                        <div key={idx} className="appbisa-shimmer h-10 w-full rounded-lg" />
+                                    ))}
                                 </div>
-                            )}
-                        </div>
-
-                        {/* Tampilan Desktop (>= sm): Tabel */}
-                        <div className="hidden overflow-x-auto sm:block">
-                            <table className="w-full min-w-[800px] text-left text-xs">
-                                <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
-                                    <tr>
-                                        <th className="px-4 py-3">Waktu</th>
-                                        <th className="px-4 py-3">Pengguna</th>
-                                        <th className="px-4 py-3">Aksi</th>
-                                        <th className="px-4 py-3">Modul</th>
-                                        <th className="px-4 py-3">ID Target</th>
-                                        <th className="px-4 py-3">IP Address</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
+                            </div>
+                        ) : (
+                            <>
+                                {/* Tampilan HP (< sm): Card Timeline */}
+                                <div className="divide-y divide-slate-100 sm:hidden">
                                     {visible.map((log) => (
-                                        <tr key={log.id} className="border-t border-slate-100 hover:bg-slate-50/70">
-                                            <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatTime(log.created_at)}</td>
-                                            <td className="px-4 py-3">
-                                                <div className="font-semibold text-slate-800">{log.display_name || log.username || '—'}</div>
-                                                <div className="text-[11px] text-slate-400">
-                                                    {log.username ? `@${log.username}${log.role ? ` · ${log.role}` : ''}` : ''}
+                                        <div key={log.id} className="space-y-2 p-3.5">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex min-w-0 items-center gap-1.5">
+                                                    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${actionBadge(log.action)}`}>
+                                                        {log.action}
+                                                    </span>
+                                                    <span className="truncate text-xs font-semibold text-slate-700">{log.entity}</span>
                                                 </div>
-                                            </td>
-                                            <td className="px-4 py-3">
-                                                <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${actionBadge(log.action)}`}>
-                                                    {log.action}
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-3 font-medium text-slate-700">{log.entity}</td>
-                                            <td className="px-4 py-3 font-mono text-[11px] text-slate-500">{log.entity_id || '—'}</td>
-                                            <td className="px-4 py-3 text-slate-500">{log.ip_address || '—'}</td>
-                                        </tr>
+                                                <span className="shrink-0 text-[11px] text-slate-400">{formatTime(log.created_at)}</span>
+                                            </div>
+
+                                            <div className="flex items-baseline justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="truncate text-sm font-semibold text-slate-800">
+                                                        {log.display_name || log.username || '—'}
+                                                    </div>
+                                                    {log.username && (
+                                                        <div className="truncate text-[11px] text-slate-400">
+                                                            @{log.username}{log.role ? ` · ${log.role}` : ''}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-500">
+                                                <span className="truncate font-mono">ID: {log.entity_id || '—'}</span>
+                                                <span className="ml-auto shrink-0">IP: {log.ip_address || '—'}</span>
+                                            </div>
+                                        </div>
                                     ))}
                                     {visible.length === 0 && (
-                                        <tr>
-                                            <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">
-                                                {hasActiveFilter ? 'Tidak ada log yang cocok dengan filter.' : 'Belum ada log aktivitas.'}
-                                            </td>
-                                        </tr>
+                                        <div className="flex flex-col items-center justify-center gap-2.5 px-4 py-10 text-center text-sm text-slate-400">
+                                            <span>{hasActiveFilter ? 'Tidak ada log yang cocok dengan filter.' : 'Belum ada log aktivitas.'}</span>
+                                            {hasActiveFilter && (
+                                                <button
+                                                    type="button"
+                                                    onClick={resetFilters}
+                                                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                                                >
+                                                    <RotateCcw size={12} /> Reset Filter
+                                                </button>
+                                            )}
+                                        </div>
                                     )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </>
-                )}
+                                </div>
 
-                <div className="flex flex-col items-center justify-between gap-2.5 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 sm:flex-row">
-                    <span>Halaman {safePage} dari {totalPages} ({filtered.length} entri)</span>
-                    <div className="flex w-full gap-2 sm:w-auto">
-                        <button
-                            type="button"
-                            disabled={safePage <= 1}
-                            onClick={() => setPage((p) => Math.max(1, p - 1))}
-                            className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 font-semibold transition hover:bg-slate-50 disabled:opacity-40 sm:flex-none"
-                        >
-                            Sebelumnya
-                        </button>
-                        <button
-                            type="button"
-                            disabled={safePage >= totalPages}
-                            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                            className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 font-semibold transition hover:bg-slate-50 disabled:opacity-40 sm:flex-none"
-                        >
-                            Berikutnya
-                        </button>
-                    </div>
-                </div>
-            </section>
+                                {/* Tampilan Desktop (>= sm): Tabel */}
+                                <div className="hidden overflow-x-auto sm:block">
+                                    <table className="w-full min-w-[800px] text-left text-xs">
+                                        <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                                            <tr>
+                                                <th className="px-4 py-3">Waktu</th>
+                                                <th className="px-4 py-3">Pengguna</th>
+                                                <th className="px-4 py-3">Aksi</th>
+                                                <th className="px-4 py-3">Modul</th>
+                                                <th className="px-4 py-3">ID Target</th>
+                                                <th className="px-4 py-3">IP Address</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {visible.map((log) => (
+                                                <tr key={log.id} className="border-t border-slate-100 hover:bg-slate-50/70">
+                                                    <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatTime(log.created_at)}</td>
+                                                    <td className="px-4 py-3">
+                                                        <div className="font-semibold text-slate-800">{log.display_name || log.username || '—'}</div>
+                                                        <div className="text-[11px] text-slate-400">
+                                                            {log.username ? `@${log.username}${log.role ? ` · ${log.role}` : ''}` : ''}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-4 py-3">
+                                                        <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${actionBadge(log.action)}`}>
+                                                            {log.action}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3 font-medium text-slate-700">{log.entity}</td>
+                                                    <td className="px-4 py-3 font-mono text-[11px] text-slate-500">{log.entity_id || '—'}</td>
+                                                    <td className="px-4 py-3 text-slate-500">{log.ip_address || '—'}</td>
+                                                </tr>
+                                            ))}
+                                            {visible.length === 0 && (
+                                                <tr>
+                                                    <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">
+                                                        <div className="flex flex-col items-center justify-center gap-2.5">
+                                                            <span>{hasActiveFilter ? 'Tidak ada log yang cocok dengan filter.' : 'Belum ada log aktivitas.'}</span>
+                                                            {hasActiveFilter && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={resetFilters}
+                                                                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                                                                >
+                                                                    <RotateCcw size={12} /> Reset Filter
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </>
+                        )}
+
+                        <div className="flex flex-col items-center justify-between gap-2.5 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 sm:flex-row">
+                            <span>Halaman {safePage} dari {totalPages} ({filtered.length} entri)</span>
+                            <div className="flex w-full gap-2 sm:w-auto">
+                                <button
+                                    type="button"
+                                    disabled={safePage <= 1}
+                                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                                    className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 font-semibold transition hover:bg-slate-50 disabled:opacity-40 sm:flex-none"
+                                >
+                                    Sebelumnya
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={safePage >= totalPages}
+                                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                                    className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 font-semibold transition hover:bg-slate-50 disabled:opacity-40 sm:flex-none"
+                                >
+                                    Berikutnya
+                                </button>
+                            </div>
+                        </div>
+                    </section>
                 </>
             )}
         </div>

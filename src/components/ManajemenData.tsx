@@ -6,7 +6,6 @@ import {
   AlertCircle,
   Calendar,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -23,6 +22,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
+import FilterSelect, { MonthSelect } from './FilterSelect'
 import {
   getMasters,
   getPenjualan,
@@ -171,7 +171,16 @@ function SlidingMgmtPill<T extends string>({
     width: 0,
     ready: false,
   })
+  const prevActiveRef = useRef(activeId)
+  const [stretchKey, setStretchKey] = useState(0)
   const itemsKey = items.map((i) => i.id).join('|')
+
+  useEffect(() => {
+    if (prevActiveRef.current !== activeId) {
+      prevActiveRef.current = activeId
+      setStretchKey((k) => k + 1)
+    }
+  }, [activeId])
 
   const updateIndicator = () => {
     const activeBtn = btnRefs.current[activeId]
@@ -200,13 +209,19 @@ function SlidingMgmtPill<T extends string>({
       {indicator.ready && indicator.width > 0 && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1 bottom-1 rounded-full bg-[#204473] shadow-sm transition-[transform,width] duration-250 ease-out will-change-transform"
+          className="pointer-events-none absolute top-1 bottom-1 appbisa-rubber-pill will-change-transform"
           style={{
             transform: `translate3d(${indicator.left}px, 0, 0)`,
             width: `${indicator.width}px`,
             left: 0,
           }}
-        />
+        >
+          <span
+            key={stretchKey}
+            className={`block h-full w-full rounded-full bg-[#204473] shadow-sm ${stretchKey > 0 ? 'appbisa-rubber-pill-stretch' : ''
+              }`}
+          />
+        </span>
       )}
       {items.map((item) => {
         const isActive = item.id === activeId
@@ -247,10 +262,12 @@ export default function ManajemenData({
   allowedTabs,
   onRegionTransitionsUpdated,
   initialData,
+  onDirtyChange,
 }: {
   allowedTabs?: DataTabPermission[]
   onRegionTransitionsUpdated?: () => void
   initialData?: ManajemenDataInitialData
+  onDirtyChange?: (dirty: boolean) => void
 }) {
   const hasInitialData = Boolean(
     initialData &&
@@ -847,6 +864,42 @@ export default function ManajemenData({
       setValueMap(next)
     }
   }, [dataTab, entityRows, existingRecordByKey])
+
+  const isFormDirty = useMemo(() => {
+    if (excelPreview) return true
+    if (mode !== 'CLOSING') return false
+    return entityRows.some((e) => {
+      const rec = existingRecordByKey[e.key]
+      if (dataTab === 'Lini 1') {
+        const cur = lini1Map[e.key]
+        if (!cur) return false
+        return (
+          cur.PRODUKSI !== (rec ? toInputStr(rec.PRODUKSI) : '') ||
+          cur.CURAH !== (rec ? toInputStr(rec.CURAH) : '') ||
+          cur.SUBSIDI !== (rec ? toInputStr(rec.SUBSIDI) : '') ||
+          cur.NON_SUBSIDI !== (rec ? toInputStr(rec.NON_SUBSIDI) : '')
+        )
+      }
+      const cur = valueMap[e.key] ?? ''
+      const orig = rec ? toInputStr(dataTab === 'Harga Global' ? rec.HARGA : rec.TONASE) : ''
+      return cur !== orig
+    })
+  }, [excelPreview, mode, entityRows, existingRecordByKey, dataTab, lini1Map, valueMap])
+
+  useEffect(() => {
+    onDirtyChange?.(isFormDirty)
+    return () => onDirtyChange?.(false)
+  }, [isFormDirty, onDirtyChange])
+
+  useEffect(() => {
+    if (!isFormDirty) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [isFormDirty])
 
   async function handleAddNewEntity() {
     const name = entitySearch.trim().toUpperCase()
@@ -2446,7 +2499,7 @@ export default function ManajemenData({
         </div>
 
         <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
-          <SlidingMgmtPill
+          <SlidingMgmtPill<ModeName>
             items={[
               { id: 'DAFTAR', label: 'Data' },
               { id: 'CLOSING', label: 'Input' },
@@ -2677,25 +2730,26 @@ export default function ManajemenData({
                     </div>
                   )}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label className="block text-xs font-semibold text-slate-600">
-                      Bulan Efektif Re-Rayon
-                      <input
-                        type="month"
-                        required
+                    <div className="block text-xs font-semibold text-slate-600">
+                      <span className="mb-1.5 block">Bulan Efektif Re-Rayon</span>
+                      <MonthSelect
+                        ariaLabel="Bulan Efektif Re-Rayon"
                         value={rrEffectiveMonth}
-                        onChange={(e) => setRrEffectiveMonth(e.target.value)}
-                        className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
+                        onChange={setRrEffectiveMonth}
+                        buttonClassName="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800 hover:border-[#25A6D9]"
                       />
-                    </label>
-                    <label className="block text-xs font-semibold text-slate-600">
-                      Batas Sisa Alokasi (Opsional)
-                      <input
-                        type="month"
+                    </div>
+                    <div className="block text-xs font-semibold text-slate-600">
+                      <span className="mb-1.5 block">Batas Sisa Alokasi (Opsional)</span>
+                      <MonthSelect
+                        ariaLabel="Batas Sisa Alokasi"
                         value={rrEndMonth}
-                        onChange={(e) => setRrEndMonth(e.target.value)}
-                        className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
+                        onChange={setRrEndMonth}
+                        allowClear
+                        placeholder="Tidak dibatasi"
+                        buttonClassName="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800 hover:border-[#25A6D9]"
                       />
-                    </label>
+                    </div>
                   </div>
 
                   <div>
@@ -3200,11 +3254,11 @@ export default function ManajemenData({
                 <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Periode Closing
                 </label>
-                <input
-                  type="month"
+                <MonthSelect
+                  ariaLabel="Periode Closing"
                   value={periode}
-                  onChange={(e) => setPeriode(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                  onChange={setPeriode}
+                  buttonClassName="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 hover:border-[#25A6D9]"
                 />
               </div>
 
@@ -3213,22 +3267,21 @@ export default function ManajemenData({
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Sektor
                   </label>
-                  <div className="relative">
-                    <select
-                      value={nonSubsidiSubTab}
-                      onChange={(e) => {
-                        setNonSubsidiSubTab(e.target.value as 'Ritel' | 'Korporasi')
-                        setPage(1)
-                        setEntitySearch('')
-                        setPinnedRegionIds([])
-                      }}
-                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                    >
-                      {canPenjualan && <option value="Ritel">Ritel</option>}
-                      {canKorporasi && <option value="Korporasi">Korporasi</option>}
-                    </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
+                  <FilterSelect
+                    ariaLabel="Pilih Sektor Non Subsidi"
+                    value={nonSubsidiSubTab}
+                    onChange={(val) => {
+                      setNonSubsidiSubTab(val as 'Ritel' | 'Korporasi')
+                      setPage(1)
+                      setEntitySearch('')
+                      setPinnedRegionIds([])
+                    }}
+                    options={[
+                      ...(canPenjualan ? [{ value: 'Ritel', label: 'Ritel' }] : []),
+                      ...(canKorporasi ? [{ value: 'Korporasi', label: 'Korporasi' }] : []),
+                    ]}
+                    buttonClassName="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 hover:border-[#25A6D9]"
+                  />
                 </div>
               )}
 
@@ -3237,23 +3290,19 @@ export default function ManajemenData({
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Sektor
                   </label>
-                  <div className="relative">
-                    <select
-                      value={sektorId}
-                      onChange={(e) => {
-                        setSektorId(e.target.value)
-                        setPinnedRegionIds([])
-                      }}
-                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                    >
-                      {(nonCorporateSectors.length > 0 ? nonCorporateSectors : sectors).map((s) => (
-                        <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>
-                          {txt(s.NAMA_SEKTOR)}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
+                  <FilterSelect
+                    ariaLabel="Pilih Sektor"
+                    value={sektorId}
+                    onChange={(val) => {
+                      setSektorId(val)
+                      setPinnedRegionIds([])
+                    }}
+                    options={(nonCorporateSectors.length > 0 ? nonCorporateSectors : sectors).map((s) => ({
+                      value: txt(s.SEKTOR_ID),
+                      label: txt(s.NAMA_SEKTOR),
+                    }))}
+                    buttonClassName="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 hover:border-[#25A6D9]"
+                  />
                 </div>
               )}
 
@@ -3262,23 +3311,19 @@ export default function ManajemenData({
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Produk
                   </label>
-                  <div className="relative">
-                    <select
-                      value={produkId}
-                      onChange={(e) => {
-                        setProdukId(e.target.value)
-                        setPinnedRegionIds([])
-                      }}
-                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                    >
-                      {closingProducts.map((p) => (
-                        <option key={txt(p.PRODUK_ID)} value={txt(p.PRODUK_ID)}>
-                          {txt(p.NAMA_PRODUK)}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
+                  <FilterSelect
+                    ariaLabel="Pilih Produk"
+                    value={produkId}
+                    onChange={(val) => {
+                      setProdukId(val)
+                      setPinnedRegionIds([])
+                    }}
+                    options={closingProducts.map((p) => ({
+                      value: txt(p.PRODUK_ID),
+                      label: txt(p.NAMA_PRODUK),
+                    }))}
+                    buttonClassName="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 hover:border-[#25A6D9]"
+                  />
                 </div>
               )}
 
@@ -3287,23 +3332,24 @@ export default function ManajemenData({
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Jenis Data
                   </label>
-                  <div className="relative">
-                    <select
-                      value={jenisData}
-                      onChange={(e) => setJenisData(e.target.value as 'REALISASI' | 'ALOKASI')}
-                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                    >
-                      <option value="REALISASI">REALISASI</option>
-                      <option value="ALOKASI">
-                        {dataTab === 'Korporasi' || sectorName(effectiveSektorId).toUpperCase().includes('RITEL') || effectiveSektorId === 'SEC002'
-                          ? 'RKAP'
-                          : sektorId === 'SEC001' || sectorName(effectiveSektorId).toUpperCase().includes('SUBSIDI')
-                            ? 'ALOKASI'
-                            : 'ALOKASI / RKAP'}
-                      </option>
-                    </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
+                  <FilterSelect
+                    ariaLabel="Pilih Jenis Data"
+                    value={jenisData}
+                    onChange={(val) => setJenisData(val as 'REALISASI' | 'ALOKASI')}
+                    options={[
+                      { value: 'REALISASI', label: 'REALISASI' },
+                      {
+                        value: 'ALOKASI',
+                        label:
+                          dataTab === 'Korporasi' || sectorName(effectiveSektorId).toUpperCase().includes('RITEL') || effectiveSektorId === 'SEC002'
+                            ? 'RKAP'
+                            : sektorId === 'SEC001' || sectorName(effectiveSektorId).toUpperCase().includes('SUBSIDI')
+                              ? 'ALOKASI'
+                              : 'ALOKASI / RKAP',
+                      },
+                    ]}
+                    buttonClassName="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 hover:border-[#25A6D9]"
+                  />
                 </div>
               )}
 
@@ -3312,17 +3358,16 @@ export default function ManajemenData({
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Jenis Stok
                   </label>
-                  <div className="relative">
-                    <select
-                      value={jenisStok}
-                      onChange={(e) => setJenisStok(e.target.value)}
-                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                    >
-                      <option value="AKTUAL">AKTUAL</option>
-                      {stockHasSafetyForSector && <option value="SAFETY">SAFETY</option>}
-                    </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
+                  <FilterSelect
+                    ariaLabel="Pilih Jenis Stok"
+                    value={jenisStok}
+                    onChange={setJenisStok}
+                    options={[
+                      { value: 'AKTUAL', label: 'AKTUAL' },
+                      ...(stockHasSafetyForSector ? [{ value: 'SAFETY', label: 'SAFETY' }] : []),
+                    ]}
+                    buttonClassName="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 hover:border-[#25A6D9]"
+                  />
                 </div>
               )}
 
@@ -3332,33 +3377,31 @@ export default function ManajemenData({
                     <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Kemasan
                     </label>
-                    <div className="relative">
-                      <select
-                        value={kemasan}
-                        onChange={(e) => setKemasan(e.target.value)}
-                        className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                      >
-                        <option value="INBAG">INBAG</option>
-                        <option value="CURAH">CURAH</option>
-                      </select>
-                      <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                    </div>
+                    <FilterSelect
+                      ariaLabel="Pilih Kemasan"
+                      value={kemasan}
+                      onChange={setKemasan}
+                      options={[
+                        { value: 'INBAG', label: 'INBAG' },
+                        { value: 'CURAH', label: 'CURAH' },
+                      ]}
+                      buttonClassName="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 hover:border-[#25A6D9]"
+                    />
                   </div>
                   <div>
                     <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Transportasi
                     </label>
-                    <div className="relative">
-                      <select
-                        value={transportasi}
-                        onChange={(e) => setTransportasi(e.target.value)}
-                        className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                      >
-                        <option value="TRUK">TRUK</option>
-                        <option value="KAPAL">KAPAL</option>
-                      </select>
-                      <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                    </div>
+                    <FilterSelect
+                      ariaLabel="Pilih Transportasi"
+                      value={transportasi}
+                      onChange={setTransportasi}
+                      options={[
+                        { value: 'TRUK', label: 'TRUK' },
+                        { value: 'KAPAL', label: 'KAPAL' },
+                      ]}
+                      buttonClassName="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 hover:border-[#25A6D9]"
+                    />
                   </div>
                 </>
               )}
@@ -3368,20 +3411,13 @@ export default function ManajemenData({
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Produk
                   </label>
-                  <div className="relative">
-                    <select
-                      value={hargaProduk}
-                      onChange={(e) => setHargaProduk(e.target.value)}
-                      className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-3 pr-8 text-sm font-bold text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
-                    >
-                      {hargaGlobalProductOptions.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
+                  <FilterSelect
+                    ariaLabel="Pilih Produk Harga Global"
+                    value={hargaProduk}
+                    onChange={setHargaProduk}
+                    options={hargaGlobalProductOptions.map((opt) => ({ value: opt, label: opt }))}
+                    buttonClassName="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm font-bold text-slate-800 hover:border-[#25A6D9]"
+                  />
                 </div>
               )}
             </div>
@@ -3770,75 +3806,73 @@ export default function ManajemenData({
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">Periode</label>
-                <input
-                  type="month"
-                  required
+                <MonthSelect
+                  ariaLabel="Periode Data"
                   value={editForm.PERIODE ?? ''}
-                  onChange={(e) => setEditForm((f) => ({ ...f, PERIODE: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
+                  onChange={(val) => setEditForm((f) => ({ ...f, PERIODE: val }))}
+                  buttonClassName="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:border-[#25A6D9]"
                 />
               </div>
 
               {['Penjualan', 'Stok', 'Distribusi'].includes(dataTab) && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Sektor</label>
-                  <select
+                  <FilterSelect
+                    ariaLabel="Edit Sektor"
                     value={editForm.SEKTOR_ID ?? ''}
-                    onChange={(e) => setEditForm((f) => ({ ...f, SEKTOR_ID: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  >
-                    {sectors.map((s) => (
-                      <option key={txt(s.SEKTOR_ID)} value={txt(s.SEKTOR_ID)}>
-                        {txt(s.NAMA_SEKTOR)}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setEditForm((f) => ({ ...f, SEKTOR_ID: val }))}
+                    options={sectors.map((s) => ({
+                      value: txt(s.SEKTOR_ID),
+                      label: txt(s.NAMA_SEKTOR),
+                    }))}
+                    buttonClassName="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:border-[#25A6D9]"
+                  />
                 </div>
               )}
 
               {dataTab !== 'Harga Global' ? (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Produk</label>
-                  <select
+                  <FilterSelect
+                    ariaLabel="Edit Produk"
                     value={editForm.PRODUK_ID ?? ''}
-                    onChange={(e) => setEditForm((f) => ({ ...f, PRODUK_ID: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  >
-                    {products.map((p) => (
-                      <option key={txt(p.PRODUK_ID)} value={txt(p.PRODUK_ID)}>
-                        {txt(p.NAMA_PRODUK)}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setEditForm((f) => ({ ...f, PRODUK_ID: val }))}
+                    options={products.map((p) => ({
+                      value: txt(p.PRODUK_ID),
+                      label: txt(p.NAMA_PRODUK),
+                    }))}
+                    buttonClassName="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:border-[#25A6D9]"
+                  />
                 </div>
               ) : (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Produk</label>
-                  <select
+                  <FilterSelect
+                    ariaLabel="Edit Produk Harga Global"
                     value={editForm.PRODUK ?? 'UREA'}
-                    onChange={(e) => setEditForm((f) => ({ ...f, PRODUK: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  >
-                    <option value="UREA">UREA</option>
-                    <option value="AMMONIA">AMMONIA</option>
-                  </select>
+                    onChange={(val) => setEditForm((f) => ({ ...f, PRODUK: val }))}
+                    options={[
+                      { value: 'UREA', label: 'UREA' },
+                      { value: 'AMMONIA', label: 'AMMONIA' },
+                    ]}
+                    buttonClassName="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:border-[#25A6D9]"
+                  />
                 </div>
               )}
 
               {['Penjualan', 'Stok', 'Distribusi'].includes(dataTab) && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Provinsi</label>
-                  <select
+                  <FilterSelect
+                    ariaLabel="Edit Provinsi"
                     value={editForm.WILAYAH_ID ?? ''}
-                    onChange={(e) => setEditForm((f) => ({ ...f, WILAYAH_ID: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  >
-                    {regions.map((w) => (
-                      <option key={txt(w.WILAYAH_ID)} value={txt(w.WILAYAH_ID)}>
-                        {txt(w.NAMA_WILAYAH)}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setEditForm((f) => ({ ...f, WILAYAH_ID: val }))}
+                    options={regions.map((w) => ({
+                      value: txt(w.WILAYAH_ID),
+                      label: txt(w.NAMA_WILAYAH),
+                    }))}
+                    buttonClassName="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:border-[#25A6D9]"
+                  />
                 </div>
               )}
 
@@ -3869,32 +3903,38 @@ export default function ManajemenData({
               {['Penjualan', 'Korporasi'].includes(dataTab) && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Jenis Data</label>
-                  <select
+                  <FilterSelect
+                    ariaLabel="Edit Jenis Data"
                     value={editForm.JENIS_DATA ?? 'REALISASI'}
-                    onChange={(e) => setEditForm((f) => ({ ...f, JENIS_DATA: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  >
-                    <option value="REALISASI">REALISASI</option>
-                    <option value="ALOKASI">
-                      {dataTab === 'Korporasi' || sectorName(editForm.SEKTOR_ID).toUpperCase().includes('RITEL') || editForm.SEKTOR_ID === 'SEC002'
-                        ? 'RKAP'
-                        : 'ALOKASI'}
-                    </option>
-                  </select>
+                    onChange={(val) => setEditForm((f) => ({ ...f, JENIS_DATA: val }))}
+                    options={[
+                      { value: 'REALISASI', label: 'REALISASI' },
+                      {
+                        value: 'ALOKASI',
+                        label:
+                          dataTab === 'Korporasi' || sectorName(editForm.SEKTOR_ID).toUpperCase().includes('RITEL') || editForm.SEKTOR_ID === 'SEC002'
+                            ? 'RKAP'
+                            : 'ALOKASI',
+                      },
+                    ]}
+                    buttonClassName="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:border-[#25A6D9]"
+                  />
                 </div>
               )}
 
               {dataTab === 'Stok' && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">Jenis Stok</label>
-                  <select
+                  <FilterSelect
+                    ariaLabel="Edit Jenis Stok"
                     value={editForm.JENIS_STOK ?? 'AKTUAL'}
-                    onChange={(e) => setEditForm((f) => ({ ...f, JENIS_STOK: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                  >
-                    <option value="AKTUAL">AKTUAL</option>
-                    <option value="SAFETY">SAFETY</option>
-                  </select>
+                    onChange={(val) => setEditForm((f) => ({ ...f, JENIS_STOK: val }))}
+                    options={[
+                      { value: 'AKTUAL', label: 'AKTUAL' },
+                      { value: 'SAFETY', label: 'SAFETY' },
+                    ]}
+                    buttonClassName="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:border-[#25A6D9]"
+                  />
                 </div>
               )}
 
@@ -3902,25 +3942,29 @@ export default function ManajemenData({
                 <>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-600">Kemasan</label>
-                    <select
+                    <FilterSelect
+                      ariaLabel="Edit Kemasan"
                       value={editForm.KEMASAN ?? 'INBAG'}
-                      onChange={(e) => setEditForm((f) => ({ ...f, KEMASAN: e.target.value }))}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                    >
-                      <option value="INBAG">INBAG</option>
-                      <option value="CURAH">CURAH</option>
-                    </select>
+                      onChange={(val) => setEditForm((f) => ({ ...f, KEMASAN: val }))}
+                      options={[
+                        { value: 'INBAG', label: 'INBAG' },
+                        { value: 'CURAH', label: 'CURAH' },
+                      ]}
+                      buttonClassName="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:border-[#25A6D9]"
+                    />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-600">Transportasi</label>
-                    <select
+                    <FilterSelect
+                      ariaLabel="Edit Transportasi"
                       value={editForm.TRANSPORTASI ?? 'TRUK'}
-                      onChange={(e) => setEditForm((f) => ({ ...f, TRANSPORTASI: e.target.value }))}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-[#25A6D9]"
-                    >
-                      <option value="TRUK">TRUK</option>
-                      <option value="KAPAL">KAPAL</option>
-                    </select>
+                      onChange={(val) => setEditForm((f) => ({ ...f, TRANSPORTASI: val }))}
+                      options={[
+                        { value: 'TRUK', label: 'TRUK' },
+                        { value: 'KAPAL', label: 'KAPAL' },
+                      ]}
+                      buttonClassName="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:border-[#25A6D9]"
+                    />
                   </div>
                 </>
               )}

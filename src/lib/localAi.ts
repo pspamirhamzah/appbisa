@@ -4410,12 +4410,13 @@ export function getChatAuditLog(): LocalAiAuditEntry[] {
 
 export function appendChatAuditEntry(
   entry: Omit<LocalAiAuditEntry, 'id' | 'timestamp'>,
-): void {
-  if (typeof window === 'undefined') return
+): string {
+  const newId = `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+  if (typeof window === 'undefined') return newId
   try {
     const existing = getChatAuditLog()
     const next: LocalAiAuditEntry = {
-      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: newId,
       timestamp: new Date().toISOString(),
       ...entry,
     }
@@ -4431,6 +4432,20 @@ export function appendChatAuditEntry(
     question: entry.question,
     reply: entry.reply,
   }).catch(() => { })
+  return newId
+}
+
+export function updateChatAuditFeedback(auditId: string, feedback?: 'up' | 'down'): void {
+  if (typeof window === 'undefined' || !auditId) return
+  try {
+    const existing = getChatAuditLog()
+    const next = existing.map((item) =>
+      item.id === auditId ? { ...item, feedback } : item,
+    )
+    localStorage.setItem(AI_AUDIT_STORAGE_KEY, JSON.stringify(next))
+  } catch {
+    // ignore
+  }
 }
 
 

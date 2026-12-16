@@ -4,6 +4,7 @@ import {
     AlertCircle, CheckCircle2, KeyRound, LoaderCircle, Pencil, Plus,
     RefreshCw, Shield, SlidersHorizontal, Trash2, UserCheck, UserPlus, Users, UserX, X,
 } from 'lucide-react'
+import FilterSelect from './FilterSelect'
 import {
     ALL_DATA_TABS,
     USER_VIEW_TABS,
@@ -313,8 +314,27 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                     <h2 className="flex items-center gap-2 text-sm font-bold text-slate-800"><Users size={17} className="shrink-0 text-[#204473]" /> Daftar Akun Pengguna ({users.length})</h2>
                 </div>
                 {loading ? (
-                    <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
-                        <LoaderCircle size={19} className="animate-spin text-[#204473]" /> Memuat daftar akun...
+                    <div className="space-y-3 p-4">
+                        <div className="space-y-2.5 sm:hidden">
+                            {Array.from({ length: 4 }).map((_, idx) => (
+                                <div key={idx} className="rounded-xl border border-slate-100 p-3.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="appbisa-shimmer h-4 w-32 rounded-md" />
+                                        <div className="appbisa-shimmer h-5 w-16 rounded-full" />
+                                    </div>
+                                    <div className="appbisa-shimmer mt-2 h-3 w-24 rounded-md" />
+                                    <div className="mt-3 grid grid-cols-2 gap-2">
+                                        <div className="appbisa-shimmer h-8 rounded-lg" />
+                                        <div className="appbisa-shimmer h-8 rounded-lg" />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                        <div className="hidden space-y-2.5 sm:block">
+                            {Array.from({ length: 5 }).map((_, idx) => (
+                                <div key={idx} className="appbisa-shimmer h-11 w-full rounded-xl" />
+                            ))}
+                        </div>
                     </div>
                 ) : (
                     <>
@@ -621,11 +641,13 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                 <label className="block text-xs font-semibold text-slate-600">Password
                                     <input type="password" autoComplete="new-password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimal 6 karakter" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal" />
                                 </label>
-                                <label className="block text-xs font-semibold text-slate-600">Role Akun
-                                    <select
+                                <div className="block text-xs font-semibold text-slate-600">
+                                    <span className="mb-1.5 block">Role Akun</span>
+                                    <FilterSelect
+                                        ariaLabel="Pilih Role Akun"
                                         value={role}
-                                        onChange={(e) => {
-                                            const nextRole = e.target.value as 'USER' | 'ADMIN'
+                                        onChange={(val) => {
+                                            const nextRole = val as 'USER' | 'ADMIN'
                                             setRole(nextRole)
                                             setCreateTabs(
                                                 nextRole === 'ADMIN'
@@ -633,12 +655,13 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                     : ['Dashboard', 'Penjualan', 'Stok', 'Distribusi', 'Lini 1', 'Harga Global', 'Catatan']
                                             )
                                         }}
-                                        className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
-                                    >
-                                        <option value="USER">USER (Lihat saja — tanpa edit/tambah/hapus)</option>
-                                        <option value="ADMIN">ADMIN (PIC Manajemen Data)</option>
-                                    </select>
-                                </label>
+                                        options={[
+                                            { value: 'USER', label: 'USER (Lihat saja — tanpa edit/tambah/hapus)' },
+                                            { value: 'ADMIN', label: 'ADMIN (PIC Manajemen Data)' },
+                                        ]}
+                                        buttonClassName="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-800 hover:border-[#25A6D9]"
+                                    />
+                                </div>
                                 {role === 'USER' && (
                                     <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                                         <div className="mb-2.5 flex items-center justify-between">
@@ -734,22 +757,25 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                         </div>
                         <form onSubmit={handleSaveAccess} className="flex min-h-0 flex-1 flex-col">
                             <div className="flex-1 space-y-4 overflow-y-auto p-5">
-                                <label className="block text-xs font-semibold text-slate-600">Role Akun
-                                    <select
+                                <div className="block text-xs font-semibold text-slate-600">
+                                    <span className="mb-1.5 block">Role Akun</span>
+                                    <FilterSelect
+                                        ariaLabel="Edit Role Akun"
                                         value={editRole}
-                                        onChange={(e) => {
-                                            const nextRole = e.target.value as 'USER' | 'ADMIN'
+                                        onChange={(val) => {
+                                            const nextRole = val as 'USER' | 'ADMIN'
                                             setEditRole(nextRole)
                                             if (nextRole === 'ADMIN' && editTabs.length === 0) {
                                                 setEditTabs([...ALL_DATA_TABS])
                                             }
                                         }}
-                                        className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
-                                    >
-                                        <option value="USER">USER (Lihat saja)</option>
-                                        <option value="ADMIN">ADMIN (PIC Manajemen Data)</option>
-                                    </select>
-                                </label>
+                                        options={[
+                                            { value: 'USER', label: 'USER (Lihat saja)' },
+                                            { value: 'ADMIN', label: 'ADMIN (PIC Manajemen Data)' },
+                                        ]}
+                                        buttonClassName="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-800 hover:border-[#25A6D9]"
+                                    />
+                                </div>
                                 {editRole === 'USER' && (
                                     <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                                         <div className="mb-2.5 flex items-center justify-between">
