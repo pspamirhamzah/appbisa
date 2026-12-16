@@ -438,7 +438,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     return { rows: filtered, latest, deltaPct }
   }
 
-  const withCtx = (reply: LocalAiReply, matchedRows: number, validRows?: number): LocalAiReply =>
+  const withCtx = (
+    reply: LocalAiReply,
+    matchedRows: number,
+    validRows?: number,
+    isStaticKnowledge = false,
+  ): LocalAiReply =>
     finalizeReply(
       {
         ...reply,
@@ -457,23 +462,25 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         },
       },
       plan,
-      { matchedRows, validRows },
+      { matchedRows, validRows, isStaticKnowledge },
     )
+
+  const withStaticCtx = (reply: LocalAiReply): LocalAiReply => withCtx(reply, 0, undefined, true)
 
 
   // Creator / Developer Credit Handler
   const qCreatorNorm = normalizeAiText(rawQuestion)
   const asksCreator =
-    /(siapa|who|pembuat|creator|developer|author|perancang|pengembang)/.test(qCreatorNorm) &&
+    /(siapa|siapakah|siapo|sapa|who|pembuat|creator|developer|author|perancang|pengembang)/.test(qCreatorNorm) &&
     /(buat|bikin|bangun|rancang|kembang|develop|create|app bisa|appbisa|aplikasi|sistem|dashboard|web|ini|pembuat|developer|pengembang|creator)/.test(
       qCreatorNorm,
     )
   const asksDirectCreator =
-    /\b(created by|made by|pembuatnya|developernya|pengembangnya|siapa yang buat|siapa yang bikin|yang buat siapa|yang bikin siapa)\b/.test(
+    /\b(created by|made by|pembuatnya|developernya|pengembangnya|siapa yang buat|siapa yang bikin|siapo yang buat|siapo yg buat|sapa yang buat|sapa yg buat|yang buat siapa|yang bikin siapa|yg buat ini sapa|yang buat ini sapa)\b/.test(
       qCreatorNorm,
     )
   if ((asksCreator || asksDirectCreator) && !/(alokasi|rkap|realisasi|stok|distribusi|harga|urea|npk|amonia)/.test(qCreatorNorm)) {
-    return withCtx({
+    return withStaticCtx({
       headline:
         'APP Bisa V2 ~(Administrasi Pemasaran dan Penjualan)~ dirancang dan dikembangkan oleh Amir Hamzah ~(Badge 00.0034)~.',
       bullets: [
@@ -484,7 +491,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       ],
       sources: ['Tentang APP Bisa V2'],
       followUps: ['Ringkasan penjualan tahun ini', 'Cek wilayah stok kritis', 'Tren harga global tahun ini'],
-    }, 0)
+    })
   }
 
 
@@ -494,6 +501,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     /\b(tidak ada target|tanpa target|bukan target|bedanya|dibayar|melebihi|lebih dari alokasi|aturan|ketentuan|prinsip|kenapa tidak|kenapa alokasi)\b/.test(
       qCreatorNorm,
     ) &&
+    !/\b(re rayon|rerayon|realokasi)\b/.test(qCreatorNorm) &&
     !matchedRegion &&
     !intent.isRanking &&
     !intent.isStock &&
@@ -501,7 +509,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     !intent.isLini1 &&
     !intent.isHarga
   if (asksSubsidiRule) {
-    return withCtx({
+    return withStaticCtx({
       headline:
         'Untuk sektor Subsidi tidak ada istilah Target — yang berlaku adalah Alokasi (pagu batas maksimal dari pemerintah).',
       bullets: [
@@ -511,7 +519,91 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       ],
       sources: ['Aturan Penyaluran Pupuk Bersubsidi'],
       followUps: ['Ringkasan eksekutif', 'Cek stok di bawah safety', 'Produk subsidi apa saja di Jambi?'],
-    }, 0)
+    })
+  }
+
+  // Domain Knowledge & Rule Lookup: Re-Rayon / Realokasi Wilayah
+  const isReRayonDefinitionQuery =
+    /\b(apa itu|apa arti|artinya|maksudnya|maksud dari|pengertian|definisi|bedanya|perbedaan|beda antara|apa beda)\b/.test(
+      qCreatorNorm,
+    ) &&
+    matchedRegions.length === 0 &&
+    matchedProducts.length === 0 &&
+    yearsMentioned.length === 0 &&
+    qMonths === null
+  const asksReRayonRules =
+    /\b(re rayon|rerayon|realokasi)\b/.test(qCreatorNorm) &&
+    !isReRayonDefinitionQuery &&
+    !intent.isRanking &&
+    !intent.isStock &&
+    !intent.isDist &&
+    !intent.isLini1 &&
+    !intent.isHarga
+  if (asksReRayonRules) {
+    const requestedYm =
+      yearsMentioned.length > 0 && qMonths && qMonths.length > 0
+        ? `${yearsMentioned[0]}-${String(qMonths[0]).padStart(2, '0')}`
+        : null
+    const matchingRules = regionTransitions.filter((r) => {
+      if (matchedSector && r.sectors && r.sectors.length > 0) {
+        const secNorm = normalizeAiText(matchedSector.name)
+        const secIdNorm = normalizeAiText(matchedSector.id)
+        const secOk = r.sectors.some((rs) => {
+          const n = normalizeAiText(rs)
+          return n === secNorm || n === secIdNorm
+        })
+        if (!secOk) return false
+      }
+      if (matchedRegions.length > 0) {
+        const ruleRegs = [...(r.outgoing_regions || []), ...(r.incoming_regions || [])].map((x) =>
+          normalizeAiText(x),
+        )
+        const regOk = matchedRegions.some(
+          (mr) => ruleRegs.includes(normalizeAiText(mr.name)) || ruleRegs.includes(normalizeAiText(mr.id)),
+        )
+        if (!regOk) return false
+      }
+      if (requestedYm) {
+        const eff = txt(r.effective_month)
+        if (eff && eff > requestedYm) return false
+      } else if (yearsMentioned.length > 0) {
+        const effY = txt(r.effective_month).slice(0, 4)
+        const endY = txt(r.transition_end_month).slice(0, 4) || effY
+        const yrOk = yearsMentioned.some((y) => y >= effY && (y <= endY || Number(y) >= Number(effY)))
+        if (!yrOk) return false
+      }
+      return true
+    })
+
+    if (matchingRules.length > 0) {
+      const ruleBullets = matchingRules.map((r) => {
+        const outStr = (r.outgoing_regions || []).map(toTitle).join(', ') || 'Tidak ada'
+        const inStr = (r.incoming_regions || []).map(toTitle).join(', ') || 'Tidak ada'
+        const secStr = (r.sectors || []).length ? (r.sectors || []).map(toTitle).join(', ') : 'Semua Sektor'
+        const prdStr = (r.products || []).length ? ` (${(r.products || []).map(toTitle).join(', ')})` : ''
+        const endStr = r.transition_end_month ? ` · Transisi sisa alokasi s.d. ${r.transition_end_month}` : ''
+        const noteStr = r.note ? ` — ${r.note}` : ''
+        return `**TMT ${r.effective_month || '-'} (${secStr}${prdStr}):** Keluar: ${outStr} → Masuk: ${inStr}${endStr}${noteStr}.`
+      })
+      return withCtx(
+        {
+          headline: `Ditemukan ${matchingRules.length} aturan Re-Rayon / realokasi wilayah${matchedSector ? ` sektor ${matchedSector.name}` : ''}${requestedYm ? ` yang berlaku per ${requestedYm}` : ''}:`,
+          bullets: ruleBullets,
+          sources: ['Manajemen Data → Aturan Re-Rayon'],
+          followUps: ['Apa itu Re-Rayon?', 'Ringkasan eksekutif', 'Cek stok di bawah safety'],
+        },
+        matchingRules.length,
+      )
+    }
+
+    return withStaticCtx({
+      headline: `Belum ada aturan Re-Rayon / realokasi yang tercatat${matchedSector ? ` untuk sektor ${matchedSector.name}` : ''}${requestedYm ? ` pada periode ${requestedYm}` : ''}.`,
+      bullets: [
+        '**Cara Cek atau Tambah Aturan:** Buka menu **Manajemen Data → Re-Rayon** untuk melihat atau mengatur wilayah keluar/masuk dan tanggal efektif (*TMT*).',
+      ],
+      sources: ['Manajemen Data → Aturan Re-Rayon'],
+      followUps: ['Apa itu Re-Rayon?', 'Ringkasan eksekutif', 'Cek stok di bawah safety'],
+    })
   }
 
 
@@ -527,7 +619,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       (/\b(aman|amankah|terjaga|dilindungi|proteksi)\b/.test(qCreatorNorm) &&
         /\b(data|app|appbisa|aplikasi|sistem|web|ai|bisain|lokal|chat|password|akun|cloud|ini)\b/.test(qCreatorNorm)))
   if (asksSecurity) {
-    return withCtx({
+    return withStaticCtx({
       headline:
         'APP Bisa V2 (Administrasi Pemasaran dan Penjualan) dilindungi pengamanan berlapis dari sisi API, database, maupun browser — dan BISAin Aja · Asisten berjalan 100% lokal tanpa kirim data ke AI luar.',
       bullets: [
@@ -539,7 +631,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       ],
       sources: ['Arsitektur Keamanan APP Bisa V2'],
       followUps: ['Kamu bisa apa aja?', 'Apa bedanya Alokasi dan RKAP?', 'Ringkasan eksekutif'],
-    }, 0)
+    })
   }
 
 
@@ -554,7 +646,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     qMonths === null
   if (asksDefinition) {
     if (/\b(rkap|alokasi)\b/.test(qCreatorNorm)) {
-      return withCtx({
+      return withStaticCtx({
         headline:
           'Alokasi dipakai untuk sektor Subsidi (kuota pemerintah), sedangkan RKAP dipakai untuk sektor Ritel dan Korporasi (target perusahaan).',
         bullets: [
@@ -564,10 +656,10 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Kamus Istilah APP Bisa V2'],
         followUps: ['Ringkasan eksekutif', 'Apa itu Safety Stok?', 'Apa itu Growth YoY dan YTD?'],
-      }, 0)
+      })
     }
     if (/\b(safety|safety stok|stok safety|stok minimum)\b/.test(qCreatorNorm)) {
-      return withCtx({
+      return withStaticCtx({
         headline:
           'Safety Stok adalah batas minimum persediaan yang harus dijaga di wilayah (khususnya sektor Subsidi) agar tidak terjadi kelangkaan.',
         bullets: [
@@ -577,10 +669,10 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Kamus Istilah APP Bisa V2'],
         followUps: ['Cek stok di bawah safety', 'Apa bedanya Alokasi dan RKAP?', 'Ringkasan distribusi truk dan kapal'],
-      }, 0)
+      })
     }
     if (/\b(yoy|year on year|ytd|year to date|growth)\b/.test(qCreatorNorm)) {
-      return withCtx({
+      return withStaticCtx({
         headline:
           'YTD adalah akumulasi data sejak Januari hingga bulan terakhir berjalan, sedangkan Growth YoY membandingkan capaian YTD tersebut dengan periode yang sama tahun lalu.',
         bullets: [
@@ -590,10 +682,10 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Kamus Istilah APP Bisa V2'],
         followUps: ['Bandingkan penjualan tahun ini vs tahun lalu', 'Apa bedanya Alokasi dan RKAP?', 'Ringkasan eksekutif'],
-      }, 0)
+      })
     }
     if (/\b(inbag|curah|kemasan)\b/.test(qCreatorNorm)) {
-      return withCtx({
+      return withStaticCtx({
         headline:
           'Inbag adalah penyaluran pupuk dalam kemasan karung/zak, sedangkan Curah adalah penyaluran tanpa kemasan karung (bulk).',
         bullets: [
@@ -602,10 +694,10 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Kamus Istilah APP Bisa V2'],
         followUps: ['Ringkasan distribusi truk dan kapal', 'Ringkasan Lini 1 tahun ini', 'Kamu bisa apa aja?'],
-      }, 0)
+      })
     }
     if (/\b(re rayon|rerayon|rayon)\b/.test(qCreatorNorm)) {
-      return withCtx({
+      return withStaticCtx({
         headline:
           'Re-rayon adalah pengalihan wilayah tanggung jawab penyaluran pupuk antarpabrikan/produsen sesuai ketentuan resmi.',
         bullets: [
@@ -614,7 +706,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Kamus Istilah APP Bisa V2'],
         followUps: ['Ringkasan eksekutif', 'Cek stok di bawah safety', 'Kamu bisa apa aja?'],
-      }, 0)
+      })
     }
   }
 
@@ -625,7 +717,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     !hasOperationalMetricWord
   if (asksAppGuide) {
     if (/\b(upload|unggah|import|excel|xlsx|template|ditolak)\b/.test(qCreatorNorm)) {
-      return withCtx({
+      return withStaticCtx({
         headline: 'Panduan Upload Excel di Manajemen Data agar file tidak ditolak sistem:',
         bullets: [
           '**1. Unduh Template Resmi:** Masuk ke menu **Manajemen Data** → pilih tab modul (`Penjualan`, `Stok`, `Korporasi`, `Distribusi`, `Lini 1`, atau `Harga Global`) → klik **Unduh Template**.',
@@ -635,10 +727,10 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Panduan Manajemen Data APP Bisa V2'],
         followUps: ['Cara edit angka langsung di tabel?', 'Cara ganti mode gelap?', 'Kamu bisa apa aja?'],
-      }, 0)
+      })
     }
     if (/\b(edit angka|ubah angka|klik angka|koreksi|inline)\b/.test(qCreatorNorm)) {
-      return withCtx({
+      return withStaticCtx({
         headline: 'Untuk akun Admin, angka operasional bisa diedit langsung dari tabel tanpa perlu upload ulang Excel:',
         bullets: [
           '**1. Buka Halaman Modul:** Masuk ke **Penjualan**, **Stok**, **Distribusi**, **Lini 1**, atau **Harga Global**.',
@@ -648,10 +740,10 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Panduan Modul Operasional APP Bisa V2'],
         followUps: ['Cara upload Excel?', 'Cara ganti mode gelap?', 'Kamu bisa apa aja?'],
-      }, 0)
+      })
     }
     if (/\b(tema|theme|dark mode|mode gelap|mode terang|tampilan|gaya grafik|kapsul|klasik|minimalis)\b/.test(qCreatorNorm)) {
-      return withCtx({
+      return withStaticCtx({
         headline: 'Anda dapat mengganti Mode Gelap/Terang dan Gaya Grafik langsung dari menu Pengaturan:',
         bullets: [
           '**1. Buka Pengaturan:** Klik menu **Pengaturan** di sidebar paling bawah → pilih tab **Tampilan**.',
@@ -660,7 +752,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
         sources: ['Panduan Pengaturan Tampilan APP Bisa V2'],
         followUps: ['Cara upload Excel?', 'Cara edit angka langsung di tabel?', 'Keamanan data APP Bisa V2'],
-      }, 0)
+      })
     }
   }
 
@@ -672,7 +764,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       qCreatorNorm,
     )
   if (asksAppFeatures) {
-    return withCtx({
+    return withStaticCtx({
       headline:
         'APP Bisa V2 (Administrasi Pemasaran dan Penjualan) adalah dashboard interaktif dan *mobile-friendly* yang bisa diakses kapan pun dan di mana pun (desktop, tablet, maupun HP).',
       bullets: [
@@ -684,7 +776,25 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       ],
       sources: ['Profil & Fitur APP Bisa V2'],
       followUps: ['Aman gak data di sini?', 'BISAin Aja bisa apa?', 'Apa itu RKAP?'],
-    }, 0)
+    })
+  }
+
+  // Domain Knowledge Handler: Ruang Diskusi & Feedback Antar-Admin
+  const asksAdminDiscussion =
+    !hasOperationalMetricWord &&
+    /(diskusi|forum|ngobrol|komunikasi|koordinasi|feedback)/.test(qCreatorNorm) &&
+    /(admin|tim|sesama|dimana|di mana|tempat|ruang|menu|fitur|cara)/.test(qCreatorNorm)
+  if (asksAdminDiscussion) {
+    return withStaticCtx({
+      headline:
+        'Ruang koordinasi, catatan kebijakan, dan diskusi antar-Admin tersedia di menu **Informasi**.',
+      bullets: [
+        '**Cara Akses:** Buka menu **Informasi** di sidebar → pilih tab **Diskusi** untuk berkoordinasi dengan sesama Admin atau tab **Feedback** untuk masukan sistem.',
+        '**Catatan Kebijakan:** Pembaruan aturan resmi dan revisi Alokasi/RKAP juga tercatat otomatis di halaman **Informasi**.',
+      ],
+      sources: ['Menu Informasi APP Bisa V2'],
+      followUps: ['Fitur apa saja di APP Bisa V2?', 'Cara upload Excel?', 'Ringkasan eksekutif'],
+    })
   }
 
 
@@ -695,7 +805,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       qCreatorNorm,
     )
   if (asksCapabilities) {
-    return withCtx({
+    return withStaticCtx({
       headline:
         'BISAin Aja · Asisten siap membantu membaca data operasional, membandingkan periode/wilayah, dan memberi saran strategi secara lokal di browser:',
       bullets: [
@@ -713,7 +823,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         'Provinsi capaian terendah',
         'Bagaimana keamanan data di APP Bisa V2?',
       ],
-    }, 0)
+    })
   }
 
 

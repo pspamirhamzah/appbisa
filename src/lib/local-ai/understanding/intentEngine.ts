@@ -11,7 +11,7 @@ export function classifyIntent(
 ): IntentClassification {
   const norm = lang.correctedTokens.join(' ')
 
-  const isStock = lang.hasAny(['stok', 'persediaan', 'gudang', 'safety', 'kritis', 'tipis', 'buffer'])
+  const isStock = lang.hasAny(['stok', 'stock', 'persediaan', 'gudang', 'safety', 'kritis', 'tipis', 'buffer'])
   // Konteks produksi vs distribusi: kata kemasan (curah/inbag/kantong) tidak
   // otomatis berarti distribusi bila pertanyaan jelas tentang produksi/pabrik.
   const hasProductionContext = lang.hasAny(['lini', 'produksi', 'pabrik'])

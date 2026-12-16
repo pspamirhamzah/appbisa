@@ -10,19 +10,26 @@ import { evaluateConfidence } from './confidenceEngine'
 export function finalizeReply(
   reply: LocalAiReply,
   plan: QueryPlan,
-  stats: { matchedRows: number; validRows?: number },
+  stats: { matchedRows: number; validRows?: number; isStaticKnowledge?: boolean },
 ): LocalAiReply {
   const hasNotes = Boolean(reply.notes && reply.notes.length > 0)
   const matchedRows = stats.matchedRows
 
-  const confidence = evaluateConfidence(plan, {
-    matchedRows,
-    hasNotes,
-    validRows: stats.validRows,
-  })
+  const confidence = stats.isStaticKnowledge
+    ? { score: 0.9, level: 'tinggi' as const, reasons: [] }
+    : evaluateConfidence(plan, {
+      matchedRows,
+      hasNotes,
+      validRows: stats.validRows,
+    })
   const bullets = [...(reply.bullets || [])]
 
-  if (confidence.level === 'rendah' && matchedRows === 0 && !bullets.some((b) => b.includes('Catatan Data'))) {
+  if (
+    !stats.isStaticKnowledge &&
+    confidence.level === 'rendah' &&
+    matchedRows === 0 &&
+    !bullets.some((b) => b.includes('Catatan Data'))
+  ) {
     bullets.push(
       '**Catatan Data:** Data untuk kombinasi filter ini belum tersedia di memori dashboard; pastikan periode/wilayah sudah diinput atau pilih saran di bawah.',
     )

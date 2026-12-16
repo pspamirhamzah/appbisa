@@ -19,6 +19,22 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
+    const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+    const [toggleTarget, setToggleTarget] = useState<ManagedUser | null>(null)
+
+    useEffect(() => {
+        if (notice) setToast({ type: 'success', text: notice })
+    }, [notice])
+
+    useEffect(() => {
+        if (error) setToast({ type: 'error', text: error })
+    }, [error])
+
+    useEffect(() => {
+        if (!toast || toast.type === 'error') return
+        const timer = window.setTimeout(() => setToast(null), 3500)
+        return () => window.clearTimeout(timer)
+    }, [toast])
 
     const [modalOpen, setModalOpen] = useState(false)
     const [username, setUsername] = useState('')
@@ -135,17 +151,21 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
         }
     }
 
-    async function handleToggle(u: ManagedUser) {
-        const nextStatus = Number(u.is_active) === 1 ? 0 : 1
-        const label = nextStatus === 1 ? 'aktifkan' : 'nonaktifkan'
-        if (!window.confirm(`Apakah Anda yakin ingin me-${label} akun "${u.username}"?`)) return
+    function handleToggle(u: ManagedUser) {
+        setToggleTarget(u)
+    }
+
+    async function confirmToggle() {
+        if (!toggleTarget) return
+        const nextStatus = Number(toggleTarget.is_active) === 1 ? 0 : 1
         setSaving(true)
         setError('')
         setNotice('')
         try {
-            const res = await toggleUserStatus(u.id, nextStatus)
+            const res = await toggleUserStatus(toggleTarget.id, nextStatus)
             if (!res.success) throw new Error(res.message || 'Gagal mengubah status akun.')
-            setNotice(res.message || 'Status akun diperbarui.')
+            setNotice(res.message || `Akun @${toggleTarget.username} berhasil di${nextStatus === 1 ? 'aktifkan' : 'nonaktifkan'}.`)
+            setToggleTarget(null)
             await loadUsers()
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Gagal mengubah status akun.')
@@ -865,6 +885,64 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                             </div>
                         </div>
                     </div>
+                </div>,
+                document.body
+            )}
+
+            {toggleTarget && createPortal(
+                <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-900/15 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+                    <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-sm flex-col overflow-hidden rounded-t-2xl border border-slate-200/90 bg-white shadow-lg shadow-slate-900/10 sm:rounded-2xl">
+                        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+                            <div className="font-bold text-slate-900">
+                                {Number(toggleTarget.is_active) === 1 ? 'Nonaktifkan' : 'Aktifkan'} Akun @{toggleTarget.username}?
+                            </div>
+                            <button type="button" onClick={() => setToggleTarget(null)} disabled={saving} className="rounded-lg p-1 text-slate-400"><X size={18} /></button>
+                        </div>
+                        <div className="space-y-4 p-5">
+                            <p className="text-sm text-slate-600">
+                                {Number(toggleTarget.is_active) === 1
+                                    ? <>Akun <strong>{toggleTarget.display_name}</strong> (<span className="font-mono">@{toggleTarget.username}</span>) tidak akan bisa login sementara hingga diaktifkan kembali.</>
+                                    : <>Akun <strong>{toggleTarget.display_name}</strong> (<span className="font-mono">@{toggleTarget.username}</span>) akan kembali dapat login ke aplikasi.</>}
+                            </p>
+                            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                                <button type="button" onClick={() => setToggleTarget(null)} disabled={saving} className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-600">Batal</button>
+                                <button
+                                    type="button"
+                                    onClick={() => void confirmToggle()}
+                                    disabled={saving}
+                                    className={`inline-flex items-center gap-2 rounded-lg px-5 py-2 text-sm font-semibold text-white ${Number(toggleTarget.is_active) === 1 ? 'bg-amber-600 hover:bg-amber-700' : 'bg-[#204473] hover:bg-[#19365c]'
+                                        }`}
+                                >
+                                    {saving && <LoaderCircle size={15} className="animate-spin" />}
+                                    {Number(toggleTarget.is_active) === 1 ? 'Nonaktifkan' : 'Aktifkan'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
+
+            {toast && createPortal(
+                <div
+                    className={`appbisa-toast fixed bottom-5 left-4 right-4 z-[110] flex items-center gap-2.5 rounded-2xl border bg-white px-4 py-3 text-xs font-semibold shadow-xl sm:left-auto sm:right-5 sm:max-w-sm ${toast.type === 'success'
+                        ? 'border-[#55A63F]/30 text-slate-800'
+                        : 'border-rose-200 text-rose-700'
+                        }`}
+                >
+                    {toast.type === 'success' ? (
+                        <CheckCircle2 size={17} className="shrink-0 text-[#55A63F]" />
+                    ) : (
+                        <AlertCircle size={17} className="shrink-0 text-rose-600" />
+                    )}
+                    <span className="leading-snug">{toast.text}</span>
+                    <button
+                        type="button"
+                        onClick={() => setToast(null)}
+                        className="ml-auto rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                    >
+                        <X size={14} />
+                    </button>
                 </div>,
                 document.body
             )}

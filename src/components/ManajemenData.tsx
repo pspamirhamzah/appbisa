@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import type React from 'react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react'
 import * as XLSX from 'xlsx'
 import {
   AlertCircle,
@@ -173,7 +173,7 @@ function SlidingMgmtPill<T extends string>({
   })
   const itemsKey = items.map((i) => i.id).join('|')
 
-  const updateIndicator = useCallback(() => {
+  const updateIndicator = () => {
     const activeBtn = btnRefs.current[activeId]
     if (!activeBtn) return
     setIndicator((prev) =>
@@ -181,11 +181,11 @@ function SlidingMgmtPill<T extends string>({
         ? prev
         : { left: activeBtn.offsetLeft, width: activeBtn.offsetWidth, ready: true },
     )
-  }, [activeId])
+  }
 
   useLayoutEffect(() => {
     updateIndicator()
-  }, [updateIndicator, itemsKey])
+  }, [activeId, itemsKey])
 
   useEffect(() => {
     const el = containerRef.current
@@ -193,7 +193,7 @@ function SlidingMgmtPill<T extends string>({
     const ro = new ResizeObserver(() => updateIndicator())
     ro.observe(el)
     return () => ro.disconnect()
-  }, [updateIndicator, itemsKey])
+  }, [activeId, itemsKey])
 
   return (
     <div ref={containerRef} className={`relative ${containerClass}`}>
@@ -229,7 +229,7 @@ function SlidingMgmtPill<T extends string>({
   )
 }
 
-export interface ManajemenDataInitial {
+export interface ManajemenDataInitialData {
   sectors?: DataRecord[]
   products?: DataRecord[]
   productSectors?: DataRecord[]
@@ -250,13 +250,13 @@ export default function ManajemenData({
 }: {
   allowedTabs?: DataTabPermission[]
   onRegionTransitionsUpdated?: () => void
-  initialData?: ManajemenDataInitial
+  initialData?: ManajemenDataInitialData
 }) {
   const hasInitialData = Boolean(
     initialData &&
-      ((initialData.sectors?.length ?? 0) > 0 ||
-        (initialData.sales?.length ?? 0) > 0 ||
-        (initialData.stock?.length ?? 0) > 0),
+    ((initialData.sectors?.length ?? 0) > 0 ||
+      (initialData.sales?.length ?? 0) > 0 ||
+      (initialData.stock?.length ?? 0) > 0),
   )
   const canManageReRayon = !allowedTabs || allowedTabs.includes('Re-Rayon')
   const canPenjualan = !allowedTabs || allowedTabs.includes('Penjualan')
@@ -277,32 +277,34 @@ export default function ManajemenData({
     canPenjualan ? 'Ritel' : 'Korporasi',
   )
 
-  if (visibleTabs.length > 0 && !visibleTabs.includes(activeTab)) {
-    setActiveTab(visibleTabs[0])
-  }
+  useEffect(() => {
+    if (visibleTabs.length > 0 && !visibleTabs.includes(activeTab)) {
+      setActiveTab(visibleTabs[0])
+    }
+  }, [visibleTabs, activeTab])
 
-  if (nonSubsidiSubTab === 'Ritel' && !canPenjualan && canKorporasi) {
-    setNonSubsidiSubTab('Korporasi')
-  } else if (nonSubsidiSubTab === 'Korporasi' && !canKorporasi && canPenjualan) {
-    setNonSubsidiSubTab('Ritel')
-  }
+  useEffect(() => {
+    if (nonSubsidiSubTab === 'Ritel' && !canPenjualan && canKorporasi) {
+      setNonSubsidiSubTab('Korporasi')
+    } else if (nonSubsidiSubTab === 'Korporasi' && !canKorporasi && canPenjualan) {
+      setNonSubsidiSubTab('Ritel')
+    }
+  }, [nonSubsidiSubTab, canPenjualan, canKorporasi])
 
-  const [rrLoading, setRrLoading] = useState(false)
-
-  const loadRegionTransitions = useCallback(async () => {
+  async function loadRegionTransitions(silent = false) {
     if (!canManageReRayon) return
-    setRrLoading(true)
+    if (!silent) setRrLoading(true)
     try {
       const res = await getRegionTransitions().catch(() => ({ success: false, data: [] as RegionTransitionRule[] }))
       setTransitions(Array.isArray(res.data) ? res.data : [])
     } finally {
-      setRrLoading(false)
+      if (!silent) setRrLoading(false)
     }
-  }, [canManageReRayon])
+  }
 
   useEffect(() => {
-    void Promise.resolve().then(() => loadRegionTransitions())
-  }, [loadRegionTransitions])
+    void loadRegionTransitions(Boolean(initialData?.regionTransitions))
+  }, [canManageReRayon])
 
   function toggleRegionPick(
     regionName: string,
@@ -321,20 +323,6 @@ export default function ManajemenData({
     }
   }
 
-  const resolveListLabels = useCallback(
-    (items: string[] | undefined, lookup: DataRecord[], idKey: string, nameKey: string) =>
-      (Array.isArray(items) ? items : []).map((raw) => {
-        const clean = raw.trim()
-        const found = lookup.find(
-          (row) =>
-            txt(row[nameKey]).toLowerCase() === clean.toLowerCase() ||
-            txt(row[idKey]).toLowerCase() === clean.toLowerCase(),
-        )
-        return found ? txt(found[nameKey]) || clean : clean
-      }),
-    [],
-  )
-
   async function handleCreateTransition(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setRrError('')
@@ -351,27 +339,18 @@ export default function ManajemenData({
         outgoing_regions: rrOutgoing,
         incoming_regions: rrIncoming,
         sectors: rrSectors,
-        products: rrProducts,
         note: rrNote.trim() || undefined,
       }
       const res = editingRuleId
         ? await updateRegionTransition(editingRuleId, payload)
         : await createRegionTransition(payload)
       if (!res.success) throw new Error(res.message || 'Gagal menyimpan aturan re-rayon.')
-      const savedProds = Array.isArray(res.data?.products) ? res.data.products : []
-      const workerDroppedProducts = rrProducts.length > 0 && savedProds.length === 0
-      const baseMsg = res.message || (editingRuleId ? 'Aturan re-rayon diperbarui.' : 'Aturan re-rayon berhasil disimpan.')
-      setRrNotice(
-        workerDroppedProducts
-          ? `${baseMsg} (Catatan: filter produk [${rrProducts.join(', ')}] belum tersimpan di server karena Worker belum mendukung kolom products.)`
-          : baseMsg,
-      )
+      setRrNotice(res.message || (editingRuleId ? 'Aturan re-rayon diperbarui.' : 'Aturan re-rayon berhasil disimpan.'))
       setEditingRuleId(null)
       setMode('DAFTAR')
       setRrOutgoing([])
       setRrIncoming([])
       setRrSectors([])
-      setRrProducts([])
       setRrEndMonth('')
       setRrNote('')
       await loadRegionTransitions()
@@ -389,10 +368,9 @@ export default function ManajemenData({
     setEditingRuleId(rule.id)
     setRrEffectiveMonth(rule.effective_month || '2026-04')
     setRrEndMonth(rule.transition_end_month || '')
-    setRrOutgoing(resolveListLabels(rule.outgoing_regions, regions, 'WILAYAH_ID', 'NAMA_WILAYAH'))
-    setRrIncoming(resolveListLabels(rule.incoming_regions, regions, 'WILAYAH_ID', 'NAMA_WILAYAH'))
-    setRrSectors(resolveListLabels(rule.sectors, sectors, 'SEKTOR_ID', 'NAMA_SEKTOR'))
-    setRrProducts(resolveListLabels(rule.products, products, 'PRODUK_ID', 'NAMA_PRODUK'))
+    setRrOutgoing(Array.isArray(rule.outgoing_regions) ? rule.outgoing_regions : [])
+    setRrIncoming(Array.isArray(rule.incoming_regions) ? rule.incoming_regions : [])
+    setRrSectors(Array.isArray(rule.sectors) ? rule.sectors : [])
     setRrNote(rule.note || '')
     setMode('CLOSING')
   }
@@ -412,6 +390,7 @@ export default function ManajemenData({
   }
   const [mode, setMode] = useState<ModeName>('DAFTAR')
   const [transitions, setTransitions] = useState<RegionTransitionRule[]>(() => initialData?.regionTransitions ?? [])
+  const [rrLoading, setRrLoading] = useState(false)
   const [rrSaving, setRrSaving] = useState(false)
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null)
   const [rrError, setRrError] = useState('')
@@ -421,10 +400,9 @@ export default function ManajemenData({
   const [rrOutgoing, setRrOutgoing] = useState<string[]>([])
   const [rrIncoming, setRrIncoming] = useState<string[]>([])
   const [rrSectors, setRrSectors] = useState<string[]>([])
-  const [rrProducts, setRrProducts] = useState<string[]>([])
   const [rrNote, setRrNote] = useState('')
 
-  const [loading, setLoading] = useState(() => !hasInitialData)
+  const [loading, setLoading] = useState(!hasInitialData)
   const [saving, setSaving] = useState(false)
   const [addingMaster, setAddingMaster] = useState(false)
   const excelInputRef = useRef<HTMLInputElement>(null)
@@ -439,20 +417,21 @@ export default function ManajemenData({
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
-  const [previousToastInputs, setPreviousToastInputs] = useState({ success, error })
 
-  if (previousToastInputs.success !== success || previousToastInputs.error !== error) {
-    setPreviousToastInputs({ success, error })
+  useEffect(() => {
     if (success) {
       setToast({ type: 'success', text: success })
     }
+  }, [success])
+
+  useEffect(() => {
     if (error) {
       setToast({ type: 'error', text: error })
     }
-  }
+  }, [error])
 
   useEffect(() => {
-    if (!toast) return
+    if (!toast || toast.type === 'error') return
     const timer = window.setTimeout(() => setToast(null), 3500)
     return () => window.clearTimeout(timer)
   }, [toast])
@@ -462,32 +441,6 @@ export default function ManajemenData({
   const [products, setProducts] = useState<DataRecord[]>(() => initialData?.products ?? [])
   const [productSectors, setProductSectors] = useState<DataRecord[]>(() => initialData?.productSectors ?? [])
   const [regions, setRegions] = useState<DataRecord[]>(() => initialData?.regions ?? [])
-
-  const rrAvailableProducts = (() => {
-    if (rrSectors.length === 0 || productSectors.length === 0) return products
-    const selectedSectorIds = new Set(
-      sectors
-        .filter((s) =>
-          rrSectors.some(
-            (rs) =>
-              rs.toLowerCase() === txt(s.NAMA_SEKTOR).toLowerCase() ||
-              rs.toLowerCase() === txt(s.SEKTOR_ID).toLowerCase(),
-          ),
-        )
-        .map((s) => txt(s.SEKTOR_ID))
-        .filter(Boolean),
-    )
-    if (selectedSectorIds.size === 0) return products
-    const mappedProdIds = new Set(
-      productSectors
-        .filter((ps) => selectedSectorIds.has(txt(ps.SEKTOR_ID)))
-        .map((ps) => txt(ps.PRODUK_ID))
-        .filter(Boolean),
-    )
-    if (mappedProdIds.size === 0) return products
-    const filtered = products.filter((p) => mappedProdIds.has(txt(p.PRODUK_ID)))
-    return filtered.length > 0 ? filtered : products
-  })()
   const [rowsByTab, setRowsByTab] = useState<Record<TabName, DataRecord[]>>(() => ({
     Penjualan: initialData?.sales ?? [],
     Stok: initialData?.stock ?? [],
@@ -517,13 +470,6 @@ export default function ManajemenData({
           : 'SEC003'
         : sektorId
   const [produkId, setProdukId] = useState('PRD001')
-  const sektorIdRef = useRef(sektorId)
-  const produkIdRef = useRef(produkId)
-
-  useEffect(() => {
-    sektorIdRef.current = sektorId
-    produkIdRef.current = produkId
-  }, [sektorId, produkId])
   const [jenisData, setJenisData] = useState<'REALISASI' | 'ALOKASI'>('REALISASI')
   const [jenisStok, setJenisStok] = useState('AKTUAL')
   const [kemasan, setKemasan] = useState('INBAG')
@@ -546,6 +492,7 @@ export default function ManajemenData({
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [deletingId, setDeletingId] = useState('')
+  const [deleteRowTargetId, setDeleteRowTargetId] = useState('')
   const [editingRow, setEditingRow] = useState<DataRecord | null>(null)
   const [editForm, setEditForm] = useState<Record<string, string>>({})
   const [editSaving, setEditSaving] = useState(false)
@@ -554,28 +501,14 @@ export default function ManajemenData({
   const [editOriginalTonase, setEditOriginalTonase] = useState(0)
   const [editRowRevisiChecked, setEditRowRevisiChecked] = useState(false)
   const [editRowRevisiNote, setEditRowRevisiNote] = useState('')
-  const [previousClosingRevisiInputs, setPreviousClosingRevisiInputs] = useState({
-    dataTab,
-    periode,
-    effectiveSektorId,
-    produkId,
-    jenisData,
-  })
 
-  if (
-    previousClosingRevisiInputs.dataTab !== dataTab ||
-    previousClosingRevisiInputs.periode !== periode ||
-    previousClosingRevisiInputs.effectiveSektorId !== effectiveSektorId ||
-    previousClosingRevisiInputs.produkId !== produkId ||
-    previousClosingRevisiInputs.jenisData !== jenisData
-  ) {
-    setPreviousClosingRevisiInputs({ dataTab, periode, effectiveSektorId, produkId, jenisData })
+  useEffect(() => {
     setClosingRevisiChecked(false)
     setClosingRevisiNote('')
-  }
+  }, [dataTab, periode, effectiveSektorId, produkId, jenisData])
 
-  const loadAll = useCallback(async () => {
-    setLoading(true)
+  async function loadAll(silent = false) {
+    if (!silent) setLoading(true)
     setError('')
     try {
       const [mRes, pRes, sRes, kRes, dRes, lRes, hRes] = await Promise.all([
@@ -606,32 +539,22 @@ export default function ManajemenData({
         'Harga Global': hRes.data ?? [],
       })
 
-      if (sec.length > 0 && !sec.some((i) => txt(i.SEKTOR_ID) === sektorIdRef.current)) {
+      if (sec.length > 0 && !sec.some((i) => txt(i.SEKTOR_ID) === sektorId)) {
         setSektorId(txt(sec[0].SEKTOR_ID))
       }
-      if (prd.length > 0 && !prd.some((i) => txt(i.PRODUK_ID) === produkIdRef.current)) {
+      if (prd.length > 0 && !prd.some((i) => txt(i.PRODUK_ID) === produkId)) {
         setProdukId(txt(prd[0].PRODUK_ID))
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat data manajemen.')
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
-  }, [
-    setLoading,
-    setError,
-    setSectors,
-    setProducts,
-    setProductSectors,
-    setRegions,
-    setRowsByTab,
-    setSektorId,
-    setProdukId,
-  ])
+  }
 
   useEffect(() => {
-    void Promise.resolve().then(() => loadAll())
-  }, [loadAll])
+    void loadAll(hasInitialData)
+  }, [])
 
   const sectorName = (id: unknown) =>
     txt(sectors.find((i) => txt(i.SEKTOR_ID) === txt(id))?.NAMA_SEKTOR) || txt(id) || '—'
@@ -641,7 +564,7 @@ export default function ManajemenData({
     txt(regions.find((i) => txt(i.WILAYAH_ID) === txt(id))?.NAMA_WILAYAH) || txt(id) || '—'
 
   // Filter bertingkat Produk berdasarkan Sektor (untuk Penjualan, Stok, Distribusi, Korporasi)
-  const closingProducts = (() => {
+  const closingProducts = useMemo(() => {
     const targetSector = dataTab === 'Korporasi' ? 'SEC003' : effectiveSektorId
     const mappedIds = new Set(
       productSectors
@@ -651,15 +574,17 @@ export default function ManajemenData({
     )
     const filtered = mappedIds.size > 0 ? products.filter((p) => mappedIds.has(txt(p.PRODUK_ID))) : products
     return filtered.length > 0 ? filtered : products
-  })()
+  }, [dataTab, effectiveSektorId, products, productSectors])
 
-  if (
-    ['Penjualan', 'Stok', 'Korporasi', 'Distribusi'].includes(dataTab) &&
-    closingProducts.length > 0 &&
-    !closingProducts.some((p) => txt(p.PRODUK_ID) === produkId)
-  ) {
-    setProdukId(txt(closingProducts[0].PRODUK_ID))
-  }
+  useEffect(() => {
+    if (
+      ['Penjualan', 'Stok', 'Korporasi', 'Distribusi'].includes(dataTab) &&
+      closingProducts.length > 0 &&
+      !closingProducts.some((p) => txt(p.PRODUK_ID) === produkId)
+    ) {
+      setProdukId(txt(closingProducts[0].PRODUK_ID))
+    }
+  }, [dataTab, closingProducts, produkId])
 
   const stockHasSafetyForSector = useMemo(() => {
     if (effectiveSektorId === 'SEC001') return true
@@ -668,22 +593,26 @@ export default function ManajemenData({
     )
   }, [effectiveSektorId, rowsByTab.Stok])
 
-  if (dataTab === 'Stok' && !stockHasSafetyForSector && jenisStok !== 'AKTUAL') {
-    setJenisStok('AKTUAL')
-  }
+  useEffect(() => {
+    if (dataTab === 'Stok' && !stockHasSafetyForSector && jenisStok !== 'AKTUAL') {
+      setJenisStok('AKTUAL')
+    }
+  }, [dataTab, stockHasSafetyForSector, jenisStok])
 
   const hargaGlobalProductOptions = useMemo(() => {
     const fromData = [...new Set(rowsByTab['Harga Global'].map((r) => txt(r.PRODUK).toUpperCase()).filter(Boolean))]
     return fromData.length > 0 ? fromData : ['UREA', 'AMMONIA']
   }, [rowsByTab])
 
-  if (
-    dataTab === 'Harga Global' &&
-    hargaGlobalProductOptions.length > 0 &&
-    !hargaGlobalProductOptions.includes(hargaProduk.toUpperCase())
-  ) {
-    setHargaProduk(hargaGlobalProductOptions[0])
-  }
+  useEffect(() => {
+    if (
+      dataTab === 'Harga Global' &&
+      hargaGlobalProductOptions.length > 0 &&
+      !hargaGlobalProductOptions.includes(hargaProduk.toUpperCase())
+    ) {
+      setHargaProduk(hargaGlobalProductOptions[0])
+    }
+  }, [dataTab, hargaGlobalProductOptions, hargaProduk])
 
   // Tahun referensi untuk daftar provinsi/pasar di Input Closing (berdasarkan Sektor + Produk):
   // Pakai tahun berjalan (dari periode), jika belum ada data sama sekali, ambil tahun sebelumnya
@@ -723,7 +652,7 @@ export default function ManajemenData({
   }, [rowsByTab, dataTab, periode, effectiveSektorId, produkId, hargaProduk])
 
   // Daftar entitas (baris) untuk Form Closing sesuai tab aktif, sektor, produk, & tahun referensi
-  const entityRows = (() => {
+  const entityRows = useMemo(() => {
     const refYear = closingReferenceInfo.refYear
     if (dataTab === 'Penjualan' || dataTab === 'Stok' || dataTab === 'Distribusi') {
       const usedRegionIds = new Set(
@@ -775,17 +704,29 @@ export default function ManajemenData({
       key: txt(p.PRODUK_ID),
       label: txt(p.NAMA_PRODUK) || txt(p.PRODUK_ID),
     }))
-  })()
+  }, [
+    dataTab,
+    regions,
+    products,
+    rowsByTab,
+    closingReferenceInfo,
+    effectiveSektorId,
+    produkId,
+    hargaProduk,
+    pinnedRegionIds,
+    customKorporasiPasar,
+    customHargaPasar,
+  ])
 
   // Filter daftar input berdasarkan pencarian di Input Closing
-  const visibleEntityRows = (() => {
+  const visibleEntityRows = useMemo(() => {
     const q = entitySearch.trim().toLowerCase()
     if (!q) return entityRows
     return entityRows.filter((e) => e.label.toLowerCase().includes(q))
-  })()
+  }, [entityRows, entitySearch])
 
   // Cari di MASTER_WILAYAH database jika belum ada di daftar tahun berjalan
-  const dbRegionMatches = (() => {
+  const dbRegionMatches = useMemo(() => {
     if (!['Penjualan', 'Stok', 'Distribusi'].includes(dataTab)) return []
     const q = entitySearch.trim().toLowerCase()
     if (!q) return []
@@ -795,16 +736,16 @@ export default function ManajemenData({
         !currentKeys.has(txt(r.WILAYAH_ID)) &&
         txt(r.NAMA_WILAYAH).toLowerCase().includes(q),
     )
-  })()
+  }, [dataTab, entitySearch, entityRows, regions])
 
-  const exactMatchInDb = (() => {
+  const exactMatchInDb = useMemo(() => {
     const q = entitySearch.trim().toUpperCase()
     if (!q) return true
     if (dataTab === 'Korporasi' || dataTab === 'Harga Global') {
       return entityRows.some((e) => e.label.toUpperCase() === q)
     }
     return regions.some((r) => txt(r.NAMA_WILAYAH).toUpperCase() === q)
-  })()
+  }, [dataTab, entitySearch, entityRows, regions])
 
   // Cari data yang sudah tersimpan di Google Sheets untuk kombinasi header closing saat ini
   const existingRecordByKey = useMemo(() => {
@@ -883,8 +824,6 @@ export default function ManajemenData({
     hargaProduk,
   ])
 
-  const formSyncKey = `${dataTab}|${entityRows.map((e) => e.key).join(',')}|${Object.entries(existingRecordByKey).map(([k, r]) => `${k}:${r.TONASE ?? ''}:${r.HARGA ?? ''}:${r.PRODUKSI ?? ''}:${r.CURAH ?? ''}:${r.SUBSIDI ?? ''}:${r.NON_SUBSIDI ?? ''}`).join(',')}`
-
   // Sinkronkan isi form setiap kali header closing atau data berubah
   useEffect(() => {
     if (dataTab === 'Lini 1') {
@@ -907,7 +846,7 @@ export default function ManajemenData({
       })
       setValueMap(next)
     }
-  }, [formSyncKey])
+  }, [dataTab, entityRows, existingRecordByKey])
 
   async function handleAddNewEntity() {
     const name = entitySearch.trim().toUpperCase()
@@ -940,7 +879,6 @@ export default function ManajemenData({
       }
       setEntitySearch('')
       setSuccess(res.message || `Provinsi ${name} berhasil ditambahkan ke MASTER_WILAYAH.`)
-      onRegionTransitionsUpdated?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menambahkan provinsi baru.')
     } finally {
@@ -2102,7 +2040,6 @@ export default function ManajemenData({
       setSuccess(`${excelPreview.items.length} data dari Excel (tahun ${excelPreview.year}) berhasil disimpan.`)
       setExcelPreview(null)
       await loadAll()
-      onRegionTransitionsUpdated?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan data Excel.')
     } finally {
@@ -2239,7 +2176,6 @@ export default function ManajemenData({
       }
       setSuccess(res.message || 'Data closing berhasil disimpan.')
       await loadAll()
-      onRegionTransitionsUpdated?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan data closing.')
     } finally {
@@ -2268,7 +2204,7 @@ export default function ManajemenData({
     return { filled, total, unit: dataTab === 'Harga Global' ? 'USD akumulasi' : 'ton' }
   }, [dataTab, valueMap, lini1Map])
 
-  const closingAlokChanges = (() => {
+  const closingAlokChanges = useMemo(() => {
     if ((dataTab !== 'Penjualan' && dataTab !== 'Korporasi') || jenisData !== 'ALOKASI') return []
     const changes: Array<{ key: string; label: string; orig: number; val: number; diff: number; isHuge: boolean }> = []
     entityRows.forEach((ent) => {
@@ -2290,10 +2226,10 @@ export default function ManajemenData({
       }
     })
     return changes
-  })()
+  }, [dataTab, jenisData, entityRows, valueMap, existingRecordByKey])
 
   // Daftar + Edit + Hapus
-  const historyRows = (() => {
+  const historyRows = useMemo(() => {
     const q = search.trim().toLowerCase()
     let list: DataRecord[] = dataTab === 'Re-Rayon' ? [] : rowsByTab[dataTab]
     if (activeTab === 'Subsidi') list = list.filter((r) => txt(r.SEKTOR_ID) === 'SEC001')
@@ -2312,7 +2248,7 @@ export default function ManajemenData({
       )
       : list
     return [...filtered].sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
-  })()
+  }, [rowsByTab, activeTab, nonSubsidiSubTab, dataTab, search, sectors, products, regions])
 
   const totalPages = Math.max(1, Math.ceil(historyRows.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
@@ -2442,7 +2378,6 @@ export default function ManajemenData({
       setEditingRow(null)
       setSuccess('Perubahan data berhasil disimpan.')
       await loadAll()
-      onRegionTransitionsUpdated?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memperbarui data.')
     } finally {
@@ -2450,8 +2385,14 @@ export default function ManajemenData({
     }
   }
 
-  async function handleDeleteRow(recordId: string) {
-    if (!recordId || !window.confirm('Hapus baris data ini?')) return
+  function handleDeleteRow(recordId: string) {
+    if (!recordId) return
+    setDeleteRowTargetId(recordId)
+  }
+
+  async function confirmDeleteRow() {
+    const recordId = deleteRowTargetId
+    if (!recordId) return
     setDeletingId(recordId)
     setError('')
     setSuccess('')
@@ -2462,9 +2403,9 @@ export default function ManajemenData({
       else if (dataTab === 'Distribusi') await deleteDistribusi(recordId)
       else if (dataTab === 'Lini 1') await deleteLini1(recordId)
       else await deleteHargaGlobal(recordId)
-      setSuccess('Data berhasil dihapus.')
+      setDeleteRowTargetId('')
+      setSuccess(`Baris data ${dataTab} berhasil dihapus.`)
       await loadAll()
-      onRegionTransitionsUpdated?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menghapus data.')
     } finally {
@@ -2644,20 +2585,11 @@ export default function ManajemenData({
                             </div>
                             {Array.isArray(rule.sectors) && rule.sectors.length > 0 ? (
                               <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[11px] font-semibold text-sky-800">
-                                Sektor: {resolveListLabels(rule.sectors, sectors, 'SEKTOR_ID', 'NAMA_SEKTOR').join(', ')}
+                                Sektor: {rule.sectors.join(', ')}
                               </span>
                             ) : (
                               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
                                 Semua Sektor
-                              </span>
-                            )}
-                            {Array.isArray(rule.products) && rule.products.length > 0 ? (
-                              <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
-                                Produk: {resolveListLabels(rule.products, products, 'PRODUK_ID', 'NAMA_PRODUK').join(', ')}
-                              </span>
-                            ) : (
-                              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
-                                Semua Produk
                               </span>
                             )}
                             {rule.transition_end_month && (
@@ -2774,79 +2706,22 @@ export default function ManajemenData({
                       {sectors.map((s) => {
                         const sName = String(s.NAMA_SEKTOR ?? '').trim()
                         if (!sName) return null
-                        const active = rrSectors.some((x) => x.toLowerCase() === sName.toLowerCase())
+                        const active = rrSectors.includes(sName)
                         return (
                           <button
                             key={`sec-${String(s.SEKTOR_ID ?? sName)}`}
                             type="button"
-                            onClick={() => {
-                              const nextSectors = active
-                                ? rrSectors.filter((x) => x.toLowerCase() !== sName.toLowerCase())
-                                : [...rrSectors, sName]
-                              setRrSectors(nextSectors)
-                              if (nextSectors.length > 0 && productSectors.length > 0) {
-                                const nextSecIds = new Set(
-                                  sectors
-                                    .filter((secRow) =>
-                                      nextSectors.some(
-                                        (ns) =>
-                                          ns.toLowerCase() === txt(secRow.NAMA_SEKTOR).toLowerCase() ||
-                                          ns.toLowerCase() === txt(secRow.SEKTOR_ID).toLowerCase(),
-                                      ),
-                                    )
-                                    .map((secRow) => txt(secRow.SEKTOR_ID)),
-                                )
-                                const allowedPidSet = new Set(
-                                  productSectors
-                                    .filter((ps) => nextSecIds.has(txt(ps.SEKTOR_ID)))
-                                    .map((ps) => txt(ps.PRODUK_ID)),
-                                )
-                                if (allowedPidSet.size > 0) {
-                                  const allowedProdNames = new Set(
-                                    products
-                                      .filter((pr) => allowedPidSet.has(txt(pr.PRODUK_ID)))
-                                      .map((pr) => txt(pr.NAMA_PRODUK).toLowerCase()),
-                                  )
-                                  setRrProducts((prev) => prev.filter((pn) => allowedProdNames.has(pn.toLowerCase())))
-                                }
-                              }
-                            }}
+                            onClick={() =>
+                              setRrSectors((prev) =>
+                                prev.includes(sName) ? prev.filter((x) => x !== sName) : [...prev, sName]
+                              )
+                            }
                             className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
                               ? 'border-[#204473] bg-[#204473] text-white'
                               : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
                               }`}
                           >
                             {sName}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="mb-1.5 text-xs font-semibold text-slate-600">
-                      Produk Berlaku ({rrProducts.length === 0 ? 'Semua Produk' : `${rrProducts.length} dipilih`})
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {rrAvailableProducts.map((p) => {
-                        const pName = String(p.NAMA_PRODUK ?? '').trim()
-                        if (!pName) return null
-                        const active = rrProducts.some((x) => x.toLowerCase() === pName.toLowerCase())
-                        return (
-                          <button
-                            key={`prd-${String(p.PRODUK_ID ?? pName)}`}
-                            type="button"
-                            onClick={() =>
-                              setRrProducts((prev) =>
-                                active ? prev.filter((x) => x.toLowerCase() !== pName.toLowerCase()) : [...prev, pName]
-                              )
-                            }
-                            className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
-                              ? 'border-indigo-600 bg-indigo-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                              }`}
-                          >
-                            {pName}
                           </button>
                         )
                       })}
@@ -4152,9 +4027,52 @@ export default function ManajemenData({
         document.body
       )}
 
+      {deleteRowTargetId && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-slate-900/15 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+          <div className="appbisa-modal flex max-h-[92dvh] w-full max-w-sm flex-col overflow-hidden rounded-t-2xl border border-slate-200/90 bg-white shadow-lg shadow-slate-900/10 sm:rounded-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div className="font-bold text-rose-700">Hapus Baris Data {dataTab}?</div>
+              <button
+                type="button"
+                onClick={() => setDeleteRowTargetId('')}
+                disabled={Boolean(deletingId)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="space-y-4 p-5">
+              <p className="text-sm text-slate-600">
+                Baris data yang dipilih pada modul <strong>{dataTab}</strong> akan dihapus permanen dari database dan tidak dapat dikembalikan.
+              </p>
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setDeleteRowTargetId('')}
+                  disabled={Boolean(deletingId)}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void confirmDeleteRow()}
+                  disabled={Boolean(deletingId)}
+                  className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-5 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                >
+                  {deletingId ? <LoaderCircle size={15} className="animate-spin" /> : <Trash2 size={15} />}
+                  {deletingId ? 'Menghapus...' : 'Hapus Permanen'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {toast && (
         <div
-          className={`appbisa-toast fixed bottom-5 right-5 z-[110] flex max-w-sm items-center gap-2.5 rounded-2xl border bg-white px-4 py-3 text-xs font-semibold shadow-xl ${toast.type === 'success'
+          className={`appbisa-toast fixed bottom-5 left-4 right-4 z-[110] flex items-center gap-2.5 rounded-2xl border bg-white px-4 py-3 text-xs font-semibold shadow-xl sm:left-auto sm:right-5 sm:max-w-sm ${toast.type === 'success'
             ? 'border-[#55A63F]/30 text-slate-800'
             : 'border-rose-200 text-rose-700'
             }`}

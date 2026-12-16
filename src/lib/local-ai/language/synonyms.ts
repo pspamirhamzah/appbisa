@@ -21,6 +21,8 @@ export const TOKEN_SYNONYMS: Record<string, string> = {
   jatah: 'alokasi',
   pagu: 'alokasi',
   rkap: 'alokasi',
+  stock: 'stok',
+  stocks: 'stok',
   persediaan: 'stok',
   gudang: 'stok',
   buffer: 'stok',
