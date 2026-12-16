@@ -376,22 +376,36 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                             )}
                                         </div>
 
-                                        <div className="flex flex-wrap gap-2">
+                                        <div className="grid grid-cols-2 gap-2">
                                             {!isSuper && (
                                                 <button
                                                     type="button"
                                                     onClick={() => openAccessModal(u)}
                                                     disabled={saving}
-                                                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#204473] transition hover:bg-slate-50 disabled:opacity-50"
+                                                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#204473] transition hover:bg-slate-50 disabled:opacity-50"
                                                 >
                                                     <SlidersHorizontal size={13} /> Akses
+                                                </button>
+                                            )}
+                                            {!isSuper && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setEditUserTarget(u)
+                                                        setEditUsernameVal(u.username)
+                                                        setEditDisplayNameVal(u.display_name)
+                                                    }}
+                                                    disabled={saving}
+                                                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                                                >
+                                                    <Pencil size={13} /> Username
                                                 </button>
                                             )}
                                             <button
                                                 type="button"
                                                 onClick={() => { setResetTarget(u); setNewPassword('') }}
                                                 disabled={saving}
-                                                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                                                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 ${isSuper || isSelf ? 'col-span-2' : ''}`}
                                             >
                                                 <KeyRound size={13} /> Password
                                             </button>
@@ -400,9 +414,19 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                     type="button"
                                                     onClick={() => void handleToggle(u)}
                                                     disabled={saving}
-                                                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${active ? 'border-red-200 bg-white text-red-600 hover:bg-red-50' : 'border-emerald-200 bg-white text-[#204473] hover:bg-emerald-50'}`}
+                                                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${active ? 'border-amber-200 bg-white text-amber-700 hover:bg-amber-50' : 'border-emerald-200 bg-white text-[#204473] hover:bg-emerald-50'}`}
                                                 >
                                                     {active ? <><UserX size={13} /> Nonaktifkan</> : <><UserCheck size={13} /> Aktifkan</>}
+                                                </button>
+                                            )}
+                                            {!isSelf && !isSuper && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDeleteTarget(u)}
+                                                    disabled={saving}
+                                                    className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                                                >
+                                                    <Trash2 size={13} /> Hapus Akun
                                                 </button>
                                             )}
                                         </div>
