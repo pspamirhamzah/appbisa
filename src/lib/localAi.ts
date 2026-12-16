@@ -500,13 +500,15 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   const isCreatorVerb =
     /(buat|bikin|bangun|rancang|kembang|develop|create|pembuat|developer|pengembang|creator)/.test(qCreatorNorm)
   const asksLeadershipCue =
-    /\b(bos|bosnya|pimpinan|kepala|pic|penanggung jawab|atasan|manager|manajer|leader)\b/.test(qCreatorNorm) ||
+    /\b(bos(?:nya|nyo)?|pimpinan(?:nya|nyo)?|kepala(?:nya|nyo)?|pic(?:nya|nyo)?|penanggung jawab(?:nya|nyo)?|atasan(?:nya|nyo)?|manager(?:nya|nyo)?|manajer(?:nya|nyo)?|leader(?:nya|nyo)?)\b/.test(
+      qCreatorNorm,
+    ) ||
     (/(siapa|siapakah|siapo|sapa|who)/.test(qCreatorNorm) &&
-      /\b(korpo|korporasi|pso|ritel|pelaporan|business support|departemen|adm pemasaran|administrasi pemasaran)\b/.test(
+      /\b(korpo|kopro|korporasi|pso|ritel|pelaporan|business support|departemen|adm pemasaran|administrasi pemasaran|app)\b/.test(
         qCreatorNorm,
       ))
   if (asksLeadershipCue && !hasLeaderMetricBlock && !isCreatorVerb) {
-    if (/\b(korpo|korporasi)\b/.test(qCreatorNorm)) {
+    if (/\b(korpo|kopro|korporasi)\b/.test(qCreatorNorm)) {
       return withStaticCtx({
         headline:
           'Penanggung jawab sektor **Korporasi** di Departemen Administrasi Pemasaran dan Penjualan saat ini adalah **Dian Kemala Putri** (Badge 080747).',
@@ -548,7 +550,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         followUps: ['Siapa pimpinan departemen APP?', 'Ringkasan eksekutif', 'Siapa yang buat aplikasi ini?'],
       })
     }
-    if (/\b(app|appbisa|app bisa|departemen|adm|administrasi pemasaran|semua|tim|daftar|bos|bosnya|pimpinan|kepala)\b/.test(qCreatorNorm)) {
+    if (/\b(app|appbisa|app bisa|departemen|adm|administrasi pemasaran|semua|tim|daftar|bos(?:nya|nyo)?|pimpinan(?:nya|nyo)?|kepala(?:nya|nyo)?)\b/.test(qCreatorNorm)) {
       return withStaticCtx({
         headline:
           'Pimpinan **Departemen Administrasi Pemasaran dan Penjualan (APP)** saat ini adalah **Kriswidiatmoko** (Badge 112235).',
