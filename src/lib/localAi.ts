@@ -494,6 +494,76 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     })
   }
 
+  // Domain Knowledge Handler: Pimpinan & Penanggung Jawab Departemen APP
+  const hasLeaderMetricBlock =
+    /(alokasi|rkap|realisasi|stok|distribusi|harga|lini 1|ton|tonase|capaian|urea|npk|amonia)/.test(qCreatorNorm)
+  const isCreatorVerb =
+    /(buat|bikin|bangun|rancang|kembang|develop|create|pembuat|developer|pengembang|creator)/.test(qCreatorNorm)
+  const asksLeadershipCue =
+    /\b(bos|bosnya|pimpinan|kepala|pic|penanggung jawab|atasan|manager|manajer|leader)\b/.test(qCreatorNorm) ||
+    (/(siapa|siapakah|siapo|sapa|who)/.test(qCreatorNorm) &&
+      /\b(korpo|korporasi|pso|ritel|pelaporan|business support|departemen|adm pemasaran|administrasi pemasaran)\b/.test(
+        qCreatorNorm,
+      ))
+  if (asksLeadershipCue && !hasLeaderMetricBlock && !isCreatorVerb) {
+    if (/\b(korpo|korporasi)\b/.test(qCreatorNorm)) {
+      return withStaticCtx({
+        headline:
+          'Penanggung jawab sektor **Korporasi** di Departemen Administrasi Pemasaran dan Penjualan saat ini adalah **Dian Kemala Putri** (Badge 080747).',
+        bullets: [
+          '**Nama:** Dian Kemala Putri',
+          '**Badge:** 080747',
+          '**Unit Kerja:** Departemen Administrasi Pemasaran dan Penjualan',
+          '**Fokus Bidang:** Penjualan Sektor Korporasi',
+        ],
+        sources: ['Struktur Departemen APP'],
+        followUps: ['Ringkasan penjualan Korporasi tahun ini', 'Siapa pimpinan departemen APP?', 'Siapa yang buat aplikasi ini?'],
+      })
+    }
+    if (/\b(pso|subsidi|ritel|non subsidi)\b/.test(qCreatorNorm)) {
+      return withStaticCtx({
+        headline:
+          'Penanggung jawab sektor **PSO & Ritel** di Departemen Administrasi Pemasaran dan Penjualan saat ini adalah **Mukhrizal** (Badge 931338).',
+        bullets: [
+          '**Nama:** Mukhrizal',
+          '**Badge:** 931338',
+          '**Unit Kerja:** Departemen Administrasi Pemasaran dan Penjualan',
+          '**Fokus Bidang:** Penjualan Sektor PSO (Subsidi) & Ritel',
+        ],
+        sources: ['Struktur Departemen APP'],
+        followUps: ['Ringkasan penjualan Subsidi tahun ini', 'Siapa pimpinan departemen APP?', 'Cek wilayah stok kritis'],
+      })
+    }
+    if (/\b(pelaporan|laporan|business support|support)\b/.test(qCreatorNorm)) {
+      return withStaticCtx({
+        headline:
+          'Penanggung jawab bidang **Business Support & Pelaporan** di Departemen Administrasi Pemasaran dan Penjualan saat ini adalah **Nico Valentino** (Badge 020503).',
+        bullets: [
+          '**Nama:** Nico Valentino',
+          '**Badge:** 020503',
+          '**Unit Kerja:** Departemen Administrasi Pemasaran dan Penjualan',
+          '**Fokus Bidang:** Business Support & Pelaporan',
+        ],
+        sources: ['Struktur Departemen APP'],
+        followUps: ['Siapa pimpinan departemen APP?', 'Ringkasan eksekutif', 'Siapa yang buat aplikasi ini?'],
+      })
+    }
+    if (/\b(app|appbisa|app bisa|departemen|adm|administrasi pemasaran|semua|tim|daftar|bos|bosnya|pimpinan|kepala)\b/.test(qCreatorNorm)) {
+      return withStaticCtx({
+        headline:
+          'Pimpinan **Departemen Administrasi Pemasaran dan Penjualan (APP)** saat ini adalah **Kriswidiatmoko** (Badge 112235).',
+        bullets: [
+          '**Pimpinan Departemen:** Kriswidiatmoko (Badge 112235)',
+          '**Bidang Penjualan PSO & Ritel:** Mukhrizal (Badge 931338)',
+          '**Bidang Penjualan Korporasi:** Dian Kemala Putri (Badge 080747)',
+          '**Bidang Business Support & Pelaporan:** Nico Valentino (Badge 020503)',
+        ],
+        sources: ['Struktur Departemen APP'],
+        followUps: ['Siapa bosnya korpo?', 'Siapa bos PSO & Ritel?', 'Siapa yang buat aplikasi ini?'],
+      })
+    }
+  }
+
 
   // Domain Knowledge Handler: Aturan Alokasi Subsidi (bukan Target)
   const asksSubsidiRule =
