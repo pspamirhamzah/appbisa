@@ -861,19 +861,10 @@ export default function ManajemenData({
     hargaProduk,
   ])
 
-  const [previousFormSyncInputs, setPreviousFormSyncInputs] = useState({
-    dataTab,
-    entityRows,
-    existingRecordByKey,
-  })
+  const formSyncKey = `${dataTab}|${entityRows.map((e) => e.key).join(',')}|${Object.entries(existingRecordByKey).map(([k, r]) => `${k}:${r.TONASE ?? ''}:${r.HARGA ?? ''}:${r.PRODUKSI ?? ''}:${r.CURAH ?? ''}:${r.SUBSIDI ?? ''}:${r.NON_SUBSIDI ?? ''}`).join(',')}`
 
   // Sinkronkan isi form setiap kali header closing atau data berubah
-  if (
-    previousFormSyncInputs.dataTab !== dataTab ||
-    previousFormSyncInputs.entityRows !== entityRows ||
-    previousFormSyncInputs.existingRecordByKey !== existingRecordByKey
-  ) {
-    setPreviousFormSyncInputs({ dataTab, entityRows, existingRecordByKey })
+  useEffect(() => {
     if (dataTab === 'Lini 1') {
       const next: Record<string, { PRODUKSI: string; CURAH: string; SUBSIDI: string; NON_SUBSIDI: string }> = {}
       entityRows.forEach((e) => {
@@ -894,7 +885,7 @@ export default function ManajemenData({
       })
       setValueMap(next)
     }
-  }
+  }, [formSyncKey])
 
   async function handleAddNewEntity() {
     const name = entitySearch.trim().toUpperCase()
