@@ -550,20 +550,18 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         followUps: ['Siapa pimpinan departemen APP?', 'Ringkasan eksekutif', 'Siapa yang buat aplikasi ini?'],
       })
     }
-    if (/\b(app|appbisa|app bisa|departemen|adm|administrasi pemasaran|semua|tim|daftar|bos(?:nya|nyo)?|pimpinan(?:nya|nyo)?|kepala(?:nya|nyo)?)\b/.test(qCreatorNorm)) {
-      return withStaticCtx({
-        headline:
-          'Pimpinan **Departemen Administrasi Pemasaran dan Penjualan (APP)** saat ini adalah **Kriswidiatmoko** (Badge 112235).',
-        bullets: [
-          '**Pimpinan Departemen:** Kriswidiatmoko (Badge 112235)',
-          '**Bidang Penjualan PSO & Ritel:** Mukhrizal (Badge 931338)',
-          '**Bidang Penjualan Korporasi:** Dian Kemala Putri (Badge 080747)',
-          '**Bidang Business Support & Pelaporan:** Nico Valentino (Badge 020503)',
-        ],
-        sources: ['Struktur Departemen APP'],
-        followUps: ['Siapa bosnya korpo?', 'Siapa bos PSO & Ritel?', 'Siapa yang buat aplikasi ini?'],
-      })
-    }
+    return withStaticCtx({
+      headline:
+        'Pimpinan **Departemen Administrasi Pemasaran dan Penjualan (APP)** saat ini adalah **Kriswidiatmoko** (Badge 112235).',
+      bullets: [
+        '**Pimpinan Departemen:** Kriswidiatmoko (Badge 112235)',
+        '**Bidang Penjualan PSO & Ritel:** Mukhrizal (Badge 931338)',
+        '**Bidang Penjualan Korporasi:** Dian Kemala Putri (Badge 080747)',
+        '**Bidang Business Support & Pelaporan:** Nico Valentino (Badge 020503)',
+      ],
+      sources: ['Struktur Departemen APP'],
+      followUps: ['Siapa bosnya korpo?', 'Siapa bos PSO & Ritel?', 'Siapa yang buat aplikasi ini?'],
+    })
   }
 
 
