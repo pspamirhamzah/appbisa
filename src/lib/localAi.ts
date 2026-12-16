@@ -1230,27 +1230,28 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     })[0]
 
 
-    // Stok Kritis: cek posisi BULAN TERAKHIR per (SEKTOR_ID, WILAYAH_ID), bukan dijumlahkan Jan..Des
+    // Stok Kritis: cek posisi BULAN TERAKHIR per (SEKTOR_ID, WILAYAH_ID, PRODUK_ID), agar defisit satu produk tidak tertutup surplus produk lain
     const stockYear = stockData.filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
     let maxGlobalStockYm = ''
-    const stockBySecWilMonth = new Map<string, { wid: string; secId: string; name: string; ym: string; aktual: number; safety: number }>()
+    const stockBySecWilMonth = new Map<string, { wid: string; secId: string; pid: string; name: string; ym: string; aktual: number; safety: number }>()
     for (const r of stockYear) {
       const wid = txt(r.WILAYAH_ID)
       const secId = txt(r.SEKTOR_ID) || 'SEC001'
+      const pid = txt(r.PRODUK_ID) || 'PRD001'
       const ym = ymOf(r.PERIODE)
       if (!wid || !ym) continue
       if (ym > maxGlobalStockYm) maxGlobalStockYm = ym
-      const k = `${secId}|${wid}|${ym}`
-      const cur = stockBySecWilMonth.get(k) || { wid, secId, name: regionName(wid), ym, aktual: 0, safety: 0 }
+      const k = `${secId}|${wid}|${pid}|${ym}`
+      const cur = stockBySecWilMonth.get(k) || { wid, secId, pid, name: regionName(wid), ym, aktual: 0, safety: 0 }
       if (txt(r.JENIS_STOK).toUpperCase() === 'SAFETY') cur.safety += num(r.TONASE)
       else cur.aktual += num(r.TONASE)
       stockBySecWilMonth.set(k, cur)
     }
 
 
-    const latestStockPerSecWil = new Map<string, { wid: string; secId: string; name: string; ym: string; aktual: number; safety: number }>()
+    const latestStockPerSecWil = new Map<string, { wid: string; secId: string; pid: string; name: string; ym: string; aktual: number; safety: number }>()
     for (const entry of stockBySecWilMonth.values()) {
-      const k = `${entry.secId}|${entry.wid}`
+      const k = `${entry.secId}|${entry.wid}|${entry.pid}`
       const prev = latestStockPerSecWil.get(k)
       if (!prev || entry.ym > prev.ym) latestStockPerSecWil.set(k, entry)
     }
@@ -1258,21 +1259,27 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
 
     let stAktualLatest = 0
     let stSafetyLatest = 0
-    const critProvs: Array<{ name: string; sector: string }> = []
+    const critProvs: Array<{ name: string; sector: string; pct: number; isSevere: boolean }> = []
     const globalMonthIdx = maxGlobalStockYm ? Number(maxGlobalStockYm.slice(5, 7)) - 1 : -1
 
 
     for (const v of latestStockPerSecWil.values()) {
       const checkMonthIdx = globalMonthIdx >= 0 ? globalMonthIdx : Number(v.ym.slice(5, 7)) - 1
-      const st = getRegionTransitionStatus(v.wid, v.name, qYear, [checkMonthIdx], v.secId)
-      if (st.status === 'exited') continue
+      const isSubStock = isSubsidiSec(v.secId, sectorName(v.secId))
+      if (isSubStock && isRegionMasterInactive(v.wid, v.name, qYear, [checkMonthIdx], 'Subsidi')) continue
+      if (isSubStock && !isRegionAllowedForSubsidiProduct(v.wid, v.name, v.pid, qYear, [checkMonthIdx])) continue
+      const st = getRegionTransitionStatus(v.wid, v.name, qYear, [checkMonthIdx], v.secId, v.pid, true)
+      if (st.status === 'exited' || st.status === 'not_started') continue
       if (maxGlobalStockYm && v.ym < maxGlobalStockYm && st.status === 'transition') continue
       stAktualLatest += v.aktual
       stSafetyLatest += v.safety
       if (v.safety > 0 && v.aktual < v.safety) {
-        critProvs.push({ name: toTitle(v.name), sector: toTitle(sectorName(v.secId)) })
+        const prodLbl = v.pid ? ` ${toTitle(productName(v.pid))}` : ''
+        const ratioPct = (v.aktual / v.safety) * 100
+        critProvs.push({ name: toTitle(v.name), sector: `${toTitle(sectorName(v.secId))}${prodLbl}`, pct: ratioPct, isSevere: ratioPct < 80 })
       }
     }
+    critProvs.sort((a, b) => a.pct - b.pct)
 
 
     let lini1Prod = 0
@@ -1320,9 +1327,17 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       const prodTag = lagProv.pid ? ` ${toTitle(productName(lagProv.pid))}` : ''
       bullets.push(`**Wilayah Tertinggal (${toTitle(sectorName(lagProv.secId))}${prodTag}):** ${toTitle(lagProv.name)} (${fmtPct((lagProv.real / lagProv.alok) * 100)}).`)
     }
+    const hasSevereCrit = critProvs.some((c) => c.isSevere)
+    const hasWatchCrit = critProvs.some((c) => !c.isSevere)
+    const critTitle = hasSevereCrit && hasWatchCrit ? 'Stok Kritis & Waspada' : hasSevereCrit ? 'Stok Kritis' : 'Stok di Bawah Safety'
+    const critSub = hasSevereCrit ? `${critProvs.length} titik di bawah safety` : `${critProvs.length} titik di bawah safety (waspada 80–99%)`
+    const critList = critProvs
+      .slice(0, 3)
+      .map((c) => `${c.name} (${c.sector} · ${fmtPct(c.pct)}${hasSevereCrit && hasWatchCrit ? ` · ${c.isSevere ? 'Kritis <80%' : 'Waspada'}` : ''})`)
+      .join(', ')
     bullets.push(
       critProvs.length > 0
-        ? `**Stok Kritis (${maxGlobalStockYm || qYear}):** ${critProvs.length} titik di bawah safety (${critProvs.slice(0, 3).map((c) => `${c.name} (${c.sector})`).join(', ')}).`
+        ? `**${critTitle} (${maxGlobalStockYm || qYear}):** ${critSub} (${critList}).`
         : `**Stok Nasional Aman (${maxGlobalStockYm || qYear}):** Aktual ${fmt(stAktualLatest)} ton vs safety ${fmt(stSafetyLatest)} ton.`,
       totalDistExec > 0
         ? `**Produksi & Distribusi:** Lini 1 produksi ${fmt(lini1Prod)} ton; Distribusi ${fmt(totalDistExec)} ton (Truk ${fmt(distTruk)} · Kapal ${fmt(distKapal)}).`
@@ -3185,9 +3200,13 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const critical = stockSnap.criticalProvs
     const rasio = stockSnap.rasio
     const snapLabel = stockSnap.latestYm ? ` (posisi ${fmtPeriod(stockSnap.latestYm)})` : ''
-    const bullets = critical
+    const bullets = [...critical]
+      .sort((a, b) => (a.aktual / (a.safety || 1)) - (b.aktual / (b.safety || 1)))
       .slice(0, 5)
-      .map((c) => `  - **${toTitle(c.name)}:** Aktual ${fmt(c.aktual)} ton vs Safety ${fmt(c.safety)} ton`)
+      .map((c) => {
+        const pct = c.safety > 0 ? (c.aktual / c.safety) * 100 : 0
+        return `  - **${toTitle(c.name)}:** Aktual ${fmt(c.aktual)} ton vs Safety ${fmt(c.safety)} ton (${fmtPct(pct)} · ${pct < 80 ? 'Kritis <80%' : 'Waspada'})`
+      })
     const isSubStockSingle = matchedSector ? isSubsidiSec(matchedSector.id, matchedSector.name) : true
     return withCtx({
       headline: stockSnap.matchedRows === 0
