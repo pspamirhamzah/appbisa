@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
-    AlertCircle, Briefcase, CheckCircle2, Crown, KeyRound, LoaderCircle, Pencil, Plus,
+    AlertCircle, Briefcase, CheckCircle2, Crown, KeyRound, LoaderCircle, MoreVertical, Pencil, Plus,
     RefreshCw, Search, SlidersHorizontal, Trash2, UserCheck, UserPlus, Users, UserX, X,
 } from 'lucide-react'
 import FilterSelect from './FilterSelect'
@@ -121,6 +121,43 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
     const [deleteTarget, setDeleteTarget] = useState<ManagedUser | null>(null)
     const [searchQuery, setSearchQuery] = useState('')
     const [roleFilter, setRoleFilter] = useState<'ALL' | RoleTier>('ALL')
+    const [actionMenu, setActionMenu] = useState<{
+        user: ManagedUser
+        top: number
+        left: number
+        openUp: boolean
+    } | null>(null)
+
+    useEffect(() => {
+        if (!actionMenu) return
+        const close = () => setActionMenu(null)
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') close()
+        }
+        window.addEventListener('resize', close)
+        window.addEventListener('scroll', close, true)
+        document.addEventListener('keydown', onKey)
+        return () => {
+            window.removeEventListener('resize', close)
+            window.removeEventListener('scroll', close, true)
+            document.removeEventListener('keydown', onKey)
+        }
+    }, [actionMenu])
+
+    function openRowActionMenu(e: React.MouseEvent<HTMLButtonElement>, u: ManagedUser) {
+        if (actionMenu?.user.id === u.id) {
+            setActionMenu(null)
+            return
+        }
+        const rect = e.currentTarget.getBoundingClientRect()
+        const menuWidth = 200
+        const estimatedHeight = 220
+        const spaceBelow = window.innerHeight - rect.bottom
+        const openUp = spaceBelow < estimatedHeight && rect.top > estimatedHeight
+        const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12))
+        const top = openUp ? rect.top - 6 : rect.bottom + 6
+        setActionMenu({ user: u, top, left, openUp })
+    }
     async function loadUsers() {
         setLoading(true)
         setError('')
@@ -361,8 +398,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                             type="button"
                             onClick={() => setRoleFilter((prev) => (prev === tier ? 'ALL' : tier))}
                             className={`flex flex-col justify-between rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isSelected
-                                ? 'border-[#25A6D9] bg-[#25A6D9]/[0.06] ring-1 ring-[#25A6D9]/40'
-                                : 'border-slate-200/80 bg-white'
+                                    ? 'border-[#25A6D9] bg-[#25A6D9]/[0.06] ring-1 ring-[#25A6D9]/40'
+                                    : 'border-slate-200/80 bg-white'
                                 }`}
                         >
                             <div className="flex w-full items-center justify-between gap-2">
@@ -488,7 +525,6 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                         <div className="divide-y divide-slate-100 sm:hidden">
                             {filteredUsers.map((u) => {
                                 const active = Number(u.is_active) === 1
-                                const isSelf = u.id === currentUserId
                                 const isSuper = u.username.toLowerCase() === 'admin' || u.is_super_admin === true
                                 const tabs = Array.isArray(u.allowed_tabs) ? u.allowed_tabs : []
                                 return (
@@ -498,13 +534,29 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                 <div className="truncate text-sm font-bold text-slate-900">{u.display_name}</div>
                                                 <div className="truncate text-xs font-medium text-slate-500">@{u.username}</div>
                                             </div>
-                                            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-                                                <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${ROLE_META[getRoleTier(u, executiveUsernames)].badgeClass}`}>
-                                                    {ROLE_META[getRoleTier(u, executiveUsernames)].label}
-                                                </span>
-                                                <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${active ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200/70' : 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/70'}`}>
-                                                    {active ? 'Aktif' : 'Nonaktif'}
-                                                </span>
+                                            <div className="flex shrink-0 items-center gap-1">
+                                                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${ROLE_META[getRoleTier(u, executiveUsernames)].badgeClass}`}>
+                                                        {ROLE_META[getRoleTier(u, executiveUsernames)].label}
+                                                    </span>
+                                                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${active ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200/70' : 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/70'}`}>
+                                                        {active ? 'Aktif' : 'Nonaktif'}
+                                                    </span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    disabled={saving}
+                                                    aria-label={`Menu aksi @${u.username}`}
+                                                    aria-haspopup="menu"
+                                                    aria-expanded={actionMenu?.user.id === u.id}
+                                                    onClick={(e) => openRowActionMenu(e, u)}
+                                                    className={`ml-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-40 ${actionMenu?.user.id === u.id
+                                                            ? 'bg-slate-200/80 text-slate-900'
+                                                            : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                                                        }`}
+                                                >
+                                                    <MoreVertical size={16} />
+                                                </button>
                                             </div>
                                         </div>
 
@@ -556,58 +608,6 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                             )}
                                         </div>
 
-                                        <div className="grid grid-cols-2 gap-2">
-                                            {!isSuper && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => openAccessModal(u)}
-                                                    disabled={saving}
-                                                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#204473] transition hover:bg-slate-50 disabled:opacity-50"
-                                                >
-                                                    <SlidersHorizontal size={13} /> Akses
-                                                </button>
-                                            )}
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setEditUserTarget(u)
-                                                    setEditUsernameVal(u.username)
-                                                    setEditDisplayNameVal(u.display_name)
-                                                }}
-                                                disabled={saving}
-                                                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-                                            >
-                                                <Pencil size={13} /> {isSuper ? 'Nama' : 'Username'}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => { setResetTarget(u); setNewPassword('') }}
-                                                disabled={saving}
-                                                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 ${!isSuper && isSelf ? 'col-span-2' : ''}`}
-                                            >
-                                                <KeyRound size={13} /> Password
-                                            </button>
-                                            {!isSelf && !isSuper && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => void handleToggle(u)}
-                                                    disabled={saving}
-                                                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${active ? 'border-amber-200 bg-white text-amber-700 hover:bg-amber-50' : 'border-emerald-200 bg-white text-[#204473] hover:bg-emerald-50'}`}
-                                                >
-                                                    {active ? <><UserX size={13} /> Nonaktifkan</> : <><UserCheck size={13} /> Aktifkan</>}
-                                                </button>
-                                            )}
-                                            {!isSelf && !isSuper && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setDeleteTarget(u)}
-                                                    disabled={saving}
-                                                    className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
-                                                >
-                                                    <Trash2 size={13} /> Hapus Akun
-                                                </button>
-                                            )}
-                                        </div>
                                     </div>
                                 )
                             })}
@@ -615,7 +615,7 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
 
                         {/* Tampilan Desktop (>= sm): Tabel */}
                         <div className="hidden overflow-x-auto sm:block">
-                            <table className="w-full min-w-[820px] text-left text-xs">
+                            <table className="w-full min-w-[680px] text-left text-xs">
                                 <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
                                     <tr>
                                         <th className="px-4 py-3">Username</th>
@@ -629,7 +629,6 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                 <tbody>
                                     {filteredUsers.map((u) => {
                                         const active = Number(u.is_active) === 1
-                                        const isSelf = u.id === currentUserId
                                         const isSuper = u.username.toLowerCase() === 'admin' || u.is_super_admin === true
                                         const tabs = Array.isArray(u.allowed_tabs) ? u.allowed_tabs : []
                                         return (
@@ -683,63 +682,22 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                         {active ? 'Aktif' : 'Nonaktif'}
                                                     </span>
                                                 </td>
-                                                <td className="px-4 py-3">
-                                                    <div className="flex justify-center gap-2">
-                                                        {!isSuper && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => openAccessModal(u)}
-                                                                disabled={saving}
-                                                                title="Atur Hak Akses"
-                                                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-[#204473] hover:bg-slate-50"
-                                                            >
-                                                                <SlidersHorizontal size={13} /> Akses
-                                                            </button>
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setEditUserTarget(u)
-                                                                setEditUsernameVal(u.username)
-                                                                setEditDisplayNameVal(u.display_name)
-                                                            }}
-                                                            disabled={saving}
-                                                            title={isSuper ? 'Edit Nama Tampilan' : 'Edit Username & Nama'}
-                                                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                                                        >
-                                                            <Pencil size={13} /> {isSuper ? 'Nama' : 'Username'}
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => { setResetTarget(u); setNewPassword('') }}
-                                                            disabled={saving}
-                                                            title="Reset Password"
-                                                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
-                                                        >
-                                                            <KeyRound size={13} /> Password
-                                                        </button>
-                                                        {!isSelf && !isSuper && (
-                                                            <>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => void handleToggle(u)}
-                                                                    disabled={saving}
-                                                                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${active ? 'border-amber-200 text-amber-700 hover:bg-amber-50' : 'border-emerald-200 text-[#204473] hover:bg-emerald-50'}`}
-                                                                >
-                                                                    {active ? <><UserX size={13} /> Nonaktifkan</> : <><UserCheck size={13} /> Aktifkan</>}
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setDeleteTarget(u)}
-                                                                    disabled={saving}
-                                                                    title="Hapus Akun"
-                                                                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-[11px] font-semibold text-red-600 hover:bg-red-50"
-                                                                >
-                                                                    <Trash2 size={13} /> Hapus
-                                                                </button>
-                                                            </>
-                                                        )}
-                                                    </div>
+                                                <td className="px-4 py-3 text-center">
+                                                    <button
+                                                        type="button"
+                                                        disabled={saving}
+                                                        title={`Aksi @${u.username}`}
+                                                        aria-label={`Menu aksi @${u.username}`}
+                                                        aria-haspopup="menu"
+                                                        aria-expanded={actionMenu?.user.id === u.id}
+                                                        onClick={(e) => openRowActionMenu(e, u)}
+                                                        className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-40 ${actionMenu?.user.id === u.id
+                                                                ? 'bg-slate-200/80 text-slate-900'
+                                                                : 'text-slate-500 hover:bg-slate-100 hover:text-[#204473]'
+                                                            }`}
+                                                    >
+                                                        <MoreVertical size={16} />
+                                                    </button>
                                                 </td>
                                             </tr>
                                         )
@@ -824,8 +782,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                     <label
                                                         key={`cu-${tab}`}
                                                         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${checked
-                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
-                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                                ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                                             }`}
                                                     >
                                                         <input
@@ -861,8 +819,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                     <label
                                                         key={tab}
                                                         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${checked
-                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
-                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                                ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                                             }`}
                                                     >
                                                         <input
@@ -939,8 +897,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                     <label
                                                         key={`eu-${tab}`}
                                                         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${checked
-                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
-                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                                ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                                             }`}
                                                     >
                                                         <input
@@ -976,8 +934,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                     <label
                                                         key={tab}
                                                         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${checked
-                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
-                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                                ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                                             }`}
                                                     >
                                                         <input
@@ -1118,8 +1076,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
             {toast && createPortal(
                 <div
                     className={`appbisa-toast fixed bottom-5 left-4 right-4 z-[110] flex items-center gap-2.5 rounded-2xl border bg-white px-4 py-3 text-xs font-semibold shadow-xl sm:left-auto sm:right-5 sm:max-w-sm ${toast.type === 'success'
-                        ? 'border-[#55A63F]/30 text-slate-800'
-                        : 'border-rose-200 text-rose-700'
+                            ? 'border-[#55A63F]/30 text-slate-800'
+                            : 'border-rose-200 text-rose-700'
                         }`}
                 >
                     {toast.type === 'success' ? (
@@ -1159,6 +1117,120 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                 </div>,
                 document.body
             )}
+
+            {actionMenu && createPortal((() => {
+                const u = actionMenu.user
+                const active = Number(u.is_active) === 1
+                const isSelf = u.id === currentUserId
+                const isSuper = u.username.toLowerCase() === 'admin' || u.is_super_admin === true
+                return (
+                    <>
+                        <div
+                            className="fixed inset-0 z-[110]"
+                            onMouseDown={() => setActionMenu(null)}
+                            onTouchStart={() => setActionMenu(null)}
+                        />
+                        <div
+                            style={{
+                                top: actionMenu.top,
+                                left: actionMenu.left,
+                                transform: actionMenu.openUp ? 'translateY(-100%)' : undefined,
+                            }}
+                            className="fixed z-[111] w-[200px]"
+                        >
+                            <div
+                                role="menu"
+                                aria-label={`Opsi akun @${u.username}`}
+                                style={{ transformOrigin: actionMenu.openUp ? 'bottom right' : 'top right' }}
+                                className="appbisa-share-pop w-full rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/15 backdrop-blur-md"
+                            >
+                                {!isSuper && (
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                            setActionMenu(null)
+                                            openAccessModal(u)
+                                        }}
+                                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100/90 hover:text-[#204473]"
+                                    >
+                                        <SlidersHorizontal size={14} className="shrink-0 opacity-75" />
+                                        <span>Atur Akses</span>
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                        setActionMenu(null)
+                                        setEditUserTarget(u)
+                                        setEditUsernameVal(u.username)
+                                        setEditDisplayNameVal(u.display_name)
+                                    }}
+                                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100/90 hover:text-[#204473]"
+                                >
+                                    <Pencil size={14} className="shrink-0 opacity-75" />
+                                    <span>{isSuper ? 'Edit Nama' : 'Edit Username'}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                        setActionMenu(null)
+                                        setResetTarget(u)
+                                        setNewPassword('')
+                                    }}
+                                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100/90 hover:text-[#204473]"
+                                >
+                                    <KeyRound size={14} className="shrink-0 opacity-75" />
+                                    <span>Reset Password</span>
+                                </button>
+                                {!isSelf && !isSuper && (
+                                    <>
+                                        <div className="my-1 border-t border-slate-100" />
+                                        <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                                setActionMenu(null)
+                                                void handleToggle(u)
+                                            }}
+                                            className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${active
+                                                    ? 'text-amber-700 hover:bg-amber-50'
+                                                    : 'text-emerald-700 hover:bg-emerald-50'
+                                                }`}
+                                        >
+                                            {active ? (
+                                                <>
+                                                    <UserX size={14} className="shrink-0 opacity-80" />
+                                                    <span>Nonaktifkan</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <UserCheck size={14} className="shrink-0 opacity-80" />
+                                                    <span>Aktifkan</span>
+                                                </>
+                                            )}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                                setActionMenu(null)
+                                                setDeleteTarget(u)
+                                            }}
+                                            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
+                                        >
+                                            <Trash2 size={14} className="shrink-0 opacity-80" />
+                                            <span>Hapus Akun</span>
+                                        </button>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    </>
+                )
+            })(), document.body)}
         </div>
     )
 }
