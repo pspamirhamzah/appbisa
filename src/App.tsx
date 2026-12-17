@@ -2656,24 +2656,69 @@ function App() {
           }
         }
         @media print {
+          @page {
+            size: A4 landscape;
+            margin: 10mm;
+          }
+          * {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
           aside,
           [data-print-hide="true"],
           button[aria-label="Bagikan ringkasan dan gambar"],
-          button[aria-label="Buka menu navigasi"],
-          button[aria-label="Buka asisten AI"] {
+          button[aria-label="Tanya APP Bisa"] {
             display: none !important;
           }
-          body, main {
+          html, body {
             background: #ffffff !important;
-            color: #0f172a !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            height: auto !important;
+            overflow: visible !important;
+          }
+          main {
+            background: #ffffff !important;
             padding: 0 !important;
             margin: 0 !important;
+            max-width: none !important;
+            width: 100% !important;
+            zoom: 0.62;
+          }
+          [data-print-grid="kpi"] {
+            display: grid !important;
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            gap: 12px !important;
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+            overflow: visible !important;
+          }
+          [data-print-grid="kpi"] > * {
+            width: auto !important;
+            flex: none !important;
+          }
+          [data-print-grid="charts"] {
+            display: grid !important;
+            grid-template-columns: 2fr 1fr !important;
+            gap: 12px !important;
+          }
+          [data-print-grid="charts"] > section:first-child {
+            grid-column: span 1 / span 1 !important;
+          }
+          [data-print-grid="snapshots"] {
+            display: grid !important;
+            grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+            gap: 12px !important;
           }
           [data-export-header="true"] {
             display: flex !important;
+            margin-bottom: 14px !important;
           }
           .rounded-2xl, .rounded-3xl {
-            break-inside: avoid;
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
             box-shadow: none !important;
           }
         }
@@ -3166,7 +3211,7 @@ function App() {
       <div className="min-h-screen">
         <main className="mx-auto max-w-6xl px-4 pt-6 pb-28 sm:px-8 sm:pt-8">
           {/* Sticky Top Floating Bar: HP ([Menu][Sektor] di kiri, [Tahun] di kanan) | Desktop ([Menu] kiri, [Sektor] tengah, [Tahun] kanan) */}
-          <div className="sticky top-3 z-30 mb-5 flex items-center justify-between gap-2">
+          <div data-print-hide="true" className="sticky top-3 z-30 mb-5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               {/* 1. Floating Pill Menu Sidebar (ikon saja, tinggi seragam h-[46px] dengan pill bawah) */}
               <button
@@ -3279,7 +3324,7 @@ function App() {
           </div>
 
           {/* Judul Halaman Tanpa Header Putih */}
-          <div className="mb-5">
+          <div data-print-hide="true" className="mb-5">
             <div className="mb-1 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#204473]">
               <span className="h-2 w-2 rounded-full bg-[#25A6D9]" />
               {activePage !== 'Dashboard' ? (
@@ -3612,7 +3657,7 @@ function App() {
                 </button>
               )}
               <div key={`dash-${activePage}`} className="appbisa-enter">
-                <div className={`-mx-4 mb-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:grid lg:gap-4 lg:overflow-visible lg:px-0 lg:pb-0 ${kpiCards.length >= 4 ? 'lg:grid-cols-2 xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
+                <div data-print-grid="kpi" className={`-mx-4 mb-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:grid lg:gap-4 lg:overflow-visible lg:px-0 lg:pb-0 ${kpiCards.length >= 4 ? 'lg:grid-cols-2 xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
                   {kpiCards.map((item, kpiIdx) => {
                     const data = item.data
                     const growth = data.growth
@@ -3739,7 +3784,7 @@ function App() {
                 </div>
 
                 {/* Baris Grafik Utama: Penjualan & Stok (Filter Nasional / Provinsi) + Komposisi Produk */}
-                <div className="mb-6 grid grid-cols-1 gap-5 xl:grid-cols-3">
+                <div data-print-grid="charts" className="mb-6 grid grid-cols-1 gap-5 xl:grid-cols-3">
                   <section className={`rounded-2xl border p-5 shadow-sm xl:col-span-2 ${isEditorial ? 'border-black/[0.07] bg-[#fcfcfb]' : 'border-slate-200 bg-white'}`}>
                     <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                       <div>
@@ -3823,7 +3868,7 @@ function App() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+                <div data-print-grid="snapshots" className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
                   {isKorporasiSector ? (
                     <>
                       {/* 1. Snapshot Bauran Pasar Korporasi */}
@@ -4788,7 +4833,7 @@ function App() {
 
       {/* 4. Bottom Floating Pill Khusus Produk (HP: ringkas seragam dengan Sektor; Desktop: terbuka penuh) */}
       {showProductDock && (
-        <div className="fixed bottom-5 left-1/2 z-30 max-w-[calc(100vw-1.5rem)] -translate-x-1/2">
+        <div data-print-hide="true" className="fixed bottom-5 left-1/2 z-30 max-w-[calc(100vw-1.5rem)] -translate-x-1/2">
           {/* Mobile (< sm): Compact pill + popover ke atas */}
           <div ref={productDockRef} className="relative sm:hidden">
             <button
@@ -4856,7 +4901,7 @@ function App() {
         <button
           type="button"
           onClick={() => setAiDrawerOpen(true)}
-          aria-label="Tanya APP Bisa"
+          data-print-hide="true" aria-label="Tanya APP Bisa"
           title="Tanya APP Bisa"
           className={`group fixed bottom-5 right-4 z-30 inline-flex h-[46px] w-[46px] cursor-pointer items-center justify-center gap-2 rounded-full border shadow-xl transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 sm:right-6 sm:w-auto sm:px-5 ${isEditorial
             ? 'border-[#121212] bg-[#121212] text-white shadow-black/20 hover:bg-[#27272a]'
