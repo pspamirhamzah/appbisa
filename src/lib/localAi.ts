@@ -3429,6 +3429,97 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     }, stockSnap.matchedRows)
   }
 
+  const asksDistAdvice =
+    isDist &&
+    /\b(saran|rekomendasi|evaluasi|analisa|analisis|anomali|efisiensi|kendala|tindak\s+lanjut)\b/i.test(rawQuestion)
+  if (asksDistAdvice && distribusiData.length > 0) {
+    const rows = distribusiData.filter((r) => {
+      if (!period.matchesPeriod(r.PERIODE)) return false
+      if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
+      if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) return false
+      if (matchedSector && !matchesSelectedSector(r, false)) return false
+      return true
+    })
+    let truk = 0
+    let kapal = 0
+    let inbag = 0
+    let curah = 0
+    const byMonth = new Map<string, number>()
+    const byRegion = new Map<string, { name: string; total: number }>()
+    for (const r of rows) {
+      const v = num(r.TONASE)
+      if (v <= 0) continue
+      if (txt(r.TRANSPORTASI).toUpperCase() === 'KAPAL') kapal += v
+      else truk += v
+      if (txt(r.KEMASAN).toUpperCase() === 'CURAH') curah += v
+      else inbag += v
+      const p = txt(r.PERIODE)
+      if (/^\d{4}-\d{2}$/.test(p)) byMonth.set(p, (byMonth.get(p) || 0) + v)
+      const rid = txt(r.WILAYAH_ID)
+      if (rid) {
+        const cur = byRegion.get(rid) || { name: regionName(rid), total: 0 }
+        cur.total += v
+        byRegion.set(rid, cur)
+      }
+    }
+    const total = truk + kapal
+    const sortedMonths = [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b))
+    const bullets: string[] = []
+    if (total > 0) {
+      const trukShare = (truk / total) * 100
+      const kapalShare = (kapal / total) * 100
+      const dominantMode = truk >= kapal ? 'Truk' : 'Kapal'
+      const dominantShare = Math.max(trukShare, kapalShare)
+      bullets.push(
+        `**Komposisi moda transportasi:** **${dominantMode}** mendominasi distribusi sebesar **${dominantShare.toFixed(1).replace('.', ',')}%** (Truk ${fmt(truk)} ton vs Kapal ${fmt(kapal)} ton). Pastikan ketersediaan armada dan jadwal muat pada moda utama tetap terjaga.`,
+      )
+      const curahShare = (curah / total) * 100
+      bullets.push(
+        `**Komposisi kemasan:** Distribusi **Inbag** tercatat **${fmt(inbag)} ton** (${(100 - curahShare).toFixed(1).replace('.', ',')}%) dan **Curah** **${fmt(curah)} ton** (${curahShare.toFixed(1).replace('.', ',')}%).`,
+      )
+      const topReg = [...byRegion.values()].sort((a, b) => b.total - a.total)[0]
+      if (topReg) {
+        bullets.push(
+          `**Konsentrasi wilayah terbesar:** **${toTitle(topReg.name)}** menyerap **${fmt(topReg.total)} ton** (**${fmtPct((topReg.total / total) * 100)}** dari total distribusi).`,
+        )
+      }
+      if (sortedMonths.length >= 2) {
+        const [lastP, lastV] = sortedMonths[sortedMonths.length - 1]
+        const [prevP, prevV] = sortedMonths[sortedMonths.length - 2]
+        if (prevV > 0) {
+          const momPct = ((lastV - prevV) / prevV) * 100
+          const sign = momPct >= 0 ? '+' : ''
+          const lastLbl = fmtPeriod(lastP)
+          const prevLbl = fmtPeriod(prevP)
+          if (Math.abs(momPct) >= 25) {
+            bullets.push(
+              `**Deteksi perubahan tajam antar-bulan:** Volume **${lastLbl}** (${fmt(lastV)} ton) berubah **${sign}${momPct.toFixed(1).replace('.', ',')}%** dibanding **${prevLbl}** (${fmt(prevV)} ton). Disarankan meninjau faktor jadwal pengiriman, ketersediaan armada, atau permintaan wilayah pada periode tersebut.`,
+            )
+          } else {
+            bullets.push(
+              `**Stabilitas arus distribusi:** Volume **${lastLbl}** (${fmt(lastV)} ton) relatif stabil (**${sign}${momPct.toFixed(1).replace('.', ',')}%**) dibandingkan **${prevLbl}** (${fmt(prevV)} ton).`,
+            )
+          }
+        }
+      }
+    } else {
+      bullets.push('Belum ada data distribusi pada periode dan filter yang dipilih.')
+    }
+    return withCtx({
+      headline: `Evaluasi & Rekomendasi Distribusi ${scopeLabel || qYear}: Total penyaluran tercatat **${fmt(total)} ton**.`,
+      metrics: [
+        { label: 'Total Distribusi', value: `${fmt(total)} ton` },
+        { label: 'Truk', value: `${fmt(truk)} ton` },
+        { label: 'Kapal', value: `${fmt(kapal)} ton` },
+        { label: 'Inbag / Curah', value: `${fmt(inbag)} / ${fmt(curah)}` },
+      ],
+      bullets,
+      notes: scoredNotes,
+      sources: [`Data Distribusi ${qYear}`],
+      followUps: ['Saran lini 1?', 'Saran stok?', 'Proyeksi akhir tahun subsidi'],
+    }, rows.length)
+  }
+
   if (isDist) {
     const rows = distribusiData.filter((r) => {
       if (!period.matchesPeriod(r.PERIODE)) return false

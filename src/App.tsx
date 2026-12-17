@@ -853,6 +853,7 @@ function App() {
   const [ownDisplayName, setOwnDisplayName] = useState('')
   const [ownProfileSaving, setOwnProfileSaving] = useState(false)
   const [ownProfileMsg, setOwnProfileMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+  const [freshnessReminderDismissed, setFreshnessReminderDismissed] = useState(false)
   const [settingsTab, setSettingsTab] = useState<'TEMA' | 'AKUN'>('TEMA')
   const settingsTabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const [settingsTabIndicator, setSettingsTabIndicator] = useState<{ left: number; width: number; ready: boolean }>({
@@ -2309,6 +2310,36 @@ function App() {
     }
   }, [activePage, activeYear, sector, stockData, distribusiData, lini1Data, hargaGlobalData, scopedSalesBySector])
 
+  // Pengingat kesegaran data bulanan otomatis (di atas early return agar aman Rules of Hooks)
+  const monthlyDataReminder = useMemo(() => {
+    const now = new Date()
+    const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+    const expY = prevDate.getFullYear()
+    const expM = String(prevDate.getMonth() + 1).padStart(2, '0')
+    const expectedYm = `${expY}-${expM}`
+    const expectedLabel = `${MONTH_SHORT_NAMES[prevDate.getMonth()]} ${expY}`
+
+    const modules: Array<{ name: string; rows: DataRecord[] }> = [
+      { name: 'Penjualan', rows: salesData },
+      { name: 'Stok', rows: stockData },
+      { name: 'Distribusi', rows: distribusiData },
+      { name: 'Lini 1', rows: lini1Data },
+      { name: 'Harga Global', rows: hargaGlobalData },
+    ]
+
+    const missing: string[] = []
+    for (const mod of modules) {
+      if (!mod.rows || mod.rows.length === 0) continue
+      let maxYm = ''
+      for (const r of mod.rows) {
+        const p = getText(r.PERIODE)
+        if (/^\d{4}-\d{2}$/.test(p) && p > maxYm) maxYm = p
+      }
+      if (maxYm && maxYm < expectedYm) missing.push(mod.name)
+    }
+    return { expectedLabel, missing }
+  }, [salesData, stockData, distribusiData, lini1Data, hargaGlobalData])
+
   if (authLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 px-6">
@@ -3547,6 +3578,35 @@ function App() {
               </span>
             </div>
           )}
+
+          {!dataLoading &&
+            user.role === 'ADMIN' &&
+            monthlyDataReminder.missing.length > 0 &&
+            !freshnessReminderDismissed &&
+            (activePage === 'Dashboard' ||
+              activePage === 'Penjualan' ||
+              activePage === 'Stok' ||
+              activePage === 'Distribusi' ||
+              activePage === 'Lini 1' ||
+              activePage === 'Harga Global') && (
+              <div className="mb-4 flex items-start justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/75 px-4 py-3 text-xs text-amber-900">
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle size={16} className="mt-0.5 shrink-0 text-amber-600" />
+                  <p className="leading-relaxed">
+                    <span className="font-semibold">Pengingat Pembaruan Data:</span> periode{' '}
+                    <span className="font-semibold">{monthlyDataReminder.expectedLabel}</span> belum tercatat pada modul{' '}
+                    <span className="font-semibold">{monthlyDataReminder.missing.join(', ')}</span>.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFreshnessReminderDismissed(true)}
+                  className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-amber-800/80 transition hover:bg-amber-100 hover:text-amber-900"
+                >
+                  Tutup
+                </button>
+              </div>
+            )}
 
           {activePage === 'Dashboard' ? (
             <div ref={captureAreaRef} className="rounded-2xl">
