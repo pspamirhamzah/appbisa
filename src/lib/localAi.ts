@@ -486,7 +486,8 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       bullets: [
         '**Pengembang:** Amir Hamzah',
         '**Badge:** 00.0034',
-        '**Unit Kerja:** Departemen Administrasi Pemasaran dan Penjualan',
+        '**Unit Kerja:** Adm Penjualan PSO & Ritel',
+        '**Departemen:** Administrasi Pemasaran & Penjualan',
         '**Cakupan Sistem:** Dashboard eksekutif interaktif dan *mobile-friendly* yang dapat diakses di mana pun dan kapan pun, manajemen data operasional lintas sektor, sinkronisasi *cloud*, serta asisten analisis **BISAin Aja · Asisten (100% Lokal)** untuk membantu tim dan pimpinan membaca cerita di balik angka.',
       ],
       sources: ['Tentang APP Bisa V2'],
