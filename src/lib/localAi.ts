@@ -3560,7 +3560,93 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         total > 0 ? `${((part / total) * 100).toFixed(1).replace('.', ',')}%` : '0%'
 
       const bullets: string[] = []
+      let usedSubsidiCrossCheck = false
+      const prevYearStr = String(Number(qYear) - 1)
+      const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+
       if (asksLini1Advice && prodItems.length > 0) {
+        // Cross-check serapan Subsidi (PSO) YTD + Runway + YoY bulan yang sama tahun lalu
+        const isSubsidiRow = (r: DataRecord) => {
+          const sid = txt(r.SEKTOR_ID)
+          const sName = (txt(sectors.find((s) => txt(s.SEKTOR_ID) === sid)?.NAMA_SEKTOR) || '').toUpperCase()
+          return sName ? sName.includes('SUBSIDI') : sid === 'SEC001'
+        }
+        const parseYm = (p: string) => {
+          const m = /^(\d{4})-(\d{1,2})$/.exec(p)
+          return m ? { y: m[1], m: Number(m[2]) } : null
+        }
+
+        for (const p of prodItems) {
+          const isNpk = isNpkName(p.prodName)
+          const keyCat = isNpk ? 'NPK' : p.prodName.toUpperCase().includes('UREA') ? 'UREA' : ''
+          if (!keyCat) continue
+
+          let alokYtd = 0
+          let realYtd = 0
+          const realByMonthCurr = Array.from({ length: 12 }, () => 0)
+          const realByMonthPrev = Array.from({ length: 12 }, () => 0)
+          let latestM = 0
+
+          for (const r of salesData) {
+            if (!isSubsidiRow(r)) continue
+            const prName = productName(txt(r.PRODUK_ID)).toUpperCase()
+            if (!prName.includes(keyCat)) continue
+            const ym = parseYm(txt(r.PERIODE))
+            if (!ym || ym.m < 1 || ym.m > 12) continue
+            const jenis = txt(r.JENIS_DATA).toUpperCase()
+            const val = num(r.TONASE)
+            if (ym.y === qYear) {
+              if (jenis === 'ALOKASI') alokYtd += val
+              else if (jenis === 'REALISASI') {
+                realYtd += val
+                realByMonthCurr[ym.m - 1] += val
+                if (val > 0 && ym.m > latestM) latestM = ym.m
+              }
+            } else if (ym.y === prevYearStr && jenis === 'REALISASI') {
+              realByMonthPrev[ym.m - 1] += val
+            }
+          }
+
+          if (alokYtd > 0 && realYtd > 0) {
+            usedSubsidiCrossCheck = true
+            const pctYtd = (realYtd / alokYtd) * 100
+            const sisa = Math.max(0, alokYtd - realYtd)
+            const latestReal = latestM > 0 ? realByMonthCurr[latestM - 1] : 0
+            const prevSameReal = latestM > 0 ? realByMonthPrev[latestM - 1] : 0
+            const runway = latestReal > 0 ? sisa / latestReal : null
+            const yoyPct = prevSameReal > 0 ? ((latestReal - prevSameReal) / prevSameReal) * 100 : null
+            const isThin = pctYtd >= 85 || (runway !== null && runway <= 1.5)
+            const mLbl = latestM >= 1 && latestM <= 12 ? `${monthNamesShort[latestM - 1]} ${qYear}` : qYear
+            const prevLbl = latestM >= 1 && latestM <= 12 ? `${monthNamesShort[latestM - 1]} ${prevYearStr}` : prevYearStr
+            const yoyText =
+              yoyPct !== null
+                ? `, dengan laju **${mLbl} ${yoyPct >= 0 ? '+' : ''}${yoyPct.toFixed(1).replace('.', ',')}% YoY** vs ${prevLbl}`
+                : ''
+            const runwayText =
+              runway !== null ? `, estimasi cukup **${runway.toFixed(1).replace('.', ',')} bulan**` : ''
+
+            let actionHeadline = ''
+            let actionBody = ''
+            if (isThin && (yoyPct === null || yoyPct >= 0)) {
+              actionHeadline = `${toTitle(p.prodName)} — Maksimalkan bagging ke Non Subsidi`
+              actionBody = `sisa kuota menipis sementara permintaan tetap kuat, sehingga kapasitas *bagging* Lini 1 dapat diarahkan ke **Non Subsidi**.`
+            } else if (isThin && yoyPct !== null && yoyPct < 0) {
+              actionHeadline = `${toTitle(p.prodName)} — Transisi bertahap ke Non Subsidi`
+              actionBody = `sisa kuota tinggal sedikit meski laju melambat; siapkan transisi bertahap ke **Non Subsidi** sambil menjaga buffer stok PSO hingga akhir tahun.`
+            } else if (!isThin && yoyPct !== null && yoyPct < 0) {
+              actionHeadline = `${toTitle(p.prodName)} — Fokus tahan bagging di Subsidi`
+              actionBody = `sisa alokasi masih cukup besar dan serapan melambat dibanding tahun lalu; tahan prioritas *bagging* di **Subsidi** serta evaluasi hambatan penebusan wilayah.`
+            } else {
+              actionHeadline = `${toTitle(p.prodName)} — Pertahankan prioritas bagging Subsidi`
+              actionBody = `momentum serapan baik dan sisa alokasi masih memadai; jaga kelancaran *bagging* **Subsidi** agar target terserap penuh sebelum akhir tahun.`
+            }
+
+            bullets.push(
+              `**${actionHeadline}:** serapan Subsidi YTD **${fmtPct1(realYtd, alokYtd)}** (sisa ${fmt(sisa)} ton${runwayText})${yoyText}. ${actionBody}`,
+            )
+          }
+        }
+
         for (const p of prodItems) {
           const hasCurah = !isNpkName(p.prodName)
           const totalOut = (hasCurah ? p.curah : 0) + p.sub + p.nonsub
@@ -3568,15 +3654,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
             const curahShare = (p.curah / totalOut) * 100
             if (curahShare >= 60) {
               bullets.push(
-                `**Prioritaskan kelancaran ${toTitle(p.prodName)} Curah:** porsi Curah mencapai **${fmtPct1(p.curah, totalOut)}** dari total keluar (${fmt(p.curah)} ton), sehingga hambatan dermaga/curah paling cepat menahan stok Lini 1.`,
-              )
-            }
-          }
-          if (!hasCurah && totalOut > 0) {
-            const subShare = (p.sub / totalOut) * 100
-            if (subShare >= 75) {
-              bullets.push(
-                `**Dorong serapan Non Subsidi ${toTitle(p.prodName)}:** saat ini **${fmtPct1(p.sub, totalOut)}** pengeluaran ${toTitle(p.prodName)} masih bertumpu pada Subsidi (${fmt(p.sub)} ton).`,
+                `**Pantau ${toTitle(p.prodName)} Curah:** porsi Curah mencapai **${fmtPct1(p.curah, totalOut)}** dari total keluar (${fmt(p.curah)} ton), sehingga kelancaran bongkar/muat curah paling berpengaruh terhadap stok Lini 1.`,
               )
             }
           }
@@ -3585,11 +3663,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           .filter((p) => p.prod > 0)
           .map((p) => {
             const totalOut = (!isNpkName(p.prodName) ? p.curah : 0) + p.sub + p.nonsub
-            return `${toTitle(p.prodName)} ${fmtPct1(totalOut, p.prod)} (${fmt(totalOut)} ton)`
+            return `${toTitle(p.prodName)} ${fmtPct1(totalOut, p.prod)}`
           })
         if (ratioSummary.length > 0) {
           bullets.push(
-            `**Rekonsiliasi & pantau pengeluaran Lini 1:** rasio keluar terhadap produksi tercatat ${ratioSummary.join(' · ')}. Pastikan data mutasi/pengiriman ke Lini 2/3 sudah terinput lengkap.`,
+            `**Rekonsiliasi pengeluaran Lini 1:** rasio keluar terhadap produksi tercatat ${ratioSummary.join(' · ')}. Pastikan seluruh mutasi/pengiriman ke Lini 2/3 sudah terinput lengkap.`,
           )
         }
       } else {
@@ -3637,7 +3715,11 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
             : undefined,
         bullets: bullets.length > 0 ? bullets : ['Belum ada data produksi Lini 1 pada periode ini.'],
         notes: scoredNotes,
-        sources: [`Data Lini 1 ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
+        sources: [
+          `Data Lini 1 ${qYear}`,
+          ...(usedSubsidiCrossCheck ? [`Data Penjualan Subsidi ${prevYearStr}–${qYear}`] : []),
+          ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : []),
+        ],
         followUps: ['Ringkasan distribusi truk dan kapal', 'Berapa alokasi subsidi Sumatera Barat?'],
       }, rows.length)
     }
