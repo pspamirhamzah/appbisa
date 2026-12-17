@@ -3528,6 +3528,163 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   }
 
 
+  // Evaluasi & Proyeksi Akhir Tahun (Run-Rate + Landing Estimate + YoY + Anomali)
+  const asksPacingOrSubAdvice =
+    /\b(proyeksi|run\s*-?\s*rate|landing\s*estimate|estimasi\s+akhir\s+tahun|saran\s+subsidi|evaluasi\s+subsidi|analisa\s+subsidi|analisis\s+subsidi|saran\s+penjualan|evaluasi\s+penjualan)\b/i.test(
+      rawQuestion,
+    )
+  if (asksPacingOrSubAdvice && !isLini1 && !isStock) {
+    const prevYearStr = String(Number(qYear) - 1)
+    const mShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+    const isSubRow = (r: DataRecord) => {
+      const sid = txt(r.SEKTOR_ID)
+      const sName = (txt(sectors.find((s) => txt(s.SEKTOR_ID) === sid)?.NAMA_SEKTOR) || '').toUpperCase()
+      return sName ? sName.includes('SUBSIDI') : sid === 'SEC001'
+    }
+    const parseYmLocal = (p: string) => {
+      const m = /^(\d{4})-(\d{1,2})$/.exec(p)
+      return m ? { y: m[1], m: Number(m[2]) } : null
+    }
+    const cats = ['UREA', 'NPK'] as const
+    const cards: Array<{ name: string; metrics: Array<{ label: string; value: string }> }> = []
+    const bullets: string[] = []
+    for (const cat of cats) {
+      let alok = 0
+      let real = 0
+      const byMCurr = Array.from({ length: 12 }, () => 0)
+      const byMPrev = Array.from({ length: 12 }, () => 0)
+      const regGap = new Map<string, { name: string; alok: number; real: number }>()
+      let lastM = 0
+      for (const r of salesData) {
+        if (!isSubRow(r)) continue
+        const pName = productName(txt(r.PRODUK_ID)).toUpperCase()
+        if (!pName.includes(cat)) continue
+        const ym = parseYmLocal(txt(r.PERIODE))
+        if (!ym || ym.m < 1 || ym.m > 12) continue
+        const j = txt(r.JENIS_DATA).toUpperCase()
+        const v = num(r.TONASE)
+        if (ym.y === qYear) {
+          const rid = txt(r.WILAYAH_ID)
+          const rg = regGap.get(rid) || { name: regionName(rid), alok: 0, real: 0 }
+          if (j === 'ALOKASI') {
+            alok += v
+            rg.alok += v
+          } else if (j === 'REALISASI') {
+            real += v
+            rg.real += v
+            byMCurr[ym.m - 1] += v
+            if (v > 0 && ym.m > lastM) lastM = ym.m
+          }
+          if (rid) regGap.set(rid, rg)
+        } else if (ym.y === prevYearStr && j === 'REALISASI') {
+          byMPrev[ym.m - 1] += v
+        }
+      }
+      if (alok <= 0 && real <= 0) continue
+      const sisa = Math.max(0, alok - real)
+      const pct = alok > 0 ? (real / alok) * 100 : 0
+      const recent3 = byMCurr.slice(Math.max(0, lastM - 3), lastM).filter((v) => v > 0)
+      const avg3 = recent3.length > 0 ? recent3.reduce((a, b) => a + b, 0) / recent3.length : 0
+      const remMonths = Math.max(0, 12 - lastM)
+      const landing = real + avg3 * remMonths
+      const landingPct = alok > 0 ? (landing / alok) * 100 : 0
+      const lastReal = lastM > 0 ? byMCurr[lastM - 1] : 0
+      const prevSame = lastM > 0 ? byMPrev[lastM - 1] : 0
+      const yoy = prevSame > 0 ? ((lastReal - prevSame) / prevSame) * 100 : null
+      const lowestReg = [...regGap.values()]
+        .filter((x) => x.alok > 0)
+        .map((x) => ({ ...x, pct: (x.real / x.alok) * 100, gap: x.alok - x.real }))
+        .sort((a, b) => a.pct - b.pct)[0]
+
+      cards.push({
+        name: cat === 'UREA' ? 'Urea Subsidi' : 'NPK Subsidi',
+        metrics: [
+          { label: 'Capaian YTD', value: fmtPct(pct) },
+          { label: 'Sisa Alokasi', value: `${fmt(sisa)} ton` },
+          { label: 'Proyeksi Akhir Tahun', value: `${fmt(landing)} ton (${fmtPct(landingPct)})` },
+          { label: 'YoY Bulan Terakhir', value: yoy !== null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1).replace('.', ',')}%` : '—' },
+        ],
+      })
+      const mLbl = lastM >= 1 ? `${mShort[lastM - 1]} ${qYear}` : qYear
+      bullets.push(
+        `**${cat === 'UREA' ? 'Urea' : 'NPK'} (s.d. ${mLbl}):** Laju rata-rata 3 bulan terakhir **${fmt(avg3)} ton/bln** → estimasi akhir tahun **${fmt(landing)} ton** (**${fmtPct(landingPct)}** dari alokasi).`,
+      )
+      if (lowestReg) {
+        bullets.push(
+          `**Anomali serapan ${cat === 'UREA' ? 'Urea' : 'NPK'} terendah:** ${toTitle(lowestReg.name)} baru **${fmtPct(lowestReg.pct)}** (sisa ${fmt(lowestReg.gap)} ton).`,
+        )
+      }
+    }
+    if (cards.length > 0) {
+      return withCtx({
+        headline: `Proyeksi & Evaluasi Subsidi ${qYear} (Run-Rate 3 Bulan Terakhir):`,
+        sectorCards: [{ sector: 'Subsidi (PSO)', products: cards }],
+        bullets,
+        notes: scoredNotes,
+        sources: [`Data Penjualan Subsidi ${prevYearStr}–${qYear}`],
+        followUps: ['Saran lini 1?', 'Saran stok?', 'Provinsi capaian terendah'],
+      }, salesData.length)
+    }
+  }
+
+  // Evaluasi & Saran Stok (Ketahanan DoS + Kritis <80% + Overstock >200%)
+  const asksStockAdvice =
+    isStock && /\b(saran|rekomendasi|evaluasi|analisa|analisis|ketahanan|dos|overstock|menumpuk|tindak\s+lanjut)\b/i.test(rawQuestion)
+  if (asksStockAdvice && !isLini1 && stockData.length > 0) {
+    const snap = analyzeStockSnapshot(stockData, {
+      period,
+      matchedRegionIds,
+      matchedProductIds,
+      matchedSectorId: isNonSubsidiGroup ? undefined : matchedSector?.id,
+      matchedSectorIds: isNonSubsidiGroup && matchedSectorIds.size > 0 ? matchedSectorIds : undefined,
+      regionName,
+    })
+    const provStats = new Map<string, { name: string; aktual: number; safety: number }>()
+    for (const r of stockData) {
+      if (snap.latestYm && txt(r.PERIODE) !== snap.latestYm) continue
+      if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) continue
+      if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) continue
+      if (matchedSector && txt(r.SEKTOR_ID) !== matchedSector.id) continue
+      const rid = txt(r.WILAYAH_ID)
+      if (!rid) continue
+      const cur = provStats.get(rid) || { name: regionName(rid), aktual: 0, safety: 0 }
+      const j = txt(r.JENIS_STOK).toUpperCase()
+      if (j === 'AKTUAL') cur.aktual += num(r.TONASE)
+      else if (j === 'SAFETY') cur.safety += num(r.TONASE)
+      provStats.set(rid, cur)
+    }
+    const items = [...provStats.values()].filter((p) => p.safety > 0)
+    const critical = items.filter((p) => p.aktual < p.safety).sort((a, b) => a.aktual / a.safety - b.aktual / b.safety)
+    const overstock = items.filter((p) => p.aktual / p.safety > 2).sort((a, b) => b.aktual / b.safety - a.aktual / a.safety)
+    const bullets: string[] = []
+    if (critical.length > 0) {
+      bullets.push(
+        `**Prioritas isi ulang (${critical.length} wilayah di bawah safety):** ${critical.slice(0, 4).map((c) => `${toTitle(c.name)} (${fmtPct((c.aktual / c.safety) * 100)})`).join(', ')}.`,
+      )
+    } else {
+      bullets.push('**Status aman:** Tidak ada wilayah di bawah batas safety stok pada periode ini.')
+    }
+    if (overstock.length > 0) {
+      bullets.push(
+        `**Anomali overstock >200% safety (${overstock.length} wilayah):** ${overstock.slice(0, 4).map((c) => `${toTitle(c.name)} (${fmtPct((c.aktual / c.safety) * 100)})`).join(', ')}. Pertimbangkan menahan suplai masuk atau realokasi antar-wilayah.`,
+      )
+    }
+    const snapLbl = snap.latestYm ? fmtPeriod(snap.latestYm) : qYear
+    return withCtx({
+      headline: `Evaluasi & Saran Stok (${snapLbl}): Total aktual ${fmt(snap.aktual)} ton vs safety ${fmt(snap.safety)} ton (${fmtPct(snap.rasio)}).`,
+      metrics: [
+        { label: 'Stok Aktual', value: `${fmt(snap.aktual)} ton` },
+        { label: 'Safety Stok', value: `${fmt(snap.safety)} ton` },
+        { label: 'Di Bawah Safety', value: `${critical.length} wilayah` },
+        { label: 'Overstock (>200%)', value: `${overstock.length} wilayah` },
+      ],
+      bullets,
+      notes: scoredNotes,
+      sources: [`Data Stok ${qYear}`],
+      followUps: ['Saran lini 1?', 'Proyeksi akhir tahun subsidi', 'Ringkasan distribusi truk dan kapal'],
+    }, snap.matchedRows)
+  }
+
   if (isLini1) {
     const hasLiniRegionDim = lini1Data.some((r) => Boolean(txt(r.WILAYAH_ID)))
     const rows = lini1Data.filter(
