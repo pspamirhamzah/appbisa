@@ -1077,6 +1077,20 @@ export async function deleteAdminDiscussion(id: number): Promise<ApiResponse> {
   });
 }
 
+export async function updateOwnProfile(
+  display_name: string
+): Promise<ApiResponse & { display_name?: string }> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse & { display_name?: string }>('/api/auth/profile', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify({ display_name }),
+  });
+}
+
 export async function changeOwnPassword(
   current_password: string,
   new_password: string

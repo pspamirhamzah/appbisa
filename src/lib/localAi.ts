@@ -3606,18 +3606,25 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         ],
       })
       const mLbl = lastM >= 1 ? `${mShort[lastM - 1]} ${qYear}` : qYear
+      const catLabel = cat === 'UREA' ? 'Urea' : 'NPK'
+      const gapTone =
+        landingPct >= 98
+          ? 'mendekati realisasi penuh terhadap alokasi tahunan'
+          : landingPct >= 90
+            ? 'berpotensi menyisakan sebagian kecil kuota apabila tidak ditingkatkan'
+            : 'perlu percepatan penyaluran di wilayah dengan serapan rendah'
       bullets.push(
-        `**${cat === 'UREA' ? 'Urea' : 'NPK'} (s.d. ${mLbl}):** Laju rata-rata 3 bulan terakhir **${fmt(avg3)} ton/bln** → estimasi akhir tahun **${fmt(landing)} ton** (**${fmtPct(landingPct)}** dari alokasi).`,
+        `**${catLabel} (data s.d. ${mLbl}):** Dengan rata-rata penyaluran 3 bulan terakhir sebesar **${fmt(avg3)} ton/bulan**, realisasi akhir tahun ${qYear} diproyeksikan mencapai **${fmt(landing)} ton** (**${fmtPct(landingPct)}** dari alokasi) — ${gapTone}.`,
       )
       if (lowestReg) {
         bullets.push(
-          `**Anomali serapan ${cat === 'UREA' ? 'Urea' : 'NPK'} terendah:** ${toTitle(lowestReg.name)} baru **${fmtPct(lowestReg.pct)}** (sisa ${fmt(lowestReg.gap)} ton).`,
+          `**Wilayah serapan ${catLabel} terendah:** ${toTitle(lowestReg.name)} baru mencapai **${fmtPct(lowestReg.pct)}** (sisa alokasi ${fmt(lowestReg.gap)} ton). Prioritaskan koordinasi penebusan di wilayah tersebut.`,
         )
       }
     }
     if (cards.length > 0) {
       return withCtx({
-        headline: `Proyeksi & Evaluasi Subsidi ${qYear} (Run-Rate 3 Bulan Terakhir):`,
+        headline: `Proyeksi & Evaluasi Penyaluran Subsidi ${qYear} (Berdasarkan Rata-Rata 3 Bulan Terakhir):`,
         sectorCards: [{ sector: 'Subsidi (PSO)', products: cards }],
         bullets,
         notes: scoredNotes,
@@ -3659,24 +3666,24 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     const bullets: string[] = []
     if (critical.length > 0) {
       bullets.push(
-        `**Prioritas isi ulang (${critical.length} wilayah di bawah safety):** ${critical.slice(0, 4).map((c) => `${toTitle(c.name)} (${fmtPct((c.aktual / c.safety) * 100)})`).join(', ')}.`,
+        `**Prioritas pengisian stok (${critical.length} wilayah di bawah batas minimum):** ${critical.slice(0, 4).map((c) => `${toTitle(c.name)} (${fmtPct((c.aktual / c.safety) * 100)} dari batas aman)`).join(', ')}. Disarankan mempercepat pengiriman ke wilayah tersebut.`,
       )
     } else {
-      bullets.push('**Status aman:** Tidak ada wilayah di bawah batas safety stok pada periode ini.')
+      bullets.push('**Status stok aman:** Seluruh wilayah berada di atas batas minimum stok (safety stock) pada periode ini.')
     }
     if (overstock.length > 0) {
       bullets.push(
-        `**Anomali overstock >200% safety (${overstock.length} wilayah):** ${overstock.slice(0, 4).map((c) => `${toTitle(c.name)} (${fmtPct((c.aktual / c.safety) * 100)})`).join(', ')}. Pertimbangkan menahan suplai masuk atau realokasi antar-wilayah.`,
+        `**Stok tinggi di atas 2× batas minimum (${overstock.length} wilayah):** ${overstock.slice(0, 4).map((c) => `${toTitle(c.name)} (${fmtPct((c.aktual / c.safety) * 100)})`).join(', ')}. Pertimbangkan penyesuaian jadwal suplai masuk atau pemerataan stok antar-wilayah.`,
       )
     }
     const snapLbl = snap.latestYm ? fmtPeriod(snap.latestYm) : qYear
     return withCtx({
-      headline: `Evaluasi & Saran Stok (${snapLbl}): Total aktual ${fmt(snap.aktual)} ton vs safety ${fmt(snap.safety)} ton (${fmtPct(snap.rasio)}).`,
+      headline: `Evaluasi & Rekomendasi Stok (${snapLbl}): Total stok aktual **${fmt(snap.aktual)} ton** dibandingkan batas minimum **${fmt(snap.safety)} ton** (**${fmtPct(snap.rasio)}**).`,
       metrics: [
         { label: 'Stok Aktual', value: `${fmt(snap.aktual)} ton` },
-        { label: 'Safety Stok', value: `${fmt(snap.safety)} ton` },
-        { label: 'Di Bawah Safety', value: `${critical.length} wilayah` },
-        { label: 'Overstock (>200%)', value: `${overstock.length} wilayah` },
+        { label: 'Batas Minimum', value: `${fmt(snap.safety)} ton` },
+        { label: 'Perlu Pengisian', value: `${critical.length} wilayah` },
+        { label: 'Stok Tinggi (>2×)', value: `${overstock.length} wilayah` },
       ],
       bullets,
       notes: scoredNotes,

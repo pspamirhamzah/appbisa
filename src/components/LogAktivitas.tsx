@@ -54,6 +54,7 @@ export default function LogAktivitas() {
     }, [activeTab])
     const [aiLogs, setAiLogs] = useState<LocalAiAuditEntry[]>(() => getChatAuditLog())
     const [aiLogsLoading, setAiLogsLoading] = useState(false)
+    const [aiSearch, setAiSearch] = useState('')
     const [exporting, setExporting] = useState(false)
     const [clearingAiLogs, setClearingAiLogs] = useState(false)
     const [clearingLogs, setClearingLogs] = useState(false)
@@ -323,34 +324,115 @@ export default function LogAktivitas() {
                 )}
             </div>
 
-            {activeTab === 'CHAT' ? (
-                <section className="rounded-2xl border border-slate-200/90 bg-white shadow-sm">
-                    <div className="border-b border-slate-100 p-4 sm:p-5">
-                        <h2 className="text-sm font-bold text-slate-900">Log Percakapan BISAin Aja · Asisten</h2>
-                        <p className="mt-0.5 text-xs text-slate-500">
-                            Rekaman otomatis seluruh chat pengguna — {aiLogs.length} percakapan ({deduplicateAndSortAuditLogs(aiLogs).length} pola unik).
-                        </p>
-                    </div>
-                    <div className="p-4 sm:p-5">
-                        {aiLogs.length === 0 ? (
-                            <p className="text-xs text-slate-400">Belum ada riwayat percakapan chat yang terekam.</p>
-                        ) : (
-                            <div className="space-y-2.5">
-                                {aiLogs.map((entry) => (
-                                    <div key={entry.id} className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs">
-                                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                                            <span className="font-semibold text-slate-700">@{entry.username} · {entry.page}</span>
-                                            <span>{new Date(entry.timestamp).toLocaleString('id-ID')}</span>
-                                        </div>
-                                        <p className="mt-1 font-medium text-slate-800">{entry.question}</p>
-                                        <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">{entry.reply.headline}</p>
-                                    </div>
-                                ))}
+            {activeTab === 'CHAT' ? (() => {
+                const uniquePatterns = deduplicateAndSortAuditLogs(aiLogs)
+                const uniqueUsers = new Set(aiLogs.map((e) => (e.username || '').toLowerCase()).filter(Boolean)).size
+                const freqMap = new Map<string, { label: string; count: number }>()
+                for (const entry of aiLogs) {
+                    const raw = (entry.question || '').trim()
+                    if (!raw) continue
+                    const key = raw.toLowerCase().replace(/\s+/g, ' ')
+                    const prev = freqMap.get(key)
+                    if (prev) prev.count += 1
+                    else freqMap.set(key, { label: raw, count: 1 })
+                }
+                const topQuestions = [...freqMap.values()].sort((a, b) => b.count - a.count).slice(0, 5)
+                const q = aiSearch.trim().toLowerCase()
+                const filteredAiLogs = q
+                    ? aiLogs.filter(
+                        (e) =>
+                            (e.question || '').toLowerCase().includes(q) ||
+                            (e.username || '').toLowerCase().includes(q) ||
+                            (e.page || '').toLowerCase().includes(q) ||
+                            (e.reply?.headline || '').toLowerCase().includes(q),
+                    )
+                    : aiLogs
+                return (
+                    <div className="space-y-3">
+                        <section className="grid grid-cols-3 gap-2.5 sm:gap-3">
+                            <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm">
+                                <p className="text-[11px] font-semibold text-slate-500">Total Percakapan</p>
+                                <div className="mt-1 text-lg font-bold tabular-nums text-slate-900 sm:text-xl">{aiLogs.length}</div>
                             </div>
-                        )}
+                            <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm">
+                                <p className="text-[11px] font-semibold text-slate-500">Pertanyaan Unik</p>
+                                <div className="mt-1 text-lg font-bold tabular-nums text-[#204473] sm:text-xl">{uniquePatterns.length}</div>
+                            </div>
+                            <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm">
+                                <p className="text-[11px] font-semibold text-slate-500">Pengguna Aktif</p>
+                                <div className="mt-1 text-lg font-bold tabular-nums text-emerald-700 sm:text-xl">{uniqueUsers}</div>
+                            </div>
+                        </section>
+
+                        <section className="rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+                            <div className="border-b border-slate-100 p-4 sm:p-5">
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <div>
+                                        <h2 className="text-sm font-bold text-slate-900">Log Percakapan BISAin Aja · Asisten</h2>
+                                        <p className="mt-0.5 text-xs text-slate-500">
+                                            Menampilkan {filteredAiLogs.length} dari {aiLogs.length} percakapan terekam.
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <input
+                                            type="text"
+                                            value={aiSearch}
+                                            onChange={(e) => setAiSearch(e.target.value)}
+                                            placeholder="Cari pertanyaan, user, halaman..."
+                                            className="w-full rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white sm:w-64"
+                                        />
+                                        {aiSearch && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setAiSearch('')}
+                                                className="shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                                            >
+                                                Reset
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                                {topQuestions.length > 0 && (
+                                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                                        <span className="text-[11px] font-semibold text-slate-500">Sering ditanyakan:</span>
+                                        {topQuestions.map((tq) => (
+                                            <button
+                                                key={tq.label}
+                                                type="button"
+                                                onClick={() => setAiSearch(tq.label)}
+                                                className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-[#25A6D9]/50 hover:bg-sky-50 hover:text-[#204473]"
+                                            >
+                                                <span className="max-w-[200px] truncate">{tq.label}</span>
+                                                <span className="rounded-full bg-slate-200/80 px-1.5 text-[10px] font-bold text-slate-700">{tq.count}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                            <div className="p-4 sm:p-5">
+                                {filteredAiLogs.length === 0 ? (
+                                    <p className="text-xs text-slate-400">
+                                        {aiLogs.length === 0 ? 'Belum ada riwayat percakapan chat yang terekam.' : 'Tidak ada percakapan yang cocok dengan pencarian.'}
+                                    </p>
+                                ) : (
+                                    <div className="space-y-2.5">
+                                        {filteredAiLogs.map((entry) => (
+                                            <div key={entry.id} className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs">
+                                                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                                                    <span className="font-semibold text-slate-700">@{entry.username} · {entry.page}</span>
+                                                    <span>{new Date(entry.timestamp).toLocaleString('id-ID')}</span>
+                                                </div>
+                                                <p className="mt-1 font-medium text-slate-800">{entry.question}</p>
+                                                <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">{entry.reply.headline}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </section>
                     </div>
-                </section>
-            ) : (
+                )
+            })() : (
                 <>
 
                     {error && (
