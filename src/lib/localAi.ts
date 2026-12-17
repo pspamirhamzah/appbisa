@@ -511,12 +511,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     if (/\b(korpo|kopro|korporasi)\b/.test(qCreatorNorm)) {
       return withStaticCtx({
         headline:
-          'Penanggung jawab sektor **Korporasi** di Departemen Administrasi Pemasaran dan Penjualan saat ini adalah **Dian Kemala Putri** (Badge 080747).',
+          'Penanggung jawab unit **Penjualan Korporasi** di Departemen Administrasi Pemasaran & Penjualan saat ini adalah **Dian Kemala Putri** (Badge 080747).',
         bullets: [
           '**Nama:** Dian Kemala Putri',
           '**Badge:** 080747',
-          '**Unit Kerja:** Departemen Administrasi Pemasaran dan Penjualan',
-          '**Fokus Bidang:** Penjualan Sektor Korporasi',
+          '**Unit Kerja:** Penjualan Korporasi',
+          '**Departemen:** Administrasi Pemasaran & Penjualan',
         ],
         sources: ['Struktur Departemen APP'],
         followUps: ['Ringkasan penjualan Korporasi tahun ini', 'Siapa pimpinan departemen APP?', 'Siapa yang buat aplikasi ini?'],
@@ -525,12 +525,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     if (/\b(pso|subsidi|ritel|non subsidi)\b/.test(qCreatorNorm)) {
       return withStaticCtx({
         headline:
-          'Penanggung jawab sektor **PSO & Ritel** di Departemen Administrasi Pemasaran dan Penjualan saat ini adalah **Mukhrizal** (Badge 931338).',
+          'Penanggung jawab unit **Adm Penjualan PSO & Ritel** di Departemen Administrasi Pemasaran & Penjualan saat ini adalah **Mukhrizal** (Badge 931338).',
         bullets: [
           '**Nama:** Mukhrizal',
           '**Badge:** 931338',
-          '**Unit Kerja:** Departemen Administrasi Pemasaran dan Penjualan',
-          '**Fokus Bidang:** Penjualan Sektor PSO (Subsidi) & Ritel',
+          '**Unit Kerja:** Adm Penjualan PSO & Ritel',
+          '**Departemen:** Administrasi Pemasaran & Penjualan',
         ],
         sources: ['Struktur Departemen APP'],
         followUps: ['Ringkasan penjualan Subsidi tahun ini', 'Siapa pimpinan departemen APP?', 'Cek wilayah stok kritis'],
@@ -539,12 +539,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     if (/\b(pelaporan|laporan|business support|support)\b/.test(qCreatorNorm)) {
       return withStaticCtx({
         headline:
-          'Penanggung jawab bidang **Business Support & Pelaporan** di Departemen Administrasi Pemasaran dan Penjualan saat ini adalah **Nico Valentino** (Badge 020503).',
+          'Penanggung jawab unit **Business Support & Pelaporan** di Departemen Administrasi Pemasaran & Penjualan saat ini adalah **Nico Valentino** (Badge 020503).',
         bullets: [
           '**Nama:** Nico Valentino',
           '**Badge:** 020503',
-          '**Unit Kerja:** Departemen Administrasi Pemasaran dan Penjualan',
-          '**Fokus Bidang:** Business Support & Pelaporan',
+          '**Unit Kerja:** Business Support & Pelaporan',
+          '**Departemen:** Administrasi Pemasaran & Penjualan',
         ],
         sources: ['Struktur Departemen APP'],
         followUps: ['Siapa pimpinan departemen APP?', 'Ringkasan eksekutif', 'Siapa yang buat aplikasi ini?'],
@@ -552,12 +552,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     }
     return withStaticCtx({
       headline:
-        'Pimpinan **Departemen Administrasi Pemasaran dan Penjualan (APP)** saat ini adalah **Kriswidiatmoko** (Badge 112235).',
+        'Pimpinan **Departemen Administrasi Pemasaran & Penjualan (APP)** saat ini adalah **Kriswidiatmoko** (Badge 112235).',
       bullets: [
         '**Pimpinan Departemen:** Kriswidiatmoko (Badge 112235)',
-        '**Bidang Penjualan PSO & Ritel:** Mukhrizal (Badge 931338)',
-        '**Bidang Penjualan Korporasi:** Dian Kemala Putri (Badge 080747)',
-        '**Bidang Business Support & Pelaporan:** Nico Valentino (Badge 020503)',
+        '**Adm Penjualan PSO & Ritel:** Mukhrizal (Badge 931338)',
+        '**Penjualan Korporasi:** Dian Kemala Putri (Badge 080747)',
+        '**Business Support & Pelaporan:** Nico Valentino (Badge 020503)',
       ],
       sources: ['Struktur Departemen APP'],
       followUps: ['Siapa bosnya korpo?', 'Siapa bos PSO & Ritel?', 'Siapa yang buat aplikasi ini?'],
@@ -3629,16 +3629,16 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
             let actionBody = ''
             if (isThin && (yoyPct === null || yoyPct >= 0)) {
               actionHeadline = `${toTitle(p.prodName)} — Maksimalkan bagging ke Non Subsidi`
-              actionBody = `sisa kuota menipis sementara permintaan tetap kuat, sehingga kapasitas *bagging* Lini 1 dapat diarahkan ke **Non Subsidi**.`
+              actionBody = `Sisa kuota menipis sementara permintaan tetap kuat, sehingga kapasitas bagging Lini 1 dapat diarahkan ke **Non Subsidi**.`
             } else if (isThin && yoyPct !== null && yoyPct < 0) {
               actionHeadline = `${toTitle(p.prodName)} — Transisi bertahap ke Non Subsidi`
-              actionBody = `sisa kuota tinggal sedikit meski laju melambat; siapkan transisi bertahap ke **Non Subsidi** sambil menjaga buffer stok PSO hingga akhir tahun.`
+              actionBody = `Sisa kuota tinggal sedikit meski laju melambat; siapkan transisi bertahap ke **Non Subsidi** sambil menjaga buffer stok PSO hingga akhir tahun.`
             } else if (!isThin && yoyPct !== null && yoyPct < 0) {
               actionHeadline = `${toTitle(p.prodName)} — Fokus tahan bagging di Subsidi`
-              actionBody = `sisa alokasi masih cukup besar dan serapan melambat dibanding tahun lalu; tahan prioritas *bagging* di **Subsidi** serta evaluasi hambatan penebusan wilayah.`
+              actionBody = `Sisa alokasi masih cukup besar dan serapan melambat dibanding tahun lalu; tahan prioritas bagging di **Subsidi** serta evaluasi hambatan penebusan wilayah.`
             } else {
               actionHeadline = `${toTitle(p.prodName)} — Pertahankan prioritas bagging Subsidi`
-              actionBody = `momentum serapan baik dan sisa alokasi masih memadai; jaga kelancaran *bagging* **Subsidi** agar target terserap penuh sebelum akhir tahun.`
+              actionBody = `Momentum serapan baik dan sisa alokasi masih memadai; jaga kelancaran bagging **Subsidi** agar target terserap penuh sebelum akhir tahun.`
             }
 
             bullets.push(
