@@ -3773,34 +3773,56 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
             const prevSameReal = latestM > 0 ? realByMonthPrev[latestM - 1] : 0
             const runway = latestReal > 0 ? sisa / latestReal : null
             const yoyPct = prevSameReal > 0 ? ((latestReal - prevSameReal) / prevSameReal) * 100 : null
-            const isThin = pctYtd >= 85 || (runway !== null && runway <= 1.5)
+            const remainingMonths = latestM > 0 ? Math.max(0, 12 - latestM) : 0
             const mLbl = latestM >= 1 && latestM <= 12 ? `${monthNamesShort[latestM - 1]} ${qYear}` : qYear
             const prevLbl = latestM >= 1 && latestM <= 12 ? `${monthNamesShort[latestM - 1]} ${prevYearStr}` : prevYearStr
             const yoyText =
               yoyPct !== null
-                ? `, dengan laju **${mLbl} ${yoyPct >= 0 ? '+' : ''}${yoyPct.toFixed(1).replace('.', ',')}% YoY** vs ${prevLbl}`
+                ? ` (${yoyPct >= 0 ? '+' : ''}${yoyPct.toFixed(1).replace('.', ',')}% vs ${prevLbl})`
                 : ''
-            const runwayText =
-              runway !== null ? `, estimasi cukup **${runway.toFixed(1).replace('.', ',')} bulan**` : ''
+            const runwayFmt = runway !== null ? runway.toFixed(1).replace('.', ',') : ''
+            const runwayDays = runway !== null ? Math.round(runway * 30) : 0
+            const exceedsYearEnd =
+              runway !== null && remainingMonths > 0 && runway > remainingMonths + 0.2
+            const nearExhaustYearEnd =
+              runway !== null && remainingMonths > 0 && runway <= remainingMonths + 0.2
+            const isThin = (pctYtd >= 85 && !exceedsYearEnd) || (runway !== null && runway <= 1.2)
+
+            let paceSentence = ''
+            if (runway !== null) {
+              const approxDays = runway < 1.2 ? ` (±${runwayDays} hari)` : ''
+              if (exceedsYearEnd) {
+                paceSentence = `Berdasarkan laju penyaluran ${mLbl}${yoyText}, sisa kuota tersebut memerlukan waktu sekitar **${runwayFmt} bulan** untuk terserap penuh — lebih panjang dari sisa periode tahun ${qYear}, sehingga berisiko tidak terserap optimal apabila laju tidak ditingkatkan.`
+              } else if (nearExhaustYearEnd) {
+                paceSentence = `Berdasarkan laju penyaluran ${mLbl}${yoyText}, sisa kuota tersebut setara sekitar **${runwayFmt} bulan**${approxDays} dan diproyeksikan mendekati habis pada akhir tahun ${qYear}.`
+              } else {
+                paceSentence = `Berdasarkan laju penyaluran ${mLbl}${yoyText}, sisa kuota tersebut setara sekitar **${runwayFmt} bulan**${approxDays}.`
+              }
+            } else if (yoyPct !== null) {
+              paceSentence = `Laju penyaluran ${mLbl} tercatat **${yoyPct >= 0 ? '+' : ''}${yoyPct.toFixed(1).replace('.', ',')}%** vs ${prevLbl}.`
+            }
 
             let actionHeadline = ''
             let actionBody = ''
             if (isThin && (yoyPct === null || yoyPct >= 0)) {
-              actionHeadline = `${toTitle(p.prodName)} — Maksimalkan bagging ke Non Subsidi`
-              actionBody = `Sisa kuota menipis sementara permintaan tetap kuat, sehingga kapasitas bagging Lini 1 dapat diarahkan ke **Non Subsidi**.`
+              actionHeadline = `${toTitle(p.prodName)} — Arahkan kapasitas bagging ke Non Subsidi`
+              actionBody = `Kapasitas bagging Lini 1 dapat difokuskan ke **Non Subsidi** dengan tetap memastikan pemenuhan sisa kuota PSO.`
+            } else if (exceedsYearEnd && yoyPct !== null && yoyPct < 0) {
+              actionHeadline = `${toTitle(p.prodName)} — Optimalkan serapan Subsidi, siapkan transisi bertahap`
+              actionBody = `Pertahankan prioritas penyaluran **Subsidi** untuk mengoptimalkan serapan akhir tahun, sekaligus siapkan pengalihan bertahap ke **Non Subsidi**.`
             } else if (isThin && yoyPct !== null && yoyPct < 0) {
               actionHeadline = `${toTitle(p.prodName)} — Transisi bertahap ke Non Subsidi`
-              actionBody = `Sisa kuota tinggal sedikit meski laju melambat; siapkan transisi bertahap ke **Non Subsidi** sambil menjaga buffer stok PSO hingga akhir tahun.`
+              actionBody = `Siapkan pengalihan bertahap ke **Non Subsidi** sambil menjaga ketersediaan stok PSO hingga akhir tahun.`
             } else if (!isThin && yoyPct !== null && yoyPct < 0) {
-              actionHeadline = `${toTitle(p.prodName)} — Fokus tahan bagging di Subsidi`
-              actionBody = `Sisa alokasi masih cukup besar dan serapan melambat dibanding tahun lalu; tahan prioritas bagging di **Subsidi** serta evaluasi hambatan penebusan wilayah.`
+              actionHeadline = `${toTitle(p.prodName)} — Pertahankan fokus bagging Subsidi`
+              actionBody = `Sisa alokasi masih cukup besar dan laju penyaluran melambat dibanding tahun lalu; evaluasi hambatan penebusan wilayah serta jaga prioritas bagging **Subsidi**.`
             } else {
               actionHeadline = `${toTitle(p.prodName)} — Pertahankan prioritas bagging Subsidi`
-              actionBody = `Momentum serapan baik dan sisa alokasi masih memadai; jaga kelancaran bagging **Subsidi** agar target terserap penuh sebelum akhir tahun.`
+              actionBody = `Momentum serapan baik dan sisa alokasi masih memadai; jaga kelancaran bagging **Subsidi** untuk memaksimalkan realisasi hingga akhir tahun.`
             }
 
             bullets.push(
-              `**${actionHeadline}:** serapan Subsidi YTD **${fmtPct1(realYtd, alokYtd)}** (sisa ${fmt(sisa)} ton${runwayText})${yoyText}. ${actionBody}`,
+              `**${actionHeadline}:** realisasi Subsidi mencapai **${fmtPct1(realYtd, alokYtd)}** dengan sisa kuota **${fmt(sisa)} ton**. ${paceSentence} ${actionBody}`.replace(/\s+/g, ' ').trim(),
             )
           }
         }
