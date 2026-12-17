@@ -2771,8 +2771,8 @@ export default function ManajemenData({
                               )
                             }
                             className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
-                              ? 'border-[#204473] bg-[#204473] text-white'
-                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                                ? 'border-[#204473] bg-[#204473] text-white'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
                               }`}
                           >
                             {sName}
@@ -2797,8 +2797,8 @@ export default function ManajemenData({
                             type="button"
                             onClick={() => toggleRegionPick(name, rrOutgoing, setRrOutgoing, rrIncoming, setRrIncoming)}
                             className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
-                              ? 'border-rose-300 bg-rose-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                                ? 'border-rose-300 bg-rose-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
                               }`}
                           >
                             {name}
@@ -2823,8 +2823,8 @@ export default function ManajemenData({
                             type="button"
                             onClick={() => toggleRegionPick(name, rrIncoming, setRrIncoming, rrOutgoing, setRrOutgoing)}
                             className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
-                              ? 'border-emerald-300 bg-emerald-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                                ? 'border-emerald-300 bg-emerald-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
                               }`}
                           >
                             {name}
@@ -3242,12 +3242,12 @@ export default function ManajemenData({
 
             <div
               className={`grid grid-cols-2 gap-2.5 sm:gap-3.5 ${activeTab === 'Non Subsidi' || dataTab === 'Stok'
-                ? 'lg:grid-cols-4'
-                : dataTab === 'Penjualan'
-                  ? 'lg:grid-cols-3'
-                  : dataTab === 'Distribusi'
-                    ? 'lg:grid-cols-5'
-                    : 'lg:grid-cols-2'
+                  ? 'lg:grid-cols-4'
+                  : dataTab === 'Penjualan'
+                    ? 'lg:grid-cols-3'
+                    : dataTab === 'Distribusi'
+                      ? 'lg:grid-cols-5'
+                      : 'lg:grid-cols-2'
                 }`}
             >
               <div className={activeTab !== 'Non Subsidi' && ['Distribusi', 'Lini 1'].includes(dataTab) ? 'col-span-2 sm:col-span-1' : ''}>
@@ -4117,8 +4117,8 @@ export default function ManajemenData({
       {toast && (
         <div
           className={`appbisa-toast fixed bottom-5 left-4 right-4 z-[110] flex items-center gap-2.5 rounded-2xl border bg-white px-4 py-3 text-xs font-semibold shadow-xl sm:left-auto sm:right-5 sm:max-w-sm ${toast.type === 'success'
-            ? 'border-[#55A63F]/30 text-slate-800'
-            : 'border-rose-200 text-rose-700'
+              ? 'border-[#55A63F]/30 text-slate-800'
+              : 'border-rose-200 text-rose-700'
             }`}
         >
           {toast.type === 'success' ? (
