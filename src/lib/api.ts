@@ -52,6 +52,7 @@ export interface AuthUser {
   username: string;
   display_name: string;
   role: 'ADMIN' | 'USER';
+  tier?: 'EXECUTIVE' | null;
   is_super_admin?: boolean;
   allowed_tabs?: DataTabPermission[];
 }
@@ -694,6 +695,7 @@ export interface ManagedUser {
   username: string;
   display_name: string;
   role: 'ADMIN' | 'USER';
+  tier?: 'EXECUTIVE' | null;
   is_super_admin?: boolean;
   allowed_tabs?: DataTabPermission[];
   is_active: number;
@@ -706,6 +708,7 @@ export interface CreateUserInput {
   display_name: string;
   password: string;
   role: 'ADMIN' | 'USER';
+  tier?: 'EXECUTIVE' | null;
   allowed_tabs?: DataTabPermission[];
 }
 
@@ -754,7 +757,8 @@ export async function toggleUserStatus(id: string, is_active: 0 | 1): Promise<Ap
 export async function updateUserPermissions(
   id: string,
   role: 'ADMIN' | 'USER',
-  allowed_tabs: DataTabPermission[]
+  allowed_tabs: DataTabPermission[],
+  tier?: 'EXECUTIVE' | null
 ): Promise<ApiResponse> {
   const csrfToken = await getCsrfToken();
   return request<ApiResponse>('/api/admin/users/update-access', {
@@ -763,7 +767,7 @@ export async function updateUserPermissions(
       'Content-Type': 'application/json',
       'X-AppBisa-CSRF': csrfToken,
     },
-    body: JSON.stringify({ id, role, allowed_tabs }),
+    body: JSON.stringify({ id, role, tier: tier ?? null, allowed_tabs }),
   });
 }
 

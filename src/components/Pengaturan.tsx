@@ -43,13 +43,17 @@ function saveExecutiveUsernames(next: Set<string>) {
 type RoleTier = 'OWNER' | 'EXECUTIVE' | 'EDITOR' | 'VIEWER'
 
 function getRoleTier(
-    u: Pick<ManagedUser, 'username' | 'role' | 'is_super_admin'>,
+    u: Pick<ManagedUser, 'username' | 'role' | 'tier' | 'is_super_admin'>,
     executiveSet: Set<string>,
 ): RoleTier {
     const uname = u.username.toLowerCase()
     if (uname === 'admin' || u.is_super_admin === true) return 'OWNER'
-    if (u.role === 'ADMIN' && executiveSet.has(uname)) return 'EXECUTIVE'
-    if (u.role === 'ADMIN') return 'EDITOR'
+    if (u.role === 'ADMIN') {
+        if (u.tier === 'EXECUTIVE') return 'EXECUTIVE'
+        if (u.tier === null) return 'EDITOR'
+        if (executiveSet.has(uname)) return 'EXECUTIVE'
+        return 'EDITOR'
+    }
     return 'VIEWER'
 }
 
@@ -202,6 +206,7 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                 display_name: displayName.trim(),
                 password,
                 role: backendRole,
+                tier: role === 'EXECUTIVE' ? 'EXECUTIVE' : null,
                 allowed_tabs: backendRole === 'ADMIN' ? createTabs.filter((t) => ALL_DATA_TABS.includes(t)) : createTabs.filter((t) => USER_VIEW_TABS.includes(t)),
             })
             if (!res.success) throw new Error(res.message || 'Gagal membuat akun.')
@@ -255,7 +260,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
             const res = await updateUserPermissions(
                 accessTarget.id,
                 backendRole,
-                backendRole === 'ADMIN' ? editTabs.filter((t) => ALL_DATA_TABS.includes(t)) : editTabs.filter((t) => USER_VIEW_TABS.includes(t))
+                backendRole === 'ADMIN' ? editTabs.filter((t) => ALL_DATA_TABS.includes(t)) : editTabs.filter((t) => USER_VIEW_TABS.includes(t)),
+                editRole === 'EXECUTIVE' ? 'EXECUTIVE' : null
             )
             if (!res.success) throw new Error(res.message || 'Gagal memperbarui hak akses.')
             const uname = accessTarget.username.toLowerCase()
@@ -398,8 +404,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                             type="button"
                             onClick={() => setRoleFilter((prev) => (prev === tier ? 'ALL' : tier))}
                             className={`flex flex-col justify-between rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isSelected
-                                    ? 'border-[#25A6D9] bg-[#25A6D9]/[0.06] ring-1 ring-[#25A6D9]/40'
-                                    : 'border-slate-200/80 bg-white'
+                                ? 'border-[#25A6D9] bg-[#25A6D9]/[0.06] ring-1 ring-[#25A6D9]/40'
+                                : 'border-slate-200/80 bg-white'
                                 }`}
                         >
                             <div className="flex w-full items-center justify-between gap-2">
@@ -551,8 +557,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                     aria-expanded={actionMenu?.user.id === u.id}
                                                     onClick={(e) => openRowActionMenu(e, u)}
                                                     className={`ml-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-40 ${actionMenu?.user.id === u.id
-                                                            ? 'bg-slate-200/80 text-slate-900'
-                                                            : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                                                        ? 'bg-slate-200/80 text-slate-900'
+                                                        : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
                                                         }`}
                                                 >
                                                     <MoreVertical size={16} />
@@ -692,8 +698,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                         aria-expanded={actionMenu?.user.id === u.id}
                                                         onClick={(e) => openRowActionMenu(e, u)}
                                                         className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-40 ${actionMenu?.user.id === u.id
-                                                                ? 'bg-slate-200/80 text-slate-900'
-                                                                : 'text-slate-500 hover:bg-slate-100 hover:text-[#204473]'
+                                                            ? 'bg-slate-200/80 text-slate-900'
+                                                            : 'text-slate-500 hover:bg-slate-100 hover:text-[#204473]'
                                                             }`}
                                                     >
                                                         <MoreVertical size={16} />
@@ -782,8 +788,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                     <label
                                                         key={`cu-${tab}`}
                                                         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${checked
-                                                                ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
-                                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                                             }`}
                                                     >
                                                         <input
@@ -819,8 +825,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                     <label
                                                         key={tab}
                                                         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${checked
-                                                                ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
-                                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                                             }`}
                                                     >
                                                         <input
@@ -897,8 +903,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                     <label
                                                         key={`eu-${tab}`}
                                                         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${checked
-                                                                ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
-                                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                                             }`}
                                                     >
                                                         <input
@@ -934,8 +940,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                     <label
                                                         key={tab}
                                                         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${checked
-                                                                ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
-                                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                                             }`}
                                                     >
                                                         <input
@@ -1076,8 +1082,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
             {toast && createPortal(
                 <div
                     className={`appbisa-toast fixed bottom-5 left-4 right-4 z-[110] flex items-center gap-2.5 rounded-2xl border bg-white px-4 py-3 text-xs font-semibold shadow-xl sm:left-auto sm:right-5 sm:max-w-sm ${toast.type === 'success'
-                            ? 'border-[#55A63F]/30 text-slate-800'
-                            : 'border-rose-200 text-rose-700'
+                        ? 'border-[#55A63F]/30 text-slate-800'
+                        : 'border-rose-200 text-rose-700'
                         }`}
                 >
                     {toast.type === 'success' ? (
@@ -1196,8 +1202,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false }: { cu
                                                 void handleToggle(u)
                                             }}
                                             className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${active
-                                                    ? 'text-amber-700 hover:bg-amber-50'
-                                                    : 'text-emerald-700 hover:bg-emerald-50'
+                                                ? 'text-amber-700 hover:bg-amber-50'
+                                                : 'text-emerald-700 hover:bg-emerald-50'
                                                 }`}
                                         >
                                             {active ? (

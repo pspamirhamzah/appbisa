@@ -2461,12 +2461,12 @@ function App() {
       data-theme={colorMode}
       data-style={isEditorial ? 'editorial' : 'default'}
       className={`min-h-screen transition-colors duration-200 ${colorMode === 'dark'
-        ? isEditorial
-          ? 'bg-[#0b0b0b] text-[#ededeb]'
-          : 'appbisa-default-dark-bg bg-[#212121] text-[#ececec]'
-        : isEditorial
-          ? 'appbisa-editorial-bg bg-[#efefed] text-[#121212]'
-          : 'appbisa-default-bg bg-[#f8fafd] text-slate-800'
+          ? isEditorial
+            ? 'bg-[#0b0b0b] text-[#ededeb]'
+            : 'appbisa-default-dark-bg bg-[#212121] text-[#ececec]'
+          : isEditorial
+            ? 'appbisa-editorial-bg bg-[#efefed] text-[#121212]'
+            : 'appbisa-default-bg bg-[#f8fafd] text-slate-800'
         }`}
     >
       <style>{`
@@ -2920,12 +2920,12 @@ function App() {
       {/* Sidebar Kiri Ringkas ala Gemini (Overlay, tanpa scroll, tanpa logo header) */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r shadow-2xl transition-transform duration-300 ease-out sm:rounded-r-3xl ${colorMode === 'dark'
-          ? isEditorial
-            ? 'border-white/[0.08] bg-[#121212] text-slate-100'
-            : 'border-slate-800 bg-slate-950 text-slate-100'
-          : isEditorial
-            ? 'border-black/[0.08] bg-[#f4f4f1] text-[#121212]'
-            : 'border-slate-200/80 bg-[#f7f9fc] text-slate-800'
+            ? isEditorial
+              ? 'border-white/[0.08] bg-[#121212] text-slate-100'
+              : 'border-slate-800 bg-slate-950 text-slate-100'
+            : isEditorial
+              ? 'border-black/[0.08] bg-[#f4f4f1] text-[#121212]'
+              : 'border-slate-200/80 bg-[#f7f9fc] text-slate-800'
           } ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <nav ref={sidebarNavRef} className="relative flex-1 space-y-4 overflow-y-auto px-3.5 pt-5 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -2992,25 +2992,25 @@ function App() {
                           setSidebarOpen(false)
                         }}
                         className={`group relative z-10 flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-left text-[13px] transition-[transform,background-color,color,box-shadow] duration-200 ease-out ${active
-                          ? 'font-semibold text-white'
-                          : colorMode === 'dark'
-                            ? isEditorial
-                              ? 'font-medium text-slate-300 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-[#242422] hover:text-white hover:shadow-sm'
-                              : 'font-medium text-slate-300 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-slate-800/90 hover:text-white hover:shadow-sm'
-                            : isEditorial
-                              ? 'font-medium text-slate-700 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-[#fcfcfb] hover:text-[#121212] hover:shadow-xs'
-                              : 'font-medium text-slate-700 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-white hover:text-[#204473] hover:shadow-xs'
+                            ? 'font-semibold text-white'
+                            : colorMode === 'dark'
+                              ? isEditorial
+                                ? 'font-medium text-slate-300 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-[#242422] hover:text-white hover:shadow-sm'
+                                : 'font-medium text-slate-300 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-slate-800/90 hover:text-white hover:shadow-sm'
+                              : isEditorial
+                                ? 'font-medium text-slate-700 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-[#fcfcfb] hover:text-[#121212] hover:shadow-xs'
+                                : 'font-medium text-slate-700 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-white hover:text-[#204473] hover:shadow-xs'
                           }`}
                       >
                         <Icon
                           size={17}
                           className={`transition-transform duration-200 ease-out ${active
-                            ? 'text-white'
-                            : colorMode === 'dark'
-                              ? 'text-slate-400 group-hover:scale-110 group-hover:text-white'
-                              : isEditorial
-                                ? 'text-slate-500 group-hover:scale-110 group-hover:text-[#121212]'
-                                : 'text-slate-500 group-hover:scale-110 group-hover:text-[#25A6D9]'
+                              ? 'text-white'
+                              : colorMode === 'dark'
+                                ? 'text-slate-400 group-hover:scale-110 group-hover:text-white'
+                                : isEditorial
+                                  ? 'text-slate-500 group-hover:scale-110 group-hover:text-[#121212]'
+                                  : 'text-slate-500 group-hover:scale-110 group-hover:text-[#25A6D9]'
                             }`}
                         />
                         <span className={`transition-transform duration-200 ease-out ${active ? '' : 'group-hover:translate-x-0.5'}`}>
@@ -3031,12 +3031,12 @@ function App() {
         </nav>
 
         <div className={`shrink-0 border-t p-3 ${colorMode === 'dark'
-          ? isEditorial
-            ? 'border-white/[0.07]'
-            : 'border-slate-800/80'
-          : isEditorial
-            ? 'border-black/[0.06]'
-            : 'border-slate-200/70'
+            ? isEditorial
+              ? 'border-white/[0.07]'
+              : 'border-slate-800/80'
+            : isEditorial
+              ? 'border-black/[0.06]'
+              : 'border-slate-200/70'
           }`}>
           {(() => {
             const uname = (user.username || '').toLowerCase()
@@ -3055,7 +3055,7 @@ function App() {
             }
             const roleLabel = isOwnerRole
               ? 'Owner'
-              : user.role === 'ADMIN' && execSet.has(uname)
+              : user.role === 'ADMIN' && (user.tier === 'EXECUTIVE' || (user.tier === undefined && execSet.has(uname)))
                 ? 'Executive'
                 : user.role === 'ADMIN'
                   ? 'Editor'
@@ -3084,12 +3084,12 @@ function App() {
               .join('') || 'U'
             return (
               <div className={`flex items-center justify-between gap-2 rounded-2xl border p-2.5 ${colorMode === 'dark'
-                ? isEditorial
-                  ? 'border-white/[0.08] bg-[#1a1a19]'
-                  : 'border-slate-800 bg-slate-900/90'
-                : isEditorial
-                  ? 'border-black/[0.07] bg-[#fcfcfb]'
-                  : 'border-slate-200/80 bg-white/90 shadow-xs'
+                  ? isEditorial
+                    ? 'border-white/[0.08] bg-[#1a1a19]'
+                    : 'border-slate-800 bg-slate-900/90'
+                  : isEditorial
+                    ? 'border-black/[0.07] bg-[#fcfcfb]'
+                    : 'border-slate-200/80 bg-white/90 shadow-xs'
                 }`}>
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ring-1 ring-inset ${avatarCls}`}>
@@ -3111,8 +3111,8 @@ function App() {
                     aria-label={colorMode === 'dark' ? 'Aktifkan Mode Terang' : 'Aktifkan Mode Gelap'}
                     title={colorMode === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${colorMode === 'dark'
-                      ? 'text-slate-400 hover:bg-white/10 hover:text-amber-300'
-                      : 'text-slate-500 hover:bg-slate-100 hover:text-[#204473]'
+                        ? 'text-slate-400 hover:bg-white/10 hover:text-amber-300'
+                        : 'text-slate-500 hover:bg-slate-100 hover:text-[#204473]'
                       }`}
                   >
                     {colorMode === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
@@ -3127,8 +3127,8 @@ function App() {
                     aria-label="Logout"
                     title="Logout"
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition disabled:opacity-60 ${colorMode === 'dark'
-                      ? 'text-slate-400 hover:bg-rose-500/15 hover:text-rose-400'
-                      : 'text-slate-500 hover:bg-rose-50 hover:text-rose-600'
+                        ? 'text-slate-400 hover:bg-rose-500/15 hover:text-rose-400'
+                        : 'text-slate-500 hover:bg-rose-50 hover:text-rose-600'
                       }`}
                   >
                     {logoutLoading ? <LoaderCircle size={15} className="animate-spin" /> : <LogOut size={15} />}
@@ -3152,12 +3152,12 @@ function App() {
                 aria-label="Buka menu navigasi"
                 title="Menu Navigasi"
                 className={`group relative inline-flex h-[46px] w-[46px] shrink-0 cursor-pointer items-center justify-center rounded-full border shadow-md sm:backdrop-blur-md transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-95 ${sidebarOpen
-                  ? isEditorial
-                    ? 'scale-105 border-[#121212] bg-[#121212] text-white shadow-lg shadow-black/20'
-                    : 'scale-105 border-[#204473] bg-[#204473] text-white shadow-lg shadow-[#204473]/25'
-                  : isEditorial
-                    ? 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#121212] hover:bg-[#121212] hover:text-white hover:shadow-lg hover:shadow-black/20'
-                    : 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#204473] hover:bg-[#204473] hover:text-white hover:shadow-lg hover:shadow-[#204473]/25'
+                    ? isEditorial
+                      ? 'scale-105 border-[#121212] bg-[#121212] text-white shadow-lg shadow-black/20'
+                      : 'scale-105 border-[#204473] bg-[#204473] text-white shadow-lg shadow-[#204473]/25'
+                    : isEditorial
+                      ? 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#121212] hover:bg-[#121212] hover:text-white hover:shadow-lg hover:shadow-black/20'
+                      : 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#204473] hover:bg-[#204473] hover:text-white hover:shadow-lg hover:shadow-[#204473]/25'
                   }`}
               >
                 <svg
@@ -3226,8 +3226,8 @@ function App() {
                 activeId={sector}
                 onSelect={(id) => setSector(id)}
                 containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 sm:backdrop-blur-md sm:inline-flex ${isEditorial
-                  ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-sm'
-                  : 'border-slate-200/80 bg-white/95 shadow-md shadow-slate-900/5'
+                    ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-sm'
+                    : 'border-slate-200/80 bg-white/95 shadow-md shadow-slate-900/5'
                   }`}
                 indicatorClass={isEditorial ? 'bg-[#121212] shadow-sm' : 'bg-[#204473] shadow-sm'}
                 activeTextClass="text-white"
@@ -3286,12 +3286,12 @@ function App() {
                   >
                     <span
                       className={`h-1.5 w-1.5 shrink-0 rounded-full ${activeFreshnessInfo.tone === 'fresh'
-                        ? 'bg-emerald-500'
-                        : activeFreshnessInfo.tone === 'stale'
-                          ? 'bg-amber-500'
-                          : activeFreshnessInfo.tone === 'normal'
-                            ? 'bg-[#25A6D9]'
-                            : 'bg-slate-400'
+                          ? 'bg-emerald-500'
+                          : activeFreshnessInfo.tone === 'stale'
+                            ? 'bg-amber-500'
+                            : activeFreshnessInfo.tone === 'normal'
+                              ? 'bg-[#25A6D9]'
+                              : 'bg-slate-400'
                         }`}
                     />
                     <span>{activeFreshnessInfo.label}</span>
@@ -3309,13 +3309,13 @@ function App() {
                     disabled={shareBusy}
                     onClick={() => setShareMenuOpen((prev) => !prev)}
                     className={`inline-flex items-center justify-center rounded-full transition-all duration-200 active:scale-95 ${shareFeedback
-                      ? 'gap-1.5 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700'
-                      : `h-9 w-9 ${colorMode === 'dark'
-                        ? 'text-slate-300 hover:bg-white/10 hover:text-white'
-                        : isEditorial
-                          ? 'text-[#121212]/70 hover:bg-black/[0.06] hover:text-[#121212]'
-                          : 'text-[#204473]/75 hover:bg-[#204473]/8 hover:text-[#204473]'
-                      }`
+                        ? 'gap-1.5 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700'
+                        : `h-9 w-9 ${colorMode === 'dark'
+                          ? 'text-slate-300 hover:bg-white/10 hover:text-white'
+                          : isEditorial
+                            ? 'text-[#121212]/70 hover:bg-black/[0.06] hover:text-[#121212]'
+                            : 'text-[#204473]/75 hover:bg-[#204473]/8 hover:text-[#204473]'
+                        }`
                       }`}
                   >
                     {shareBusy ? (
@@ -3335,12 +3335,12 @@ function App() {
                       role="menu"
                       aria-label="Opsi bagikan ringkasan dan gambar"
                       className={`appbisa-share-pop absolute right-0 top-full z-40 mt-2 w-56 rounded-2xl border p-1.5 backdrop-blur-md ${colorMode === 'dark'
-                        ? isEditorial
-                          ? 'border-white/12 bg-[#1a1a19]/98 shadow-xl shadow-black/45'
-                          : 'border-slate-700/80 bg-slate-900/95 shadow-xl shadow-black/40'
-                        : isEditorial
-                          ? 'border-black/12 bg-[#fcfcfb]/98 shadow-xl shadow-black/15'
-                          : 'border-slate-200/90 bg-white/95 shadow-xl shadow-slate-900/15'
+                          ? isEditorial
+                            ? 'border-white/12 bg-[#1a1a19]/98 shadow-xl shadow-black/45'
+                            : 'border-slate-700/80 bg-slate-900/95 shadow-xl shadow-black/40'
+                          : isEditorial
+                            ? 'border-black/12 bg-[#fcfcfb]/98 shadow-xl shadow-black/15'
+                            : 'border-slate-200/90 bg-white/95 shadow-xl shadow-slate-900/15'
                         }`}
                     >
                       <button
@@ -3401,10 +3401,10 @@ function App() {
                           triggerShareFeedback('Ringkasan Disalin')
                         }}
                         className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${colorMode === 'dark'
-                          ? 'text-slate-200 hover:bg-white/10 hover:text-white'
-                          : isEditorial
-                            ? 'text-[#121212] hover:bg-black/[0.06]'
-                            : 'text-slate-700 hover:bg-slate-100/90 hover:text-[#204473]'
+                            ? 'text-slate-200 hover:bg-white/10 hover:text-white'
+                            : isEditorial
+                              ? 'text-[#121212] hover:bg-black/[0.06]'
+                              : 'text-slate-700 hover:bg-slate-100/90 hover:text-[#204473]'
                           }`}
                       >
                         <FileText size={14} className="shrink-0 opacity-75" />
@@ -3444,10 +3444,10 @@ function App() {
                           }
                         }}
                         className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${colorMode === 'dark'
-                          ? 'text-slate-200 hover:bg-white/10 hover:text-white'
-                          : isEditorial
-                            ? 'text-[#121212] hover:bg-black/[0.06]'
-                            : 'text-slate-700 hover:bg-slate-100/90 hover:text-[#204473]'
+                            ? 'text-slate-200 hover:bg-white/10 hover:text-white'
+                            : isEditorial
+                              ? 'text-[#121212] hover:bg-black/[0.06]'
+                              : 'text-slate-700 hover:bg-slate-100/90 hover:text-[#204473]'
                           }`}
                       >
                         <ImageIcon size={14} className="shrink-0 opacity-75" />
@@ -3477,10 +3477,10 @@ function App() {
                           }
                         }}
                         className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${colorMode === 'dark'
-                          ? 'text-slate-200 hover:bg-white/10 hover:text-white'
-                          : isEditorial
-                            ? 'text-[#121212] hover:bg-black/[0.06]'
-                            : 'text-slate-700 hover:bg-slate-100/90 hover:text-[#204473]'
+                            ? 'text-slate-200 hover:bg-white/10 hover:text-white'
+                            : isEditorial
+                              ? 'text-[#121212] hover:bg-black/[0.06]'
+                              : 'text-slate-700 hover:bg-slate-100/90 hover:text-[#204473]'
                           }`}
                       >
                         <ImageDown size={14} className="shrink-0 opacity-75" />
@@ -3552,8 +3552,8 @@ function App() {
                     setActivePage('Informasi')
                   }}
                   className={`mb-3.5 flex w-full items-center justify-between gap-2 rounded-2xl border px-3.5 py-2 text-left text-xs transition hover:-translate-y-0.5 active:scale-[0.995] ${isEditorial
-                    ? 'border-black/15 bg-[#fcfcfb] text-[#121212] hover:bg-white'
-                    : 'border-[#25A6D9]/35 bg-[#25A6D9]/10 text-[#204473] hover:bg-[#25A6D9]/15'
+                      ? 'border-black/15 bg-[#fcfcfb] text-[#121212] hover:bg-white'
+                      : 'border-[#25A6D9]/35 bg-[#25A6D9]/10 text-[#204473] hover:bg-[#25A6D9]/15'
                     }`}
                 >
                   <span className="flex min-w-0 items-center gap-2 font-semibold">
@@ -3649,10 +3649,10 @@ function App() {
                           <div className={`h-1.5 w-full overflow-hidden rounded-full ${isHeroDark ? 'bg-white/15' : 'bg-slate-100'}`}>
                             <div
                               className={`h-full rounded-full transition-all duration-500 ${isHeroDark
-                                ? 'bg-white'
-                                : isEditorial
-                                  ? 'bg-[#111111]'
-                                  : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'
+                                  ? 'bg-white'
+                                  : isEditorial
+                                    ? 'bg-[#111111]'
+                                    : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'
                                 }`}
                               style={{ width: `${data.available ? Math.min(Math.max(data.achievement, 0), 100) : 0}%` }}
                             />
@@ -3727,8 +3727,8 @@ function App() {
                           aria-label={isKorporasiSector ? 'Reset ke Semua Pasar' : 'Reset ke Nasional'}
                           title={!isAllScope ? (isKorporasiSector ? 'Reset ke Semua Pasar' : 'Reset ke Nasional') : 'Sudah menampilkan semua'}
                           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${!isAllScope
-                            ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
-                            : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
+                              ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
+                              : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
                             }`}
                         >
                           <RotateCcw size={14} />
@@ -3789,8 +3789,8 @@ function App() {
                         type="button"
                         onClick={() => setActivePage('Penjualan')}
                         className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
-                          ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
-                          : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                            ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
+                            : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
                           }`}
                       >
                         <div className="relative z-10 w-full">
@@ -3837,8 +3837,8 @@ function App() {
                         type="button"
                         onClick={() => setActivePage('Penjualan')}
                         className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
-                          ? 'border-black/[0.07] bg-[#fcfcfb]'
-                          : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                            ? 'border-black/[0.07] bg-[#fcfcfb]'
+                            : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
                           }`}
                       >
                         <div className="relative z-10 w-full">
@@ -3881,11 +3881,11 @@ function App() {
                             <span className="text-slate-400">RKAP: {formatTonRounded(operationalSnapshots.korp.totalAlok)} t</span>
                             <span
                               className={`font-bold tabular-nums ${operationalSnapshots.korp.totalAlok > 0 &&
-                                operationalSnapshots.korp.totalReal >= operationalSnapshots.korp.totalAlok
-                                ? 'text-[#55A63F]'
-                                : isEditorial
-                                  ? 'text-[#121212]'
-                                  : 'text-[#204473]'
+                                  operationalSnapshots.korp.totalReal >= operationalSnapshots.korp.totalAlok
+                                  ? 'text-[#55A63F]'
+                                  : isEditorial
+                                    ? 'text-[#121212]'
+                                    : 'text-[#204473]'
                                 }`}
                             >
                               {operationalSnapshots.korp.totalAlok > 0
@@ -3911,8 +3911,8 @@ function App() {
                         type="button"
                         onClick={() => setActivePage('Stok')}
                         className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
-                          ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
-                          : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                            ? 'appbisa-hero-dark border-[#121212] bg-[#121212] text-white'
+                            : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
                           }`}
                       >
                         <div className="relative z-10 w-full">
@@ -3977,8 +3977,8 @@ function App() {
                         type="button"
                         onClick={() => setActivePage('Distribusi')}
                         className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
-                          ? 'border-black/[0.07] bg-[#fcfcfb]'
-                          : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                            ? 'border-black/[0.07] bg-[#fcfcfb]'
+                            : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
                           }`}
                       >
                         <div className="relative z-10 w-full">
@@ -4024,8 +4024,8 @@ function App() {
                       type="button"
                       onClick={() => setActivePage('Penjualan')}
                       className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
-                        ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
-                        : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                          ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
+                          : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
                         }`}
                     >
                       <div className="relative z-10 w-full">
@@ -4071,8 +4071,8 @@ function App() {
                       type="button"
                       onClick={() => setActivePage('Lini 1')}
                       className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
-                        ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
-                        : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                          ? 'appbisa-tonal-2 border-black/[0.07] bg-[#e6e6e3]'
+                          : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
                         }`}
                     >
                       <div className="relative z-10 w-full">
@@ -4120,8 +4120,8 @@ function App() {
                     type="button"
                     onClick={() => setActivePage('Harga Global')}
                     className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isEditorial
-                      ? 'appbisa-tonal-3 border-black/[0.08] bg-[#dcdcd7]'
-                      : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
+                        ? 'appbisa-tonal-3 border-black/[0.08] bg-[#dcdcd7]'
+                        : 'border-slate-200 bg-white hover:border-[#25A6D9]/50'
                       }`}
                   >
                     <div className="relative z-10 w-full">
@@ -4270,8 +4270,8 @@ function App() {
               {(user.username?.toLowerCase() === 'admin' || user.is_super_admin === true) && (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className={`relative inline-flex rounded-full border p-1 shadow-sm ${isEditorial
-                    ? 'border-black/[0.08] bg-[#fcfcfb]/95'
-                    : 'border-slate-200/80 bg-white/95 shadow-slate-900/5'
+                      ? 'border-black/[0.08] bg-[#fcfcfb]/95'
+                      : 'border-slate-200/80 bg-white/95 shadow-slate-900/5'
                     }`}>
                     {settingsTabIndicator.ready && (
                       <span
@@ -4335,8 +4335,8 @@ function App() {
                             type="button"
                             onClick={() => setColorMode('light')}
                             className={`flex items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition sm:px-4 ${colorMode === 'light'
-                              ? 'border-[#204473] bg-[#204473]/8 text-[#204473] shadow-xs'
-                              : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                                ? 'border-[#204473] bg-[#204473]/8 text-[#204473] shadow-xs'
+                                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                               }`}
                           >
                             <span className="flex items-center gap-2 text-xs font-bold sm:text-sm">
@@ -4349,8 +4349,8 @@ function App() {
                             type="button"
                             onClick={() => setColorMode('dark')}
                             className={`flex items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition sm:px-4 ${colorMode === 'dark'
-                              ? 'border-[#25A6D9] bg-[#25A6D9]/20 text-[#38bdf8] shadow-xs'
-                              : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                                ? 'border-[#25A6D9] bg-[#25A6D9]/20 text-[#38bdf8] shadow-xs'
+                                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                               }`}
                           >
                             <span className="flex items-center gap-2 text-xs font-bold sm:text-sm">
@@ -4380,16 +4380,16 @@ function App() {
                                 type="button"
                                 onClick={() => setChartTheme(t.id)}
                                 className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition ${active
-                                  ? 'border-[#25A6D9] bg-[#25A6D9]/10 shadow-xs'
-                                  : 'border-slate-200 hover:bg-slate-50'
+                                    ? 'border-[#25A6D9] bg-[#25A6D9]/10 shadow-xs'
+                                    : 'border-slate-200 hover:bg-slate-50'
                                   }`}
                               >
                                 <div
                                   className={`flex h-10 w-11 shrink-0 items-end justify-center rounded-xl border p-1.5 ${t.id === 'klasik'
-                                    ? 'border-neutral-300 bg-neutral-900'
-                                    : colorMode === 'dark'
-                                      ? 'border-slate-700 bg-slate-800/80'
-                                      : 'border-slate-200/80 bg-slate-50'
+                                      ? 'border-neutral-300 bg-neutral-900'
+                                      : colorMode === 'dark'
+                                        ? 'border-slate-700 bg-slate-800/80'
+                                        : 'border-slate-200/80 bg-slate-50'
                                     }`}
                                   aria-hidden="true"
                                 >
@@ -4467,14 +4467,14 @@ function App() {
                           onClick={() => setChartAnimation((v) => !v)}
                           aria-label="Toggle animasi transisi grafik"
                           className={`relative h-6 w-11 shrink-0 rounded-full transition ${chartAnimation
-                            ? isEditorial
-                              ? colorMode === 'dark'
-                                ? 'bg-white'
-                                : 'bg-[#121212]'
-                              : 'bg-[#204473]'
-                            : colorMode === 'dark'
-                              ? 'bg-slate-700'
-                              : 'bg-slate-300'
+                              ? isEditorial
+                                ? colorMode === 'dark'
+                                  ? 'bg-white'
+                                  : 'bg-[#121212]'
+                                : 'bg-[#204473]'
+                              : colorMode === 'dark'
+                                ? 'bg-slate-700'
+                                : 'bg-slate-300'
                             }`}
                         >
                           <span
@@ -4488,12 +4488,12 @@ function App() {
                     {/* Mini Dashboard Preview (ikut berubah sesuai mode gelap/terang & tema) */}
                     <div
                       className={`rounded-2xl border p-4 transition-colors lg:col-span-5 ${colorMode === 'dark'
-                        ? isEditorial
-                          ? 'border-white/10 bg-[#141414]'
-                          : 'border-slate-800 bg-slate-950'
-                        : isEditorial
-                          ? 'border-black/10 bg-[#f6f6f4]'
-                          : 'border-slate-200 bg-gradient-to-br from-[#f8fafc] via-white to-[#fefce8]/70'
+                          ? isEditorial
+                            ? 'border-white/10 bg-[#141414]'
+                            : 'border-slate-800 bg-slate-950'
+                          : isEditorial
+                            ? 'border-black/10 bg-[#f6f6f4]'
+                            : 'border-slate-200 bg-gradient-to-br from-[#f8fafc] via-white to-[#fefce8]/70'
                         }`}
                     >
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -4503,18 +4503,18 @@ function App() {
                         <div className="flex items-center gap-1.5">
                           <span
                             className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${colorMode === 'dark'
-                              ? 'bg-white/10 text-slate-200'
-                              : 'bg-slate-200/70 text-slate-700'
+                                ? 'bg-white/10 text-slate-200'
+                                : 'bg-slate-200/70 text-slate-700'
                               }`}
                           >
                             {colorMode === 'dark' ? 'Gelap' : 'Terang'}
                           </span>
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${isEditorial
-                              ? colorMode === 'dark'
-                                ? 'bg-white text-neutral-900'
-                                : 'bg-neutral-900 text-white'
-                              : 'bg-[#25A6D9]/15 text-[#204473]'
+                                ? colorMode === 'dark'
+                                  ? 'bg-white text-neutral-900'
+                                  : 'bg-neutral-900 text-white'
+                                : 'bg-[#25A6D9]/15 text-[#204473]'
                               }`}
                           >
                             {chartTheme === 'klasik' ? 'EDITORIAL' : chartTheme.toUpperCase()}
@@ -4526,10 +4526,10 @@ function App() {
                       <div className="mb-3 grid grid-cols-2 gap-2">
                         <div
                           className={`rounded-xl border p-2.5 ${isEditorial
-                            ? 'border-neutral-800 bg-[#181818] text-white'
-                            : colorMode === 'dark'
-                              ? 'border-slate-800 bg-slate-900 text-slate-100'
-                              : 'border-slate-200/80 bg-white text-slate-900 shadow-xs'
+                              ? 'border-neutral-800 bg-[#181818] text-white'
+                              : colorMode === 'dark'
+                                ? 'border-slate-800 bg-slate-900 text-slate-100'
+                                : 'border-slate-200/80 bg-white text-slate-900 shadow-xs'
                             }`}
                         >
                           <div className={`text-[10px] font-semibold ${isEditorial || colorMode === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -4544,10 +4544,10 @@ function App() {
                         </div>
                         <div
                           className={`rounded-xl border p-2.5 ${colorMode === 'dark'
-                            ? isEditorial
-                              ? 'border-white/10 bg-[#1f1f1f] text-white'
-                              : 'border-slate-800 bg-slate-900 text-slate-100'
-                            : 'border-slate-200/80 bg-white text-slate-900 shadow-xs'
+                              ? isEditorial
+                                ? 'border-white/10 bg-[#1f1f1f] text-white'
+                                : 'border-slate-800 bg-slate-900 text-slate-100'
+                              : 'border-slate-200/80 bg-white text-slate-900 shadow-xs'
                             }`}
                         >
                           <div className="flex items-center justify-between text-[10px] font-semibold">
@@ -4557,10 +4557,10 @@ function App() {
                           <div className={`mt-2 h-1.5 w-full overflow-hidden rounded-full ${colorMode === 'dark' ? 'bg-white/10' : 'bg-slate-100'}`}>
                             <div
                               className={`h-full rounded-full ${isEditorial
-                                ? colorMode === 'dark'
-                                  ? 'bg-white'
-                                  : 'bg-neutral-900'
-                                : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'
+                                  ? colorMode === 'dark'
+                                    ? 'bg-white'
+                                    : 'bg-neutral-900'
+                                  : 'bg-gradient-to-r from-[#204473] to-[#25A6D9]'
                                 }`}
                               style={{ width: '94%' }}
                             />
@@ -4571,10 +4571,10 @@ function App() {
                       {/* Mini Chart Container */}
                       <div
                         className={`rounded-xl border p-2.5 ${colorMode === 'dark'
-                          ? isEditorial
-                            ? 'border-white/10 bg-[#1a1a1a]'
-                            : 'border-slate-800 bg-slate-900/90'
-                          : 'border-slate-200/80 bg-white'
+                            ? isEditorial
+                              ? 'border-white/10 bg-[#1a1a1a]'
+                              : 'border-slate-800 bg-slate-900/90'
+                            : 'border-slate-200/80 bg-white'
                           }`}
                       >
                         <div className="mb-1 flex items-center justify-between px-1 text-[10px]">
@@ -4659,8 +4659,8 @@ function App() {
                       {ownPwdMsg && (
                         <div
                           className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${ownPwdMsg.type === 'success'
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                            : 'border-rose-200 bg-rose-50 text-rose-700'
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                              : 'border-rose-200 bg-rose-50 text-rose-700'
                             }`}
                         >
                           {ownPwdMsg.type === 'success' ? <Check size={14} /> : <AlertCircle size={14} />}
@@ -4798,8 +4798,8 @@ function App() {
             activeId={activeProduct}
             onSelect={(id) => setSelectedProduct(id)}
             containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 sm:backdrop-blur-md sm:flex ${isEditorial
-              ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-lg shadow-black/10'
-              : 'border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/15'
+                ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-lg shadow-black/10'
+                : 'border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/15'
               }`}
             indicatorClass={isEditorial ? 'bg-[#121212] shadow-sm' : 'bg-[#204473] shadow-sm'}
             activeTextClass="text-white"
@@ -4817,8 +4817,8 @@ function App() {
           aria-label="Tanya APP Bisa"
           title="Tanya APP Bisa"
           className={`group fixed bottom-5 right-4 z-30 inline-flex h-[46px] w-[46px] cursor-pointer items-center justify-center gap-2 rounded-full border shadow-xl transition-[transform,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 sm:right-6 sm:w-auto sm:px-5 ${isEditorial
-            ? 'border-[#121212] bg-[#121212] text-white shadow-black/20 hover:bg-[#27272a]'
-            : 'border-[#204473] bg-[#204473] text-white shadow-[#204473]/25 hover:bg-[#19365c]'
+              ? 'border-[#121212] bg-[#121212] text-white shadow-black/20 hover:bg-[#27272a]'
+              : 'border-[#204473] bg-[#204473] text-white shadow-[#204473]/25 hover:bg-[#19365c]'
             }`}
         >
           <GeminiStarIcon size={15} className="shrink-0" />
@@ -5247,8 +5247,8 @@ function App() {
                                     if (msg.auditId) updateChatAuditFeedback(msg.auditId, nextFb)
                                   }}
                                   className={`inline-flex items-center justify-center rounded-lg p-1.5 transition active:scale-95 ${msg.feedback === 'up'
-                                    ? 'bg-emerald-50 text-emerald-600'
-                                    : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
+                                      ? 'bg-emerald-50 text-emerald-600'
+                                      : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
                                     }`}
                                 >
                                   <ThumbsUp size={13} />
@@ -5264,8 +5264,8 @@ function App() {
                                     if (msg.auditId) updateChatAuditFeedback(msg.auditId, nextFb)
                                   }}
                                   className={`inline-flex items-center justify-center rounded-lg p-1.5 transition active:scale-95 ${msg.feedback === 'down'
-                                    ? 'bg-rose-50 text-rose-600'
-                                    : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
+                                      ? 'bg-rose-50 text-rose-600'
+                                      : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
                                     }`}
                                 >
                                   <ThumbsDown size={13} />
@@ -5344,8 +5344,8 @@ function App() {
                         aria-label={aiDrawerListening ? 'Hentikan suara' : 'Input suara'}
                         title={aiDrawerListening ? 'Hentikan suara' : 'Tanya pakai suara'}
                         className={`appbisa-chat-mic-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-50 ${aiDrawerListening
-                          ? 'appbisa-mic-active animate-pulse bg-rose-600 text-white shadow-sm'
-                          : 'bg-slate-200/80 text-slate-700 hover:bg-[#204473] hover:text-white'
+                            ? 'appbisa-mic-active animate-pulse bg-rose-600 text-white shadow-sm'
+                            : 'bg-slate-200/80 text-slate-700 hover:bg-[#204473] hover:text-white'
                           }`}
                       >
                         {aiDrawerListening ? <Square size={13} fill="currentColor" /> : <Mic size={16} />}
