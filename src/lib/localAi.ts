@@ -3554,31 +3554,84 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       const prodItems = [...byProdLini.values()]
         .filter((p) => p.prod > 0 || p.curah > 0 || p.sub > 0 || p.nonsub > 0)
         .sort((a, b) => b.prod - a.prod)
-      const bullets = prodItems.map(
-        (p) =>
-          `**${toTitle(p.prodName)}:** Produksi ${fmt(p.prod)} ton (Subsidi ${fmt(p.sub)} · Non Subsidi ${fmt(p.nonsub)} · Curah ${fmt(p.curah)} ton).`,
-      )
-      if (matchedRegion && !hasLiniRegionDim && bullets.length > 0) {
+      const isNpkName = (name: string) => name.toUpperCase().includes('NPK')
+      const asksLini1Advice = /\b(saran|rekomendasi|evaluasi|analisa|analisis|insight|strategi|gimana|bagaimana|optimasi|tindak\s+lanjut)\b/i.test(rawQuestion)
+      const fmtPct1 = (part: number, total: number) =>
+        total > 0 ? `${((part / total) * 100).toFixed(1).replace('.', ',')}%` : '0%'
+
+      const bullets: string[] = []
+      if (asksLini1Advice && prodItems.length > 0) {
+        for (const p of prodItems) {
+          const hasCurah = !isNpkName(p.prodName)
+          const totalOut = (hasCurah ? p.curah : 0) + p.sub + p.nonsub
+          if (hasCurah && p.curah > 0 && totalOut > 0) {
+            const curahShare = (p.curah / totalOut) * 100
+            if (curahShare >= 60) {
+              bullets.push(
+                `**Prioritaskan kelancaran ${toTitle(p.prodName)} Curah:** porsi Curah mencapai **${fmtPct1(p.curah, totalOut)}** dari total keluar (${fmt(p.curah)} ton), sehingga hambatan dermaga/curah paling cepat menahan stok Lini 1.`,
+              )
+            }
+          }
+          if (!hasCurah && totalOut > 0) {
+            const subShare = (p.sub / totalOut) * 100
+            if (subShare >= 75) {
+              bullets.push(
+                `**Dorong serapan Non Subsidi ${toTitle(p.prodName)}:** saat ini **${fmtPct1(p.sub, totalOut)}** pengeluaran ${toTitle(p.prodName)} masih bertumpu pada Subsidi (${fmt(p.sub)} ton).`,
+              )
+            }
+          }
+        }
+        const ratioSummary = prodItems
+          .filter((p) => p.prod > 0)
+          .map((p) => {
+            const totalOut = (!isNpkName(p.prodName) ? p.curah : 0) + p.sub + p.nonsub
+            return `${toTitle(p.prodName)} ${fmtPct1(totalOut, p.prod)} (${fmt(totalOut)} ton)`
+          })
+        if (ratioSummary.length > 0) {
+          bullets.push(
+            `**Rekonsiliasi & pantau pengeluaran Lini 1:** rasio keluar terhadap produksi tercatat ${ratioSummary.join(' · ')}. Pastikan data mutasi/pengiriman ke Lini 2/3 sudah terinput lengkap.`,
+          )
+        }
+      } else {
+        for (const p of prodItems) {
+          const hasCurah = !isNpkName(p.prodName)
+          const totalOut = (hasCurah ? p.curah : 0) + p.sub + p.nonsub
+          if (p.prod > 0) {
+            bullets.push(
+              `**Rasio Keluar ${toTitle(p.prodName)}:** Total keluar ${fmt(totalOut)} ton (**${fmtPct1(totalOut, p.prod)}** dari produksi).`,
+            )
+          }
+        }
+      }
+      if (matchedRegion && !hasLiniRegionDim && prodItems.length > 0) {
         bullets.push('**Catatan Cakupan:** Data Lini 1 bersifat nasional/pabrik dan tidak memiliki dimensi wilayah.')
       }
+
       return withCtx({
         headline: isStock
           ? `Data Lini 1 mencatat Produksi & Pengeluaran pabrik (bukan stok gudang wilayah). Berikut rincian Lini 1 ${liniPeriodText} per produk:`
-          : `Rincian Produksi Lini 1 ${liniPeriodText} per produk:`,
+          : asksLini1Advice
+            ? `Evaluasi & Saran Lini 1 ${liniPeriodText}:`
+            : `Rincian Produksi Lini 1 ${liniPeriodText} per produk:`,
         sectorCards:
           prodItems.length > 0
             ? [
               {
                 sector: liniSectorTitle,
-                products: prodItems.map((p) => ({
-                  name: toTitle(p.prodName),
-                  metrics: [
+                products: prodItems.map((p) => {
+                  const hasCurah = !isNpkName(p.prodName)
+                  const totalOut = (hasCurah ? p.curah : 0) + p.sub + p.nonsub
+                  const metrics = [
                     { label: 'Produksi', value: `${fmt(p.prod)} ton` },
-                    { label: 'Curah', value: `${fmt(p.curah)} ton` },
+                    { label: 'Total Keluar', value: `${fmt(totalOut)} ton` },
+                  ]
+                  if (hasCurah) metrics.push({ label: 'Curah', value: `${fmt(p.curah)} ton` })
+                  metrics.push(
                     { label: 'Subsidi', value: `${fmt(p.sub)} ton` },
                     { label: 'Non Subsidi', value: `${fmt(p.nonsub)} ton` },
-                  ],
-                })),
+                  )
+                  return { name: toTitle(p.prodName), metrics }
+                }),
               },
             ]
             : undefined,
@@ -3600,14 +3653,20 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       sub += num(r.SUBSIDI)
       nonsub += num(r.NON_SUBSIDI)
     }
+    const isSingleNpk = matchedProduct.name.toUpperCase().includes('NPK')
+    const singleTotalOut = (isSingleNpk ? 0 : curah) + sub + nonsub
+    const singleMetrics = [
+      { label: 'Produksi', value: `${fmt(prod)} ton` },
+      { label: 'Total Keluar', value: `${fmt(singleTotalOut)} ton` },
+    ]
+    if (!isSingleNpk) singleMetrics.push({ label: 'Curah', value: `${fmt(curah)} ton` })
+    singleMetrics.push(
+      { label: 'Subsidi', value: `${fmt(sub)} ton` },
+      { label: 'Non Subsidi', value: `${fmt(nonsub)} ton` },
+    )
     return withCtx({
       headline: `Ringkasan Lini 1 ${scopeLabel || liniPeriodText}: Total produksi ${fmt(prod)} ton.`,
-      metrics: [
-        { label: 'Produksi', value: `${fmt(prod)} ton` },
-        { label: 'Curah', value: `${fmt(curah)} ton` },
-        { label: 'Subsidi', value: `${fmt(sub)} ton` },
-        { label: 'Non Subsidi', value: `${fmt(nonsub)} ton` },
-      ],
+      metrics: singleMetrics,
       notes: scoredNotes,
       sources: [`Data Lini 1 ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
       followUps: ['Ringkasan distribusi truk dan kapal', 'Berapa alokasi subsidi Sumatera Barat?'],
