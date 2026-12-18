@@ -483,34 +483,45 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       .filter((l) => l.length >= 4)
     if (lines.length === 0) return []
 
-    // Bangun chunk 1-3 baris agar konteks tabel OCR (provinsi + angka + ton) tetap utuh
+    // Bangun chunk 1-3 baris sambil mempertahankan penanda [Halaman N] agar sumber halaman jelas
     const chunks: string[] = []
+    let currentPage = ''
     let buf = ''
+    const flushBuf = () => {
+      if (!buf) return
+      chunks.push(currentPage ? `[${currentPage}] ${buf}` : buf)
+      buf = ''
+    }
     for (const line of lines) {
+      const pageMatch = /^\[Halaman\s+(\d+)\]$/i.exec(line)
+      if (pageMatch) {
+        flushBuf()
+        currentPage = `Hal. ${pageMatch[1]}`
+        continue
+      }
       if (!buf) {
         buf = line
       } else if (buf.length + 1 + line.length <= 280) {
         buf = `${buf} | ${line}`
       } else {
-        chunks.push(buf)
+        flushBuf()
         buf = line
       }
-      if (buf.length >= 240) {
-        chunks.push(buf)
-        buf = ''
-      }
+      if (buf.length >= 240) flushBuf()
     }
-    if (buf) chunks.push(buf)
+    flushBuf()
 
     const regionNorm = focusRegionName ? normalizeAiText(focusRegionName) : ''
     const scored = chunks
       .map((chunk, idx) => {
         const cn = normalizeAiText(chunk)
         let score = 0
-        if (regionNorm && cn.includes(regionNorm)) score += 8
+        const hasExactRegion = Boolean(regionNorm && cn.includes(regionNorm))
+        if (hasExactRegion) score += 30
         for (const tok of queryTokens) {
           if (tok.length >= 2 && cn.includes(tok)) {
-            score += tok.length >= 4 ? 4 : 2
+            const isGeneric = /^(alokasi|kepmentan|permentan|skep|selindo|202\d|tahun|anggaran|berapa|apa|dasar|hukum|ketentuan)$/.test(tok)
+            score += isGeneric ? 2 : (tok.length >= 4 ? 7 : 3)
           }
         }
         if (score > 0) {
@@ -684,9 +695,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         d.extracted_text,
         rawDocTokens.length > 0 ? rawDocTokens : ['alokasi', 'urea', 'npk'],
         matchedRegion ? matchedRegion.name : '',
-        3,
+        5,
       )
       if (excerpts.length > 0) {
+        if (matchedRegion && d.extracted_text && !normalizeAiText(d.extracted_text).includes(normalizeAiText(matchedRegion.name))) {
+          parts.push(`Catatan: nama **${toTitle(matchedRegion.name)}** tidak ditemukan di teks yang berhasil diekstrak (${d.extracted_text.length.toLocaleString('id-ID')} kar.) — kemungkinan berada di lampiran gambar/halaman setelah batas ekstrak.`)
+        }
         parts.push(`Kutipan isi: ${excerpts.map((ex) => `"${ex}"`).join(' · ')}`)
       } else {
         const stNote = describeDocExtractStatus(d)

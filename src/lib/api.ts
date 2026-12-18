@@ -1228,6 +1228,58 @@ export async function updateDocument(payload: {
 }
 
 
+
+export async function ocrDocumentPage(payload: {
+  base64: string;
+  mimeType?: string;
+  pageNumber: number;
+  fileName?: string;
+}): Promise<{
+  success: boolean;
+  pageNumber: number;
+  text: string;
+  chars: number;
+  status: string;
+  error?: string;
+}> {
+  const csrfToken = await getCsrfToken();
+  return request('/api/documents/ocr-page', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function saveDocumentOcrText(payload: {
+  id: string;
+  extracted_text: string;
+  extract_status?: string;
+}): Promise<{
+  success: boolean;
+  message?: string;
+  data?: {
+    id: string;
+    extracted_chars: number;
+    extract_status: string;
+    ocr_doc_ok: boolean;
+    extracted_at: string;
+    extract_error?: string;
+  };
+}> {
+  const csrfToken = await getCsrfToken();
+  return request('/api/documents/save-ocr-text', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function reprocessDocument(id: string): Promise<{
   success: boolean;
   message?: string;

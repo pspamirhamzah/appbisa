@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import * as pdfjsLib from 'pdfjs-dist'
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import {
     AlertCircle,
     Check,
@@ -21,7 +23,9 @@ import {
     deleteDocument,
     getDocumentDownloadUrl,
     getDocuments,
+    ocrDocumentPage,
     reprocessDocument,
+    saveDocumentOcrText,
     syncDocumentsFromDrive,
     updateDocument,
     uploadDocument,
@@ -92,6 +96,72 @@ function DocIcon({ mime, category, fileName }: { mime?: string; category: string
             <FileText size={18} />
         </div>
     )
+}
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
+
+function isPdfDoc(mime?: string, fileName?: string): boolean {
+    const m = (mime || '').toLowerCase()
+    const f = (fileName || '').toLowerCase()
+    return m.includes('pdf') || f.endsWith('.pdf')
+}
+
+async function runPerPagePdfOcr(
+    pdfData: ArrayBuffer,
+    docId: string,
+    baseName: string,
+    onProgress: (msg: string) => void,
+    maxPages = 20,
+): Promise<{ totalChars: number; pagesProcessed: number; pagesWithText: number }> {
+    const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(pdfData) })
+    const pdf = await loadingTask.promise
+    const totalPages = Math.min(pdf.numPages, maxPages)
+    const pageBlocks: string[] = []
+    let pagesWithText = 0
+
+    for (let p = 1; p <= totalPages; p++) {
+        onProgress(`OCR halaman ${p}/${totalPages} untuk "${baseName}"...`)
+        const page = await pdf.getPage(p)
+        const viewport = page.getViewport({ scale: 1.8 })
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.floor(viewport.width))
+        canvas.height = Math.max(1, Math.floor(viewport.height))
+        const ctx = canvas.getContext('2d')
+        if (!ctx) continue
+        await page.render({ canvasContext: ctx, viewport, canvas } as Parameters<typeof page.render>[0]).promise
+
+        const dataUrl = canvas.toDataURL('image/png')
+        const commaIdx = dataUrl.indexOf(',')
+        const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : ''
+        canvas.width = 0
+        canvas.height = 0
+        if (!base64) continue
+
+        const res = await ocrDocumentPage({
+            base64,
+            mimeType: 'image/png',
+            pageNumber: p,
+            fileName: `${baseName.replace(/\.pdf$/i, '')}_hal_${p}.png`,
+        })
+        const txt = String(res.text || '').trim()
+        if (txt) {
+            pagesWithText += 1
+            pageBlocks.push(`[Halaman ${p}]\n${txt}`)
+        }
+    }
+
+    const merged = pageBlocks.join('\n\n').slice(0, 80000)
+    await saveDocumentOcrText({
+        id: docId,
+        extracted_text: merged,
+        extract_status: merged.length > 0 ? 'ocr_doc_ok' : 'empty_text',
+    })
+
+    return {
+        totalChars: merged.length,
+        pagesProcessed: totalPages,
+        pagesWithText,
+    }
 }
 
 function getOcrBadgeInfo(doc: DocumentItem): { label: string; className: string; detail?: string } {
@@ -319,10 +389,33 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
 
             const res = await uploadDocument(fd)
             if (!res.success) throw new Error(res.message || 'Gagal mengunggah dokumen.')
-            setNotice(res.message || 'Dokumen berhasil diunggah.')
             setUploadOpen(false)
+            const uploadedId = res.data?.id || ''
+            const uploadedChars = Number((res.data as { extracted_chars?: number } | undefined)?.extracted_chars || 0)
+            const uploadedFile = upFile
             resetUploadForm()
             await loadDocs()
+
+            if (uploadedId && uploadedFile && isPdfDoc(uploadedFile.type, uploadedFile.name) && uploadedChars < 2000) {
+                try {
+                    setReprocessingId(uploadedId)
+                    const buf = await uploadedFile.arrayBuffer()
+                    const ocrRes = await runPerPagePdfOcr(buf, uploadedId, uploadedFile.name, (msg) => setNotice(msg))
+                    setNotice(
+                        ocrRes.totalChars > 0
+                            ? `Unggah & OCR otomatis selesai (${ocrRes.pagesWithText}/${ocrRes.pagesProcessed} halaman terbaca, ${ocrRes.totalChars.toLocaleString('id-ID')} karakter).`
+                            : (res.message || 'Dokumen berhasil diunggah.'),
+                    )
+                    await loadDocs()
+                } catch (ocrErr) {
+                    setNotice(res.message || 'Dokumen berhasil diunggah (OCR lanjutan per halaman gagal dijalankan).')
+                    console.error('AUTO OCR ERROR:', ocrErr)
+                } finally {
+                    setReprocessingId('')
+                }
+            } else {
+                setNotice(res.message || 'Dokumen berhasil diunggah.')
+            }
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Gagal mengunggah dokumen.')
         } finally {
@@ -393,13 +486,31 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
         setError('')
         setNotice('')
         try {
-            const res = await reprocessDocument(doc.id)
-            if (!res.success) {
-                setError(res.message || 'Gagal memproses ulang dokumen.')
-                return
+            if (isPdfDoc(doc.mime_type, doc.file_name)) {
+                setNotice(`Mengunduh "${doc.title}" untuk OCR per halaman...`)
+                const pdfRes = await fetch(getDocumentDownloadUrl(doc.id, true), {
+                    credentials: 'include',
+                })
+                if (!pdfRes.ok) {
+                    throw new Error('Gagal membaca berkas PDF untuk OCR per halaman.')
+                }
+                const pdfBuf = await pdfRes.arrayBuffer()
+                const ocrRes = await runPerPagePdfOcr(pdfBuf, doc.id, doc.file_name, (msg) => setNotice(msg))
+                setNotice(
+                    ocrRes.totalChars > 0
+                        ? `OCR per halaman "${doc.title}" selesai (${ocrRes.pagesWithText}/${ocrRes.pagesProcessed} halaman terbaca, ${ocrRes.totalChars.toLocaleString('id-ID')} karakter).`
+                        : `OCR per halaman selesai tetapi tidak ada teks terbaca pada "${doc.title}".`,
+                )
+                await loadDocs()
+            } else {
+                const res = await reprocessDocument(doc.id)
+                if (!res.success) {
+                    setError(res.message || 'Gagal memproses ulang dokumen.')
+                    return
+                }
+                setNotice(res.message || `Ekstraksi ulang "${doc.title}" selesai.`)
+                await loadDocs()
             }
-            setNotice(res.message || `Ekstraksi ulang "${doc.title}" selesai.`)
-            await loadDocs()
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Gagal memproses ulang dokumen.')
         } finally {
