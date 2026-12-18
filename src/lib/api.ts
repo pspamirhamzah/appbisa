@@ -137,7 +137,19 @@ export class ApiError extends Error {
 // 3. CSRF TOKEN
 // =====================================================
 
-async function getCsrfToken(): Promise<string> {
+let cachedCsrfToken: string | null = null;
+let cachedCsrfExpiresAt = 0;
+const CSRF_CACHE_TTL_MS = 9 * 60 * 1000; // 9 menit (token berlaku 10 menit di worker)
+
+function clearCsrfCache(): void {
+  cachedCsrfToken = null;
+  cachedCsrfExpiresAt = 0;
+}
+
+async function getCsrfToken(forceRefresh = false): Promise<string> {
+  if (!forceRefresh && cachedCsrfToken && Date.now() < cachedCsrfExpiresAt) {
+    return cachedCsrfToken;
+  }
   let response: Response;
 
   try {
@@ -170,6 +182,8 @@ async function getCsrfToken(): Promise<string> {
     );
   }
 
+  cachedCsrfToken = result.csrf_token;
+  cachedCsrfExpiresAt = Date.now() + CSRF_CACHE_TTL_MS;
   return result.csrf_token;
 }
 
@@ -1229,6 +1243,7 @@ export async function updateDocument(payload: {
 
 
 
+// DEPRECATED - jangan dipakai, pakai saveExtractChunk
 export async function ocrDocumentPage(payload: {
   base64: string;
   mimeType?: string;
@@ -1253,6 +1268,99 @@ export async function ocrDocumentPage(payload: {
   });
 }
 
+
+export interface ExtractedPagePayload {
+  no_halaman: number;
+  teks_bersih: string;
+  metode: 'digital' | 'ocr';
+  tabel: Array<Record<string, string>>;
+}
+
+export async function saveExtractChunk(payload: {
+  doc_id: string;
+  nama_file: string;
+  tipe_dokumen: string;
+  total_halaman: number;
+  halaman: ExtractedPagePayload[];
+  is_final: boolean;
+  reset_existing?: boolean;
+}): Promise<{
+  success: boolean;
+  message?: string;
+  data?: {
+    doc_id: string;
+    saved_pages: number;
+    pages_with_text?: number;
+    total_halaman?: number;
+    extracted_chars?: number;
+    extract_status?: string;
+    ocr_doc_ok?: boolean;
+    extracted_at?: string;
+  };
+}> {
+  const pageRange = payload.halaman.length
+    ? `halaman ${payload.halaman[0].no_halaman}-${payload.halaman[payload.halaman.length - 1].no_halaman}`
+    : 'chunk kosong';
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
+    try {
+      const csrfToken = await getCsrfToken(attempt > 0);
+      const res = await fetch(`${API_BASE_URL}/api/documents/save-extract-chunk`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      if (res.status === 403) {
+        clearCsrfCache();
+      }
+      if ((res.status === 429 || res.status >= 500) && attempt === 0) {
+        lastError = new ApiError(`HTTP ${res.status} saat menyimpan ${pageRange}`, res.status);
+        await new Promise((r) => setTimeout(r, 2000));
+        continue;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) {
+        throw new ApiError(
+          data.message || `Gagal menyimpan ${pageRange} (HTTP ${res.status}).`,
+          res.status,
+          data,
+        );
+      }
+      return data;
+    } catch (err) {
+      lastError = err;
+      const isTimeout = err instanceof DOMException && err.name === 'AbortError';
+      const isRetryable = isTimeout || !(err instanceof ApiError) || err.status === 0 || err.status === 429 || err.status >= 500;
+      if (attempt === 0 && isRetryable) {
+        await new Promise((r) => setTimeout(r, 2000));
+        continue;
+      }
+      const msg = isTimeout
+        ? `Timeout 30 detik saat menyimpan ${pageRange}.`
+        : err instanceof Error
+          ? `Gagal menyimpan ${pageRange}: ${err.message}`
+          : `Gagal menyimpan ${pageRange}.`;
+      throw new ApiError(msg, err instanceof ApiError ? err.status : 0, err);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+  throw new ApiError(
+    lastError instanceof Error ? lastError.message : `Gagal menyimpan ${pageRange}.`,
+    0,
+    lastError,
+  );
+}
+
+// DEPRECATED - jangan dipakai, pakai saveExtractChunk
 export async function saveDocumentOcrText(payload: {
   id: string;
   extracted_text: string;
@@ -1278,6 +1386,20 @@ export async function saveDocumentOcrText(payload: {
     },
     body: JSON.stringify(payload),
   });
+}
+
+
+export async function getDocumentExtract(id: string): Promise<{
+  success: boolean;
+  data?: {
+    doc_id: string;
+    nama_file: string;
+    tipe_dokumen: string;
+    total_halaman: number;
+    halaman: ExtractedPagePayload[];
+  };
+}> {
+  return request(`/api/documents/${id}/extract`);
 }
 
 export async function reprocessDocument(id: string): Promise<{
