@@ -522,7 +522,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                 setNotice(
                     ocrRes.totalChars > 0
                         ? `OCR per halaman "${doc.title}" selesai (${ocrRes.pagesWithText}/${ocrRes.pagesProcessed} hal., ${ocrRes.totalChars.toLocaleString('id-ID')} kar.) [${ocrRes.summary}].`
-                        : `OCR per halaman selesai tetapi tidak ada teks terbaca pada "${doc.title}".`,
+                        : `OCR per halaman selesai tetapi tidak ada teks terbaca pada "${doc.title}" [${ocrRes.summary}].`,
                 )
                 await loadDocs()
             } else {
