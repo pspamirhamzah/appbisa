@@ -156,19 +156,31 @@ async function runPerPagePdfOcr(
         canvas.height = 0
         if (!base64) continue
 
-        const res = await ocrDocumentPage({
+        if (p > 1) {
+            await new Promise((r) => setTimeout(r, 1500))
+        }
+        let res = await ocrDocumentPage({
             base64,
             mimeType: 'image/jpeg',
             pageNumber: p,
             fileName: `${baseName.replace(/\.pdf$/i, '')}_hal_${p}.jpg`,
         })
+        if ((!res.text || !res.text.trim()) && res.status === 'error') {
+            await new Promise((r) => setTimeout(r, 2000))
+            res = await ocrDocumentPage({
+                base64,
+                mimeType: 'image/jpeg',
+                pageNumber: p,
+                fileName: `${baseName.replace(/\.pdf$/i, '')}_hal_${p}.jpg`,
+            })
+        }
         const txt = String(res.text || '').trim()
         if (txt) {
             pagesWithText += 1
             pageBlocks.push(`[Halaman ${p}]\n${txt}`)
             pageDiag.push(`H${p}:${txt.length}`)
         } else {
-            pageDiag.push(`H${p}:${res.status || 'kosong'}${res.error ? '(' + res.error.slice(0, 40) + ')' : ''}`)
+            pageDiag.push(`H${p}:${res.status || 'kosong'}${res.error ? '(' + res.error.slice(0, 120) + ')' : ''}`)
         }
     }
 
