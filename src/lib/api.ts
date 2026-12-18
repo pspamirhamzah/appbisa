@@ -1240,8 +1240,13 @@ export async function reprocessDocument(id: string): Promise<{
     extract_error?: string;
   };
 }> {
+  const csrfToken = await getCsrfToken();
   return request('/api/documents/reprocess', {
     method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
     body: JSON.stringify({ id }),
   });
 }
