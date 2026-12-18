@@ -1526,3 +1526,4 @@ export async function deleteDocument(id: string): Promise<ApiResponse> {
 export function getDocumentDownloadUrl(id: string, inline = false): string {
   return `${API_BASE_URL}/api/documents/${id}/download${inline ? '?mode=inline' : ''}`;
 }
+
