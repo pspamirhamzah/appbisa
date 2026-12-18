@@ -260,30 +260,105 @@ async function extractDigitalPageWithCoords(
 }
 
 const GEMINI_OCR_PROMPT =
-  'Extract semua teks + tabel di gambar ini ke JSON {text, tables: [{rows: []}]}. Jangan ringkas angka. Pertahankan titik ribuan 99.449.'
+  'Transkrip SELURUH teks (termasuk kop, nomor surat, Menimbang, Mengingat, diktum, dasar hukum) dan SEMUA tabel di gambar ini ke JSON {"text": "...", "tables": [{"headers": ["NO","PROVINSI","UREA","NPK","NPK FORMULA KHUSUS","ORGANIK","ZA","TOTAL"], "rows": [["..."]]}]}. Jangan kosongkan key text. Jangan buat baris kosong. Jangan ringkas angka. Pertahankan titik ribuan seperti 142.552, 214.153, 9.550.000. Sertakan semua baris provinsi termasuk nilai "-" dan baris JUMLAH.'
 
-function normalizeGeminiTables(tables: Array<{ rows?: Array<Record<string, unknown> | unknown[]> }>): Array<Record<string, string>> {
+const DEFAULT_KEPMENTAN_HEADERS = [
+  'NO',
+  'PROVINSI',
+  'UREA',
+  'NPK',
+  'NPK FORMULA KHUSUS',
+  'ORGANIK',
+  'ZA',
+  'TOTAL',
+]
+
+function isValidDigitalPageText(text: string): boolean {
+  const compact = String(text || '').replace(/\s+/g, '')
+  if (compact.length < 300) return false
+  const letters = (compact.match(/[a-zA-Z]/g) || []).length
+  if (letters < 200) return false
+  // Jika > 50% adalah simbol/angka acak (mis. "6 6 *6 ("), anggap halaman SCAN
+  return letters / compact.length >= 0.5
+}
+
+function isHeaderLikeRow(values: string[]): boolean {
+  const joined = values.join(' ').toUpperCase()
+  const hits = ['PROVINSI', 'UREA', 'NPK', 'ORGANIK', 'TOTAL'].filter((k) => joined.includes(k)).length
+  return hits >= 3 && !/\d{3,}/.test(joined)
+}
+
+function normalizeGeminiTables(
+  tables: Array<{ headers?: unknown[]; rows?: Array<Record<string, unknown> | unknown[]> }>,
+  useDefaultKepmentan = true,
+): Array<Record<string, string>> {
   const out: Array<Record<string, string>> = []
+
   for (const tbl of tables || []) {
+    const rawHeaders = Array.isArray(tbl?.headers)
+      ? tbl.headers.map((h) => String(h ?? '').replace(/\s+/g, ' ').trim().toUpperCase()).filter(Boolean)
+      : []
+    const fallbackHeaders = rawHeaders.length >= 2
+      ? rawHeaders
+      : (useDefaultKepmentan ? DEFAULT_KEPMENTAN_HEADERS : [])
+
     const rows = Array.isArray(tbl?.rows) ? tbl.rows : []
     for (const r of rows) {
       if (!r) continue
+      const obj: Record<string, string> = {}
+
       if (Array.isArray(r)) {
-        const obj: Record<string, string> = {}
-        r.forEach((v, idx) => {
-          obj[`kolom${idx + 1}`] = String(v ?? '').trim()
+        const vals = r.map((v) => String(v ?? '').replace(/\s+/g, ' ').trim())
+        const nonEmptyCount = vals.filter((v) => v && v !== '-').length
+        if (nonEmptyCount < 2 || isHeaderLikeRow(vals)) continue
+        vals.forEach((v, idx) => {
+          const key = fallbackHeaders[idx] || (useDefaultKepmentan ? `KOLOM_${idx + 1}` : `FIELD_${idx + 1}`)
+          obj[key] = v
         })
-        out.push(obj)
       } else if (typeof r === 'object') {
-        const obj: Record<string, string> = {}
-        for (const [k, v] of Object.entries(r)) {
-          obj[String(k).trim()] = String(v ?? '').trim()
+        const entries = Object.entries(r)
+        const mappedEntries: Array<[string, string]> = []
+        entries.forEach(([k, v], idx) => {
+          const cleanKey = String(k || '').replace(/\s+/g, ' ').trim()
+          const upperKey = cleanKey.toUpperCase()
+          const finalKey =
+            /^KOLOM_?\d+$/i.test(upperKey) && fallbackHeaders[idx]
+              ? fallbackHeaders[idx]
+              : (cleanKey ? upperKey : (fallbackHeaders[idx] || `FIELD_${idx + 1}`))
+          const cleanVal = String(v ?? '').replace(/\s+/g, ' ').trim()
+          mappedEntries.push([finalKey, cleanVal])
+        })
+        const nonEmptyCount = mappedEntries.filter(([, v]) => v && v !== '-').length
+        if (nonEmptyCount < 2 || isHeaderLikeRow(mappedEntries.map(([, v]) => v))) continue
+        for (const [k, v] of mappedEntries) {
+          obj[k] = v
         }
+      }
+
+      if (Object.keys(obj).length >= 2) {
         out.push(obj)
       }
     }
   }
   return out
+}
+
+function flattenTableRowsToText(rows: Array<Record<string, string>>): string {
+  const lines: string[] = []
+  for (const row of rows) {
+    const prov = row.PROVINSI || row.KABUPATEN || row.WILAYAH || ''
+    const parts: string[] = []
+    if (prov) parts.push(prov)
+    for (const [k, v] of Object.entries(row)) {
+      if (k === 'NO' || k === 'PROVINSI' || k === 'KABUPATEN' || k === 'WILAYAH') continue
+      if (!v) continue
+      parts.push(`${k} ${v}`)
+    }
+    if (parts.length >= 2) {
+      lines.push(parts.join(' | '))
+    }
+  }
+  return lines.join('\n')
 }
 
 function parseIndoNumber(raw: string): number | null {
@@ -296,37 +371,53 @@ function parseIndoNumber(raw: string): number | null {
 function validateKepmentanTotal(
   docName: string,
   allTableRows: Array<Record<string, string>>,
-): { applicable: boolean; valid: boolean; detectedTotal: number | null; expected: number } {
+): {
+  applicable: boolean
+  valid: boolean
+  detectedTotal: number | null
+  expected: number
+  validProvinceRows: number
+  hasSumsel: boolean
+} {
   const isKepmentan = /kepmentan|alokasi/i.test(docName)
   const expected = 9550000
-  if (!isKepmentan || allTableRows.length === 0) {
-    return { applicable: false, valid: true, detectedTotal: null, expected }
+  if (!isKepmentan) {
+    return { applicable: false, valid: true, detectedTotal: null, expected, validProvinceRows: 0, hasSumsel: false }
   }
 
   let grandTotalRowVal: number | null = null
   let sumProvinceTotals = 0
-  let provinceCount = 0
+  let validProvinceRows = 0
+  let hasSumsel = false
 
   for (const row of allTableRows) {
     const entries = Object.entries(row)
-    const labelText = entries.map(([, v]) => v).join(' ').toLowerCase()
-    const totalEntry = entries.find(([k]) => /^total$|^jumlah$/i.test(k.trim()))
-      || entries.find(([k]) => k.toLowerCase().includes('total'))
+    const labelText = entries.map(([, v]) => v).join(' ').toUpperCase()
+    const provVal = String(row.PROVINSI || '').trim()
+    const isGrandRow = /\b(JUMLAH|GRAND TOTAL|TOTAL KESELURUHAN)\b/.test(labelText)
+    if (!isGrandRow && provVal && provVal !== '-' && /[A-Z]{3,}/i.test(provVal)) {
+      validProvinceRows += 1
+      if (provVal.toUpperCase().includes('SUMATERA SELATAN')) {
+        hasSumsel = true
+      }
+    }
+
+    const totalEntry = entries.find(([k]) => /^(TOTAL|JUMLAH)$/i.test(k.trim()))
+      || entries.find(([k]) => k.toUpperCase().includes('TOTAL'))
     if (!totalEntry) continue
     const val = parseIndoNumber(totalEntry[1])
     if (val === null) continue
 
-    if (/\b(jumlah|total keseluruhan|grand total)\b/i.test(labelText)) {
+    if (isGrandRow) {
       grandTotalRowVal = val
     } else if (val > 0) {
       sumProvinceTotals += val
-      provinceCount += 1
     }
   }
 
-  const detected = grandTotalRowVal !== null ? grandTotalRowVal : (provinceCount > 0 ? sumProvinceTotals : null)
-  const valid = detected === expected
-  return { applicable: true, valid, detectedTotal: detected, expected }
+  const detected = grandTotalRowVal !== null ? grandTotalRowVal : (validProvinceRows > 0 ? sumProvinceTotals : null)
+  const valid = validProvinceRows > 0 && hasSumsel && detected === expected
+  return { applicable: true, valid, detectedTotal: detected, expected, validProvinceRows, hasSumsel }
 }
 
 async function runPerPagePdfOcr(
@@ -341,6 +432,7 @@ async function runPerPagePdfOcr(
   const pdf = await loadingTask.promise
   const totalPages = Math.min(pdf.numPages, maxPages)
   const tipeDokumen = inferDocumentType(baseName, category)
+  const isKepmentanDoc = /kepmentan|alokasi/i.test(`${category || ''} ${baseName}`)
   const CHUNK_SIZE = 5
 
   const pageDiag: string[] = []
@@ -353,20 +445,20 @@ async function runPerPagePdfOcr(
   for (let p = 1; p <= totalPages; p++) {
     const page = await pdf.getPage(p)
 
-    // 1. Cek teks digital dulu (threshold 150 karakter)
+    // 1. Validasi ketat teks digital (>= 300 karakter, >= 200 huruf a-z, rasio huruf >= 50%)
     const digital = await extractDigitalPageWithCoords(page)
     let finalText = ''
     let tabel: Array<Record<string, string>> = []
     let metode: 'digital' | 'ocr' = 'digital'
 
-    if (digital.text.length >= 150) {
+    if (isValidDigitalPageText(digital.text)) {
       onProgress(`Membaca teks digital halaman ${p}/${totalPages}...`)
       finalText = digital.text
       tabel = buildTablesFromPositionedRows(digital.rows)
       metode = 'digital'
       pageDiag.push(`H${p}:DIG(${finalText.length}${tabel.length ? ',T' + tabel.length : ''})`)
     } else {
-      // 2. Halaman scan -> render JPEG jernih (tanpa binarization keras) -> kirim ke Worker POST /api/gemini-ocr
+      // 2. Halaman scan / teks simbol sampah -> render JPEG jernih -> Worker POST /api/gemini-ocr
       onProgress(`Gemini OCR halaman ${p}/${totalPages}...`)
       const viewport = page.getViewport({ scale: 2.0 })
       const canvas = document.createElement('canvas')
@@ -394,11 +486,16 @@ async function runPerPagePdfOcr(
           onStatus: onProgress,
         })
         finalText = cleanPageText(gRes.text || '')
-        tabel = normalizeGeminiTables(gRes.tables || [])
-        if (tabel.length > 0 && !finalText.includes('|')) {
-          const tblLines = tabel.map((row) => Object.entries(row).map(([k, v]) => `${k}: ${v}`).join(' | '))
-          finalText = cleanPageText(`${finalText}\n${tblLines.join('\n')}`)
+        tabel = normalizeGeminiTables(gRes.tables || [], isKepmentanDoc)
+
+        // WAJIB flatten setiap baris tabel ke finalText agar langsung bisa dicari Chat Lokal AI
+        if (tabel.length > 0) {
+          const flattened = flattenTableRowsToText(tabel)
+          if (flattened) {
+            finalText = cleanPageText(`${finalText}\n\n${flattened}`)
+          }
         }
+
         metode = 'ocr'
         const shortModel = (gRes.model_used || '').includes('3.8') ? '3.8' : 'Lite'
         pageDiag.push(`H${p}:AI-${shortModel}(${finalText.length}${tabel.length ? ',T' + tabel.length : ''})`)
@@ -414,15 +511,20 @@ async function runPerPagePdfOcr(
       pagesWithText += 1
     }
 
-    // Validasi total Kepmentan di halaman terakhir (atau bila tabel sudah terkumpul)
-    if (p === totalPages && allCollectedRows.length > 0) {
+    // Validasi ketat Kepmentan: cek jumlah baris provinsi valid + SUMATERA SELATAN + total 9.550.000
+    if (p === totalPages) {
       const check = validateKepmentanTotal(`${category || ''} ${baseName}`, allCollectedRows)
       if (check.applicable && !check.valid) {
-        const flagMsg = `[PERLU VERIFIKASI MANUAL: total tabel terdeteksi ${check.detectedTotal?.toLocaleString('id-ID') ?? 'tidak ditemukan'}, target Kepmentan ${check.expected.toLocaleString('id-ID')}]`
-        finalText = `${finalText}\n${flagMsg}`.trim()
-        pageDiag.push('VAL:PERLU_VERIFIKASI')
+        const reasons: string[] = []
+        if (check.validProvinceRows === 0) reasons.push('0 baris provinsi')
+        if (!check.hasSumsel) reasons.push('SUMATERA SELATAN tidak ditemukan')
+        if (check.detectedTotal !== check.expected) {
+          reasons.push(`total ${check.detectedTotal?.toLocaleString('id-ID') ?? '-'} != ${check.expected.toLocaleString('id-ID')}`)
+        }
+        finalText = `${finalText}\n[PERLU VERIFIKASI MANUAL: ${reasons.join('; ')}]`.trim()
+        pageDiag.push(`VAL:PERLU_VERIFIKASI(${check.validProvinceRows}p)`)
       } else if (check.applicable && check.valid) {
-        pageDiag.push('VAL:9.550.000_OK')
+        pageDiag.push(`VAL:9.550.000_OK(${check.validProvinceRows}p)`)
       }
     }
 
@@ -433,7 +535,7 @@ async function runPerPagePdfOcr(
       tabel,
     })
 
-    // 3. Simpan per chunk 5 halaman ke D1 via saveExtractChunk
+    // 3. Simpan per chunk 5 halaman ke D1 (reset_existing=true pada chunk pertama agar data lama terhapus bersih)
     const isLastPage = p === totalPages
     if (chunk.length >= CHUNK_SIZE || isLastPage) {
       onProgress(`Menyimpan halaman ${p}/${totalPages} ke database...`)
