@@ -1105,3 +1105,120 @@ export async function changeOwnPassword(
     body: JSON.stringify({ current_password, new_password }),
   });
 }
+
+
+// =====================================================
+// 16. ARSIP BERKAS DOKUMEN V3 (APP BISA PROXY + D1)
+// =====================================================
+
+export interface DocumentCategory {
+  id: string;
+  name: string;
+  created_by?: string | null;
+  created_at?: string | null;
+}
+
+export interface DocumentItem {
+  id: string;
+  title: string;
+  category: string;
+  doc_number?: string;
+  periode?: string;
+  produk_id?: string;
+  wilayah_id?: string;
+  keywords?: string;
+  summary_text?: string;
+  file_name: string;
+  mime_type?: string;
+  size_bytes?: number;
+  uploaded_by?: string;
+  uploaded_name?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface DocumentsListResponse extends ApiResponse<DocumentItem[]> {
+  categories: DocumentCategory[];
+}
+
+export async function getDocuments(params?: {
+  category?: string;
+  q?: string;
+}): Promise<DocumentsListResponse> {
+  const qs = new URLSearchParams();
+  if (params?.category && params.category !== 'ALL') qs.set('category', params.category);
+  if (params?.q) qs.set('q', params.q);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return request<DocumentsListResponse>(`/api/documents${suffix}`);
+}
+
+export async function syncDocumentsFromDrive(): Promise<
+  ApiResponse & { added?: number; scanned?: number }
+> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse & { added?: number; scanned?: number }>('/api/documents/sync', {
+    method: 'POST',
+    headers: {
+      'X-AppBisa-CSRF': csrfToken,
+    },
+  });
+}
+
+export async function createDocumentCategory(
+  name: string
+): Promise<ApiResponse<DocumentCategory>> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse<DocumentCategory>>('/api/documents/categories', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify({ name }),
+  });
+}
+
+export async function deleteDocumentCategory(id: string): Promise<ApiResponse> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse>(`/api/documents/categories/${id}`, {
+    method: 'DELETE',
+    headers: {
+      'X-AppBisa-CSRF': csrfToken,
+    },
+  });
+}
+
+export async function updateDocument(payload: {
+  id: string;
+  title: string;
+  file_name?: string;
+  category: string;
+  doc_number?: string;
+  periode?: string;
+  keywords?: string;
+  summary_text?: string;
+}): Promise<ApiResponse<DocumentItem>> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse<DocumentItem>>('/api/documents/update', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteDocument(id: string): Promise<ApiResponse> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse>(`/api/documents/${id}`, {
+    method: 'DELETE',
+    headers: {
+      'X-AppBisa-CSRF': csrfToken,
+    },
+  });
+}
+
+export function getDocumentDownloadUrl(id: string, inline = false): string {
+  return `${API_BASE_URL}/api/documents/${id}/download${inline ? '?mode=inline' : ''}`;
+}
