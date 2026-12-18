@@ -22,6 +22,7 @@ import {
   createDocumentCategory,
   deleteDocument,
   getDocumentDownloadUrl,
+  geminiOcrPage,
   getDocuments,
   reprocessDocument,
   saveExtractChunk,
@@ -279,6 +280,76 @@ async function extractDigitalPageWithCoords(
   return { text, rows }
 }
 
+const GEMINI_OCR_PROMPT =
+  'Extract semua teks + tabel di gambar ini ke JSON {text, tables: [{rows: []}]}. Jangan ringkas angka. Pertahankan titik ribuan 99.449.'
+
+function normalizeGeminiTables(tables: Array<{ rows?: Array<Record<string, unknown> | unknown[]> }>): Array<Record<string, string>> {
+  const out: Array<Record<string, string>> = []
+  for (const tbl of tables || []) {
+    const rows = Array.isArray(tbl?.rows) ? tbl.rows : []
+    for (const r of rows) {
+      if (!r) continue
+      if (Array.isArray(r)) {
+        const obj: Record<string, string> = {}
+        r.forEach((v, idx) => {
+          obj[`kolom${idx + 1}`] = String(v ?? '').trim()
+        })
+        out.push(obj)
+      } else if (typeof r === 'object') {
+        const obj: Record<string, string> = {}
+        for (const [k, v] of Object.entries(r)) {
+          obj[String(k).trim()] = String(v ?? '').trim()
+        }
+        out.push(obj)
+      }
+    }
+  }
+  return out
+}
+
+function parseIndoNumber(raw: string): number | null {
+  const cleaned = String(raw || '').replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.').trim()
+  if (!cleaned) return null
+  const n = Number(cleaned)
+  return Number.isFinite(n) ? n : null
+}
+
+function validateKepmentanTotal(
+  docName: string,
+  allTableRows: Array<Record<string, string>>,
+): { applicable: boolean; valid: boolean; detectedTotal: number | null; expected: number } {
+  const isKepmentan = /kepmentan|alokasi/i.test(docName)
+  const expected = 9550000
+  if (!isKepmentan || allTableRows.length === 0) {
+    return { applicable: false, valid: true, detectedTotal: null, expected }
+  }
+
+  let grandTotalRowVal: number | null = null
+  let sumProvinceTotals = 0
+  let provinceCount = 0
+
+  for (const row of allTableRows) {
+    const entries = Object.entries(row)
+    const labelText = entries.map(([, v]) => v).join(' ').toLowerCase()
+    const totalEntry = entries.find(([k]) => /^total$|^jumlah$/i.test(k.trim()))
+      || entries.find(([k]) => k.toLowerCase().includes('total'))
+    if (!totalEntry) continue
+    const val = parseIndoNumber(totalEntry[1])
+    if (val === null) continue
+
+    if (/\b(jumlah|total keseluruhan|grand total)\b/i.test(labelText)) {
+      grandTotalRowVal = val
+    } else if (val > 0) {
+      sumProvinceTotals += val
+      provinceCount += 1
+    }
+  }
+
+  const detected = grandTotalRowVal !== null ? grandTotalRowVal : (provinceCount > 0 ? sumProvinceTotals : null)
+  const valid = detected === expected
+  return { applicable: true, valid, detectedTotal: detected, expected }
+}
+
 async function runPerPagePdfOcr(
   pdfData: ArrayBuffer,
   docId: string,
@@ -293,130 +364,113 @@ async function runPerPagePdfOcr(
   const tipeDokumen = inferDocumentType(baseName, category)
   const CHUNK_SIZE = 5
 
-  // Lazy-load Tesseract worker lokal HANYA jika ada halaman scan (< 150 karakter digital)
-  type LocalTesseractWorker = {
-    recognize: (
-      img: HTMLCanvasElement,
-      options?: Record<string, unknown>,
-      output?: Record<string, boolean>,
-    ) => Promise<{ data: { text: string; tsv?: string | null } }>
-    terminate: () => Promise<unknown>
-  }
-  let tesseractWorker: LocalTesseractWorker | null = null
-
   const pageDiag: string[] = []
+  const allCollectedRows: Array<Record<string, string>> = []
   let chunk: ExtractedPagePayload[] = []
   let pagesWithText = 0
   let totalChars = 0
   let firstChunk = true
 
-  try {
-    for (let p = 1; p <= totalPages; p++) {
-      const page = await pdf.getPage(p)
+  for (let p = 1; p <= totalPages; p++) {
+    const page = await pdf.getPage(p)
 
-      // 1. DETEKSI PER HALAMAN: threshold 150 karakter agar halaman scan berstempel tidak salah dikira digital
-      const digital = await extractDigitalPageWithCoords(page)
-      let finalText = ''
-      let finalRows: PositionedWord[][] = []
-      let metode: 'digital' | 'ocr' = 'digital'
+    // 1. Cek teks digital dulu (threshold 150 karakter)
+    const digital = await extractDigitalPageWithCoords(page)
+    let finalText = ''
+    let tabel: Array<Record<string, string>> = []
+    let metode: 'digital' | 'ocr' = 'digital'
 
-      if (digital.text.length >= 150) {
-        onProgress(`Membaca teks digital halaman ${p}/${totalPages}...`)
-        finalText = digital.text
-        finalRows = digital.rows
-        metode = 'digital'
-      } else {
-        // 2. HALAMAN SCAN: render max 150 DPI, grayscale contrast, OCR lokal Tesseract TSV (koordinat kata)
-        onProgress(`OCR lokal (TSV) halaman ${p}/${totalPages}...`)
-        if (!tesseractWorker) {
-          onProgress(`Menyiapkan mesin OCR lokal (Bahasa Indonesia, sekali unduh)...`)
-          const { createWorker } = await import('tesseract.js')
-          const w = await createWorker('ind')
-          await w.setParameters({ tessjs_create_tsv: '1' })
-          tesseractWorker = w as unknown as typeof tesseractWorker
-        }
-        const viewport = page.getViewport({ scale: 150 / 72 })
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.max(1, Math.floor(viewport.width))
-        canvas.height = Math.max(1, Math.floor(viewport.height))
-        const ctx = canvas.getContext('2d')
-        if (ctx) {
-          ctx.fillStyle = '#ffffff'
-          ctx.fillRect(0, 0, canvas.width, canvas.height)
-          await page.render({ canvasContext: ctx, viewport, canvas } as Parameters<typeof page.render>[0]).promise
-          try {
-            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height)
-            const d = imgData.data
-            for (let i = 0; i < d.length; i += 4) {
-              const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]
-              const v = lum > 205 ? 255 : lum < 120 ? 0 : Math.round(((lum - 120) / 85) * 255)
-              d[i] = v
-              d[i + 1] = v
-              d[i + 2] = v
-            }
-            ctx.putImageData(imgData, 0, 0)
-          } catch {
-            // ignore pixel enhancement failure
-          }
-          const ocrOut = await tesseractWorker!.recognize(canvas, {}, { tsv: true, text: true })
-          const tsv = ocrOut?.data?.tsv || ''
-          if (tsv) {
-            const parsed = parseTesseractTsv(tsv, canvas.height)
-            finalText = parsed.text || cleanPageText(ocrOut?.data?.text || '')
-            finalRows = parsed.rows
-          } else {
-            finalText = cleanPageText(ocrOut?.data?.text || '')
-            finalRows = []
-          }
-          canvas.width = 0
-          canvas.height = 0
-        }
-        metode = 'ocr'
+    if (digital.text.length >= 150) {
+      onProgress(`Membaca teks digital halaman ${p}/${totalPages}...`)
+      finalText = digital.text
+      tabel = buildTablesFromPositionedRows(digital.rows)
+      metode = 'digital'
+      pageDiag.push(`H${p}:DIG(${finalText.length}${tabel.length ? ',T' + tabel.length : ''})`)
+    } else {
+      // 2. Halaman scan -> render JPEG jernih (tanpa binarization keras) -> kirim ke Worker POST /api/gemini-ocr
+      onProgress(`Gemini OCR halaman ${p}/${totalPages}...`)
+      const viewport = page.getViewport({ scale: 2.0 })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.floor(viewport.width))
+      canvas.height = Math.max(1, Math.floor(viewport.height))
+      const ctx = canvas.getContext('2d')
+      let base64 = ''
+      if (ctx) {
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        await page.render({ canvasContext: ctx, viewport, canvas } as Parameters<typeof page.render>[0]).promise
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85)
+        const commaIdx = dataUrl.indexOf(',')
+        base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : ''
+        canvas.width = 0
+        canvas.height = 0
       }
 
-      const tabel = buildTablesFromPositionedRows(finalRows)
-
-      if (finalText.length > 0) {
-        pagesWithText += 1
-        pageDiag.push(`H${p}:${metode === 'digital' ? 'DIG' : 'OCR'}(${finalText.length}${tabel.length ? ',T' + tabel.length : ''})`)
+      if (base64) {
+        const gRes = await geminiOcrPage({
+          imageBase64: base64,
+          mimeType: 'image/jpeg',
+          prompt: GEMINI_OCR_PROMPT,
+          pageNumber: p,
+          onStatus: onProgress,
+        })
+        finalText = cleanPageText(gRes.text || '')
+        tabel = normalizeGeminiTables(gRes.tables || [])
+        if (tabel.length > 0 && !finalText.includes('|')) {
+          const tblLines = tabel.map((row) => Object.entries(row).map(([k, v]) => `${k}: ${v}`).join(' | '))
+          finalText = cleanPageText(`${finalText}\n${tblLines.join('\n')}`)
+        }
+        metode = 'ocr'
+        const shortModel = (gRes.model_used || '').includes('3.8') ? '3.8' : 'Lite'
+        pageDiag.push(`H${p}:AI-${shortModel}(${finalText.length}${tabel.length ? ',T' + tabel.length : ''})`)
       } else {
         pageDiag.push(`H${p}:kosong`)
       }
+    }
 
-      chunk.push({
-        no_halaman: p,
-        teks_bersih: finalText.slice(0, 50000),
-        metode,
-        tabel,
-      })
+    if (tabel.length > 0) {
+      allCollectedRows.push(...tabel)
+    }
+    if (finalText.length > 0) {
+      pagesWithText += 1
+    }
 
-      // 3. Simpan ke D1 per chunk 5 halaman (batch insert, anti timeout)
-      const isLastPage = p === totalPages
-      if (chunk.length >= CHUNK_SIZE || isLastPage) {
-        onProgress(`Menyimpan hasil halaman ${p}/${totalPages} ke database...`)
-        const saveRes = await saveExtractChunk({
-          doc_id: docId,
-          nama_file: baseName,
-          tipe_dokumen: tipeDokumen,
-          total_halaman: totalPages,
-          halaman: chunk,
-          is_final: isLastPage,
-          reset_existing: firstChunk,
-        })
-        firstChunk = false
-        chunk = []
-        if (isLastPage && saveRes.data?.extracted_chars != null) {
-          totalChars = Number(saveRes.data.extracted_chars) || 0
-        }
+    // Validasi total Kepmentan di halaman terakhir (atau bila tabel sudah terkumpul)
+    if (p === totalPages && allCollectedRows.length > 0) {
+      const check = validateKepmentanTotal(`${category || ''} ${baseName}`, allCollectedRows)
+      if (check.applicable && !check.valid) {
+        const flagMsg = `[PERLU VERIFIKASI MANUAL: total tabel terdeteksi ${check.detectedTotal?.toLocaleString('id-ID') ?? 'tidak ditemukan'}, target Kepmentan ${check.expected.toLocaleString('id-ID')}]`
+        finalText = `${finalText}\n${flagMsg}`.trim()
+        pageDiag.push('VAL:PERLU_VERIFIKASI')
+      } else if (check.applicable && check.valid) {
+        pageDiag.push('VAL:9.550.000_OK')
       }
     }
-  } finally {
-    const activeWorker = tesseractWorker as LocalTesseractWorker | null
-    if (activeWorker) {
-      try {
-        await activeWorker.terminate()
-      } catch {
-        // ignore
+
+    chunk.push({
+      no_halaman: p,
+      teks_bersih: finalText.slice(0, 50000),
+      metode,
+      tabel,
+    })
+
+    // 3. Simpan per chunk 5 halaman ke D1 via saveExtractChunk
+    const isLastPage = p === totalPages
+    if (chunk.length >= CHUNK_SIZE || isLastPage) {
+      onProgress(`Menyimpan halaman ${p}/${totalPages} ke database...`)
+      const saveRes = await saveExtractChunk({
+        doc_id: docId,
+        nama_file: baseName,
+        tipe_dokumen: tipeDokumen,
+        total_halaman: totalPages,
+        halaman: chunk,
+        is_final: isLastPage,
+        reset_existing: firstChunk,
+      })
+      firstChunk = false
+      chunk = []
+      if (isLastPage && saveRes.data?.extracted_chars != null) {
+        totalChars = Number(saveRes.data.extracted_chars) || 0
       }
     }
   }
@@ -1407,4 +1461,3 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
     </div>
   )
 }
-
