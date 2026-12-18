@@ -471,7 +471,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   // Arsip Dokumen Search Handler
   const qDocNorm = normalizeAiText(rawQuestion)
   const docCueExplicit =
-    /\b(dokumen|arsip|berkas|lampiran|surat|pdf|pptx|ppt|coa|certificate of analysis|presentasi)\b/.test(qDocNorm) ||
+    /\b(dokumen|arsip|berkas|lampiran|surat|pdf|pptx|ppt|coa|certificate of analysis|presentasi|kepmentan|permentan|keputusan menteri|skep|selindo)\b/.test(qDocNorm) ||
     /\bsk\s+(?:alokasi|re-?alokasi|realokasi|penyaluran|terbaru|nomor)\b/.test(qDocNorm) ||
     /\b(?:cari|carikan|tampilkan|lihat|cek|mana|ada)\s+(?:file|dokumen|arsip|berkas|surat|sk|coa|presentasi)\b/.test(qDocNorm) ||
     /\b(?:daftar|list|jumlah|total)\s+(?:file|dokumen|arsip|berkas|sk|coa|presentasi)\b/.test(qDocNorm)
@@ -4648,6 +4648,79 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
     ]
     const mergedFollowUps = [...new Set([...clarifyFollowUps, ...baseFollowUps])].slice(0, 6)
 
+
+    // Fallback otomatis ke Arsip Dokumen jika angka belum ada di tabel Penjualan/Alokasi (mis. Kepmentan 2027)
+    if (filteredSales.length === 0 && !(regionTransCheck && regionTransCheck.reason) && Array.isArray(ctx.documents) && ctx.documents.length > 0) {
+      const fbNorm = normalizeAiText(rawQuestion)
+      const fbStop = new Set(['berapa', 'apa', 'ada', 'yang', 'yg', 'di', 'ke', 'dari', 'dan', 'atau', 'untuk', 'dengan', 'data', 'angka', 'cek', 'lihat', 'info', 'tolong', 'lur', 'ya', 'dong', 'total', 'penjualan'])
+      const fbTokens = fbNorm.split(/\s+/).map((t) => t.trim()).filter((t) => t.length >= 2 && !fbStop.has(t))
+      const fbMatches = ctx.documents
+        .map((d) => {
+          const titleN = normalizeAiText(d.title || '')
+          const catN = normalizeAiText(d.category || '')
+          const numN = normalizeAiText(d.doc_number || '')
+          const perN = normalizeAiText(d.periode || '')
+          const kwN = normalizeAiText(d.keywords || '')
+          const sumN = normalizeAiText(d.summary_text || '')
+          const extN = normalizeAiText(d.extracted_text || '')
+          const fileN = normalizeAiText(d.file_name || '')
+          const hay = `${titleN} ${catN} ${numN} ${perN} ${kwN} ${sumN} ${extN} ${fileN}`
+          let score = 0
+          if (qYear && hay.includes(String(qYear))) score += 5
+          if (matchedRegion && hay.includes(normalizeAiText(matchedRegion.name))) score += 4
+          for (const tok of fbTokens) {
+            if (titleN.includes(tok) || catN.includes(tok) || perN.includes(tok)) score += 3
+            if (kwN.includes(tok) || numN.includes(tok) || sumN.includes(tok)) score += 2
+            if (extN.includes(tok)) score += 3
+          }
+          return { doc: d, score }
+        })
+        .filter((x) => x.score >= 5)
+        .sort((a, b) => b.score - a.score)
+
+      if (fbMatches.length > 0) {
+        const docBullets = fbMatches.slice(0, 4).map(({ doc: d }) => {
+          const parts: string[] = [`**${d.title}** (${d.category || 'Umum'})`]
+          const meta: string[] = []
+          if (d.doc_number) meta.push(`No: ${d.doc_number}`)
+          if (d.periode) meta.push(`Periode: ${d.periode}`)
+          if (d.file_name) meta.push(`Berkas: ${d.file_name}`)
+          if (meta.length) parts.push(meta.join(' · '))
+          if (d.extracted_text) {
+            const rawExt = d.extracted_text.replace(/\s+/g, ' ').trim()
+            const lowerExt = rawExt.toLowerCase()
+            const regionTok = matchedRegion ? normalizeAiText(matchedRegion.name) : ''
+            const hitKey =
+              (regionTok && lowerExt.includes(regionTok) ? regionTok : '') ||
+              fbTokens.find((t) => t.length >= 3 && lowerExt.includes(t)) ||
+              ''
+            if (hitKey) {
+              const idx = lowerExt.indexOf(hitKey)
+              const start = Math.max(0, idx - 60)
+              const end = Math.min(rawExt.length, idx + 180)
+              parts.push(`Kutipan isi: "${start > 0 ? '…' : ''}${rawExt.slice(start, end).trim()}${end < rawExt.length ? '…' : ''}"`)
+            }
+          } else if (d.summary_text) {
+            const sClean = d.summary_text.replace(/\s+/g, ' ').trim()
+            parts.push(sClean.length > 160 ? `${sClean.slice(0, 160)}…` : sClean)
+          } else {
+            parts.push('Isi teks belum terekstrak otomatis. Pastikan file diunggah ulang setelah **Drive API** aktif di Apps Script atau tambahkan ringkasan di menu **Arsip Dokumen**.')
+          }
+          return parts.join(' — ')
+        })
+        docBullets.push('Angka belum tersedia di tabel Penjualan dashboard, silakan buka menu **Arsip Dokumen** untuk melihat pratinjau/unduh berkas lengkapnya.')
+        return withCtx({
+          headline: `Belum ada angka di tabel Penjualan untuk ${scopeLabel || qYear}, tetapi ditemukan ${fbMatches.length} dokumen relevan di Arsip Dokumen:`,
+          metrics: [
+            { label: 'Dokumen Relevan', value: `${fbMatches.length}` },
+            { label: 'Periode Dicari', value: `${qYear || '-'}` },
+          ],
+          bullets: docBullets,
+          sources: ['Arsip Dokumen', `Penjualan ${qYear}`],
+          followUps: ['Daftar semua dokumen', `Cari dokumen ${qYear || 'SK Alokasi'}`],
+        }, 0, 0)
+      }
+    }
 
     const salesTargetLbl = matchedSector ? (isSubsidiSec(matchedSector.id, matchedSector.name) ? 'Alokasi' : 'RKAP') : 'Alokasi'
     return withCtx({
