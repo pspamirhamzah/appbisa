@@ -1389,6 +1389,94 @@ export async function saveDocumentOcrText(payload: {
 }
 
 
+
+export interface GeminiOcrTable {
+  rows: Array<Record<string, unknown> | unknown[]>;
+}
+
+export async function geminiOcrPage(payload: {
+  imageBase64: string;
+  mimeType?: string;
+  prompt?: string;
+  pageNumber?: number;
+  onStatus?: (msg: string) => void;
+}): Promise<{
+  success: boolean;
+  model_used?: string;
+  page_number: number;
+  text: string;
+  tables: GeminiOcrTable[];
+}> {
+  const pageNum = payload.pageNumber || 1;
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 60000);
+    try {
+      const csrfToken = await getCsrfToken(attempt > 0);
+      const res = await fetch(`${API_BASE_URL}/api/gemini-ocr`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-AppBisa-CSRF': csrfToken,
+        },
+        body: JSON.stringify({
+          imageBase64: payload.imageBase64,
+          mimeType: payload.mimeType || 'image/jpeg',
+          prompt: payload.prompt,
+          pageNumber: pageNum,
+        }),
+        signal: controller.signal,
+      });
+
+      if (res.status === 403) {
+        clearCsrfCache();
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 429 && attempt === 0) {
+        const waitSec = Number(data.retry_after_sec || 60) || 60;
+        payload.onStatus?.(`Limit free tier (429) pada halaman ${pageNum}. Menunggu ${waitSec} detik lalu coba lagi...`);
+        await new Promise((r) => setTimeout(r, waitSec * 1000));
+        continue;
+      }
+
+      if (!res.ok || data.success === false) {
+        throw new ApiError(
+          data.message || `Gemini OCR gagal pada halaman ${pageNum} (HTTP ${res.status}).`,
+          res.status,
+          data,
+        );
+      }
+
+      return data;
+    } catch (err) {
+      lastError = err;
+      const isTimeout = err instanceof DOMException && err.name === 'AbortError';
+      if (isTimeout && attempt === 0) {
+        payload.onStatus?.(`Timeout pada halaman ${pageNum}. Mencoba ulang...`);
+        await new Promise((r) => setTimeout(r, 3000));
+        continue;
+      }
+      throw new ApiError(
+        err instanceof Error ? err.message : `Gemini OCR gagal pada halaman ${pageNum}.`,
+        err instanceof ApiError ? err.status : 0,
+        err,
+      );
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  throw new ApiError(
+    lastError instanceof Error ? lastError.message : `Gemini OCR gagal pada halaman ${pageNum}.`,
+    0,
+    lastError,
+  );
+}
+
 export async function getDocumentExtract(id: string): Promise<{
   success: boolean;
   data?: {
@@ -1438,5 +1526,3 @@ export async function deleteDocument(id: string): Promise<ApiResponse> {
 export function getDocumentDownloadUrl(id: string, inline = false): string {
   return `${API_BASE_URL}/api/documents/${id}/download${inline ? '?mode=inline' : ''}`;
 }
-
-
