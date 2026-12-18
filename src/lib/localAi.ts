@@ -508,8 +508,9 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           const fileN = normDocText(d.file_name)
           const kwN = normDocText(d.keywords)
           const sumN = normDocText(d.summary_text)
+          const extN = normDocText(d.extracted_text)
           const perN = normDocText(d.periode)
-          const combined = `${titleN} ${catN} ${numN} ${fileN} ${kwN} ${sumN} ${perN}`
+          const combined = `${titleN} ${catN} ${numN} ${fileN} ${kwN} ${sumN} ${extN} ${perN}`
           let score = 0
 
           if (matchesPhrase(qDocNorm, 'sk re alokasi') || matchesPhrase(qDocNorm, 'sk realokasi') || matchesPhrase(qDocNorm, 'sk re-alokasi')) {
@@ -529,7 +530,8 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
             if (kwN.includes(tok)) score += 3
             if (fileN.includes(tok)) score += 2
             if (perN.includes(tok)) score += 3
-            if (sumN.includes(tok)) score += 1
+            if (sumN.includes(tok)) score += 2
+            if (extN.includes(tok)) score += 2
           }
           // Bonus if all tokens appear somewhere
           if (rawDocTokens.length > 1 && rawDocTokens.every((tok) => combined.includes(tok))) {
@@ -591,6 +593,18 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       if (d.summary_text) {
         const sClean = d.summary_text.replace(/\s+/g, ' ').trim()
         parts.push(sClean.length > 140 ? `${sClean.slice(0, 140)}…` : sClean)
+      }
+      if (d.extracted_text && rawDocTokens.length > 0) {
+        const rawExt = d.extracted_text.replace(/\s+/g, ' ').trim()
+        const lowerExt = rawExt.toLowerCase()
+        const hitTok = rawDocTokens.find((tok) => lowerExt.includes(tok))
+        if (hitTok) {
+          const idx = lowerExt.indexOf(hitTok)
+          const start = Math.max(0, idx - 60)
+          const end = Math.min(rawExt.length, idx + 120)
+          const excerpt = `${start > 0 ? '…' : ''}${rawExt.slice(start, end).trim()}${end < rawExt.length ? '…' : ''}`
+          parts.push(`Kutipan isi: "${excerpt}"`)
+        }
       }
       return parts.join(' — ')
     })

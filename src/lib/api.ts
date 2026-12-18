@@ -1128,6 +1128,7 @@ export interface DocumentItem {
   wilayah_id?: string;
   keywords?: string;
   summary_text?: string;
+  extracted_text?: string;
   file_name: string;
   mime_type?: string;
   size_bytes?: number;

@@ -74,6 +74,7 @@ export interface LocalAiContext {
     periode?: string
     keywords?: string
     summary_text?: string
+    extracted_text?: string
     file_name: string
   }>
 }
