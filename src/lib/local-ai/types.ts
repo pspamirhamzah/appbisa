@@ -66,6 +66,16 @@ export interface LocalAiContext {
   activeYear: string
   regionTransitions?: RegionTransitionRule[]
   lastContext?: LocalAiLastContext
+  documents?: Array<{
+    id: string
+    title: string
+    category: string
+    doc_number?: string
+    periode?: string
+    keywords?: string
+    summary_text?: string
+    file_name: string
+  }>
 }
 
 export interface TypoCorrection {

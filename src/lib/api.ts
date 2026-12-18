@@ -1178,6 +1178,17 @@ export async function createDocumentCategory(
   });
 }
 
+export async function uploadDocument(formData: FormData): Promise<ApiResponse<DocumentItem>> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse<DocumentItem>>('/api/documents/upload', {
+    method: 'POST',
+    headers: {
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: formData,
+  });
+}
+
 export async function deleteDocumentCategory(id: string): Promise<ApiResponse> {
   const csrfToken = await getCsrfToken();
   return request<ApiResponse>(`/api/documents/categories/${id}`, {

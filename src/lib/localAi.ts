@@ -468,6 +468,151 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   const withStaticCtx = (reply: LocalAiReply): LocalAiReply => withCtx(reply, 0, undefined, true)
 
 
+  // Arsip Dokumen Search Handler
+  const qDocNorm = normalizeAiText(rawQuestion)
+  const docCueExplicit =
+    /\b(dokumen|arsip|berkas|lampiran|surat|pdf|pptx|ppt|coa|certificate of analysis|presentasi)\b/.test(qDocNorm) ||
+    /\bsk\s+(?:alokasi|re-?alokasi|realokasi|penyaluran|terbaru|nomor)\b/.test(qDocNorm) ||
+    /\b(?:cari|carikan|tampilkan|lihat|cek|mana|ada)\s+(?:file|dokumen|arsip|berkas|surat|sk|coa|presentasi)\b/.test(qDocNorm) ||
+    /\b(?:daftar|list|jumlah|total)\s+(?:file|dokumen|arsip|berkas|sk|coa|presentasi)\b/.test(qDocNorm)
+  const isPureNumericWithoutDoc =
+    !docCueExplicit &&
+    /\b(rkap|realisasi|penjualan|stok|distribusi|lini 1|harga global|margin|persen|grafik|tren|saran)\b/.test(qDocNorm)
+  if (docCueExplicit && !isPureNumericWithoutDoc) {
+    const docs = Array.isArray(ctx.documents) ? ctx.documents : []
+    const docStopwords = new Set([
+      'cari', 'carikan', 'tolong', 'tampilkan', 'lihat', 'cek', 'daftar', 'list', 'semua',
+      'ada', 'mana', 'yang', 'yg', 'di', 'ke', 'dari', 'dan', 'atau', 'untuk', 'dengan',
+      'dokumen', 'arsip', 'berkas', 'file', 'lampiran', 'surat', 'apa', 'saja', 'aja',
+      'terbaru', 'dong', 'lur', 'ya', 'mohon', 'bisa', 'minta', 'info', 'informasi',
+      'jumlah', 'total', 'berapa', 'menu', 'tentang', 'terkait', 'nomor', 'no',
+    ])
+    const wantsAllDocs =
+      /\b(semua|daftar|list|jumlah|total|apa saja|terbaru)\b/.test(qDocNorm) &&
+      !/\b(sk|coa|presentasi|urea|npk|alokasi|re-?alokasi|202\d)\b/.test(qDocNorm)
+    const rawDocTokens = qDocNorm
+      .split(/\s+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 2 && !docStopwords.has(t))
+
+    const normDocText = (val?: string) => normalizeAiText(val || '')
+    const matchesPhrase = (hay: string, phrase: string) => hay.includes(phrase)
+
+    let matchedDocs = docs
+    if (!wantsAllDocs && (rawDocTokens.length > 0 || /\bsk\s+(?:alokasi|re-?alokasi|realokasi)\b/.test(qDocNorm))) {
+      const scored = docs
+        .map((d) => {
+          const titleN = normDocText(d.title)
+          const catN = normDocText(d.category)
+          const numN = normDocText(d.doc_number)
+          const fileN = normDocText(d.file_name)
+          const kwN = normDocText(d.keywords)
+          const sumN = normDocText(d.summary_text)
+          const perN = normDocText(d.periode)
+          const combined = `${titleN} ${catN} ${numN} ${fileN} ${kwN} ${sumN} ${perN}`
+          let score = 0
+
+          if (matchesPhrase(qDocNorm, 'sk re alokasi') || matchesPhrase(qDocNorm, 'sk realokasi') || matchesPhrase(qDocNorm, 'sk re-alokasi')) {
+            if (catN.includes('re alokasi') || catN.includes('realokasi') || catN.includes('re-alokasi') || titleN.includes('re alokasi') || titleN.includes('realokasi')) score += 6
+          } else if (matchesPhrase(qDocNorm, 'sk alokasi')) {
+            if ((catN.includes('alokasi') && !catN.includes('re')) || (titleN.includes('alokasi') && !titleN.includes('re'))) score += 6
+          }
+
+          for (const tok of rawDocTokens) {
+            if (tok === 'sk') {
+              if (catN.includes('sk') || titleN.includes('sk') || numN.includes('sk')) score += 2
+              continue
+            }
+            if (catN.includes(tok)) score += 4
+            if (titleN.includes(tok)) score += 4
+            if (numN.includes(tok)) score += 4
+            if (kwN.includes(tok)) score += 3
+            if (fileN.includes(tok)) score += 2
+            if (perN.includes(tok)) score += 3
+            if (sumN.includes(tok)) score += 1
+          }
+          // Bonus if all tokens appear somewhere
+          if (rawDocTokens.length > 1 && rawDocTokens.every((tok) => combined.includes(tok))) {
+            score += 4
+          }
+          return { doc: d, score }
+        })
+        .filter((item) => item.score > 0)
+        .sort((a, b) => b.score - a.score)
+      matchedDocs = scored.map((item) => item.doc)
+    }
+
+    if (docs.length === 0) {
+      return withStaticCtx({
+        headline: 'Belum ada dokumen yang tersedia di Arsip Dokumen saat ini.',
+        bullets: [
+          'Silakan buka menu **Arsip Dokumen** untuk mengunggah dokumen baru atau menyinkronkan berkas yang sudah tersedia.',
+          'Pengelolaan unggah dan kategori dapat dilakukan oleh **Owner** atau **Editor**.',
+        ],
+        sources: ['Arsip Dokumen'],
+        followUps: ['Ringkasan penjualan tahun ini', 'Cek wilayah stok kritis'],
+      })
+    }
+
+    if (matchedDocs.length === 0) {
+      const catCounts = new Map<string, number>()
+      for (const d of docs) {
+        const c = d.category || 'Lainnya'
+        catCounts.set(c, (catCounts.get(c) || 0) + 1)
+      }
+      const catList = [...catCounts.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([c, n]) => `${c} (${n})`)
+        .join(', ')
+      return withStaticCtx({
+        headline: 'Tidak ditemukan dokumen yang sesuai dengan kata kunci tersebut di Arsip Dokumen.',
+        metrics: [
+          { label: 'Dokumen Ditemukan', value: '0' },
+          { label: 'Total Arsip Tersedia', value: `${docs.length}` },
+        ],
+        bullets: [
+          `**Kategori yang tersedia saat ini:** ${catList || '-'}.`,
+          'Coba gunakan kata kunci yang lebih spesifik seperti nomor surat, periode (`2026`), nama kategori (`SK Alokasi`, `COA Urea`, `COA NPK`, `Presentasi`), atau buka menu **Arsip Dokumen** untuk menelusuri seluruh daftar berkas.',
+        ],
+        sources: ['Arsip Dokumen'],
+        followUps: ['Daftar semua dokumen', 'Cari dokumen SK Alokasi', 'Cari dokumen COA Urea'],
+      })
+    }
+
+    const shown = matchedDocs.slice(0, 8)
+    const uniqueCats = new Set(matchedDocs.map((d) => d.category || 'Lainnya'))
+    const bullets = shown.map((d) => {
+      const parts: string[] = [`**${d.title}** (${d.category || 'Umum'})`]
+      const meta: string[] = []
+      if (d.doc_number) meta.push(`No: ${d.doc_number}`)
+      if (d.periode) meta.push(`Periode: ${d.periode}`)
+      if (d.file_name) meta.push(`Berkas: ${d.file_name}`)
+      if (meta.length > 0) parts.push(meta.join(' · '))
+      if (d.summary_text) {
+        const sClean = d.summary_text.replace(/\s+/g, ' ').trim()
+        parts.push(sClean.length > 140 ? `${sClean.slice(0, 140)}…` : sClean)
+      }
+      return parts.join(' — ')
+    })
+    if (matchedDocs.length > shown.length) {
+      bullets.push(`Dan ${matchedDocs.length - shown.length} dokumen lainnya. Buka menu **Arsip Dokumen** untuk melihat daftar lengkap, pratinjau, dan unduh berkas.`)
+    } else {
+      bullets.push('Buka menu **Arsip Dokumen** untuk melihat pratinjau langsung atau mengunduh berkas tersebut.')
+    }
+
+    return withStaticCtx({
+      headline: `Ditemukan ${matchedDocs.length} dokumen relevan di Arsip Dokumen:`,
+      metrics: [
+        { label: 'Dokumen Ditemukan', value: `${matchedDocs.length}` },
+        { label: 'Kategori Tercakup', value: `${uniqueCats.size}` },
+        { label: 'Total Arsip', value: `${docs.length}` },
+      ],
+      bullets,
+      sources: ['Arsip Dokumen'],
+      followUps: ['Daftar semua dokumen', 'Cari dokumen SK Re-Alokasi', 'Cari dokumen Presentasi'],
+    })
+  }
+
   // Creator / Developer Credit Handler
   const qCreatorNorm = normalizeAiText(rawQuestion)
   const asksCreator =
