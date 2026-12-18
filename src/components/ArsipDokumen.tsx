@@ -1,6 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import * as pdfjsLib from 'pdfjs-dist'
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import {
   AlertCircle,
   Check,
@@ -22,11 +20,9 @@ import {
   createDocumentCategory,
   deleteDocument,
   getDocumentDownloadUrl,
-  geminiOcrPage,
+  getDocumentExtract,
   getDocuments,
   reprocessDocument,
-  saveExtractChunk,
-  type ExtractedPagePayload,
   syncDocumentsFromDrive,
   updateDocument,
   uploadDocument,
@@ -34,6 +30,8 @@ import {
   type DocumentCategory,
   type DocumentItem,
 } from '../lib/api'
+
+const MAX_PDF_BYTES = 20 * 1024 * 1024 // 20 MB
 
 interface ArsipDokumenProps {
   user: AuthUser
@@ -69,6 +67,12 @@ function isImageDoc(mime?: string, fileName?: string): boolean {
   return m.startsWith('image/') || /\.(png|jpe?g|webp)$/.test(f)
 }
 
+function isPdfDoc(mime?: string, fileName?: string): boolean {
+  const m = (mime || '').toLowerCase()
+  const f = (fileName || '').toLowerCase()
+  return m.includes('pdf') || f.endsWith('.pdf')
+}
+
 function DocIcon({ mime, category, fileName }: { mime?: string; category: string; fileName: string }) {
   const lower = `${mime || ''} ${category} ${fileName}`.toLowerCase()
   if (lower.includes('sheet') || lower.includes('excel') || lower.endsWith('.xlsx') || lower.endsWith('.xls') || lower.endsWith('.csv')) {
@@ -99,468 +103,44 @@ function DocIcon({ mime, category, fileName }: { mime?: string; category: string
   )
 }
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
-
-function isPdfDoc(mime?: string, fileName?: string): boolean {
-  const m = (mime || '').toLowerCase()
-  const f = (fileName || '').toLowerCase()
-  return m.includes('pdf') || f.endsWith('.pdf')
+interface ExtractPollStatus {
+  extract_status?: string
+  extract_error?: string
+  extracted_chars?: number
+  ocr_doc_ok?: boolean
+  total_halaman?: number
 }
 
-function inferDocumentType(fileName: string, category?: string): string {
-  const hay = `${category || ''} ${fileName}`.toLowerCase()
-  if (hay.includes('alokasi') || hay.includes('kepmentan') || hay.includes('permentan')) return 'alokasi'
-  if (hay.includes('coa')) return 'coa'
-  if (hay.includes('presentasi') || hay.includes('materi') || hay.endsWith('.pptx') || hay.endsWith('.ppt')) return 'materi'
-  if (hay.includes('surat') || hay.includes('memo') || hay.includes('sk ')) return 'surat'
-  return 'dokumen'
-}
-
-interface PositionedWord {
-  x: number
-  y: number
-  width: number
-  text: string
-}
-
-const HEADER_KEYWORD_RE = /\b(no|provinsi|kabupaten|kota|wilayah|nama|urea|npk|organik|za|jumlah|total|alokasi|formula|khusus)\b/i
-
-function normalizeHeaderKey(raw: string): string {
-  return raw
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-}
-
-function groupWordsIntoRows(words: PositionedWord[], yTolerance = 6): PositionedWord[][] {
-  if (words.length === 0) return []
-  const sorted = [...words].sort((a, b) => b.y - a.y || a.x - b.x)
-  const rows: PositionedWord[][] = []
-  let current: PositionedWord[] = [sorted[0]]
-  let currentY = sorted[0].y
-  for (let i = 1; i < sorted.length; i++) {
-    const w = sorted[i]
-    if (Math.abs(w.y - currentY) <= yTolerance) {
-      current.push(w)
-    } else {
-      rows.push(current.sort((a, b) => a.x - b.x))
-      current = [w]
-      currentY = w.y
-    }
-  }
-  rows.push(current.sort((a, b) => a.x - b.x))
-  return rows
-}
-
-function mergeWordsIntoColumns(row: PositionedWord[], gapThreshold = 14): Array<{ x: number; xEnd: number; text: string }> {
-  const cols: Array<{ x: number; xEnd: number; text: string }> = []
-  for (const w of row) {
-    const txt = w.text.trim()
-    if (!txt) continue
-    const last = cols[cols.length - 1]
-    if (last && w.x - last.xEnd <= gapThreshold) {
-      last.text = `${last.text} ${txt}`.replace(/\s+/g, ' ').trim()
-      last.xEnd = Math.max(last.xEnd, w.x + w.width)
-    } else {
-      cols.push({ x: w.x, xEnd: w.x + w.width, text: txt })
-    }
-  }
-  return cols
-}
-
-function buildTablesFromPositionedRows(rows: PositionedWord[][]): Array<Record<string, string>> {
-  if (rows.length < 2) return []
-
-  // 1. Deteksi baris header berdasarkan kata kunci domain alokasi/wilayah
-  let headerIdx = -1
-  let headerCols: Array<{ key: string; center: number; start: number; end: number }> = []
-
-  for (let i = 0; i < Math.min(rows.length, 30); i++) {
-    const merged = mergeWordsIntoColumns(rows[i], 14)
-    if (merged.length < 2) continue
-    const hitCount = merged.filter((c) => HEADER_KEYWORD_RE.test(c.text)).length
-    if (hitCount >= 2) {
-      headerIdx = i
-      const usedKeys = new Set<string>()
-      headerCols = merged.map((c, idx) => {
-        let key = normalizeHeaderKey(c.text) || `kol_${idx + 1}`
-        if (usedKeys.has(key)) {
-          let n = 2
-          while (usedKeys.has(`${key}_${n}`)) n++
-          key = `${key}_${n}`
-        }
-        usedKeys.add(key)
-        return { key, center: (c.x + c.xEnd) / 2, start: c.x, end: c.xEnd }
-      })
-      break
-    }
-  }
-
-  if (headerIdx === -1 || headerCols.length < 2) return []
-
-  // 2. Hitung batas rentang X tiap kolom berdasarkan titik tengah antar header
-  const bounds = headerCols.map((col, idx) => {
-    const prevMid = idx === 0 ? -Infinity : (headerCols[idx - 1].end + col.start) / 2
-    const nextMid = idx === headerCols.length - 1 ? Infinity : (col.end + headerCols[idx + 1].start) / 2
-    return { key: col.key, minX: prevMid, maxX: nextMid }
-  })
-
-  // 3. Petakan setiap kata baris data ke kolom header terdekat (menjaga "Ogan Komering Ulu" tetap 1 nilai!)
-  const tableRows: Array<Record<string, string>> = []
-  for (let i = headerIdx + 1; i < rows.length; i++) {
-    const r = rows[i]
-    const rowObj: Record<string, string> = {}
-    let filled = 0
-    for (const w of r) {
-      const wCenter = w.x + w.width / 2
-      const col = bounds.find((b) => wCenter >= b.minX && wCenter < b.maxX) || bounds[bounds.length - 1]
-      if (!col) continue
-      const cur = rowObj[col.key] || ''
-      rowObj[col.key] = cur ? `${cur} ${w.text}`.trim() : w.text.trim()
-    }
-    for (const b of bounds) {
-      if (rowObj[b.key]) filled++
-    }
-    const rowText = Object.values(rowObj).join(' ')
-    const hasDigit = /\d/.test(rowText)
-    if (filled >= 2 && hasDigit) {
-      tableRows.push(rowObj)
-      if (tableRows.length >= 400) break
-    }
-  }
-  return tableRows
-}
-
-function cleanPageText(raw: string): string {
-  return String(raw || '')
-    .replace(/\r\n/g, '\n')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}
-
-async function extractDigitalPageWithCoords(
-  page: Awaited<ReturnType<Awaited<ReturnType<typeof pdfjsLib.getDocument>['promise']>['getPage']>>,
-): Promise<{ text: string; rows: PositionedWord[][] }> {
-  const tc = await page.getTextContent()
-  const words: PositionedWord[] = []
-  for (const item of tc.items as Array<{ str?: string; width?: number; transform?: number[] }>) {
-    const str = String(item.str || '').trim()
-    if (!str) continue
-    const x = Array.isArray(item.transform) ? Number(item.transform[4] || 0) : 0
-    const y = Array.isArray(item.transform) ? Number(item.transform[5] || 0) : 0
-    const width = Math.max(1, Number(item.width || str.length * 4))
-    words.push({ x, y, width, text: str })
-  }
-  const rows = groupWordsIntoRows(words, 4)
-  const text = cleanPageText(
-    rows.map((r) => mergeWordsIntoColumns(r, 10).map((c) => c.text).join('  ')).join('\n'),
-  )
-  return { text, rows }
-}
-
-const GEMINI_OCR_PROMPT =
-  'Transkrip SELURUH teks (termasuk kop, nomor surat, Menimbang, Mengingat, diktum, dasar hukum) dan SEMUA tabel di gambar ini ke JSON {"text": "...", "tables": [{"headers": ["NO","PROVINSI","UREA","NPK","NPK FORMULA KHUSUS","ORGANIK","ZA","TOTAL"], "rows": [["..."]]}]}. Jangan kosongkan key text. Jangan buat baris kosong. Jangan ringkas angka. Pertahankan titik ribuan seperti 142.552, 214.153, 9.550.000. Sertakan semua baris provinsi termasuk nilai "-" dan baris JUMLAH.'
-
-const DEFAULT_KEPMENTAN_HEADERS = [
-  'NO',
-  'PROVINSI',
-  'UREA',
-  'NPK',
-  'NPK FORMULA KHUSUS',
-  'ORGANIK',
-  'ZA',
-  'TOTAL',
-]
-
-function isValidDigitalPageText(text: string): boolean {
-  const compact = String(text || '').replace(/\s+/g, '')
-  if (compact.length < 300) return false
-  const letters = (compact.match(/[a-zA-Z]/g) || []).length
-  if (letters < 200) return false
-  // Jika > 50% adalah simbol/angka acak (mis. "6 6 *6 ("), anggap halaman SCAN
-  return letters / compact.length >= 0.5
-}
-
-function isHeaderLikeRow(values: string[]): boolean {
-  const joined = values.join(' ').toUpperCase()
-  const hits = ['PROVINSI', 'UREA', 'NPK', 'ORGANIK', 'TOTAL'].filter((k) => joined.includes(k)).length
-  return hits >= 3 && !/\d{3,}/.test(joined)
-}
-
-function normalizeGeminiTables(
-  tables: Array<{ headers?: unknown[]; rows?: Array<Record<string, unknown> | unknown[]> }>,
-  useDefaultKepmentan = true,
-): Array<Record<string, string>> {
-  const out: Array<Record<string, string>> = []
-
-  for (const tbl of tables || []) {
-    const rawHeaders = Array.isArray(tbl?.headers)
-      ? tbl.headers.map((h) => String(h ?? '').replace(/\s+/g, ' ').trim().toUpperCase()).filter(Boolean)
-      : []
-    const fallbackHeaders = rawHeaders.length >= 2
-      ? rawHeaders
-      : (useDefaultKepmentan ? DEFAULT_KEPMENTAN_HEADERS : [])
-
-    const rows = Array.isArray(tbl?.rows) ? tbl.rows : []
-    for (const r of rows) {
-      if (!r) continue
-      const obj: Record<string, string> = {}
-
-      if (Array.isArray(r)) {
-        const vals = r.map((v) => String(v ?? '').replace(/\s+/g, ' ').trim())
-        const nonEmptyCount = vals.filter((v) => v && v !== '-').length
-        if (nonEmptyCount < 2 || isHeaderLikeRow(vals)) continue
-        vals.forEach((v, idx) => {
-          const key = fallbackHeaders[idx] || (useDefaultKepmentan ? `KOLOM_${idx + 1}` : `FIELD_${idx + 1}`)
-          obj[key] = v
-        })
-      } else if (typeof r === 'object') {
-        const entries = Object.entries(r)
-        const mappedEntries: Array<[string, string]> = []
-        entries.forEach(([k, v], idx) => {
-          const cleanKey = String(k || '').replace(/\s+/g, ' ').trim()
-          const upperKey = cleanKey.toUpperCase()
-          const finalKey =
-            /^KOLOM_?\d+$/i.test(upperKey) && fallbackHeaders[idx]
-              ? fallbackHeaders[idx]
-              : (cleanKey ? upperKey : (fallbackHeaders[idx] || `FIELD_${idx + 1}`))
-          const cleanVal = String(v ?? '').replace(/\s+/g, ' ').trim()
-          mappedEntries.push([finalKey, cleanVal])
-        })
-        const nonEmptyCount = mappedEntries.filter(([, v]) => v && v !== '-').length
-        if (nonEmptyCount < 2 || isHeaderLikeRow(mappedEntries.map(([, v]) => v))) continue
-        for (const [k, v] of mappedEntries) {
-          obj[k] = v
-        }
-      }
-
-      if (Object.keys(obj).length >= 2) {
-        out.push(obj)
-      }
-    }
-  }
-  return out
-}
-
-function flattenTableRowsToText(rows: Array<Record<string, string>>): string {
-  const lines: string[] = []
-  for (const row of rows) {
-    const prov = row.PROVINSI || row.KABUPATEN || row.WILAYAH || ''
-    const parts: string[] = []
-    if (prov) parts.push(prov)
-    for (const [k, v] of Object.entries(row)) {
-      if (k === 'NO' || k === 'PROVINSI' || k === 'KABUPATEN' || k === 'WILAYAH') continue
-      if (!v) continue
-      parts.push(`${k} ${v}`)
-    }
-    if (parts.length >= 2) {
-      lines.push(parts.join(' | '))
-    }
-  }
-  return lines.join('\n')
-}
-
-function parseIndoNumber(raw: string): number | null {
-  const cleaned = String(raw || '').replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.').trim()
-  if (!cleaned) return null
-  const n = Number(cleaned)
-  return Number.isFinite(n) ? n : null
-}
-
-function validateKepmentanTotal(
-  docName: string,
-  allTableRows: Array<Record<string, string>>,
-): {
-  applicable: boolean
-  valid: boolean
-  detectedTotal: number | null
-  expected: number
-  validProvinceRows: number
-  hasSumsel: boolean
-} {
-  const isKepmentan = /kepmentan|alokasi/i.test(docName)
-  const expected = 9550000
-  if (!isKepmentan) {
-    return { applicable: false, valid: true, detectedTotal: null, expected, validProvinceRows: 0, hasSumsel: false }
-  }
-
-  let grandTotalRowVal: number | null = null
-  let sumProvinceTotals = 0
-  let validProvinceRows = 0
-  let hasSumsel = false
-
-  for (const row of allTableRows) {
-    const entries = Object.entries(row)
-    const labelText = entries.map(([, v]) => v).join(' ').toUpperCase()
-    const provVal = String(row.PROVINSI || '').trim()
-    const isGrandRow = /\b(JUMLAH|GRAND TOTAL|TOTAL KESELURUHAN)\b/.test(labelText)
-    if (!isGrandRow && provVal && provVal !== '-' && /[A-Z]{3,}/i.test(provVal)) {
-      validProvinceRows += 1
-      if (provVal.toUpperCase().includes('SUMATERA SELATAN')) {
-        hasSumsel = true
-      }
-    }
-
-    const totalEntry = entries.find(([k]) => /^(TOTAL|JUMLAH)$/i.test(k.trim()))
-      || entries.find(([k]) => k.toUpperCase().includes('TOTAL'))
-    if (!totalEntry) continue
-    const val = parseIndoNumber(totalEntry[1])
-    if (val === null) continue
-
-    if (isGrandRow) {
-      grandTotalRowVal = val
-    } else if (val > 0) {
-      sumProvinceTotals += val
-    }
-  }
-
-  const detected = grandTotalRowVal !== null ? grandTotalRowVal : (validProvinceRows > 0 ? sumProvinceTotals : null)
-  const valid = validProvinceRows > 0 && hasSumsel && detected === expected
-  return { applicable: true, valid, detectedTotal: detected, expected, validProvinceRows, hasSumsel }
-}
-
-async function runPerPagePdfOcr(
-  pdfData: ArrayBuffer,
+async function pollDocumentExtractStatus(
   docId: string,
-  baseName: string,
+  title: string,
   onProgress: (msg: string) => void,
-  category?: string,
-  maxPages = 150,
-): Promise<{ totalChars: number; pagesProcessed: number; pagesWithText: number; summary: string }> {
-  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(pdfData) })
-  const pdf = await loadingTask.promise
-  const totalPages = Math.min(pdf.numPages, maxPages)
-  const tipeDokumen = inferDocumentType(baseName, category)
-  const isKepmentanDoc = /kepmentan|alokasi/i.test(`${category || ''} ${baseName}`)
-  const CHUNK_SIZE = 5
-
-  const pageDiag: string[] = []
-  const allCollectedRows: Array<Record<string, string>> = []
-  let chunk: ExtractedPagePayload[] = []
-  let pagesWithText = 0
-  let totalChars = 0
-  let firstChunk = true
-
-  for (let p = 1; p <= totalPages; p++) {
-    const page = await pdf.getPage(p)
-
-    // 1. Validasi ketat teks digital (>= 300 karakter, >= 200 huruf a-z, rasio huruf >= 50%)
-    const digital = await extractDigitalPageWithCoords(page)
-    let finalText = ''
-    let tabel: Array<Record<string, string>> = []
-    let metode: 'digital' | 'ocr' = 'digital'
-
-    if (isValidDigitalPageText(digital.text)) {
-      onProgress(`Membaca teks digital halaman ${p}/${totalPages}...`)
-      finalText = digital.text
-      tabel = buildTablesFromPositionedRows(digital.rows)
-      metode = 'digital'
-      pageDiag.push(`H${p}:DIG(${finalText.length}${tabel.length ? ',T' + tabel.length : ''})`)
-    } else {
-      // 2. Halaman scan / teks simbol sampah -> render JPEG jernih -> Worker POST /api/gemini-ocr
-      onProgress(`Gemini OCR halaman ${p}/${totalPages}...`)
-      const viewport = page.getViewport({ scale: 2.0 })
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.max(1, Math.floor(viewport.width))
-      canvas.height = Math.max(1, Math.floor(viewport.height))
-      const ctx = canvas.getContext('2d')
-      let base64 = ''
-      if (ctx) {
-        ctx.fillStyle = '#ffffff'
-        ctx.fillRect(0, 0, canvas.width, canvas.height)
-        await page.render({ canvasContext: ctx, viewport, canvas } as Parameters<typeof page.render>[0]).promise
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.85)
-        const commaIdx = dataUrl.indexOf(',')
-        base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : ''
-        canvas.width = 0
-        canvas.height = 0
-      }
-
-      if (base64) {
-        const gRes = await geminiOcrPage({
-          imageBase64: base64,
-          mimeType: 'image/jpeg',
-          prompt: GEMINI_OCR_PROMPT,
-          pageNumber: p,
-          onStatus: onProgress,
-        })
-        finalText = cleanPageText(gRes.text || '')
-        tabel = normalizeGeminiTables(gRes.tables || [], isKepmentanDoc)
-
-        // WAJIB flatten setiap baris tabel ke finalText agar langsung bisa dicari Chat Lokal AI
-        if (tabel.length > 0) {
-          const flattened = flattenTableRowsToText(tabel)
-          if (flattened) {
-            finalText = cleanPageText(`${finalText}\n\n${flattened}`)
-          }
+): Promise<{ status: string; chars: number; detail: string; pages: number }> {
+  const maxPolls = 40 // ~160 detik
+  for (let i = 1; i <= maxPolls; i++) {
+    onProgress(`Memproses OCR PDF "${title}" di server (${i * 4}d)...`)
+    await new Promise((r) => setTimeout(r, 4000))
+    try {
+      const res = await getDocumentExtract(docId)
+      const data = (res.data || {}) as ExtractPollStatus
+      const status = String(data.extract_status || '').trim().toLowerCase()
+      if (status && status !== 'processing') {
+        return {
+          status,
+          chars: Number(data.extracted_chars || 0) || 0,
+          detail: String(data.extract_error || ''),
+          pages: Number(data.total_halaman || 0) || 0,
         }
-
-        metode = 'ocr'
-        const shortModel = (gRes.model_used || '').includes('3.8') ? '3.8' : 'Lite'
-        pageDiag.push(`H${p}:AI-${shortModel}(${finalText.length}${tabel.length ? ',T' + tabel.length : ''})`)
-      } else {
-        pageDiag.push(`H${p}:kosong`)
       }
-    }
-
-    if (tabel.length > 0) {
-      allCollectedRows.push(...tabel)
-    }
-    if (finalText.length > 0) {
-      pagesWithText += 1
-    }
-
-    // Validasi ketat Kepmentan: cek jumlah baris provinsi valid + SUMATERA SELATAN + total 9.550.000
-    if (p === totalPages) {
-      const check = validateKepmentanTotal(`${category || ''} ${baseName}`, allCollectedRows)
-      if (check.applicable && !check.valid) {
-        const reasons: string[] = []
-        if (check.validProvinceRows === 0) reasons.push('0 baris provinsi')
-        if (!check.hasSumsel) reasons.push('SUMATERA SELATAN tidak ditemukan')
-        if (check.detectedTotal !== check.expected) {
-          reasons.push(`total ${check.detectedTotal?.toLocaleString('id-ID') ?? '-'} != ${check.expected.toLocaleString('id-ID')}`)
-        }
-        finalText = `${finalText}\n[PERLU VERIFIKASI MANUAL: ${reasons.join('; ')}]`.trim()
-        pageDiag.push(`VAL:PERLU_VERIFIKASI(${check.validProvinceRows}p)`)
-      } else if (check.applicable && check.valid) {
-        pageDiag.push(`VAL:9.550.000_OK(${check.validProvinceRows}p)`)
-      }
-    }
-
-    chunk.push({
-      no_halaman: p,
-      teks_bersih: finalText.slice(0, 50000),
-      metode,
-      tabel,
-    })
-
-    // 3. Simpan per chunk 5 halaman ke D1 (reset_existing=true pada chunk pertama agar data lama terhapus bersih)
-    const isLastPage = p === totalPages
-    if (chunk.length >= CHUNK_SIZE || isLastPage) {
-      onProgress(`Menyimpan halaman ${p}/${totalPages} ke database...`)
-      const saveRes = await saveExtractChunk({
-        doc_id: docId,
-        nama_file: baseName,
-        tipe_dokumen: tipeDokumen,
-        total_halaman: totalPages,
-        halaman: chunk,
-        is_final: isLastPage,
-        reset_existing: firstChunk,
-      })
-      firstChunk = false
-      chunk = []
-      if (isLastPage && saveRes.data?.extracted_chars != null) {
-        totalChars = Number(saveRes.data.extracted_chars) || 0
-      }
+    } catch {
+      // ignore transient network glitches while polling
     }
   }
-
   return {
-    totalChars,
-    pagesProcessed: totalPages,
-    pagesWithText,
-    summary: pageDiag.join(', '),
+    status: 'processing',
+    chars: 0,
+    detail: 'Masih diproses di server. Silakan klik Sinkronkan sebentar lagi.',
+    pages: 0,
   }
 }
 
@@ -570,6 +150,20 @@ function getOcrBadgeInfo(doc: DocumentItem): { label: string; className: string;
   const hasText = chars > 0
   const isOcrOk = Boolean(doc.ocr_doc_ok) || (status === 'ocr_doc_ok' && hasText)
 
+  if (status === 'processing') {
+    return {
+      label: 'Memproses OCR...',
+      className: 'bg-sky-50 text-[#204473] border-sky-200',
+      detail: 'OCR PDF sedang berjalan di background server.',
+    }
+  }
+  if (status === 'needs_verification') {
+    return {
+      label: `Perlu Verifikasi · ${chars.toLocaleString('id-ID')} kar.`,
+      className: 'bg-amber-50 text-amber-700 border-amber-200',
+      detail: doc.extract_error || 'Hasil ekstraksi perlu diperiksa manual.',
+    }
+  }
   if (isOcrOk) {
     return {
       label: `OCR OK · ${chars.toLocaleString('id-ID')} kar.`,
@@ -582,24 +176,18 @@ function getOcrBadgeInfo(doc: DocumentItem): { label: string; className: string;
       className: 'bg-sky-50 text-[#204473] border-sky-200',
     }
   }
-  if (hasText) {
-    return {
-      label: `Teks OK · ${chars.toLocaleString('id-ID')} kar.`,
-      className: 'bg-sky-50 text-[#204473] border-sky-200',
-    }
-  }
-  if (status === 'empty_text') {
+  if (status === 'empty_text' || (status === 'ocr_doc_ok' && !hasText)) {
     return {
       label: 'Tidak Ada Teks',
       className: 'bg-amber-50 text-amber-700 border-amber-200',
-      detail: 'File berhasil dikonversi tetapi tidak ditemukan teks terbaca.',
+      detail: 'Tidak ditemukan teks terbaca pada berkas ini.',
     }
   }
   if (status === 'error' || status.startsWith('error:') || status === 'drive_service_disabled' || status === 'unsupported_drive_api') {
     return {
       label: 'Gagal Ekstrak',
       className: 'bg-rose-50 text-rose-700 border-rose-200',
-      detail: doc.extract_error || (status === 'drive_service_disabled' ? 'Drive API belum diaktifkan di Apps Script.' : status),
+      detail: doc.extract_error || status,
     }
   }
   if (status === 'skipped_format') {
@@ -608,10 +196,15 @@ function getOcrBadgeInfo(doc: DocumentItem): { label: string; className: string;
       className: 'bg-slate-100 text-slate-600 border-slate-200',
     }
   }
+  if (hasText) {
+    return {
+      label: `Teks OK · ${chars.toLocaleString('id-ID')} kar.`,
+      className: 'bg-sky-50 text-[#204473] border-sky-200',
+    }
+  }
   return {
     label: 'Belum Diproses',
     className: 'bg-slate-100 text-slate-600 border-slate-200',
-    detail: 'Klik Ekstrak Ulang untuk membaca isi dokumen.',
   }
 }
 
@@ -773,13 +366,18 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
       setError('Silakan pilih berkas dokumen terlebih dahulu.')
       return
     }
+    if (isPdfDoc(upFile.type, upFile.name) && upFile.size > MAX_PDF_BYTES) {
+      setError('File terlalu besar (maksimal 20 MB untuk dokumen PDF).')
+      return
+    }
     setUploading(true)
     setError('')
     setNotice('')
     try {
+      const titleToUpload = upTitle.trim() || upFile.name.replace(/\.[^.]+$/, '')
       const fd = new FormData()
       fd.append('file', upFile)
-      fd.append('title', upTitle.trim() || upFile.name.replace(/\.[^.]+$/, ''))
+      fd.append('title', titleToUpload)
       fd.append('category', upCategory || categories[0]?.name || 'Umum')
       if (upFileName.trim()) fd.append('file_name', upFileName.trim())
       if (upDocNumber.trim()) fd.append('doc_number', upDocNumber.trim())
@@ -791,26 +389,24 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
       if (!res.success) throw new Error(res.message || 'Gagal mengunggah dokumen.')
       setUploadOpen(false)
       const uploadedId = res.data?.id || ''
-      const uploadedChars = Number((res.data as { extracted_chars?: number } | undefined)?.extracted_chars || 0)
-      const uploadedFile = upFile
-      const uploadedCategory = upCategory
+      const extractStatus = String((res.data as { extract_status?: string } | undefined)?.extract_status || '')
       resetUploadForm()
       await loadDocs()
 
-      if (uploadedId && uploadedFile && isPdfDoc(uploadedFile.type, uploadedFile.name) && uploadedChars < 2000) {
+      if (uploadedId && extractStatus === 'processing') {
+        setReprocessingId(uploadedId)
         try {
-          setReprocessingId(uploadedId)
-          const buf = await uploadedFile.arrayBuffer()
-          const ocrRes = await runPerPagePdfOcr(buf, uploadedId, uploadedFile.name, (msg) => setNotice(msg), uploadedCategory)
-          setNotice(
-            ocrRes.totalChars > 0
-              ? `Unggah & OCR selesai (${ocrRes.pagesWithText}/${ocrRes.pagesProcessed} hal., ${ocrRes.totalChars.toLocaleString('id-ID')} kar.) [${ocrRes.summary}].`
-              : (res.message || 'Dokumen berhasil diunggah.'),
-          )
+          const poll = await pollDocumentExtractStatus(uploadedId, titleToUpload, (msg) => setNotice(msg))
+          if (poll.status === 'ocr_doc_ok') {
+            setNotice(`OCR PDF "${titleToUpload}" selesai (${poll.pages} hal., ${poll.chars.toLocaleString('id-ID')} kar.) [${poll.detail}].`)
+          } else if (poll.status === 'needs_verification') {
+            setNotice(`OCR PDF "${titleToUpload}" selesai — PERLU VERIFIKASI (${poll.chars.toLocaleString('id-ID')} kar.) [${poll.detail}].`)
+          } else if (poll.status === 'error') {
+            setError(poll.detail || `OCR PDF "${titleToUpload}" gagal diproses.`)
+          } else {
+            setNotice(poll.detail)
+          }
           await loadDocs()
-        } catch (ocrErr) {
-          setNotice(res.message || 'Dokumen berhasil diunggah (OCR lanjutan per halaman gagal dijalankan).')
-          console.error('AUTO OCR ERROR:', ocrErr)
         } finally {
           setReprocessingId('')
         }
@@ -883,32 +479,33 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
 
   async function handleReprocess(doc: DocumentItem) {
     if (!canManage || reprocessingId) return
+    if (isPdfDoc(doc.mime_type, doc.file_name) && Number(doc.size_bytes || 0) > MAX_PDF_BYTES) {
+      setError('File terlalu besar (maksimal 20 MB untuk dokumen PDF).')
+      return
+    }
     setReprocessingId(doc.id)
     setError('')
     setNotice('')
     try {
-      if (isPdfDoc(doc.mime_type, doc.file_name)) {
-        setNotice(`Mengunduh "${doc.title}" untuk OCR per halaman...`)
-        const pdfRes = await fetch(getDocumentDownloadUrl(doc.id, true), {
-          credentials: 'include',
-        })
-        if (!pdfRes.ok) {
-          throw new Error('Gagal membaca berkas PDF untuk OCR per halaman.')
+      const res = await reprocessDocument(doc.id)
+      if (!res.success) {
+        setError(res.message || 'Gagal memproses ulang dokumen.')
+        return
+      }
+      if (res.data?.extract_status === 'processing') {
+        await loadDocs()
+        const poll = await pollDocumentExtractStatus(doc.id, doc.title, (msg) => setNotice(msg))
+        if (poll.status === 'ocr_doc_ok') {
+          setNotice(`OCR PDF "${doc.title}" selesai (${poll.pages} hal., ${poll.chars.toLocaleString('id-ID')} kar.) [${poll.detail}].`)
+        } else if (poll.status === 'needs_verification') {
+          setNotice(`OCR PDF "${doc.title}" selesai — PERLU VERIFIKASI (${poll.chars.toLocaleString('id-ID')} kar.) [${poll.detail}].`)
+        } else if (poll.status === 'error') {
+          setError(poll.detail || `OCR PDF "${doc.title}" gagal diproses.`)
+        } else {
+          setNotice(poll.detail)
         }
-        const pdfBuf = await pdfRes.arrayBuffer()
-        const ocrRes = await runPerPagePdfOcr(pdfBuf, doc.id, doc.file_name, (msg) => setNotice(msg), doc.category)
-        setNotice(
-          ocrRes.totalChars > 0
-            ? `OCR per halaman "${doc.title}" selesai (${ocrRes.pagesWithText}/${ocrRes.pagesProcessed} hal., ${ocrRes.totalChars.toLocaleString('id-ID')} kar.) [${ocrRes.summary}].`
-            : `OCR per halaman selesai tetapi tidak ada teks terbaca pada "${doc.title}" [${ocrRes.summary}].`,
-        )
         await loadDocs()
       } else {
-        const res = await reprocessDocument(doc.id)
-        if (!res.success) {
-          setError(res.message || 'Gagal memproses ulang dokumen.')
-          return
-        }
         setNotice(res.message || `Ekstraksi ulang "${doc.title}" selesai.`)
         await loadDocs()
       }
@@ -993,11 +590,10 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
             <button
               type="button"
               onClick={() => setSelectedCat('ALL')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
-                selectedCat === 'ALL'
-                  ? 'bg-[#204473] text-white'
-                  : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-              }`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${selectedCat === 'ALL'
+                ? 'bg-[#204473] text-white'
+                : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                }`}
             >
               Semua <span className="opacity-75">({docs.length})</span>
             </button>
@@ -1006,11 +602,10 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCat(cat.name)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
-                  selectedCat === cat.name
-                    ? 'bg-[#204473] text-white'
-                    : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                }`}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${selectedCat === cat.name
+                  ? 'bg-[#204473] text-white'
+                  : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                  }`}
               >
                 {cat.name} <span className="opacity-75">({countsByCat.get(cat.name) || 0})</span>
               </button>

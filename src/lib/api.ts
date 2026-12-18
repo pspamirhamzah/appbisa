@@ -1399,9 +1399,13 @@ export async function geminiOcrPage(payload: {
   mimeType?: string;
   prompt?: string;
   pageNumber?: number;
+  docId?: string;
+  background?: boolean;
+  isKepmentan?: boolean;
   onStatus?: (msg: string) => void;
 }): Promise<{
   success: boolean;
+  queued?: boolean;
   model_used?: string;
   page_number: number;
   text: string;
@@ -1427,6 +1431,9 @@ export async function geminiOcrPage(payload: {
           mimeType: payload.mimeType || 'image/jpeg',
           prompt: payload.prompt,
           pageNumber: pageNum,
+          docId: payload.docId,
+          background: payload.background,
+          isKepmentan: payload.isKepmentan,
         }),
         signal: controller.signal,
       });
@@ -1526,4 +1533,3 @@ export async function deleteDocument(id: string): Promise<ApiResponse> {
 export function getDocumentDownloadUrl(id: string, inline = false): string {
   return `${API_BASE_URL}/api/documents/${id}/download${inline ? '?mode=inline' : ''}`;
 }
-
