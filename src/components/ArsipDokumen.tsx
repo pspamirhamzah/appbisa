@@ -294,14 +294,15 @@ async function runPerPagePdfOcr(
   const CHUNK_SIZE = 5
 
   // Lazy-load Tesseract worker lokal HANYA jika ada halaman scan (< 150 karakter digital)
-  let tesseractWorker: {
+  type LocalTesseractWorker = {
     recognize: (
       img: HTMLCanvasElement,
       options?: Record<string, unknown>,
       output?: Record<string, boolean>,
     ) => Promise<{ data: { text: string; tsv?: string | null } }>
     terminate: () => Promise<unknown>
-  } | null = null
+  }
+  let tesseractWorker: LocalTesseractWorker | null = null
 
   const pageDiag: string[] = []
   let chunk: ExtractedPagePayload[] = []
@@ -410,9 +411,10 @@ async function runPerPagePdfOcr(
       }
     }
   } finally {
-    if (tesseractWorker) {
+    const activeWorker = tesseractWorker as LocalTesseractWorker | null
+    if (activeWorker) {
       try {
-        await tesseractWorker.terminate()
+        await activeWorker.terminate()
       } catch {
         // ignore
       }
