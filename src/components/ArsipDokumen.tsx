@@ -231,27 +231,6 @@ function buildTablesFromPositionedRows(rows: PositionedWord[][]): Array<Record<s
   return tableRows
 }
 
-function parseTesseractTsv(tsv: string, canvasHeight: number): { text: string; rows: PositionedWord[][] } {
-  const lines = String(tsv || '').split(/\r?\n/)
-  const words: PositionedWord[] = []
-  for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split('\t')
-    if (cols.length < 12) continue
-    const level = Number(cols[0])
-    const conf = Number(cols[10])
-    const wordText = String(cols[11] || '').trim()
-    if (level !== 5 || !wordText || conf < 15) continue
-    const left = Number(cols[6] || 0)
-    const top = Number(cols[7] || 0)
-    const width = Math.max(1, Number(cols[8] || 1))
-    // Balik sumbu Y agar konsisten dengan koordinat pdfjs (besar = atas)
-    words.push({ x: left, y: canvasHeight - top, width, text: wordText })
-  }
-  const rows = groupWordsIntoRows(words, 10)
-  const text = cleanPageText(rows.map((r) => r.map((w) => w.text).join(' ')).join('\n'))
-  return { text, rows }
-}
-
 function cleanPageText(raw: string): string {
   return String(raw || '')
     .replace(/\r\n/g, '\n')
