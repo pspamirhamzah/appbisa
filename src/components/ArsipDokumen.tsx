@@ -112,25 +112,28 @@ async function runPerPagePdfOcr(
     baseName: string,
     onProgress: (msg: string) => void,
     maxPages = 20,
-): Promise<{ totalChars: number; pagesProcessed: number; pagesWithText: number }> {
+): Promise<{ totalChars: number; pagesProcessed: number; pagesWithText: number; summary: string }> {
     const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(pdfData) })
     const pdf = await loadingTask.promise
     const totalPages = Math.min(pdf.numPages, maxPages)
     const pageBlocks: string[] = []
+    const pageDiag: string[] = []
     let pagesWithText = 0
 
     for (let p = 1; p <= totalPages; p++) {
         onProgress(`OCR halaman ${p}/${totalPages} untuk "${baseName}"...`)
         const page = await pdf.getPage(p)
-        const viewport = page.getViewport({ scale: 1.8 })
+        const viewport = page.getViewport({ scale: 1.6 })
         const canvas = document.createElement('canvas')
         canvas.width = Math.max(1, Math.floor(viewport.width))
         canvas.height = Math.max(1, Math.floor(viewport.height))
         const ctx = canvas.getContext('2d')
         if (!ctx) continue
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
         await page.render({ canvasContext: ctx, viewport, canvas } as Parameters<typeof page.render>[0]).promise
 
-        const dataUrl = canvas.toDataURL('image/png')
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85)
         const commaIdx = dataUrl.indexOf(',')
         const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : ''
         canvas.width = 0
@@ -139,14 +142,17 @@ async function runPerPagePdfOcr(
 
         const res = await ocrDocumentPage({
             base64,
-            mimeType: 'image/png',
+            mimeType: 'image/jpeg',
             pageNumber: p,
-            fileName: `${baseName.replace(/\.pdf$/i, '')}_hal_${p}.png`,
+            fileName: `${baseName.replace(/\.pdf$/i, '')}_hal_${p}.jpg`,
         })
         const txt = String(res.text || '').trim()
         if (txt) {
             pagesWithText += 1
             pageBlocks.push(`[Halaman ${p}]\n${txt}`)
+            pageDiag.push(`H${p}:${txt.length}`)
+        } else {
+            pageDiag.push(`H${p}:${res.status || 'kosong'}${res.error ? '(' + res.error.slice(0, 40) + ')' : ''}`)
         }
     }
 
@@ -161,6 +167,7 @@ async function runPerPagePdfOcr(
         totalChars: merged.length,
         pagesProcessed: totalPages,
         pagesWithText,
+        summary: pageDiag.join(', '),
     }
 }
 
@@ -403,7 +410,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                     const ocrRes = await runPerPagePdfOcr(buf, uploadedId, uploadedFile.name, (msg) => setNotice(msg))
                     setNotice(
                         ocrRes.totalChars > 0
-                            ? `Unggah & OCR otomatis selesai (${ocrRes.pagesWithText}/${ocrRes.pagesProcessed} halaman terbaca, ${ocrRes.totalChars.toLocaleString('id-ID')} karakter).`
+                            ? `Unggah & OCR selesai (${ocrRes.pagesWithText}/${ocrRes.pagesProcessed} hal., ${ocrRes.totalChars.toLocaleString('id-ID')} kar.) [${ocrRes.summary}].`
                             : (res.message || 'Dokumen berhasil diunggah.'),
                     )
                     await loadDocs()
@@ -498,7 +505,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                 const ocrRes = await runPerPagePdfOcr(pdfBuf, doc.id, doc.file_name, (msg) => setNotice(msg))
                 setNotice(
                     ocrRes.totalChars > 0
-                        ? `OCR per halaman "${doc.title}" selesai (${ocrRes.pagesWithText}/${ocrRes.pagesProcessed} halaman terbaca, ${ocrRes.totalChars.toLocaleString('id-ID')} karakter).`
+                        ? `OCR per halaman "${doc.title}" selesai (${ocrRes.pagesWithText}/${ocrRes.pagesProcessed} hal., ${ocrRes.totalChars.toLocaleString('id-ID')} kar.) [${ocrRes.summary}].`
                         : `OCR per halaman selesai tetapi tidak ada teks terbaca pada "${doc.title}".`,
                 )
                 await loadDocs()
@@ -593,8 +600,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                             type="button"
                             onClick={() => setSelectedCat('ALL')}
                             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${selectedCat === 'ALL'
-                                ? 'bg-[#204473] text-white'
-                                : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                    ? 'bg-[#204473] text-white'
+                                    : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
                                 }`}
                         >
                             Semua <span className="opacity-75">({docs.length})</span>
@@ -605,8 +612,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                                 type="button"
                                 onClick={() => setSelectedCat(cat.name)}
                                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${selectedCat === cat.name
-                                    ? 'bg-[#204473] text-white'
-                                    : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                        ? 'bg-[#204473] text-white'
+                                        : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
                                     }`}
                             >
                                 {cat.name} <span className="opacity-75">({countsByCat.get(cat.name) || 0})</span>
