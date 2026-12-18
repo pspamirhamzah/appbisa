@@ -75,6 +75,11 @@ export interface LocalAiContext {
     keywords?: string
     summary_text?: string
     extracted_text?: string
+    extract_status?: string
+    ocr_doc_ok?: number | boolean
+    extracted_chars?: number
+    extracted_at?: string
+    extract_error?: string
     file_name: string
   }>
 }

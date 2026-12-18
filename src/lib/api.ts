@@ -1129,6 +1129,12 @@ export interface DocumentItem {
   keywords?: string;
   summary_text?: string;
   extracted_text?: string;
+  extract_status?: string;
+  ocr_doc_ok?: number | boolean;
+  extracted_chars?: number;
+  extracted_at?: string;
+  extract_error?: string;
+  has_file?: number | boolean;
   file_name: string;
   mime_type?: string;
   size_bytes?: number;
@@ -1218,6 +1224,25 @@ export async function updateDocument(payload: {
       'X-AppBisa-CSRF': csrfToken,
     },
     body: JSON.stringify(payload),
+  });
+}
+
+
+export async function reprocessDocument(id: string): Promise<{
+  success: boolean;
+  message?: string;
+  data?: {
+    id: string;
+    extracted_chars: number;
+    extract_status: string;
+    ocr_doc_ok: boolean;
+    extracted_at: string;
+    extract_error?: string;
+  };
+}> {
+  return request('/api/documents/reprocess', {
+    method: 'POST',
+    body: JSON.stringify({ id }),
   });
 }
 

@@ -21,6 +21,7 @@ import {
     deleteDocument,
     getDocumentDownloadUrl,
     getDocuments,
+    reprocessDocument,
     syncDocumentsFromDrive,
     updateDocument,
     uploadDocument,
@@ -31,6 +32,7 @@ import {
 
 interface ArsipDokumenProps {
     user: AuthUser
+    onDocumentsChanged?: (docs: DocumentItem[]) => void
 }
 
 function formatBytes(bytes?: number): string {
@@ -92,7 +94,58 @@ function DocIcon({ mime, category, fileName }: { mime?: string; category: string
     )
 }
 
-export default function ArsipDokumen({ user }: ArsipDokumenProps) {
+function getOcrBadgeInfo(doc: DocumentItem): { label: string; className: string; detail?: string } {
+    const status = String(doc.extract_status || '').trim().toLowerCase()
+    const chars = Number(doc.extracted_chars ?? (doc.extracted_text ? doc.extracted_text.length : 0)) || 0
+    const hasText = chars > 0
+    const isOcrOk = Boolean(doc.ocr_doc_ok) || (status === 'ocr_doc_ok' && hasText)
+
+    if (isOcrOk) {
+        return {
+            label: `OCR OK · ${chars.toLocaleString('id-ID')} kar.`,
+            className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        }
+    }
+    if ((status === 'plain_text' || status === 'slides_ok') && hasText) {
+        return {
+            label: `Teks OK · ${chars.toLocaleString('id-ID')} kar.`,
+            className: 'bg-sky-50 text-[#204473] border-sky-200',
+        }
+    }
+    if (hasText) {
+        return {
+            label: `Teks OK · ${chars.toLocaleString('id-ID')} kar.`,
+            className: 'bg-sky-50 text-[#204473] border-sky-200',
+        }
+    }
+    if (status === 'empty_text') {
+        return {
+            label: 'Tidak Ada Teks',
+            className: 'bg-amber-50 text-amber-700 border-amber-200',
+            detail: 'File berhasil dikonversi tetapi tidak ditemukan teks terbaca.',
+        }
+    }
+    if (status === 'error' || status.startsWith('error:') || status === 'drive_service_disabled' || status === 'unsupported_drive_api') {
+        return {
+            label: 'Gagal Ekstrak',
+            className: 'bg-rose-50 text-rose-700 border-rose-200',
+            detail: doc.extract_error || (status === 'drive_service_disabled' ? 'Drive API belum diaktifkan di Apps Script.' : status),
+        }
+    }
+    if (status === 'skipped_format') {
+        return {
+            label: 'Format Dilewati',
+            className: 'bg-slate-100 text-slate-600 border-slate-200',
+        }
+    }
+    return {
+        label: 'Belum Diproses',
+        className: 'bg-slate-100 text-slate-600 border-slate-200',
+        detail: 'Klik Ekstrak Ulang untuk membaca isi dokumen.',
+    }
+}
+
+export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenProps) {
     const isOwner = user.username?.toLowerCase() === 'admin' || user.is_super_admin === true
     const canManage = isOwner || (user.role === 'ADMIN' && user.tier !== 'EXECUTIVE')
 
@@ -100,6 +153,7 @@ export default function ArsipDokumen({ user }: ArsipDokumenProps) {
     const [categories, setCategories] = useState<DocumentCategory[]>([])
     const [loading, setLoading] = useState(true)
     const [syncing, setSyncing] = useState(false)
+    const [reprocessingId, setReprocessingId] = useState('')
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
 
@@ -148,7 +202,9 @@ export default function ArsipDokumen({ user }: ArsipDokumenProps) {
         try {
             const res = await getDocuments()
             if (!res.success) throw new Error(res.message || 'Gagal memuat arsip dokumen.')
-            setDocs(res.data || [])
+            const nextDocs = res.data || []
+            setDocs(nextDocs)
+            onDocumentsChanged?.(nextDocs)
             const cats = res.categories || []
             setCategories(cats)
             if (!upCategory && cats.length > 0) setUpCategory(cats[0].name)
@@ -331,6 +387,26 @@ export default function ArsipDokumen({ user }: ArsipDokumenProps) {
         }
     }
 
+    async function handleReprocess(doc: DocumentItem) {
+        if (!canManage || reprocessingId) return
+        setReprocessingId(doc.id)
+        setError('')
+        setNotice('')
+        try {
+            const res = await reprocessDocument(doc.id)
+            if (!res.success) {
+                setError(res.message || 'Gagal memproses ulang dokumen.')
+                return
+            }
+            setNotice(res.message || `Ekstraksi ulang "${doc.title}" selesai.`)
+            await loadDocs()
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Gagal memproses ulang dokumen.')
+        } finally {
+            setReprocessingId('')
+        }
+    }
+
     return (
         <div className="space-y-4">
             {/* Header Controls */}
@@ -502,6 +578,29 @@ export default function ArsipDokumen({ user }: ArsipDokumenProps) {
                                             {doc.summary_text && (
                                                 <p className="mt-1 line-clamp-2 text-[11px] text-slate-600">{doc.summary_text}</p>
                                             )}
+                                            {canManage && (() => {
+                                                const ocrBadge = getOcrBadgeInfo(doc)
+                                                return (
+                                                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px]">
+                                                        <span
+                                                            className={`inline-flex items-center rounded-full border px-2 py-0.5 font-semibold ${ocrBadge.className}`}
+                                                            title={ocrBadge.detail || ocrBadge.label}
+                                                        >
+                                                            {ocrBadge.label}
+                                                        </span>
+                                                        {doc.extracted_at && (
+                                                            <span className="text-slate-400">
+                                                                Ekstrak: {new Date(doc.extracted_at).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' })}
+                                                            </span>
+                                                        )}
+                                                        {ocrBadge.detail && (ocrBadge.label === 'Gagal Ekstrak' || ocrBadge.label === 'Tidak Ada Teks') && (
+                                                            <span className="truncate text-rose-600" title={ocrBadge.detail}>
+                                                                {ocrBadge.detail}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                )
+                                            })()}
                                         </div>
                                     </div>
 
@@ -525,6 +624,15 @@ export default function ArsipDokumen({ user }: ArsipDokumenProps) {
                                         </a>
                                         {canManage && (
                                             <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleReprocess(doc)}
+                                                    disabled={reprocessingId === doc.id}
+                                                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-emerald-300 hover:text-emerald-700 disabled:opacity-50"
+                                                    title="Ekstrak Ulang Isi Teks (OCR)"
+                                                >
+                                                    <RefreshCw size={13} className={reprocessingId === doc.id ? 'animate-spin' : ''} />
+                                                </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => openEditModal(doc)}

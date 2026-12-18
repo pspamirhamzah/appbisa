@@ -468,6 +468,92 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
   const withStaticCtx = (reply: LocalAiReply): LocalAiReply => withCtx(reply, 0, undefined, true)
 
 
+  const extractRelevantDocChunks = (
+    rawText: string | undefined,
+    queryTokens: string[],
+    focusRegionName = '',
+    maxChunks = 3,
+  ): string[] => {
+    if (!rawText) return []
+    // Normalisasi spasi tanpa mengubah angka asli
+    const lines = rawText
+      .replace(/\r\n/g, '\n')
+      .split(/\n+/)
+      .map((l) => l.replace(/[ \t]+/g, ' ').trim())
+      .filter((l) => l.length >= 4)
+    if (lines.length === 0) return []
+
+    // Bangun chunk 1-3 baris agar konteks tabel OCR (provinsi + angka + ton) tetap utuh
+    const chunks: string[] = []
+    let buf = ''
+    for (const line of lines) {
+      if (!buf) {
+        buf = line
+      } else if (buf.length + 1 + line.length <= 280) {
+        buf = `${buf} | ${line}`
+      } else {
+        chunks.push(buf)
+        buf = line
+      }
+      if (buf.length >= 240) {
+        chunks.push(buf)
+        buf = ''
+      }
+    }
+    if (buf) chunks.push(buf)
+
+    const regionNorm = focusRegionName ? normalizeAiText(focusRegionName) : ''
+    const scored = chunks
+      .map((chunk, idx) => {
+        const cn = normalizeAiText(chunk)
+        let score = 0
+        if (regionNorm && cn.includes(regionNorm)) score += 8
+        for (const tok of queryTokens) {
+          if (tok.length >= 2 && cn.includes(tok)) {
+            score += tok.length >= 4 ? 4 : 2
+          }
+        }
+        if (score > 0) {
+          if (/\d[\d.,]{1,}/.test(chunk)) score += 3
+          if (/\b(ton|kg|urea|npk|alokasi|realokasi|subsidi|pasal|dasar|ketentuan|kepmentan|provinsi)\b/.test(cn)) {
+            score += 2
+          }
+        }
+        return { chunk, score, idx }
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score || a.idx - b.idx)
+
+    const picked: string[] = []
+    const seen = new Set<string>()
+    for (const item of scored) {
+      const clipped = item.chunk.length > 260 ? `${item.chunk.slice(0, 260)}…` : item.chunk
+      const key = clipped.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      picked.push(clipped)
+      if (picked.length >= maxChunks) break
+    }
+    return picked
+  }
+
+  const describeDocExtractStatus = (d: {
+    extract_status?: string
+    extract_error?: string
+    extracted_text?: string
+    extracted_chars?: number
+  }): string => {
+    const st = String(d.extract_status || '').trim().toLowerCase()
+    const chars = Number(d.extracted_chars ?? (d.extracted_text ? d.extracted_text.length : 0)) || 0
+    if (chars > 0) return ''
+    if (st === 'empty_text') return 'Dokumen sudah diproses tetapi tidak mengandung teks terbaca.'
+    if (st === 'drive_service_disabled') return 'Ekstraksi OCR gagal: Drive API belum diaktifkan di Apps Script.'
+    if (st === 'error' || st.startsWith('error:')) {
+      return `Ekstraksi isi dokumen gagal (${d.extract_error || st}). Gunakan tombol **Ekstrak Ulang** di menu **Arsip Dokumen**.`
+    }
+    return 'Isi teks belum diekstrak. Gunakan tombol **Ekstrak Ulang** di menu **Arsip Dokumen** atau tambahkan ringkasan.'
+  }
+
   // Arsip Dokumen Search Handler
   const qDocNorm = normalizeAiText(rawQuestion)
   const docCueExplicit =
@@ -594,17 +680,17 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         const sClean = d.summary_text.replace(/\s+/g, ' ').trim()
         parts.push(sClean.length > 140 ? `${sClean.slice(0, 140)}…` : sClean)
       }
-      if (d.extracted_text && rawDocTokens.length > 0) {
-        const rawExt = d.extracted_text.replace(/\s+/g, ' ').trim()
-        const lowerExt = rawExt.toLowerCase()
-        const hitTok = rawDocTokens.find((tok) => lowerExt.includes(tok))
-        if (hitTok) {
-          const idx = lowerExt.indexOf(hitTok)
-          const start = Math.max(0, idx - 60)
-          const end = Math.min(rawExt.length, idx + 120)
-          const excerpt = `${start > 0 ? '…' : ''}${rawExt.slice(start, end).trim()}${end < rawExt.length ? '…' : ''}`
-          parts.push(`Kutipan isi: "${excerpt}"`)
-        }
+      const excerpts = extractRelevantDocChunks(
+        d.extracted_text,
+        rawDocTokens.length > 0 ? rawDocTokens : ['alokasi', 'urea', 'npk'],
+        matchedRegion ? matchedRegion.name : '',
+        3,
+      )
+      if (excerpts.length > 0) {
+        parts.push(`Kutipan isi: ${excerpts.map((ex) => `"${ex}"`).join(' · ')}`)
+      } else {
+        const stNote = describeDocExtractStatus(d)
+        if (stNote) parts.push(stNote)
       }
       return parts.join(' — ')
     })
@@ -4686,25 +4772,19 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
           if (d.periode) meta.push(`Periode: ${d.periode}`)
           if (d.file_name) meta.push(`Berkas: ${d.file_name}`)
           if (meta.length) parts.push(meta.join(' · '))
-          if (d.extracted_text) {
-            const rawExt = d.extracted_text.replace(/\s+/g, ' ').trim()
-            const lowerExt = rawExt.toLowerCase()
-            const regionTok = matchedRegion ? normalizeAiText(matchedRegion.name) : ''
-            const hitKey =
-              (regionTok && lowerExt.includes(regionTok) ? regionTok : '') ||
-              fbTokens.find((t) => t.length >= 3 && lowerExt.includes(t)) ||
-              ''
-            if (hitKey) {
-              const idx = lowerExt.indexOf(hitKey)
-              const start = Math.max(0, idx - 60)
-              const end = Math.min(rawExt.length, idx + 180)
-              parts.push(`Kutipan isi: "${start > 0 ? '…' : ''}${rawExt.slice(start, end).trim()}${end < rawExt.length ? '…' : ''}"`)
-            }
+          const fbExcerpts = extractRelevantDocChunks(
+            d.extracted_text,
+            fbTokens,
+            matchedRegion ? matchedRegion.name : '',
+            4,
+          )
+          if (fbExcerpts.length > 0) {
+            parts.push(`Kutipan isi: ${fbExcerpts.map((ex) => `"${ex}"`).join(' · ')}`)
           } else if (d.summary_text) {
             const sClean = d.summary_text.replace(/\s+/g, ' ').trim()
             parts.push(sClean.length > 160 ? `${sClean.slice(0, 160)}…` : sClean)
           } else {
-            parts.push('Isi teks belum terekstrak otomatis. Pastikan file diunggah ulang setelah **Drive API** aktif di Apps Script atau tambahkan ringkasan di menu **Arsip Dokumen**.')
+            parts.push(describeDocExtractStatus(d) || 'Isi teks belum diekstrak. Gunakan tombol **Ekstrak Ulang** di menu **Arsip Dokumen**.')
           }
           return parts.join(' — ')
         })
