@@ -260,7 +260,7 @@ export default function LogAktivitas() {
                             disabled={loading}
                             title="Refresh log akun"
                             aria-label="Refresh log akun"
-                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-[#204473]/30 hover:text-[#204473] active:scale-95 disabled:opacity-50 sm:px-3.5 sm:py-2"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#204473]/25 bg-white p-2 text-xs font-semibold text-[#204473] transition-colors duration-150 hover:bg-sky-50/70 active:scale-95 disabled:opacity-50 sm:px-3.5 sm:py-2"
                         >
                             <RefreshCw size={14} className={loading ? 'animate-spin text-[#204473]' : ''} />
                             <span className="hidden sm:inline">Refresh</span>
@@ -272,7 +272,7 @@ export default function LogAktivitas() {
                                 disabled={clearingLogs}
                                 title="Hapus seluruh log akun"
                                 aria-label="Hapus seluruh log akun"
-                                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white p-2 text-xs font-semibold text-rose-600 shadow-xs transition hover:bg-rose-50 active:scale-95 disabled:opacity-50 sm:px-3.5 sm:py-2"
+                                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-rose-200/80 bg-white p-2 text-xs font-semibold text-rose-600 transition-colors duration-150 hover:bg-rose-50/70 active:scale-95 disabled:opacity-50 sm:px-3.5 sm:py-2"
                             >
                                 <Trash2 size={14} />
                                 <span className="hidden sm:inline">Hapus</span>
@@ -287,7 +287,7 @@ export default function LogAktivitas() {
                             disabled={aiLogsLoading}
                             title="Refresh log chat"
                             aria-label="Refresh log chat"
-                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-[#204473]/30 hover:text-[#204473] active:scale-95 disabled:opacity-50 sm:px-3.5 sm:py-2"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#204473]/25 bg-white p-2 text-xs font-semibold text-[#204473] transition-colors duration-150 hover:bg-sky-50/70 active:scale-95 disabled:opacity-50 sm:px-3.5 sm:py-2"
                         >
                             <RefreshCw size={14} className={aiLogsLoading ? 'animate-spin text-[#204473]' : ''} />
                             <span className="hidden sm:inline">Refresh</span>
@@ -302,7 +302,7 @@ export default function LogAktivitas() {
                             disabled={aiLogs.length === 0}
                             title="Export log chat"
                             aria-label="Export log chat"
-                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-[#204473]/30 hover:text-[#204473] active:scale-95 disabled:opacity-40 sm:px-3.5 sm:py-2"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#204473]/25 bg-white p-2 text-xs font-semibold text-[#204473] transition-colors duration-150 hover:bg-sky-50/70 active:scale-95 disabled:opacity-40 sm:px-3.5 sm:py-2"
                         >
                             <Download size={14} className={exporting ? 'animate-bounce text-[#204473]' : ''} />
                             <span className="hidden sm:inline">Export</span>
@@ -314,7 +314,7 @@ export default function LogAktivitas() {
                                 disabled={clearingAiLogs}
                                 title="Hapus seluruh log chat"
                                 aria-label="Hapus seluruh log chat"
-                                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white p-2 text-xs font-semibold text-rose-600 shadow-xs transition hover:bg-rose-50 active:scale-95 sm:px-3.5 sm:py-2"
+                                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-rose-200/80 bg-white p-2 text-xs font-semibold text-rose-600 transition-colors duration-150 hover:bg-rose-50/70 active:scale-95 sm:px-3.5 sm:py-2"
                             >
                                 <Trash2 size={14} />
                                 <span className="hidden sm:inline">Hapus</span>

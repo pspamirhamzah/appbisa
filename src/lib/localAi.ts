@@ -879,10 +879,13 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         return withStaticCtx({
           headline: `Ringkasan **${shown[0].title}** (dari Arsip Dokumen):`,
           metrics: formatted.metrics,
-          bullets: [
-            ...formatted.bullets,
-            'Buka menu **Arsip Dokumen** untuk pratinjau atau unduh berkas asli.',
-          ],
+          bullets: formatted.bullets,
+          documents: [{
+            id: shown[0].id,
+            title: shown[0].title,
+            file_name: shown[0].file_name,
+            mime_type: shown[0].mime_type,
+          }],
           sources: ['Arsip Dokumen'],
           followUps: ['Alokasi Sumatera Selatan 2027', 'Alokasi Jawa Timur 2027', 'Daftar semua dokumen'],
         })
@@ -898,9 +901,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
       ).bullets,
     )
     if (matchedDocs.length > shown.length) {
-      bullets.push(`Dan ${matchedDocs.length - shown.length} dokumen lainnya. Buka menu **Arsip Dokumen** untuk melihat daftar lengkap, pratinjau, dan unduh berkas.`)
-    } else {
-      bullets.push('Buka menu **Arsip Dokumen** untuk melihat pratinjau langsung atau mengunduh berkas tersebut.')
+      bullets.push(`Dan ${matchedDocs.length - shown.length} dokumen lainnya di Arsip Dokumen.`)
     }
 
     return withStaticCtx({
@@ -911,6 +912,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         { label: 'Total Arsip', value: `${docs.length}` },
       ],
       bullets,
+      documents: shown.map((d) => ({
+        id: d.id,
+        title: d.title,
+        file_name: d.file_name,
+        mime_type: d.mime_type,
+      })),
       sources: ['Arsip Dokumen'],
       followUps: ['Daftar semua dokumen', 'Cari dokumen SK Re-Alokasi', 'Cari dokumen Presentasi'],
     })
@@ -4983,6 +4990,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
               ...structuredTop.bullets,
               'Angka ini bersumber dari Arsip Dokumen (belum diinput ke tabel Penjualan dashboard).',
             ],
+            documents: [{
+              id: topDoc.id,
+              title: topDoc.title,
+              file_name: topDoc.file_name,
+              mime_type: topDoc.mime_type,
+            }],
             sources: ['Arsip Dokumen', `Penjualan ${qYear}`],
             followUps: ['Alokasi Sumatera Selatan 2027', 'Alokasi Sulawesi Utara 2027', 'Alokasi Jawa Timur 2027'],
           }, 0, 0)
@@ -4991,7 +5004,7 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
         const docBullets = fbMatches.slice(0, 4).flatMap(({ doc: d }) =>
           buildReadableDocAnswer(d, rawQuestion, fbTokens, matchedRegion ? matchedRegion.name : '').bullets,
         )
-        docBullets.push('Angka belum tersedia di tabel Penjualan dashboard, silakan buka menu **Arsip Dokumen** untuk melihat pratinjau/unduh berkas lengkapnya.')
+        docBullets.push('Angka belum tersedia di tabel Penjualan dashboard.')
         return withCtx({
           headline: `Belum ada angka di tabel Penjualan untuk ${scopeLabel || qYear}, tetapi ditemukan ${fbMatches.length} dokumen relevan di Arsip Dokumen:`,
           metrics: [
@@ -4999,6 +5012,12 @@ export function answerLocalAi(rawQuestion: string, ctx: LocalAiContext): LocalAi
             { label: 'Periode Dicari', value: `${qYear || '-'}` },
           ],
           bullets: docBullets,
+          documents: fbMatches.slice(0, 4).map(({ doc: d }) => ({
+            id: d.id,
+            title: d.title,
+            file_name: d.file_name,
+            mime_type: d.mime_type,
+          })),
           sources: ['Arsip Dokumen', `Penjualan ${qYear}`],
           followUps: ['Daftar semua dokumen', `Cari dokumen ${qYear || 'SK Alokasi'}`],
         }, 0, 0)

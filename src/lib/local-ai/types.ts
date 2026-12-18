@@ -31,6 +31,7 @@ export interface LocalAiReply {
   }>
   bullets?: string[]
   notes?: Array<{ kategori: string; periode: string; text: string; meta: string }>
+  documents?: Array<{ id: string; title: string; file_name: string; mime_type?: string }>
   sources: string[]
   followUps: string[]
   resolvedContext?: LocalAiLastContext
@@ -81,6 +82,7 @@ export interface LocalAiContext {
     extracted_at?: string
     extract_error?: string
     file_name: string
+    mime_type?: string
   }>
 }
 

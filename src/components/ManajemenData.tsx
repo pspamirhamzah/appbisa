@@ -2908,7 +2908,7 @@ export default function ManajemenData({
                     setSearch('')
                     setPage(1)
                   }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
                 >
                   <X size={13} />
                 </button>
@@ -3797,7 +3797,7 @@ export default function ManajemenData({
               <button
                 type="button"
                 onClick={() => setEditingRow(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="p-1.5 text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
               >
                 <X size={18} />
               </button>
@@ -4080,7 +4080,7 @@ export default function ManajemenData({
                 type="button"
                 onClick={() => setDeleteRowTargetId('')}
                 disabled={Boolean(deletingId)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                className="p-1 text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
               >
                 <X size={18} />
               </button>
@@ -4130,7 +4130,7 @@ export default function ManajemenData({
           <button
             type="button"
             onClick={() => setToast(null)}
-            className="ml-1 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="ml-1 p-1 text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
           >
             <X size={14} />
           </button>

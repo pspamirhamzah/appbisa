@@ -604,10 +604,10 @@ function SlidingTabPill<T extends string>({
         <div
             ref={containerRef}
             className={`relative w-full rounded-full border p-1 sm:inline-flex sm:w-auto ${items.length === 2
-                ? 'grid grid-cols-2'
-                : items.length === 3
-                    ? 'grid grid-cols-3'
-                    : 'flex items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:overflow-visible'
+                    ? 'grid grid-cols-2'
+                    : items.length === 3
+                        ? 'grid grid-cols-3'
+                        : 'flex items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:overflow-visible'
                 } ${isEditorial
                     ? 'border-black/[0.06] bg-[#e4e4e1]'
                     : 'border-slate-200/80 bg-white/95 shadow-xs'
@@ -3363,8 +3363,8 @@ export default function ModulOperasional({
                                     {c.statusBadge ? (
                                         <span
                                             className={`inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-bold ${c.statusBadge.positive
-                                                ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
-                                                : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
+                                                    ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
+                                                    : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
                                                 }`}
                                         >
                                             {c.statusBadge.positive ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
@@ -3373,8 +3373,8 @@ export default function ModulOperasional({
                                     ) : hasYtd ? (
                                         <span
                                             className={`inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums ${isUp
-                                                ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
-                                                : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
+                                                    ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
+                                                    : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
                                                 }`}
                                         >
                                             <TrendIcon size={12} />
@@ -3483,10 +3483,10 @@ export default function ModulOperasional({
                                     aria-label="Reset filter wilayah"
                                     title={isKorporasiPenjualan ? 'Reset ke All' : 'Reset ke Nasional'}
                                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${(modul === 'Penjualan'
-                                        ? activeSalesScope !== defaultSalesScope
-                                        : (modul === 'Stok' ? activeStockScope : activeDistScope) !== 'NASIONAL')
-                                        ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
-                                        : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
+                                            ? activeSalesScope !== defaultSalesScope
+                                            : (modul === 'Stok' ? activeStockScope : activeDistScope) !== 'NASIONAL')
+                                            ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
+                                            : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
                                         }`}
                                 >
                                     <RotateCcw size={14} />
@@ -3735,8 +3735,8 @@ export default function ModulOperasional({
                                         placeholder="Produk tidak tersedia"
                                         options={availableProducts.map((p) => ({ value: p.id, label: p.label }))}
                                         buttonClassName={`w-full rounded-xl border bg-white px-3 py-2.5 text-sm font-medium ${activeProduct && activeProduct !== defaultProductId
-                                            ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
-                                            : 'border-slate-200 text-slate-700'
+                                                ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
+                                                : 'border-slate-200 text-slate-700'
                                             }`}
                                     />
                                 </div>
@@ -3948,140 +3948,193 @@ export default function ModulOperasional({
                                             return (
                                                 <article
                                                     key={post.id}
-                                                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
+                                                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300/80 sm:p-5"
                                                 >
-                                                    <div className="flex items-start gap-3">
-                                                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-[#204473]">
-                                                            {(post.author_name || post.author_username || 'A')
-                                                                .slice(0, 2)
-                                                                .toUpperCase()}
-                                                        </div>
-                                                        <div className="min-w-0 flex-1">
-                                                            <div className="flex flex-wrap items-center gap-1.5">
-                                                                <span className="text-sm font-bold text-slate-900">
-                                                                    {post.author_name || post.author_username}
-                                                                </span>
-                                                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                                                                    {post.author_role === 'SUPER_ADMIN' ? 'Super Admin' : post.author_role === 'USER' ? 'User' : 'Admin'}
-                                                                </span>
-                                                                <span className="text-xs text-slate-400">
-                                                                    · {fmtRelativeTime(post.created_at)}
-                                                                </span>
-                                                            </div>
-
-                                                            <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
-                                                                {post.message}
-                                                            </p>
-
-                                                            <div className="mt-3 flex flex-wrap items-center gap-3.5 text-xs text-slate-500">
-                                                                {canPostHere && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => {
-                                                                            setReplyToId((cur) => (cur === post.id ? null : post.id))
-                                                                            setReplyInput('')
-                                                                        }}
-                                                                        className="inline-flex items-center gap-1 font-semibold hover:text-[#204473]"
-                                                                    >
-                                                                        <MessageSquare size={13} />
-                                                                        <span>Balas{replies.length > 0 ? ` (${replies.length})` : ''}</span>
-                                                                    </button>
-                                                                )}
-                                                                {canDeletePost && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => void handleDeleteDiscussion(post.id)}
-                                                                        className="inline-flex items-center gap-1 font-semibold text-rose-500 hover:text-rose-700"
-                                                                    >
-                                                                        <Trash2 size={13} />
-                                                                        <span>Hapus</span>
-                                                                    </button>
-                                                                )}
-                                                            </div>
-
-                                                            {replies.length > 0 && (
-                                                                <div className="mt-3 space-y-2.5 border-l-2 border-slate-200 pl-3.5">
-                                                                    {replies.map((rep) => {
-                                                                        const canDelRep =
-                                                                            isSuperAdmin ||
-                                                                            (userRole === 'ADMIN' &&
-                                                                                rep.author_username.toLowerCase() ===
-                                                                                (userUsername || '').toLowerCase())
-                                                                        return (
-                                                                            <div key={rep.id} className="rounded-xl bg-slate-50/80 p-3">
-                                                                                <div className="flex items-center justify-between gap-2">
-                                                                                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                                                                        <span className="font-bold text-slate-800">
-                                                                                            {rep.author_name || rep.author_username}
-                                                                                        </span>
-                                                                                        <span className="text-[11px] text-slate-400">
-                                                                                            · {fmtRelativeTime(rep.created_at)}
-                                                                                        </span>
-                                                                                    </div>
-                                                                                    {canDelRep && (
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            onClick={() => void handleDeleteDiscussion(rep.id)}
-                                                                                            className="text-[11px] font-semibold text-rose-500 hover:text-rose-700"
-                                                                                        >
-                                                                                            Hapus
-                                                                                        </button>
-                                                                                    )}
-                                                                                </div>
-                                                                                <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
-                                                                                    {rep.message}
-                                                                                </p>
-                                                                            </div>
-                                                                        )
-                                                                    })}
+                                                    {(() => {
+                                                        const resolveEmblem = (r?: string, u?: string) => {
+                                                            const uname = String(u || '').toLowerCase()
+                                                            let execSet = new Set(['kris', 'nico'])
+                                                            try {
+                                                                const rawExec = localStorage.getItem('appbisa_executive_usernames_v1')
+                                                                if (rawExec) {
+                                                                    const parsed = JSON.parse(rawExec)
+                                                                    if (Array.isArray(parsed)) {
+                                                                        execSet = new Set(parsed.map((v) => String(v).trim().toLowerCase()).filter(Boolean))
+                                                                    }
+                                                                }
+                                                            } catch {
+                                                                // ignore storage errors
+                                                            }
+                                                            if (r === 'SUPER_ADMIN' || uname === 'admin') {
+                                                                return {
+                                                                    label: 'Owner',
+                                                                    badgeCls: 'border border-amber-200/80 bg-amber-50 text-amber-800',
+                                                                    avatarCls: 'bg-amber-100 text-amber-800 ring-1 ring-inset ring-amber-200/80',
+                                                                }
+                                                            }
+                                                            if (r === 'ADMIN' && execSet.has(uname)) {
+                                                                return {
+                                                                    label: 'Executive',
+                                                                    badgeCls: 'border border-indigo-200/80 bg-indigo-50 text-indigo-700',
+                                                                    avatarCls: 'bg-indigo-100 text-indigo-700 ring-1 ring-inset ring-indigo-200/80',
+                                                                }
+                                                            }
+                                                            if (r === 'ADMIN') {
+                                                                return {
+                                                                    label: 'Editor',
+                                                                    badgeCls: 'border border-sky-200/80 bg-sky-50 text-sky-700',
+                                                                    avatarCls: 'bg-sky-100 text-sky-700 ring-1 ring-inset ring-sky-200/80',
+                                                                }
+                                                            }
+                                                            return {
+                                                                label: 'Viewer',
+                                                                badgeCls: 'border border-slate-200/80 bg-slate-100 text-slate-600',
+                                                                avatarCls: 'bg-slate-200 text-slate-600 ring-1 ring-inset ring-slate-300/70',
+                                                            }
+                                                        }
+                                                        const postEmblem = resolveEmblem(post.author_role, post.author_username)
+                                                        return (
+                                                            <div className="flex items-start gap-3">
+                                                                <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${postEmblem.avatarCls}`}>
+                                                                    {(post.author_name || post.author_username || 'A')
+                                                                        .trim()
+                                                                        .split(/\s+/)
+                                                                        .slice(0, 2)
+                                                                        .map((w) => w[0]?.toUpperCase() || '')
+                                                                        .join('') || 'U'}
                                                                 </div>
-                                                            )}
-
-                                                            {canPostHere && replyToId === post.id && (
-                                                                <div className="mt-3 space-y-2 border-l-2 border-[#25A6D9]/50 pl-3.5">
-                                                                    {requiresSenderName && isFeedbackTab && (
-                                                                        <input
-                                                                            type="text"
-                                                                            required
-                                                                            maxLength={60}
-                                                                            value={feedbackSenderName}
-                                                                            onChange={(e) => setFeedbackSenderName(e.target.value)}
-                                                                            placeholder="Nama Anda (wajib diisi, min. 2 karakter)"
-                                                                            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white sm:max-w-xs"
-                                                                        />
-                                                                    )}
-                                                                    <div className="flex items-center gap-2">
-                                                                        <input
-                                                                            type="text"
-                                                                            value={replyInput}
-                                                                            onChange={(e) => setReplyInput(e.target.value)}
-                                                                            onKeyDown={(e) => {
-                                                                                if (e.key === 'Enter' && !e.shiftKey) {
-                                                                                    e.preventDefault()
-                                                                                    void handleSendDiscussion(post.id)
-                                                                                }
-                                                                            }}
-                                                                            placeholder="Tulis balasan..."
-                                                                            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9]"
-                                                                        />
-                                                                        <button
-                                                                            type="button"
-                                                                            disabled={
-                                                                                !replyInput.trim() ||
-                                                                                discussionSending ||
-                                                                                (requiresSenderName && feedbackSenderName.trim().length < 2)
-                                                                            }
-                                                                            onClick={() => void handleSendDiscussion(post.id)}
-                                                                            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#204473] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#19365c] disabled:opacity-45"
-                                                                        >
-                                                                            <Send size={12} />
-                                                                            <span>Balas</span>
-                                                                        </button>
+                                                                <div className="min-w-0 flex-1">
+                                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                                        <span className="text-sm font-bold text-slate-900">
+                                                                            {post.author_name || post.author_username}
+                                                                        </span>
+                                                                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${postEmblem.badgeCls}`}>
+                                                                            {postEmblem.label}
+                                                                        </span>
+                                                                        <span className="text-xs text-slate-400">
+                                                                            · {fmtRelativeTime(post.created_at)}
+                                                                        </span>
                                                                     </div>
+
+                                                                    <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+                                                                        {post.message}
+                                                                    </p>
+
+                                                                    <div className="mt-3 flex flex-wrap items-center gap-3.5 text-xs text-slate-500">
+                                                                        {canPostHere && (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => {
+                                                                                    setReplyToId((cur) => (cur === post.id ? null : post.id))
+                                                                                    setReplyInput('')
+                                                                                }}
+                                                                                className="inline-flex items-center gap-1 font-semibold hover:text-[#204473]"
+                                                                            >
+                                                                                <MessageSquare size={13} />
+                                                                                <span>Balas{replies.length > 0 ? ` (${replies.length})` : ''}</span>
+                                                                            </button>
+                                                                        )}
+                                                                        {canDeletePost && (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => void handleDeleteDiscussion(post.id)}
+                                                                                className="inline-flex items-center gap-1 font-semibold text-rose-500 hover:text-rose-700"
+                                                                            >
+                                                                                <Trash2 size={13} />
+                                                                                <span>Hapus</span>
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+
+                                                                    {replies.length > 0 && (
+                                                                        <div className="mt-3 space-y-2.5 border-l-2 border-slate-200 pl-3.5">
+                                                                            {replies.map((rep) => {
+                                                                                const canDelRep =
+                                                                                    isSuperAdmin ||
+                                                                                    (userRole === 'ADMIN' &&
+                                                                                        rep.author_username.toLowerCase() ===
+                                                                                        (userUsername || '').toLowerCase())
+                                                                                const repEmblem = resolveEmblem(rep.author_role, rep.author_username)
+                                                                                return (
+                                                                                    <div key={rep.id} className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+                                                                                        <div className="flex items-center justify-between gap-2">
+                                                                                            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                                                                                <span className="font-bold text-slate-800">
+                                                                                                    {rep.author_name || rep.author_username}
+                                                                                                </span>
+                                                                                                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${repEmblem.badgeCls}`}>
+                                                                                                    {repEmblem.label}
+                                                                                                </span>
+                                                                                                <span className="text-[11px] text-slate-400">
+                                                                                                    · {fmtRelativeTime(rep.created_at)}
+                                                                                                </span>
+                                                                                            </div>
+                                                                                            {canDelRep && (
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={() => void handleDeleteDiscussion(rep.id)}
+                                                                                                    className="text-[11px] font-semibold text-rose-500 hover:text-rose-700"
+                                                                                                >
+                                                                                                    Hapus
+                                                                                                </button>
+                                                                                            )}
+                                                                                        </div>
+                                                                                        <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
+                                                                                            {rep.message}
+                                                                                        </p>
+                                                                                    </div>
+                                                                                )
+                                                                            })}
+                                                                        </div>
+                                                                    )}
+
+                                                                    {canPostHere && replyToId === post.id && (
+                                                                        <div className="mt-3 space-y-2 border-l-2 border-[#25A6D9]/50 pl-3.5">
+                                                                            {requiresSenderName && isFeedbackTab && (
+                                                                                <input
+                                                                                    type="text"
+                                                                                    required
+                                                                                    maxLength={60}
+                                                                                    value={feedbackSenderName}
+                                                                                    onChange={(e) => setFeedbackSenderName(e.target.value)}
+                                                                                    placeholder="Nama Anda (wajib diisi, min. 2 karakter)"
+                                                                                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white sm:max-w-xs"
+                                                                                />
+                                                                            )}
+                                                                            <div className="flex items-center gap-2">
+                                                                                <input
+                                                                                    type="text"
+                                                                                    value={replyInput}
+                                                                                    onChange={(e) => setReplyInput(e.target.value)}
+                                                                                    onKeyDown={(e) => {
+                                                                                        if (e.key === 'Enter' && !e.shiftKey) {
+                                                                                            e.preventDefault()
+                                                                                            void handleSendDiscussion(post.id)
+                                                                                        }
+                                                                                    }}
+                                                                                    placeholder="Tulis balasan..."
+                                                                                    className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9]"
+                                                                                />
+                                                                                <button
+                                                                                    type="button"
+                                                                                    disabled={
+                                                                                        !replyInput.trim() ||
+                                                                                        discussionSending ||
+                                                                                        (requiresSenderName && feedbackSenderName.trim().length < 2)
+                                                                                    }
+                                                                                    onClick={() => void handleSendDiscussion(post.id)}
+                                                                                    className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#204473] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#19365c] disabled:opacity-45"
+                                                                                >
+                                                                                    <Send size={12} />
+                                                                                    <span>Balas</span>
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                    )}
                                                                 </div>
-                                                            )}
-                                                        </div>
-                                                    </div>
+                                                            </div>
+                                                        )
+                                                    })()}
                                                 </article>
                                             )
                                         })}
@@ -4210,8 +4263,8 @@ export default function ModulOperasional({
                                 onClick={handleExportExcel}
                                 disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : modul === 'Stok' ? stockMatrix.rows.length === 0 : modul === 'Distribusi' ? distMatrix.rows.length === 0 : modul === 'Lini 1' ? lini1Matrix.totalProduksi === 0 && lini1Matrix.grandPengeluaran === 0 : hargaMatrix.rows.length === 0}
                                 className={`inline-flex shrink-0 items-center justify-center border p-2 transition disabled:opacity-40 sm:hidden ${isEditorial
-                                    ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
-                                    : 'rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50'
+                                        ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
+                                        : 'rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50'
                                     }`}
                             >
                                 <Download size={15} />
@@ -4291,8 +4344,8 @@ export default function ModulOperasional({
                                 onClick={handleExportExcel}
                                 disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : modul === 'Stok' ? stockMatrix.rows.length === 0 : modul === 'Distribusi' ? distMatrix.rows.length === 0 : modul === 'Lini 1' ? lini1Matrix.totalProduksi === 0 && lini1Matrix.grandPengeluaran === 0 : hargaMatrix.rows.length === 0}
                                 className={`hidden cursor-pointer items-center gap-1.5 border px-3.5 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 sm:inline-flex ${isEditorial
-                                    ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
-                                    : 'rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                        ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
+                                        : 'rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                                     }`}
                             >
                                 <Download size={14} />
@@ -4422,8 +4475,8 @@ export default function ModulOperasional({
                                                                         )
                                                                     }
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                        ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                        : 'cursor-default'
+                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                            : 'cursor-default'
                                                                         }`}
                                                                 >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -4677,10 +4730,10 @@ export default function ModulOperasional({
                                                                     <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
                                                                         <div
                                                                             className={`h-full rounded-full ${row.pct >= 85
-                                                                                ? 'bg-[#55A63F]'
-                                                                                : row.pct >= 60
-                                                                                    ? 'bg-[#F2A341]'
-                                                                                    : 'bg-rose-500'
+                                                                                    ? 'bg-[#55A63F]'
+                                                                                    : row.pct >= 60
+                                                                                        ? 'bg-[#F2A341]'
+                                                                                        : 'bg-rose-500'
                                                                                 }`}
                                                                             style={{ width: `${barWidth}%` }}
                                                                         />
@@ -4721,8 +4774,8 @@ export default function ModulOperasional({
                                                                     disabled={!canInlineEdit}
                                                                     onClick={(e: ReactMouseEvent<HTMLElement>) => openCellEdit(row, idx, salesTab === 'REALISASI' ? row.realisasi[idx] : row.alokasi[idx], salesTab === 'REALISASI' ? row.realisasiIds[idx] : row.alokasiIds[idx], e.currentTarget)}
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                        ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                        : 'cursor-default'
+                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                            : 'cursor-default'
                                                                         }`}
                                                                 >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -5008,8 +5061,8 @@ export default function ModulOperasional({
                                                                             )
                                                                         }
                                                                         className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                            : 'cursor-default'
+                                                                                ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                                : 'cursor-default'
                                                                             }`}
                                                                     >
                                                                         <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -5252,8 +5305,8 @@ export default function ModulOperasional({
                                                                         )
                                                                     }
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                        ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                        : 'cursor-default'
+                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                            : 'cursor-default'
                                                                         }`}
                                                                 >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -5429,8 +5482,8 @@ export default function ModulOperasional({
                                                                         )
                                                                     }
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                        ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                        : 'cursor-default'
+                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                            : 'cursor-default'
                                                                         }`}
                                                                 >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -5525,12 +5578,12 @@ export default function ModulOperasional({
                                                             }
                                                             title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
                                                             className={`px-2.5 py-3 text-right tabular-nums ${isEmpty
-                                                                ? 'text-slate-300'
-                                                                : hargaTab === 'MOM' && diff !== null
-                                                                    ? diff >= 0
-                                                                        ? 'font-semibold text-[#3f832d]'
-                                                                        : 'font-semibold text-rose-600'
-                                                                    : 'font-medium text-slate-700'
+                                                                    ? 'text-slate-300'
+                                                                    : hargaTab === 'MOM' && diff !== null
+                                                                        ? diff >= 0
+                                                                            ? 'font-semibold text-[#3f832d]'
+                                                                            : 'font-semibold text-rose-600'
+                                                                        : 'font-medium text-slate-700'
                                                                 } ${canInlineEdit
                                                                     ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:text-[#204473]'
                                                                     : ''
@@ -5853,8 +5906,8 @@ export default function ModulOperasional({
                                         type="button"
                                         onClick={() => setNoteSectors([])}
                                         className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${noteSectors.length === 0
-                                            ? 'border-[#204473] bg-[#204473] text-white'
-                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                ? 'border-[#204473] bg-[#204473] text-white'
+                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                             }`}
                                     >
                                         Semua Sektor
@@ -5873,8 +5926,8 @@ export default function ModulOperasional({
                                                     )
                                                 }
                                                 className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
-                                                    ? 'border-[#204473] bg-[#204473] text-white'
-                                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                                        ? 'border-[#204473] bg-[#204473] text-white'
+                                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                                                     }`}
                                             >
                                                 {txt(s.NAMA_SEKTOR) || id}
@@ -5893,8 +5946,8 @@ export default function ModulOperasional({
                                         type="button"
                                         onClick={() => setNoteProducts([])}
                                         className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${noteProducts.length === 0
-                                            ? 'border-[#204473] bg-[#204473] text-white'
-                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                ? 'border-[#204473] bg-[#204473] text-white'
+                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                             }`}
                                     >
                                         Semua Produk
@@ -5913,8 +5966,8 @@ export default function ModulOperasional({
                                                     )
                                                 }
                                                 className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
-                                                    ? 'border-[#204473] bg-[#204473] text-white'
-                                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                                        ? 'border-[#204473] bg-[#204473] text-white'
+                                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                                                     }`}
                                             >
                                                 {txt(p.NAMA_PRODUK) || id}
@@ -5942,8 +5995,8 @@ export default function ModulOperasional({
                                         type="button"
                                         onClick={() => setNoteRegions([])}
                                         className={`min-h-[30px] rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${noteRegions.length === 0
-                                            ? 'border-[#204473] bg-[#204473] text-white'
-                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                                                ? 'border-[#204473] bg-[#204473] text-white'
+                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
                                             }`}
                                     >
                                         Nasional / Umum
@@ -5968,8 +6021,8 @@ export default function ModulOperasional({
                                                         )
                                                     }
                                                     className={`min-h-[30px] rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${active
-                                                        ? 'border-[#204473] bg-[#204473] text-white'
-                                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                                                            ? 'border-[#204473] bg-[#204473] text-white'
+                                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
                                                         }`}
                                                 >
                                                     {txt(r.NAMA_WILAYAH) || id}
@@ -6030,8 +6083,8 @@ export default function ModulOperasional({
                         aria-label={infoTab === 'CATATAN' ? 'Tambah Catatan' : 'Buat Obrolan Baru'}
                         title={infoTab === 'CATATAN' ? 'Tambah Catatan' : 'Buat Obrolan Baru'}
                         className={`fixed bottom-5 right-4 z-30 inline-flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-full border shadow-xl transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 sm:hidden ${isEditorial
-                            ? 'border-[#121212] bg-[#121212] text-white shadow-black/25 hover:bg-[#27272a]'
-                            : 'border-[#204473] bg-[#204473] text-white shadow-[#204473]/30 hover:bg-[#19365c]'
+                                ? 'border-[#121212] bg-[#121212] text-white shadow-black/25 hover:bg-[#27272a]'
+                                : 'border-[#204473] bg-[#204473] text-white shadow-[#204473]/30 hover:bg-[#19365c]'
                             }`}
                     >
                         <Plus size={22} strokeWidth={2.5} />

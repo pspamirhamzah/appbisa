@@ -1,21 +1,30 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   AlertCircle,
+  AlertTriangle,
+  ArrowUpDown,
   Check,
+  CheckCircle2,
   Download,
   Eye,
   FileSpreadsheet,
   FileText,
-  FolderPlus,
+  Plus,
   Image as ImageIcon,
+  Layers,
+  LayoutGrid,
+  List,
+  MoreVertical,
   Pencil,
   Presentation,
   RefreshCw,
   Search,
+  Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react'
+import FilterSelect from './FilterSelect'
 import {
   createDocumentCategory,
   deleteDocument,
@@ -37,6 +46,9 @@ interface ArsipDokumenProps {
   user: AuthUser
   onDocumentsChanged?: (docs: DocumentItem[]) => void
 }
+
+type ViewMode = 'list' | 'grid'
+type SortMode = 'newest' | 'title' | 'size'
 
 function formatBytes(bytes?: number): string {
   if (!bytes || bytes <= 0) return ''
@@ -73,34 +85,40 @@ function isPdfDoc(mime?: string, fileName?: string): boolean {
   return m.includes('pdf') || f.endsWith('.pdf')
 }
 
-function DocIcon({ mime, category, fileName }: { mime?: string; category: string; fileName: string }) {
+function DocIcon({
+  mime,
+  category,
+  fileName,
+  compact = false,
+}: {
+  mime?: string
+  category: string
+  fileName: string
+  compact?: boolean
+}) {
   const lower = `${mime || ''} ${category} ${fileName}`.toLowerCase()
-  if (lower.includes('sheet') || lower.includes('excel') || lower.endsWith('.xlsx') || lower.endsWith('.xls') || lower.endsWith('.csv')) {
-    return (
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
-        <FileSpreadsheet size={18} />
-      </div>
-    )
+  const iconSize = compact ? 22 : 28
+  if (
+    lower.includes('sheet') ||
+    lower.includes('excel') ||
+    lower.endsWith('.xlsx') ||
+    lower.endsWith('.xls') ||
+    lower.endsWith('.csv')
+  ) {
+    return <FileSpreadsheet size={iconSize} strokeWidth={1.75} className="shrink-0 text-emerald-600" />
   }
-  if (lower.includes('presentasi') || lower.includes('presentation') || lower.endsWith('.pptx') || lower.endsWith('.ppt')) {
-    return (
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
-        <Presentation size={18} />
-      </div>
-    )
+  if (
+    lower.includes('presentasi') ||
+    lower.includes('presentation') ||
+    lower.endsWith('.pptx') ||
+    lower.endsWith('.ppt')
+  ) {
+    return <Presentation size={iconSize} strokeWidth={1.75} className="shrink-0 text-amber-600" />
   }
   if (isImageDoc(mime, fileName)) {
-    return (
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-700">
-        <ImageIcon size={18} />
-      </div>
-    )
+    return <ImageIcon size={iconSize} strokeWidth={1.75} className="shrink-0 text-indigo-600" />
   }
-  return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-[#204473]">
-      <FileText size={18} />
-    </div>
-  )
+  return <FileText size={iconSize} strokeWidth={1.75} className="shrink-0 text-[#204473]" />
 }
 
 interface ExtractPollStatus {
@@ -111,6 +129,18 @@ interface ExtractPollStatus {
   total_halaman?: number
 }
 
+function sanitizeBisaInNote(raw?: string): string {
+  const txt = String(raw || '').trim()
+  if (!txt) return ''
+  return txt
+    .replace(/OCR\s+PDF/gi, 'Pemindaian dokumen')
+    .replace(/Gemini\s*(API|OCR)?/gi, 'BISAin')
+    .replace(/Google\s*Drive|Drive\s*API/gi, 'penyimpanan arsip')
+    .replace(/\bOCR\b/gi, 'Pembacaan')
+    .replace(/ekstraksi/gi, 'pembacaan')
+    .replace(/di server/gi, 'oleh BISAin')
+}
+
 async function pollDocumentExtractStatus(
   docId: string,
   title: string,
@@ -118,7 +148,7 @@ async function pollDocumentExtractStatus(
 ): Promise<{ status: string; chars: number; detail: string; pages: number }> {
   const maxPolls = 40 // ~160 detik
   for (let i = 1; i <= maxPolls; i++) {
-    onProgress(`Memproses OCR PDF "${title}" di server (${i * 4}d)...`)
+    onProgress(`BISAin sedang mempelajari "${title}" (${i * 4}d)...`)
     await new Promise((r) => setTimeout(r, 4000))
     try {
       const res = await getDocumentExtract(docId)
@@ -128,107 +158,162 @@ async function pollDocumentExtractStatus(
         return {
           status,
           chars: Number(data.extracted_chars || 0) || 0,
-          detail: String(data.extract_error || ''),
+          detail: sanitizeBisaInNote(data.extract_error),
           pages: Number(data.total_halaman || 0) || 0,
         }
       }
     } catch {
-      // ignore transient network glitches while polling
+      // abaikan gangguan jaringan sementara saat polling
     }
   }
   return {
     status: 'processing',
     chars: 0,
-    detail: 'Masih diproses di server. Silakan klik Sinkronkan sebentar lagi.',
+    detail: 'BISAin masih mempelajari dokumen ini. Silakan klik Sinkronkan sebentar lagi.',
     pages: 0,
   }
 }
 
-function getOcrBadgeInfo(doc: DocumentItem): { label: string; className: string; detail?: string } {
+function getBisaInBadgeInfo(doc: DocumentItem): {
+  label: string
+  shortLabel: string
+  className: string
+  dotClass: string
+  detail?: string
+} {
   const status = String(doc.extract_status || '').trim().toLowerCase()
   const chars = Number(doc.extracted_chars ?? (doc.extracted_text ? doc.extracted_text.length : 0)) || 0
   const hasText = chars > 0
-  const isOcrOk = Boolean(doc.ocr_doc_ok) || (status === 'ocr_doc_ok' && hasText)
+  const isReady = Boolean(doc.ocr_doc_ok) || (status === 'ocr_doc_ok' && hasText)
 
   if (status === 'processing') {
     return {
-      label: 'Memproses OCR...',
+      label: 'BISAin sedang membaca...',
+      shortLabel: 'Membaca...',
       className: 'bg-sky-50 text-[#204473] border-sky-200',
-      detail: 'OCR PDF sedang berjalan di background server.',
+      dotClass: 'bg-[#25A6D9] animate-pulse',
+      detail: 'BISAin sedang mempelajari isi dokumen agar siap dicari.',
     }
   }
   if (status === 'needs_verification') {
     return {
-      label: `Perlu Verifikasi · ${chars.toLocaleString('id-ID')} kar.`,
-      className: 'bg-amber-50 text-amber-700 border-amber-200',
-      detail: doc.extract_error || 'Hasil ekstraksi perlu diperiksa manual.',
+      label: `Perlu Dicek · ${chars.toLocaleString('id-ID')} kar.`,
+      shortLabel: 'Perlu Dicek',
+      className: 'bg-amber-50 text-amber-800 border-amber-200',
+      dotClass: 'bg-amber-500',
+      detail: sanitizeBisaInNote(doc.extract_error) || 'Sebagian isi dokumen perlu dicek manual.',
     }
   }
-  if (isOcrOk) {
+  if (isReady) {
     return {
-      label: `OCR OK · ${chars.toLocaleString('id-ID')} kar.`,
+      label: `Siap Dicari · ${chars.toLocaleString('id-ID')} kar.`,
+      shortLabel: 'Terbaca BISAin',
       className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      dotClass: 'bg-emerald-500',
+      detail: 'Seluruh isi dokumen siap ditanyakan langsung ke BISAin.',
     }
   }
   if ((status === 'plain_text' || status === 'slides_ok') && hasText) {
     return {
-      label: `Teks OK · ${chars.toLocaleString('id-ID')} kar.`,
+      label: `Siap Dicari · ${chars.toLocaleString('id-ID')} kar.`,
+      shortLabel: 'Siap Dicari',
       className: 'bg-sky-50 text-[#204473] border-sky-200',
+      dotClass: 'bg-[#25A6D9]',
     }
   }
   if (status === 'empty_text' || (status === 'ocr_doc_ok' && !hasText)) {
     return {
-      label: 'Tidak Ada Teks',
+      label: 'Isi Belum Terbaca',
+      shortLabel: 'Belum Terbaca',
       className: 'bg-amber-50 text-amber-700 border-amber-200',
-      detail: 'Tidak ditemukan teks terbaca pada berkas ini.',
+      dotClass: 'bg-amber-400',
+      detail: 'Belum ditemukan teks yang dapat dibaca pada berkas ini.',
     }
   }
-  if (status === 'error' || status.startsWith('error:') || status === 'drive_service_disabled' || status === 'unsupported_drive_api') {
+  if (
+    status === 'error' ||
+    status.startsWith('error:') ||
+    status === 'drive_service_disabled' ||
+    status === 'unsupported_drive_api'
+  ) {
     return {
-      label: 'Gagal Ekstrak',
+      label: 'Belum Terbaca',
+      shortLabel: 'Belum Terbaca',
       className: 'bg-rose-50 text-rose-700 border-rose-200',
-      detail: doc.extract_error || status,
+      dotClass: 'bg-rose-500',
+      detail: sanitizeBisaInNote(doc.extract_error) || 'Silakan coba Baca Ulang dokumen ini.',
     }
   }
   if (status === 'skipped_format') {
     return {
-      label: 'Format Dilewati',
+      label: 'Format Tidak Didukung',
+      shortLabel: 'Dilewati',
       className: 'bg-slate-100 text-slate-600 border-slate-200',
+      dotClass: 'bg-slate-400',
     }
   }
   if (hasText) {
     return {
-      label: `Teks OK · ${chars.toLocaleString('id-ID')} kar.`,
+      label: `Siap Dicari · ${chars.toLocaleString('id-ID')} kar.`,
+      shortLabel: 'Siap Dicari',
       className: 'bg-sky-50 text-[#204473] border-sky-200',
+      dotClass: 'bg-[#25A6D9]',
     }
   }
   return {
-    label: 'Belum Diproses',
+    label: 'Belum Diindeks',
+    shortLabel: 'Belum Diindeks',
     className: 'bg-slate-100 text-slate-600 border-slate-200',
+    dotClass: 'bg-slate-400',
   }
+}
+
+function AppBisaTip({
+  label,
+  children,
+}: {
+  label: string
+  children: ReactNode
+}) {
+  return (
+    <span className="group/tip relative inline-flex">
+      {children}
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute -top-9 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#204473] px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-lg transition-all duration-150 group-hover/tip:-translate-y-0.5 group-hover/tip:opacity-100"
+      >
+        {label}
+        <span className="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-[#204473]" />
+      </span>
+    </span>
+  )
 }
 
 export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenProps) {
   const isOwner = user.username?.toLowerCase() === 'admin' || user.is_super_admin === true
-  const canManage = isOwner || (user.role === 'ADMIN' && user.tier !== 'EXECUTIVE')
+  const isExecutive = user.role === 'ADMIN' && user.tier === 'EXECUTIVE'
+  const canManage = isOwner || (user.role === 'ADMIN' && !isExecutive)
 
   const [docs, setDocs] = useState<DocumentItem[]>([])
   const [categories, setCategories] = useState<DocumentCategory[]>([])
   const [loading, setLoading] = useState(true)
-  const [syncing, setSyncing] = useState(false)
-  const [reprocessingId, setReprocessingId] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [syncing, setSyncing] = useState(false)
+  const [reprocessingId, setReprocessingId] = useState('')
 
-  const [selectedCat, setSelectedCat] = useState('ALL')
+  // Filter, sort, view state
   const [search, setSearch] = useState('')
+  const [selectedCat, setSelectedCat] = useState<string>('ALL')
+  const [selectedPeriode, setSelectedPeriode] = useState<string>('ALL')
+  const [sortMode, setSortMode] = useState<SortMode>('newest')
+  const [viewMode, setViewMode] = useState<ViewMode>('list')
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [sortMenuOpen, setSortMenuOpen] = useState(false)
 
-  // In-app Preview modal
-  const [previewTarget, setPreviewTarget] = useState<DocumentItem | null>(null)
-
-  // Upload modal
+  // Upload modal state
   const [uploadOpen, setUploadOpen] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const [uploading, setUploading] = useState(false)
   const [upFile, setUpFile] = useState<File | null>(null)
   const [upTitle, setUpTitle] = useState('')
   const [upFileName, setUpFileName] = useState('')
@@ -237,14 +322,17 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
   const [upPeriode, setUpPeriode] = useState('')
   const [upKeywords, setUpKeywords] = useState('')
   const [upSummary, setUpSummary] = useState('')
-  const [uploading, setUploading] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
-  // Add category modal
+  // Category modal state
   const [catModalOpen, setCatModalOpen] = useState(false)
   const [newCatName, setNewCatName] = useState('')
   const [catSaving, setCatSaving] = useState(false)
 
-  // Edit / Rename modal
+  // Preview modal state
+  const [previewDoc, setPreviewDoc] = useState<DocumentItem | null>(null)
+
+  // Edit modal state
   const [editTarget, setEditTarget] = useState<DocumentItem | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [editFileName, setEditFileName] = useState('')
@@ -255,7 +343,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
   const [editSummary, setEditSummary] = useState('')
   const [editSaving, setEditSaving] = useState(false)
 
-  // Delete confirm
+  // Delete confirmation modal state
   const [deleteTarget, setDeleteTarget] = useState<DocumentItem | null>(null)
   const [deleting, setDeleting] = useState(false)
 
@@ -264,13 +352,16 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
     setError('')
     try {
       const res = await getDocuments()
-      if (!res.success) throw new Error(res.message || 'Gagal memuat arsip dokumen.')
-      const nextDocs = res.data || []
-      setDocs(nextDocs)
-      onDocumentsChanged?.(nextDocs)
-      const cats = res.categories || []
+      if (!res.success) {
+        setError(res.message || 'Gagal memuat arsip dokumen.')
+        return
+      }
+      const list = Array.isArray(res.data) ? res.data : []
+      const cats = Array.isArray(res.categories) ? res.categories : []
+      setDocs(list)
       setCategories(cats)
       if (!upCategory && cats.length > 0) setUpCategory(cats[0].name)
+      onDocumentsChanged?.(list)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat arsip dokumen.')
     } finally {
@@ -282,71 +373,101 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
     void loadDocs()
   }, [])
 
-  async function handleSyncFolder() {
-    setSyncing(true)
-    setError('')
-    setNotice('')
-    try {
-      const res = await syncDocumentsFromDrive()
-      if (!res.success) throw new Error(res.message || 'Gagal menyinkronkan arsip dokumen.')
-      setNotice(res.message || 'Sinkronisasi arsip selesai.')
-      await loadDocs()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyinkronkan arsip dokumen.')
-    } finally {
-      setSyncing(false)
+  // Close card/sort menus on outside click
+  useEffect(() => {
+    if (!openMenuId && !sortMenuOpen) return
+    const handleClick = () => {
+      setOpenMenuId(null)
+      setSortMenuOpen(false)
     }
-  }
+    window.addEventListener('click', handleClick)
+    return () => window.removeEventListener('click', handleClick)
+  }, [openMenuId, sortMenuOpen])
 
-  const filteredDocs = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return docs.filter((d) => {
-      if (selectedCat !== 'ALL' && d.category !== selectedCat) return false
-      if (!q) return true
-      const hay = [
-        d.title,
-        d.category,
-        d.doc_number,
-        d.periode,
-        d.keywords,
-        d.summary_text,
-        d.file_name,
-        d.uploaded_name,
-      ]
-        .map((v) => String(v || '').toLowerCase())
-        .join(' ')
-      return hay.includes(q)
+  const latestDocIdsByCat = useMemo(() => {
+    const grouped = new Map<string, DocumentItem[]>()
+    for (const d of docs) {
+      const cat = d.category || 'Lainnya'
+      const arr = grouped.get(cat) || []
+      arr.push(d)
+      grouped.set(cat, arr)
+    }
+    const latest = new Set<string>()
+    grouped.forEach((arr) => {
+      if (arr.length < 2) return
+      const sorted = [...arr].sort((a, b) => {
+        const pa = String(a.periode || '')
+        const pb = String(b.periode || '')
+        if (pa !== pb) return pb.localeCompare(pa)
+        const ta = new Date(a.updated_at || a.created_at || 0).getTime()
+        const tb = new Date(b.updated_at || b.created_at || 0).getTime()
+        return tb - ta
+      })
+      if (sorted[0]?.id) latest.add(sorted[0].id)
     })
-  }, [docs, selectedCat, search])
+    return latest
+  }, [docs])
+
+  const hasActiveFilter =
+    search.trim() !== '' || selectedCat !== 'ALL' || selectedPeriode !== 'ALL' || sortMode !== 'newest'
+
+  const handleResetFilters = () => {
+    setSearch('')
+    setSelectedCat('ALL')
+    setSelectedPeriode('ALL')
+    setSortMode('newest')
+  }
 
   const countsByCat = useMemo(() => {
     const map = new Map<string, number>()
     for (const d of docs) {
-      map.set(d.category, (map.get(d.category) || 0) + 1)
+      const k = d.category || 'Umum'
+      map.set(k, (map.get(k) || 0) + 1)
     }
     return map
   }, [docs])
 
-  async function handleAddCategory(e: FormEvent) {
-    e.preventDefault()
-    const clean = newCatName.trim()
-    if (!clean) return
-    setCatSaving(true)
-    setError('')
-    setNotice('')
-    try {
-      const res = await createDocumentCategory(clean)
-      if (!res.success) throw new Error(res.message || 'Gagal menambah kategori.')
-      setNotice(res.message || `Kategori "${clean}" ditambahkan.`)
-      setNewCatName('')
-      setCatModalOpen(false)
-      await loadDocs()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menambah kategori.')
-    } finally {
-      setCatSaving(false)
+  const availablePeriodes = useMemo(() => {
+    const set = new Set<string>()
+    for (const d of docs) {
+      const p = String(d.periode || '').trim()
+      if (p) set.add(p)
     }
-  }
+    return Array.from(set).sort((a, b) => b.localeCompare(a))
+  }, [docs])
+
+  const kpiStats = useMemo(() => {
+    let readyCount = 0
+    let checkCount = 0
+    for (const d of docs) {
+      const st = String(d.extract_status || '').trim().toLowerCase()
+      const chars = Number(d.extracted_chars ?? (d.extracted_text ? d.extracted_text.length : 0)) || 0
+      if (st === 'needs_verification' || st === 'error') checkCount += 1
+      else if (Boolean(d.ocr_doc_ok) || chars > 0) readyCount += 1
+    }
+    return {
+      total: docs.length,
+      ready: readyCount,
+      needsCheck: checkCount,
+      categories: categories.filter((c) => !/persentasi|presentasi/i.test(c.name)).length || countsByCat.size,
+    }
+  }, [docs, categories.length, countsByCat.size])
+
+  const filteredDocs = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const base = docs.filter((d) => {
+      if (selectedCat !== 'ALL' && d.category !== selectedCat) return false
+      if (selectedPeriode !== 'ALL' && String(d.periode || '').trim() !== selectedPeriode) return false
+      if (!q) return true
+      const hay = `${d.title} ${d.file_name} ${d.category} ${d.doc_number || ''} ${d.periode || ''} ${d.keywords || ''} ${d.summary_text || ''}`.toLowerCase()
+      return hay.includes(q)
+    })
+    return [...base].sort((a, b) => {
+      if (sortMode === 'title') return (a.title || '').localeCompare(b.title || '', 'id')
+      if (sortMode === 'size') return (Number(b.size_bytes) || 0) - (Number(a.size_bytes) || 0)
+      return String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || ''))
+    })
+  }, [docs, search, selectedCat, selectedPeriode, sortMode])
 
   function resetUploadForm() {
     setUpFile(null)
@@ -358,6 +479,49 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
     setUpSummary('')
     if (categories.length > 0) setUpCategory(categories[0].name)
     if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  async function handleSyncFolder() {
+    setSyncing(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await syncDocumentsFromDrive()
+      if (!res.success) {
+        setError(res.message || 'Gagal menyinkronkan arsip dokumen.')
+        return
+      }
+      setNotice(sanitizeBisaInNote(res.message) || 'Sinkronisasi arsip selesai.')
+      await loadDocs()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyinkronkan arsip dokumen.')
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  async function handleCreateCategory(e: FormEvent) {
+    e.preventDefault()
+    const name = newCatName.trim()
+    if (!name) return
+    setCatSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await createDocumentCategory(name)
+      if (!res.success) {
+        setError(res.message || 'Gagal menambah kategori.')
+        return
+      }
+      setNewCatName('')
+      setCatModalOpen(false)
+      setNotice(`Kategori "${name}" berhasil ditambahkan.`)
+      await loadDocs()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menambah kategori.')
+    } finally {
+      setCatSaving(false)
+    }
   }
 
   async function handleUpload(e: FormEvent) {
@@ -398,11 +562,11 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
         try {
           const poll = await pollDocumentExtractStatus(uploadedId, titleToUpload, (msg) => setNotice(msg))
           if (poll.status === 'ocr_doc_ok') {
-            setNotice(`OCR PDF "${titleToUpload}" selesai (${poll.pages} hal., ${poll.chars.toLocaleString('id-ID')} kar.) [${poll.detail}].`)
+            setNotice(`BISAin selesai mempelajari "${titleToUpload}" (${poll.pages} hal., ${poll.chars.toLocaleString('id-ID')} kar.).`)
           } else if (poll.status === 'needs_verification') {
-            setNotice(`OCR PDF "${titleToUpload}" selesai — PERLU VERIFIKASI (${poll.chars.toLocaleString('id-ID')} kar.) [${poll.detail}].`)
+            setNotice(`BISAin selesai membaca "${titleToUpload}" (${poll.chars.toLocaleString('id-ID')} kar.) — sebagian isi perlu dicek manual.`)
           } else if (poll.status === 'error') {
-            setError(poll.detail || `OCR PDF "${titleToUpload}" gagal diproses.`)
+            setError(poll.detail || `BISAin belum dapat membaca "${titleToUpload}".`)
           } else {
             setNotice(poll.detail)
           }
@@ -411,7 +575,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
           setReprocessingId('')
         }
       } else {
-        setNotice(res.message || 'Dokumen berhasil diunggah.')
+        setNotice(sanitizeBisaInNote(res.message) || 'Dokumen berhasil diunggah.')
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengunggah dokumen.')
@@ -449,7 +613,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
         summary_text: editSummary.trim(),
       })
       if (!res.success) throw new Error(res.message || 'Gagal memperbarui dokumen.')
-      setNotice(res.message || 'Data dokumen berhasil diperbarui.')
+      setNotice(sanitizeBisaInNote(res.message) || 'Data dokumen berhasil diperbarui.')
       setEditTarget(null)
       await loadDocs()
     } catch (err) {
@@ -467,7 +631,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
     try {
       const res = await deleteDocument(deleteTarget.id)
       if (!res.success) throw new Error(res.message || 'Gagal menghapus dokumen.')
-      setNotice(res.message || 'Dokumen berhasil dihapus.')
+      setNotice(sanitizeBisaInNote(res.message) || 'Dokumen berhasil dihapus.')
       setDeleteTarget(null)
       await loadDocs()
     } catch (err) {
@@ -489,28 +653,28 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
     try {
       const res = await reprocessDocument(doc.id)
       if (!res.success) {
-        setError(res.message || 'Gagal memproses ulang dokumen.')
+        setError(sanitizeBisaInNote(res.message) || 'BISAin belum dapat membaca ulang dokumen.')
         return
       }
       if (res.data?.extract_status === 'processing') {
         await loadDocs()
         const poll = await pollDocumentExtractStatus(doc.id, doc.title, (msg) => setNotice(msg))
         if (poll.status === 'ocr_doc_ok') {
-          setNotice(`OCR PDF "${doc.title}" selesai (${poll.pages} hal., ${poll.chars.toLocaleString('id-ID')} kar.) [${poll.detail}].`)
+          setNotice(`BISAin selesai mempelajari "${doc.title}" (${poll.pages} hal., ${poll.chars.toLocaleString('id-ID')} kar.).`)
         } else if (poll.status === 'needs_verification') {
-          setNotice(`OCR PDF "${doc.title}" selesai — PERLU VERIFIKASI (${poll.chars.toLocaleString('id-ID')} kar.) [${poll.detail}].`)
+          setNotice(`BISAin selesai membaca "${doc.title}" (${poll.chars.toLocaleString('id-ID')} kar.) — sebagian isi perlu dicek manual.`)
         } else if (poll.status === 'error') {
-          setError(poll.detail || `OCR PDF "${doc.title}" gagal diproses.`)
+          setError(poll.detail || `BISAin belum dapat membaca "${doc.title}".`)
         } else {
           setNotice(poll.detail)
         }
         await loadDocs()
       } else {
-        setNotice(res.message || `Ekstraksi ulang "${doc.title}" selesai.`)
+        setNotice(sanitizeBisaInNote(res.message) || `BISAin selesai mempelajari "${doc.title}".`)
         await loadDocs()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memproses ulang dokumen.')
+      setError(err instanceof Error ? err.message : 'BISAin belum dapat membaca ulang dokumen.')
     } finally {
       setReprocessingId('')
     }
@@ -518,67 +682,59 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
 
   return (
     <div className="space-y-4">
-      {/* Header Controls */}
+      {/* Header + KPI Strip */}
       <section className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Arsip Berkas Dokumen</h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {docs.length} dokumen terindeks · Pratinjau & unduh langsung di dalam APP Bisa
-            </p>
+        {/* Mini KPI Strip */}
+        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+          <div className="flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-slate-50/70 px-3.5 py-2.5 transition hover:bg-slate-50">
+            <FileText size={20} strokeWidth={1.85} className="shrink-0 text-[#204473]" />
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-500">Total Dokumen</div>
+              <div className="text-sm font-bold text-slate-900">{kpiStats.total}</div>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {canManage && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setCatModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
-                >
-                  <FolderPlus size={13} />
-                  Kategori
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleSyncFolder()}
-                  disabled={syncing}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
-                >
-                  <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
-                  {syncing ? 'Menyinkronkan...' : 'Sinkronkan'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetUploadForm()
-                    setUploadOpen(true)
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#204473] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1a375e]"
-                >
-                  <Upload size={13} />
-                  Unggah Dokumen
-                </button>
-              </>
-            )}
+
+          <div className="flex items-center gap-3 rounded-2xl border border-emerald-200/60 bg-emerald-50/40 px-3.5 py-2.5 transition hover:bg-emerald-50/70">
+            <Sparkles size={20} strokeWidth={1.85} className="shrink-0 text-emerald-600" />
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-emerald-700/80">Siap Dicari BISAin</div>
+              <div className="text-sm font-bold text-emerald-800">{kpiStats.ready}</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 rounded-2xl border border-amber-200/60 bg-amber-50/40 px-3.5 py-2.5 transition hover:bg-amber-50/70">
+            <AlertTriangle size={20} strokeWidth={1.85} className="shrink-0 text-amber-600" />
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-amber-700/80">Perlu Dicek</div>
+              <div className="text-sm font-bold text-amber-800">{kpiStats.needsCheck}</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 rounded-2xl border border-sky-200/60 bg-sky-50/40 px-3.5 py-2.5 transition hover:bg-sky-50/70">
+            <Layers size={20} strokeWidth={1.85} className="shrink-0 text-[#25A6D9]" />
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-500">Kategori</div>
+              <div className="text-sm font-bold text-slate-900">{kpiStats.categories}</div>
+            </div>
           </div>
         </div>
 
-        {/* Search + Category Pills */}
-        <div className="mt-4 flex flex-col gap-3">
-          <div className="relative">
+        {/* Search + Filter + Actions + View Toggle */}
+        <div className="mt-4 flex flex-col gap-2.5 lg:flex-row lg:items-center">
+          <div className="relative flex-1">
             <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari judul, nomor SK, nama file, periode, atau kata kunci..."
-              className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-9 pr-9 text-xs text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white"
+              placeholder="Cari judul, nomor surat, nama file, periode, atau kata kunci..."
+              className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-9 pr-9 text-xs text-slate-800 outline-none transition focus:border-[#25A6D9] focus:bg-white focus:ring-2 focus:ring-[#25A6D9]/15"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition-colors duration-150 hover:text-[#204473]"
                 aria-label="Hapus pencarian"
               >
                 <X size={14} />
@@ -586,84 +742,405 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSelectedCat('ALL')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${selectedCat === 'ALL'
-                ? 'bg-[#204473] text-white'
-                : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                }`}
-            >
-              Semua <span className="opacity-75">({docs.length})</span>
-            </button>
-            {categories.map((cat) => (
+          <div className="grid grid-cols-2 gap-2 lg:flex lg:items-center">
+            <FilterSelect
+              value={selectedCat}
+              onChange={setSelectedCat}
+              ariaLabel="Filter kategori"
+              options={[
+                { value: 'ALL', label: `Semua Kategori (${docs.length})` },
+                ...categories
+                  .filter((cat) => !/persentasi|presentasi/i.test(cat.name))
+                  .map((cat) => ({
+                    value: cat.name,
+                    label: `${cat.name} (${countsByCat.get(cat.name) || 0})`,
+                  })),
+              ]}
+              buttonClassName="w-full min-w-0 justify-between gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-white lg:w-auto lg:min-w-[164px] lg:gap-3 lg:px-3.5"
+            />
+
+            {availablePeriodes.length > 0 && (
+              <FilterSelect
+                value={selectedPeriode}
+                onChange={setSelectedPeriode}
+                ariaLabel="Filter periode"
+                options={[
+                  { value: 'ALL', label: 'Semua Periode' },
+                  ...availablePeriodes.map((p) => ({ value: p, label: `Periode ${p}` })),
+                ]}
+                buttonClassName="w-full min-w-0 justify-between gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-white lg:w-auto lg:min-w-[144px] lg:gap-3 lg:px-3.5"
+              />
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-1 lg:justify-start">
+            <div className="flex items-center gap-0.5">
+              {canManage && (
+                <>
+                  <AppBisaTip label="Tambah Kategori">
+                    <button
+                      type="button"
+                      onClick={() => setCatModalOpen(true)}
+                      aria-label="Tambah Kategori"
+                      className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+                    >
+                      <Plus size={18} strokeWidth={2.2} />
+                    </button>
+                  </AppBisaTip>
+                  <AppBisaTip label="Unggah Dokumen">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetUploadForm()
+                        setUploadOpen(true)
+                      }}
+                      aria-label="Unggah Dokumen"
+                      className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+                    >
+                      <Upload size={16} strokeWidth={2} />
+                    </button>
+                  </AppBisaTip>
+                  <AppBisaTip label={syncing ? 'Menyinkronkan...' : 'Sinkronkan Arsip'}>
+                    <button
+                      type="button"
+                      onClick={() => void handleSyncFolder()}
+                      disabled={syncing}
+                      aria-label="Sinkronkan Arsip"
+                      className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90 disabled:opacity-40"
+                    >
+                      <RefreshCw size={15} strokeWidth={2} className={syncing ? 'animate-spin text-[#204473]' : ''} />
+                    </button>
+                  </AppBisaTip>
+                </>
+              )}
+
+              <div className="relative">
+                <AppBisaTip label="Urutkan">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setSortMenuOpen((cur) => !cur)
+                    }}
+                    aria-label="Urutkan dokumen"
+                    className={`relative inline-flex h-8 w-8 items-center justify-center transition-colors duration-150 active:scale-90 ${sortMode !== 'newest'
+                      ? 'text-[#204473] hover:text-[#25A6D9]'
+                      : 'text-slate-400 hover:text-[#204473]'
+                      }`}
+                  >
+                    <ArrowUpDown size={16} strokeWidth={2} />
+                    {sortMode !== 'newest' && (
+                      <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#25A6D9]" />
+                    )}
+                  </button>
+                </AppBisaTip>
+                {sortMenuOpen && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute left-0 top-10 z-30 w-44 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl lg:left-auto lg:right-0"
+                  >
+                    {(
+                      [
+                        { value: 'newest', label: 'Terbaru' },
+                        { value: 'title', label: 'Judul A–Z' },
+                        { value: 'size', label: 'Ukuran Terbesar' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          setSortMode(opt.value)
+                          setSortMenuOpen(false)
+                        }}
+                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${sortMode === opt.value
+                          ? 'bg-sky-50 text-[#204473]'
+                          : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                      >
+                        <span>{opt.label}</span>
+                        {sortMode === opt.value && <Check size={13} className="text-[#25A6D9]" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="inline-flex h-8 items-center gap-1 px-2 text-xs font-semibold text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-95"
+                >
+                  <X size={13} />
+                  <span>Reset</span>
+                </button>
+              )}
+            </div>
+
+            <div className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 p-0.5 lg:ml-1">
               <button
-                key={cat.id}
                 type="button"
-                onClick={() => setSelectedCat(cat.name)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${selectedCat === cat.name
-                  ? 'bg-[#204473] text-white'
-                  : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                onClick={() => setViewMode('list')}
+                className={`inline-flex items-center justify-center rounded-full p-1.5 transition ${viewMode === 'list'
+                  ? 'bg-white text-[#204473] shadow-sm'
+                  : 'text-slate-400 hover:text-slate-700'
                   }`}
+                aria-label="Tampilan daftar"
+                title="Tampilan daftar"
               >
-                {cat.name} <span className="opacity-75">({countsByCat.get(cat.name) || 0})</span>
+                <List size={14} />
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={`inline-flex items-center justify-center rounded-full p-1.5 transition ${viewMode === 'grid'
+                  ? 'bg-white text-[#204473] shadow-sm'
+                  : 'text-slate-400 hover:text-slate-700'
+                  }`}
+                aria-label="Tampilan kartu"
+                title="Tampilan kartu"
+              >
+                <LayoutGrid size={14} />
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
+      {/* Feedback Alerts */}
       {error && (
-        <div className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
-          <AlertCircle size={15} className="shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {notice && (
-        <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">
-          <div className="flex items-center gap-2">
-            <Check size={15} className="shrink-0" />
-            <span>{notice}</span>
+        <div className="flex items-start justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 shadow-xs">
+          <div className="flex items-start gap-2">
+            <AlertCircle size={15} className="mt-0.5 shrink-0" />
+            <span>{error}</span>
           </div>
-          <button type="button" onClick={() => setNotice('')} className="text-emerald-700/70 hover:text-emerald-900">
+          <button type="button" onClick={() => setError('')} className="text-rose-500 hover:text-rose-800">
             <X size={14} />
           </button>
         </div>
       )}
 
-      {/* Document List */}
+      {notice && (
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-xs font-semibold text-[#204473] shadow-xs">
+          <div className="flex items-center gap-2">
+            {reprocessingId ? (
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#25A6D9] animate-pulse" />
+            ) : (
+              <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
+            )}
+            <span>{notice}</span>
+          </div>
+          <button type="button" onClick={() => setNotice('')} className="text-slate-400 hover:text-slate-700">
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Document List / Grid */}
       <section className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
         {loading ? (
-          <div className="py-10 text-center text-xs text-slate-400">Memuat arsip dokumen...</div>
+          <div className={viewMode === 'grid' ? 'grid gap-3 md:grid-cols-2 xl:grid-cols-3' : 'space-y-2.5'}>
+            {[1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="flex animate-pulse items-center gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-4"
+              >
+                <div className="h-11 w-11 shrink-0 rounded-2xl bg-slate-200/70" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="h-3.5 w-2/3 rounded-full bg-slate-200/80" />
+                  <div className="h-2.5 w-1/2 rounded-full bg-slate-200/60" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : filteredDocs.length === 0 ? (
-          <div className="py-10 text-center">
-            <FileText size={28} className="mx-auto text-slate-300" />
-            <p className="mt-2 text-xs font-medium text-slate-500">
-              {docs.length === 0 ? 'Belum ada dokumen terindeks.' : 'Tidak ada dokumen yang sesuai dengan filter.'}
+          <div className="py-12 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+              <FileText size={24} />
+            </div>
+            <p className="mt-3 text-sm font-semibold text-slate-700">
+              {docs.length === 0 ? 'Belum ada dokumen di arsip' : 'Tidak ada dokumen yang cocok'}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              {docs.length === 0
+                ? 'Unggah berkas baru atau sinkronkan arsip agar siap ditanyakan ke BISAin.'
+                : 'Coba ubah kata kunci pencarian, kategori, atau filter periode.'}
             </p>
             {canManage && docs.length === 0 && (
               <button
                 type="button"
                 onClick={() => void handleSyncFolder()}
                 disabled={syncing}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#204473] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1a375e] disabled:opacity-60"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#204473] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1a375e] disabled:opacity-60"
               >
                 <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
-                Sinkronkan Arsip Sekarang
+                <span>Sinkronkan Arsip Sekarang</span>
               </button>
             )}
+            {docs.length > 0 && hasActiveFilter && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-[#204473]/30 bg-white px-4 py-2 text-xs font-semibold text-[#204473] transition-colors duration-150 hover:bg-sky-50/70 active:scale-95"
+              >
+                <X size={13} />
+                <span>Reset Filter</span>
+              </button>
+            )}
+          </div>
+        ) : viewMode === 'grid' ? (
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {filteredDocs.map((doc) => {
+              const previewable = canPreviewInline(doc.mime_type, doc.file_name)
+              const sizeLabel = formatBytes(doc.size_bytes)
+              const badge = getBisaInBadgeInfo(doc)
+              const isBusy = reprocessingId === doc.id
+              return (
+                <article
+                  key={doc.id}
+                  className="group relative flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-slate-50/40 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300/90 hover:bg-white hover:shadow-md"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2.5">
+                      <DocIcon mime={doc.mime_type} category={doc.category} fileName={doc.file_name} />
+                      <div className="flex items-center gap-1">
+                        <span
+                          title={badge.detail || badge.label}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${badge.dotClass}`} />
+                          {badge.shortLabel}
+                        </span>
+                        {canManage && (
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setOpenMenuId((cur) => (cur === doc.id ? null : doc.id))
+                              }}
+                              className="inline-flex h-7 w-7 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+                              aria-label="Opsi dokumen"
+                            >
+                              <MoreVertical size={14} />
+                            </button>
+                            {openMenuId === doc.id && (
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="absolute right-0 top-8 z-20 w-40 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg"
+                              >
+                                <button
+                                  type="button"
+                                  disabled={Boolean(reprocessingId)}
+                                  onClick={() => {
+                                    setOpenMenuId(null)
+                                    void handleReprocess(doc)
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#204473] transition hover:bg-sky-50 disabled:opacity-50"
+                                >
+                                  <RefreshCw size={13} className={isBusy ? 'animate-spin' : ''} />
+                                  <span>{isBusy ? 'Membaca...' : 'Baca Ulang'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null)
+                                    openEditModal(doc)
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                                >
+                                  <Pencil size={13} />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null)
+                                    setDeleteTarget(doc)
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
+                                >
+                                  <Trash2 size={13} />
+                                  <span>Hapus</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <h3 className="mt-3 line-clamp-2 text-sm font-bold leading-snug text-slate-900">
+                      {doc.title}
+                    </h3>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full bg-[#204473]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#204473]">
+                        {doc.category}
+                      </span>
+                      {latestDocIdsByCat.has(doc.id) && (
+                        <span className="rounded-full border border-emerald-200/70 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          Terbaru
+                        </span>
+                      )}
+                      {doc.periode && (
+                        <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {doc.periode}
+                        </span>
+                      )}
+                      {sizeLabel && (
+                        <span className="text-[10px] font-medium text-slate-400">{sizeLabel}</span>
+                      )}
+                    </div>
+
+                    <div className="mt-2 truncate text-[11px] text-slate-500">{doc.file_name}</div>
+                    {doc.summary_text && (
+                      <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-slate-600">
+                        {doc.summary_text}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-end gap-1 border-t border-slate-200/60 pt-2.5">
+                    {previewable && (
+                      <AppBisaTip label="Pratinjau">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewDoc(doc)}
+                          aria-label="Pratinjau"
+                          className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+                        >
+                          <Eye size={17} />
+                        </button>
+                      </AppBisaTip>
+                    )}
+                    <AppBisaTip label="Unduh">
+                      <button
+                        type="button"
+                        onClick={() => window.open(getDocumentDownloadUrl(doc.id, false), '_blank', 'noopener,noreferrer')}
+                        aria-label="Unduh"
+                        className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+                      >
+                        <Download size={17} />
+                      </button>
+                    </AppBisaTip>
+                  </div>
+                </article>
+              )
+            })}
           </div>
         ) : (
           <div className="space-y-2.5">
             {filteredDocs.map((doc) => {
               const previewable = canPreviewInline(doc.mime_type, doc.file_name)
               const sizeLabel = formatBytes(doc.size_bytes)
+              const badge = getBisaInBadgeInfo(doc)
+              const isBusy = reprocessingId === doc.id
               return (
                 <article
                   key={doc.id}
-                  className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition hover:border-slate-300/80 hover:bg-white sm:flex-row sm:items-center sm:justify-between"
+                  className="group flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/40 p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300/90 hover:bg-white hover:shadow-md sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex min-w-0 items-start gap-3">
                     <DocIcon mime={doc.mime_type} category={doc.category} fileName={doc.file_name} />
@@ -673,91 +1150,92 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                         <span className="rounded-full bg-[#204473]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#204473]">
                           {doc.category}
                         </span>
+                        {latestDocIdsByCat.has(doc.id) && (
+                          <span className="rounded-full border border-emerald-200/70 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            Terbaru
+                          </span>
+                        )}
                         {doc.periode && (
                           <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
                             {doc.periode}
                           </span>
                         )}
+                        <span
+                          title={badge.detail || badge.label}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${badge.dotClass}`} />
+                          {badge.label}
+                        </span>
                       </div>
-                      <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                        {doc.file_name}
-                        {sizeLabel ? ` · ${sizeLabel}` : ''}
-                        {doc.doc_number ? ` · No. ${doc.doc_number}` : ''}
-                      </p>
+                      <div className="mt-1 flex min-w-0 flex-nowrap items-center gap-1.5 text-[11px] text-slate-500">
+                        <span className="min-w-0 truncate">{doc.file_name}</span>
+                        {doc.doc_number && <span className="shrink-0 whitespace-nowrap">· No: {doc.doc_number}</span>}
+                        {sizeLabel && <span className="shrink-0 whitespace-nowrap">· {sizeLabel}</span>}
+                      </div>
                       {doc.summary_text && (
-                        <p className="mt-1 line-clamp-2 text-[11px] text-slate-600">{doc.summary_text}</p>
+                        <p className="mt-1 line-clamp-1 text-[11px] text-slate-600">{doc.summary_text}</p>
                       )}
-                      {canManage && (() => {
-                        const ocrBadge = getOcrBadgeInfo(doc)
-                        return (
-                          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px]">
-                            <span
-                              className={`inline-flex items-center rounded-full border px-2 py-0.5 font-semibold ${ocrBadge.className}`}
-                              title={ocrBadge.detail || ocrBadge.label}
-                            >
-                              {ocrBadge.label}
-                            </span>
-                            {doc.extracted_at && (
-                              <span className="text-slate-400">
-                                Ekstrak: {new Date(doc.extracted_at).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' })}
-                              </span>
-                            )}
-                            {ocrBadge.detail && (ocrBadge.label === 'Gagal Ekstrak' || ocrBadge.label === 'Tidak Ada Teks') && (
-                              <span className="truncate text-rose-600" title={ocrBadge.detail}>
-                                {ocrBadge.detail}
-                              </span>
-                            )}
-                          </div>
-                        )
-                      })()}
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <div className="flex shrink-0 items-center justify-end gap-1">
                     {previewable && (
+                      <AppBisaTip label="Pratinjau">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewDoc(doc)}
+                          aria-label="Pratinjau"
+                          className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+                        >
+                          <Eye size={17} />
+                        </button>
+                      </AppBisaTip>
+                    )}
+                    <AppBisaTip label="Unduh">
                       <button
                         type="button"
-                        onClick={() => setPreviewTarget(doc)}
-                        className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:border-[#25A6D9] hover:text-[#204473]"
+                        onClick={() => window.open(getDocumentDownloadUrl(doc.id, false), '_blank', 'noopener,noreferrer')}
+                        aria-label="Unduh"
+                        className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
                       >
-                        <Eye size={13} />
-                        Lihat
+                        <Download size={17} />
                       </button>
-                    )}
-                    <a
-                      href={getDocumentDownloadUrl(doc.id, false)}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#204473] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#1a375e]"
-                    >
-                      <Download size={13} />
-                      Unduh
-                    </a>
+                    </AppBisaTip>
+
                     {canManage && (
                       <>
-                        <button
-                          type="button"
-                          onClick={() => handleReprocess(doc)}
-                          disabled={reprocessingId === doc.id}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-emerald-300 hover:text-emerald-700 disabled:opacity-50"
-                          title="Ekstrak Ulang Isi Teks (OCR)"
-                        >
-                          <RefreshCw size={13} className={reprocessingId === doc.id ? 'animate-spin' : ''} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(doc)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-sky-300 hover:text-sky-700"
-                          title="Edit / Ubah Nama"
-                        >
-                          <Pencil size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(doc)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-rose-300 hover:text-rose-600"
-                          title="Hapus Dokumen"
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        <AppBisaTip label={isBusy ? 'BISAin sedang membaca...' : 'Baca Ulang'}>
+                          <button
+                            type="button"
+                            onClick={() => void handleReprocess(doc)}
+                            disabled={Boolean(reprocessingId)}
+                            aria-label="Baca Ulang"
+                            className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90 disabled:opacity-40"
+                          >
+                            <RefreshCw size={16} className={isBusy ? 'animate-spin' : ''} />
+                          </button>
+                        </AppBisaTip>
+                        <AppBisaTip label="Edit">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(doc)}
+                            aria-label="Edit"
+                            className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+                          >
+                            <Pencil size={16} />
+                          </button>
+                        </AppBisaTip>
+                        <AppBisaTip label="Hapus">
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(doc)}
+                            aria-label="Hapus"
+                            className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-rose-600 active:scale-90"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </AppBisaTip>
                       </>
                     )}
                   </div>
@@ -768,184 +1246,133 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
         )}
       </section>
 
-      {/* Modal Pratinjau Dokumen di Dalam Aplikasi */}
-      {previewTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-3 backdrop-blur-xs sm:p-6">
-          <div className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
-              <div className="min-w-0">
-                <h3 className="truncate text-sm font-bold text-slate-900">{previewTarget.title}</h3>
-                <p className="truncate text-[11px] text-slate-500">
-                  {previewTarget.category} · {previewTarget.file_name}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <a
-                  href={getDocumentDownloadUrl(previewTarget.id, false)}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#204473] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#1a375e]"
-                >
-                  <Download size={13} />
-                  Unduh
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setPreviewTarget(null)}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
-                  aria-label="Tutup pratinjau"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            </div>
-            <div className="flex-1 bg-slate-100">
-              {isImageDoc(previewTarget.mime_type, previewTarget.file_name) ? (
-                <div className="flex h-full w-full items-center justify-center overflow-auto p-4">
-                  <img
-                    src={getDocumentDownloadUrl(previewTarget.id, true)}
-                    alt={previewTarget.title}
-                    className="max-h-full max-w-full rounded-xl object-contain shadow-sm"
-                  />
-                </div>
-              ) : (
-                <iframe
-                  src={getDocumentDownloadUrl(previewTarget.id, true)}
-                  title={previewTarget.title}
-                  className="h-full w-full border-0"
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Unggah Dokumen */}
+      {/* Upload Modal */}
       {uploadOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-          <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-3xl border border-slate-200 bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-              <h3 className="text-sm font-bold text-slate-900">Unggah Dokumen Baru</h3>
-              <button type="button" onClick={() => setUploadOpen(false)} className="text-slate-400 hover:text-slate-700">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-900">Unggah Dokumen Baru</h3>
+              <button
+                type="button"
+                onClick={() => setUploadOpen(false)}
+                className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+              >
                 <X size={16} />
               </button>
             </div>
-            <form onSubmit={(e) => void handleUpload(e)} className="flex min-h-0 flex-1 flex-col">
-              <div className="space-y-3 overflow-y-auto px-5 py-4">
-                <label className="block text-xs font-semibold text-slate-600">
-                  Pilih Berkas (PDF, PPTX, XLSX, DOCX, CSV, Gambar · Maks 15 MB)
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".pdf,.pptx,.ppt,.xlsx,.xls,.docx,.doc,.csv,.png,.jpg,.jpeg,.webp"
-                    required
-                    onChange={(e) => {
-                      const f = e.target.files?.[0] || null
-                      setUpFile(f)
-                      if (f) {
-                        if (!upTitle) setUpTitle(f.name.replace(/\.[^.]+$/, ''))
-                        if (!upFileName) setUpFileName(f.name)
-                      }
-                    }}
-                    className="mt-1.5 block w-full rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 file:mr-3 file:rounded-full file:border-0 file:bg-[#204473] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
-                  />
-                </label>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="block text-xs font-semibold text-slate-600">
-                    Judul Dokumen
-                    <input
-                      type="text"
-                      value={upTitle}
-                      onChange={(e) => setUpTitle(e.target.value)}
-                      placeholder="Contoh: SK Re-Alokasi Urea 2026"
-                      maxLength={160}
-                      required
-                      className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
-                    />
-                  </label>
-                  <label className="block text-xs font-semibold text-slate-600">
-                    Kategori
-                    <select
-                      value={upCategory}
-                      onChange={(e) => setUpCategory(e.target.value)}
-                      required
-                      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
-                    >
-                      {categories.map((cat) => (
-                        <option key={cat.id} value={cat.name}>
-                          {cat.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                <label className="block text-xs font-semibold text-slate-600">
-                  Nama File Saat Diunduh (opsional)
-                  <input
-                    type="text"
-                    value={upFileName}
-                    onChange={(e) => setUpFileName(e.target.value)}
-                    placeholder="Otomatis mengikuti nama file asli"
-                    maxLength={140}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
-                  />
-                </label>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="block text-xs font-semibold text-slate-600">
-                    Nomor Surat / SK (opsional)
-                    <input
-                      type="text"
-                      value={upDocNumber}
-                      onChange={(e) => setUpDocNumber(e.target.value)}
-                      placeholder="Contoh: 012/SK/2026"
-                      className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
-                    />
-                  </label>
-                  <label className="block text-xs font-semibold text-slate-600">
-                    Periode (opsional)
-                    <input
-                      type="text"
-                      value={upPeriode}
-                      onChange={(e) => setUpPeriode(e.target.value)}
-                      placeholder="Contoh: 2026 atau 2026-12"
-                      className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
-                    />
-                  </label>
-                </div>
-                <label className="block text-xs font-semibold text-slate-600">
-                  Kata Kunci Pencarian AI (opsional)
-                  <input
-                    type="text"
-                    value={upKeywords}
-                    onChange={(e) => setUpKeywords(e.target.value)}
-                    placeholder="Contoh: urea, npk, sumsel, realokasi"
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
-                  />
-                </label>
-                <label className="block text-xs font-semibold text-slate-600">
-                  Ringkasan Singkat (opsional)
-                  <textarea
-                    value={upSummary}
-                    onChange={(e) => setUpSummary(e.target.value)}
-                    rows={2}
-                    placeholder="Poin penting isi dokumen agar mudah dicari..."
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
-                  />
-                </label>
+            <form onSubmit={handleUpload} className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Pilih Berkas *</label>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  required
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.png,.jpg,.jpeg,.webp"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null
+                    setUpFile(f)
+                    if (f && !upTitle) setUpTitle(f.name.replace(/\.[^.]+$/, ''))
+                    if (f && !upFileName) setUpFileName(f.name)
+                  }}
+                  className="block w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 file:mr-3 file:rounded-full file:border-0 file:bg-[#204473] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  PDF maksimal 20 MB. Setelah diunggah, BISAin akan otomatis mempelajari isinya.
+                </p>
               </div>
-              <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Judul Dokumen</label>
+                  <input
+                    type="text"
+                    value={upTitle}
+                    onChange={(e) => setUpTitle(e.target.value)}
+                    placeholder="Contoh: SK Alokasi 2027"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Kategori</label>
+                  <select
+                    value={upCategory}
+                    onChange={(e) => setUpCategory(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                  >
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.name}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Nomor Surat / Dokumen</label>
+                  <input
+                    type="text"
+                    value={upDocNumber}
+                    onChange={(e) => setUpDocNumber(e.target.value)}
+                    placeholder="Opsional"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Periode / Tahun</label>
+                  <input
+                    type="text"
+                    value={upPeriode}
+                    onChange={(e) => setUpPeriode(e.target.value)}
+                    placeholder="Contoh: 2027"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Nama File Simpan</label>
+                <input
+                  type="text"
+                  value={upFileName}
+                  onChange={(e) => setUpFileName(e.target.value)}
+                  placeholder="Otomatis dari berkas yang dipilih"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Kata Kunci Pencarian</label>
+                <input
+                  type="text"
+                  value={upKeywords}
+                  onChange={(e) => setUpKeywords(e.target.value)}
+                  placeholder="Pisahkan dengan spasi atau koma"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Ringkasan Singkat</label>
+                <textarea
+                  rows={2}
+                  value={upSummary}
+                  onChange={(e) => setUpSummary(e.target.value)}
+                  placeholder="Opsional — catatan singkat tentang isi dokumen"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setUploadOpen(false)}
-                  className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={uploading}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#204473] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1a375e] disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#204473] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#1a375e] disabled:opacity-60"
                 >
                   <Upload size={13} />
-                  {uploading ? 'Mengunggah...' : 'Unggah'}
+                  <span>{uploading ? 'Mengunggah...' : 'Unggah'}</span>
                 </button>
               </div>
             </form>
@@ -953,31 +1380,30 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
         </div>
       )}
 
-      {/* Modal Tambah Kategori */}
+      {/* Category Modal */}
       {catModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-5 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-900">Tambah Kategori Dokumen</h3>
-              <button type="button" onClick={() => setCatModalOpen(false)} className="text-slate-400 hover:text-slate-700">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-900">Tambah Kategori</h3>
+              <button
+                type="button"
+                onClick={() => setCatModalOpen(false)}
+                className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+              >
                 <X size={16} />
               </button>
             </div>
-            <form onSubmit={(e) => void handleAddCategory(e)} className="mt-4 space-y-3">
-              <label className="block text-xs font-semibold text-slate-600">
-                Nama Kategori Baru
-                <input
-                  type="text"
-                  value={newCatName}
-                  onChange={(e) => setNewCatName(e.target.value)}
-                  placeholder="Contoh: Surat Edaran"
-                  maxLength={60}
-                  required
-                  autoFocus
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
-                />
-              </label>
-              <div className="flex justify-end gap-2 pt-2">
+            <form onSubmit={handleCreateCategory} className="mt-4 space-y-3">
+              <input
+                type="text"
+                required
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                placeholder="Contoh: SK Re-Alokasi"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+              />
+              <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setCatModalOpen(false)}
@@ -998,94 +1424,163 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
         </div>
       )}
 
-      {/* Modal Edit / Rename Dokumen */}
+      {/* Preview Modal */}
+      {previewDoc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 backdrop-blur-sm sm:p-5">
+          <div className="flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-bold text-slate-900">{previewDoc.title}</h3>
+                <p className="truncate text-[11px] text-slate-500">{previewDoc.file_name}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <AppBisaTip label="Unduh">
+                  <button
+                    type="button"
+                    onClick={() => window.open(getDocumentDownloadUrl(previewDoc.id, false), '_blank', 'noopener,noreferrer')}
+                    aria-label="Unduh"
+                    className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+                  >
+                    <Download size={18} />
+                  </button>
+                </AppBisaTip>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDoc(null)}
+                  className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 bg-slate-100">
+              {isImageDoc(previewDoc.mime_type, previewDoc.file_name) ? (
+                <div className="flex h-full items-center justify-center overflow-auto p-4">
+                  <img
+                    src={getDocumentDownloadUrl(previewDoc.id, true)}
+                    alt={previewDoc.title}
+                    className="max-h-full max-w-full rounded-xl object-contain shadow-sm"
+                  />
+                </div>
+              ) : canPreviewInline(previewDoc.mime_type, previewDoc.file_name) ? (
+                <iframe
+                  title={previewDoc.title}
+                  src={getDocumentDownloadUrl(previewDoc.id, true)}
+                  className="h-full w-full border-0 bg-white"
+                />
+              ) : (
+                <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+                  <FileText size={40} strokeWidth={1.6} className="text-[#204473]/70" />
+                  <div className="max-w-sm space-y-1">
+                    <p className="text-sm font-semibold text-slate-800">
+                      Pratinjau langsung tersedia untuk berkas PDF dan gambar
+                    </p>
+                    <p className="truncate text-xs text-slate-500">{previewDoc.file_name}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => window.open(getDocumentDownloadUrl(previewDoc.id, false), '_blank', 'noopener,noreferrer')}
+                    className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-[#204473]/30 bg-white px-4 py-2 text-xs font-semibold text-[#204473] transition-colors duration-150 hover:bg-sky-50/70 active:scale-95"
+                  >
+                    <Download size={14} />
+                    <span>Unduh Berkas</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Modal */}
       {editTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-          <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-3xl border border-slate-200 bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-              <h3 className="text-sm font-bold text-slate-900">Edit / Ubah Nama Dokumen</h3>
-              <button type="button" onClick={() => setEditTarget(null)} className="text-slate-400 hover:text-slate-700">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-900">Edit Dokumen</h3>
+              <button
+                type="button"
+                onClick={() => setEditTarget(null)}
+                className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+              >
                 <X size={16} />
               </button>
             </div>
-            <form onSubmit={(e) => void handleSaveEdit(e)} className="flex min-h-0 flex-1 flex-col">
-              <div className="space-y-3 overflow-y-auto px-5 py-4">
-                <label className="block text-xs font-semibold text-slate-600">
-                  Judul Dokumen
-                  <input
-                    type="text"
-                    value={editTitle}
-                    onChange={(e) => setEditTitle(e.target.value)}
-                    maxLength={160}
-                    required
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
-                  />
-                </label>
-                <label className="block text-xs font-semibold text-slate-600">
-                  Nama File Saat Diunduh (Rename)
-                  <input
-                    type="text"
-                    value={editFileName}
-                    onChange={(e) => setEditFileName(e.target.value)}
-                    maxLength={140}
-                    required
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
-                  />
-                </label>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="block text-xs font-semibold text-slate-600">
-                    Kategori
-                    <select
-                      value={editCategory}
-                      onChange={(e) => setEditCategory(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
-                    >
-                      {categories.map((cat) => (
-                        <option key={cat.id} value={cat.name}>
-                          {cat.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block text-xs font-semibold text-slate-600">
-                    Periode
-                    <input
-                      type="text"
-                      value={editPeriode}
-                      onChange={(e) => setEditPeriode(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
-                    />
-                  </label>
+            <form onSubmit={handleSaveEdit} className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Judul Dokumen</label>
+                <input
+                  type="text"
+                  required
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Kategori</label>
+                  <select
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                  >
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.name}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <label className="block text-xs font-semibold text-slate-600">
-                  Nomor Surat / SK
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Periode</label>
+                  <input
+                    type="text"
+                    value={editPeriode}
+                    onChange={(e) => setEditPeriode(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Nomor Surat</label>
                   <input
                     type="text"
                     value={editDocNumber}
                     onChange={(e) => setEditDocNumber(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
                   />
-                </label>
-                <label className="block text-xs font-semibold text-slate-600">
-                  Kata Kunci Pencarian AI
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Nama File</label>
                   <input
                     type="text"
-                    value={editKeywords}
-                    onChange={(e) => setEditKeywords(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
+                    value={editFileName}
+                    onChange={(e) => setEditFileName(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
                   />
-                </label>
-                <label className="block text-xs font-semibold text-slate-600">
-                  Ringkasan Singkat
-                  <textarea
-                    value={editSummary}
-                    onChange={(e) => setEditSummary(e.target.value)}
-                    rows={2}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal text-slate-800 outline-none focus:border-[#25A6D9]"
-                  />
-                </label>
+                </div>
               </div>
-              <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Kata Kunci</label>
+                <input
+                  type="text"
+                  value={editKeywords}
+                  onChange={(e) => setEditKeywords(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Ringkasan</label>
+                <textarea
+                  rows={2}
+                  value={editSummary}
+                  onChange={(e) => setEditSummary(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setEditTarget(null)}
@@ -1096,9 +1591,10 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                 <button
                   type="submit"
                   disabled={editSaving}
-                  className="rounded-full bg-[#204473] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1a375e] disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#204473] px-5 py-2 text-xs font-semibold text-white hover:bg-[#1a375e] disabled:opacity-60"
                 >
-                  {editSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
+                  <Check size={13} />
+                  <span>{editSaving ? 'Menyimpan...' : 'Simpan'}</span>
                 </button>
               </div>
             </form>
@@ -1106,19 +1602,42 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
         </div>
       )}
 
-      {/* Modal Konfirmasi Hapus */}
+      {/* Delete Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-5 shadow-xl">
-            <h3 className="text-sm font-bold text-slate-900">Hapus dari Arsip?</h3>
-            <p className="mt-1.5 text-xs text-slate-600">
-              Dokumen <span className="font-semibold text-slate-900">{deleteTarget.title}</span> akan dihapus dari daftar arsip APP Bisa.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-doc-title"
+          onClick={() => !deleting && setDeleteTarget(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle size={24} className="mt-0.5 shrink-0 text-rose-600" />
+              <div className="min-w-0 flex-1">
+                <h3 id="delete-doc-title" className="text-base font-bold text-slate-900">
+                  Konfirmasi Hapus Dokumen
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  Tindakan ini tidak dapat dibatalkan. Berkas berikut akan dihapus permanen dari arsip APP Bisa:
+                </p>
+                <div className="mt-3 rounded-2xl border border-rose-100 bg-rose-50/60 px-3.5 py-2.5 text-xs">
+                  <div className="font-bold text-slate-900">{deleteTarget.title}</div>
+                  <div className="mt-0.5 truncate text-[11px] text-slate-500">
+                    {deleteTarget.category} · {deleteTarget.file_name}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="mt-5 flex items-center justify-end gap-2">
               <button
                 type="button"
+                disabled={deleting}
                 onClick={() => setDeleteTarget(null)}
-                className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                className="inline-flex h-9 items-center justify-center rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
               >
                 Batal
               </button>
@@ -1126,9 +1645,10 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                 type="button"
                 disabled={deleting}
                 onClick={() => void handleConfirmDelete()}
-                className="rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-rose-600 px-5 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60"
               >
-                {deleting ? 'Menghapus...' : 'Hapus'}
+                <Trash2 size={14} />
+                <span>{deleting ? 'Menghapus...' : 'Ya, Hapus'}</span>
               </button>
             </div>
           </div>
