@@ -272,7 +272,7 @@ export default function ArsipDokumen({ user }: ArsipDokumenProps) {
     return (
         <div className= "space-y-4" >
         {/* Header Controls */ }
-        < section className = "rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5" >
+        <section className = "rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5" >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" >
                 <div>
                 <h2 className="text-base font-bold text-slate-900" > Arsip Berkas Dokumen </h2>
@@ -322,7 +322,7 @@ className = "w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-9 p
                 type="button"
 onClick = {() => setSearch('')}
 className = "absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-aria - label="Hapus pencarian"
+aria-label="Hapus pencarian"
     >
     <X size={ 14 } />
         </button>
@@ -519,7 +519,7 @@ title = "Hapus Dokumen"
     onClick = {() => setPreviewTarget(null)
 }
 className = "inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
-aria - label="Tutup pratinjau"
+aria-label="Tutup pratinjau"
     >
     <X size={ 16 } />
         </button>
