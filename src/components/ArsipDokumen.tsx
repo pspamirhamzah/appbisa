@@ -123,7 +123,7 @@ async function runPerPagePdfOcr(
     for (let p = 1; p <= totalPages; p++) {
         onProgress(`OCR halaman ${p}/${totalPages} untuk "${baseName}"...`)
         const page = await pdf.getPage(p)
-        const viewport = page.getViewport({ scale: 1.6 })
+        const viewport = page.getViewport({ scale: 2.0 })
         const canvas = document.createElement('canvas')
         canvas.width = Math.max(1, Math.floor(viewport.width))
         canvas.height = Math.max(1, Math.floor(viewport.height))
@@ -133,7 +133,23 @@ async function runPerPagePdfOcr(
         ctx.fillRect(0, 0, canvas.width, canvas.height)
         await page.render({ canvasContext: ctx, viewport, canvas } as Parameters<typeof page.render>[0]).promise
 
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.85)
+        // Tingkatkan kontras grayscale agar teks scan abu-abu / tabel tipis terbaca tajam oleh OCR
+        try {
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+            const d = imgData.data
+            for (let i = 0; i < d.length; i += 4) {
+                const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]
+                const v = lum > 205 ? 255 : lum < 115 ? 0 : Math.round(((lum - 115) / 90) * 255)
+                d[i] = v
+                d[i + 1] = v
+                d[i + 2] = v
+            }
+            ctx.putImageData(imgData, 0, 0)
+        } catch {
+            // ignore if canvas pixel manipulation unavailable
+        }
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.9)
         const commaIdx = dataUrl.indexOf(',')
         const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : ''
         canvas.width = 0
@@ -600,8 +616,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                             type="button"
                             onClick={() => setSelectedCat('ALL')}
                             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${selectedCat === 'ALL'
-                                    ? 'bg-[#204473] text-white'
-                                    : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                ? 'bg-[#204473] text-white'
+                                : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
                                 }`}
                         >
                             Semua <span className="opacity-75">({docs.length})</span>
@@ -612,8 +628,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                                 type="button"
                                 onClick={() => setSelectedCat(cat.name)}
                                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${selectedCat === cat.name
-                                        ? 'bg-[#204473] text-white'
-                                        : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                    ? 'bg-[#204473] text-white'
+                                    : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
                                     }`}
                             >
                                 {cat.name} <span className="opacity-75">({countsByCat.get(cat.name) || 0})</span>
