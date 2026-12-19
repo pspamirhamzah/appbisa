@@ -6,6 +6,7 @@ import {
   type LocalAiContext,
 } from '../localAi'
 import { analyzeSalesTrendAndCauses, buildClarificationFollowUps, buildQueryPlan, evaluateConfidence, finalizeReply, tokenizeQuery } from './index'
+import { normalizeTypos } from './typoNormalizer'
 
 function assert(cond: unknown, msg: string): void {
   if (!cond) throw new Error(`Assertion failed: ${msg}`)
@@ -287,7 +288,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
         { PERIODE: '2026-01', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 900 },
       ],
     })
-    assert(unavailableProduct.headline.includes('Belum ada data Harga Global'), 'Unavailable product has empty response')
+    assert(unavailableProduct.headline.includes('Belum terdapat data Harga Global'), 'Unavailable product has empty response')
     assert(!unavailableProduct.headline.includes('900'), 'Unavailable product excludes NPK')
 
     const invalidComparison = answerLocalAi('Harga global Urea 2026', {
@@ -334,7 +335,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
         { PERIODE: '2026-01', PRODUK: 'NPK', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 900 },
       ],
     })
-    assert(unknownProduct.headline.includes('Belum ada data Harga Global'), 'Unknown product has empty response')
+    assert(unknownProduct.headline.includes('Belum terdapat data Harga Global'), 'Unknown product has empty response')
     assert(!unknownProduct.headline.includes('100') && !unknownProduct.headline.includes('900'), 'Unknown product excludes other products')
 
     const genericProduct = answerLocalAi('Harga pupuk global 2026', {
@@ -592,7 +593,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     assert(!phonska.headline.includes('USD 100/ton'), 'Phonska tidak memuat Urea')
 
     const unknown = answerLocalAi('Harga global Zeta 2026', hargaCtx)
-    assert(unknown.headline.includes('Belum ada data Harga Global'), 'Produk tak dikenal kosong')
+    assert(unknown.headline.includes('Belum terdapat data Harga Global'), 'Produk tak dikenal kosong')
     assert(!unknown.headline.includes('100') && !unknown.headline.includes('200'), 'Tak dikenal tidak menampilkan produk lain')
   })
 
@@ -1478,6 +1479,148 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
       kalTypo.headline === kalBase.headline,
       `Typo bpr/kalimantann harus menghasilkan headline sama dengan Kalimantan. Base: ${kalBase.headline} | Typo: ${kalTypo.headline}`,
     )
+  })
+
+
+  // --- 20 Test Case Baru: Typo, Alias, Pulau vs Provinsi, Bahasa Korporat ---
+  const docCtx: LocalAiContext = {
+    ...ctx,
+    documents: [
+      {
+        id: 'doc-kepmentan-2027',
+        title: 'Surat Penyampaian Kepmentan Alokasi 2027',
+        category: 'SK Alokasi',
+        doc_number: '5',
+        periode: '2027',
+        file_name: 'Surat Penyampaian Kepmentan Alokasi 2027 Selindo.pdf',
+        mime_type: 'application/pdf',
+        extracted_text:
+          'SULAWESI UTARA | UREA 26.054 | NPK 29.296 | NPK FORMULA KHUSUS 844 | ORGANIK 2.473 | ZA - | TOTAL 58.667\n' +
+          'SUMATERA SELATAN | UREA 200.000 | NPK 250.000 | NPK FORMULA KHUSUS 5.000 | ORGANIK 10.000 | ZA - | TOTAL 465.000\n' +
+          'LAMPUNG | UREA 320.597 | NPK 448.512 | NPK FORMULA KHUSUS 7.189 | ORGANIK 8.405 | ZA 484 | TOTAL 785.187\n' +
+          'JUMLAH | UREA 4.149.213 | NPK 4.743.814 | NPK FORMULA KHUSUS 81.179 | ORGANIK 558.273 | ZA 17.521 | TOTAL 9.550.000',
+      },
+    ],
+  }
+
+  // 5 Test Typo: bpr, kalimantann, utarra, relisasi, amonia
+  test('Typo #1: bpr dinormalisasi menjadi bor', () => {
+    const r = normalizeTypos('bpr, berapa realisasi urea ritel kalimantan?')
+    assert(r.text.includes('bor') && !r.text.includes('bpr'), `Expected bpr->bor, got: ${r.text}`)
+  })
+
+  test('Typo #2: kalimantann dinormalisasi menjadi kalimantan', () => {
+    const r = normalizeTypos('berapa realisasi urea ritel kalimantann')
+    assert(r.text.includes('kalimantan') && !r.text.includes('kalimantann'), `Expected kalimantann->kalimantan, got: ${r.text}`)
+  })
+
+  test('Typo #3: utarra dinormalisasi menjadi utara', () => {
+    const r = normalizeTypos('berapa alokasi subsidi urea sulawesi utarra tahun 2027?')
+    assert(r.text.includes('sulawesi utara') && !r.text.includes('utarra'), `Expected utarra->utara, got: ${r.text}`)
+  })
+
+  test('Typo #4: relisasi dinormalisasi menjadi realisasi', () => {
+    const r = normalizeTypos('cek relisasi urea sumsel 2026')
+    assert(r.text.includes('realisasi') && !r.text.includes('relisasi'), `Expected relisasi->realisasi, got: ${r.text}`)
+  })
+
+  test('Typo #5: amonia dinormalisasi menjadi ammonia', () => {
+    const r = normalizeTypos('berapa realisasi amonia korporasi 2026')
+    assert(r.text.includes('ammonia'), `Expected amonia->ammonia, got: ${r.text}`)
+  })
+
+  // 5 Test Alias: sumsel, sulsel, kaltim, jatim, jateng
+  test('Alias #1: sumsel -> sumatera selatan', () => {
+    const r = normalizeTypos('realisasi urea sumsel 2026')
+    assert(r.text.includes('sumatera selatan'), `Expected sumsel->sumatera selatan, got: ${r.text}`)
+  })
+
+  test('Alias #2: sulsel -> sulawesi selatan', () => {
+    const r = normalizeTypos('alokasi subsidi sulsel 2026')
+    assert(r.text.includes('sulawesi selatan'), `Expected sulsel->sulawesi selatan, got: ${r.text}`)
+  })
+
+  test('Alias #3: kaltim -> kalimantan timur', () => {
+    const r = normalizeTypos('realisasi ritel kaltim 2026')
+    assert(r.text.includes('kalimantan timur'), `Expected kaltim->kalimantan timur, got: ${r.text}`)
+  })
+
+  test('Alias #4: jatim -> jawa timur', () => {
+    const r = normalizeTypos('realisasi ritel jatim 2026')
+    assert(r.text.includes('jawa timur'), `Expected jatim->jawa timur, got: ${r.text}`)
+  })
+
+  test('Alias #5: jateng -> jawa tengah', () => {
+    const r = normalizeTypos('rkap ritel jateng 2026')
+    assert(r.text.includes('jawa tengah'), `Expected jateng->jawa tengah, got: ${r.text}`)
+  })
+
+  // 5 Test Pulau vs Provinsi: Kalimantan vs Kalimantan Timur, Sulawesi vs Sulawesi Utara, Sumatera vs Sumatera Selatan
+  test('Pulau vs Provinsi #1: Kalimantan dikenali sebagai cakupan pulau Ritel', () => {
+    const res = answerLocalAi('Berapa Realisasi Penjualan Urea Ritel Kalimantan 2026', ctx)
+    assert(res.headline.includes('Kalimantan masih termasuk dalam cakupan Ritel'), `Got: ${res.headline}`)
+  })
+
+  test('Pulau vs Provinsi #2: Kalimantan Timur tidak diperlakukan sebagai pulau', () => {
+    const res = answerLocalAi('Berapa Realisasi Penjualan Urea Ritel Kalimantan Timur 2026', ctx)
+    assert(!res.headline.includes('Kalimantan masih termasuk dalam cakupan Ritel'), `Should not match island Kalimantan: ${res.headline}`)
+  })
+
+  test('Pulau vs Provinsi #3: Sulawesi dikenali sebagai wilayah pulau', () => {
+    const res = answerLocalAi('Berapa Realisasi Penjualan Urea Ritel Sulawesi 2026', ctx)
+    assert(res.headline.includes('wilayah Sulawesi'), `Expected island Sulawesi message, got: ${res.headline}`)
+  })
+
+  test('Pulau vs Provinsi #4: Sulawesi Utara jatuh ke Arsip Dokumen Kepmentan 2027 (58.667 ton)', () => {
+    const res = answerLocalAi('Berapa Alokasi Subsidi Urea Sulawesi Utara tahun 2027?', docCtx)
+    assert(res.headline.includes('berada di luar cakupan penugasan Subsidi'), `Expected Sulut outside scope headline, got: ${res.headline}`)
+    assert(res.headline.includes('58.667'), `Expected 58.667 ton from Kepmentan, got: ${res.headline}`)
+  })
+
+  test('Pulau vs Provinsi #5: Sumatera Selatan mengembalikan data provinsi, bukan pesan pulau kosong', () => {
+    const res = answerLocalAi('Berapa Realisasi Penjualan Urea Subsidi Sumatera Selatan 2026', ctx)
+    assert(res.resolvedContext?.regionId === 'WIL001', `Expected WIL001 Sumsel, got: ${res.resolvedContext?.regionId}`)
+    assert(!res.headline.includes('Sumatera masih termasuk dalam cakupan Ritel'), `Should resolve Sumsel province: ${res.headline}`)
+  })
+
+  // 5 Test Bahasa Korporat: bebas "Belum ada data", "Tidak ditemukan", "+0,0%" ngaco
+  test('Bahasa Korporat #1: Advice kosong memakai "Belum terdapat data penjualan"', () => {
+    const res = answerLocalAi('Saran agar realisasi Bengkulu tercapai 2026', ctx)
+    assert(!res.headline.includes('Belum ada data'), `Should not use "Belum ada data": ${res.headline}`)
+    assert(res.headline.includes('Belum terdapat data penjualan'), `Got: ${res.headline}`)
+  })
+
+  test('Bahasa Korporat #2: YoY 2027 kosong tanpa +0,0% / +0.0% dan confidence rendah', () => {
+    const res = answerLocalAi('Bagaimana perbandingan Alokasi 2027 dengan 2026', ctx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(!joined.includes('+0,0%') && !joined.includes('+0.0%'), `Should not show +0.0% YoY: ${joined}`)
+    assert(res.confidence?.level === 'rendah', `Expected low confidence, got: ${res.confidence?.level}`)
+  })
+
+  test('Bahasa Korporat #3: Ritel Kalimantan kosong bebas "memori dashboard" dan "belum diinput"', () => {
+    const res = answerLocalAi('Berapa Realisasi Penjualan Urea Ritel Kalimantan 2026', ctx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ').toLowerCase()
+    assert(!joined.includes('memori dashboard') && !joined.includes('belum diinput'), `Found forbidden wording: ${joined}`)
+  })
+
+  test('Bahasa Korporat #4: Korporasi NPK Ekspor kosong memakai narasi Dalam Negeri vs Ekspor', () => {
+    const korpCtx: LocalAiContext = {
+      ...ctx,
+      korporasiData: [
+        ...ctx.korporasiData,
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD002', PASAR: 'Dalam Negeri', JENIS_DATA: 'REALISASI', TONASE: 18355 },
+      ],
+    }
+    const res = answerLocalAi('Berapa Korporasi NPK untuk pasar Ekspor 2026?', korpCtx)
+    assert(res.headline.includes('baru untuk pasar Dalam Negeri'), `Got: ${res.headline}`)
+    assert(!res.headline.includes('Belum ada data') && !res.headline.includes('Tidak ditemukan'), `Bad wording: ${res.headline}`)
+  })
+
+  test('Bahasa Korporat #5: Sulawesi Utara 2027 bebas "belum diinput" dan tanpa Total Nasional', () => {
+    const res = answerLocalAi('Berapa Alokasi Subsidi Urea Sulawesi Utara tahun 2027?', docCtx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(!/belum diinput/i.test(joined), `Should not contain "belum diinput": ${joined}`)
+    assert(!joined.includes('Total Nasional'), `Should not show Total Nasional: ${joined}`)
   })
 
   return { passed: results.length, results }
