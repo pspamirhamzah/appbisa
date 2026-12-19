@@ -11,7 +11,7 @@ Panduan singkat dan santai buat merawat **BISAin Aja**, asisten 100% lokal di AP
 | `src/App.tsx` | Tampilan utama & drawer chatbox BISAin Aja. Memuat `localAi.ts` secara **lazy-load** (baru diunduh saat user buka chatbox atau berinteraksi dengan fitur chat). Juga menyimpan tombol **Hapus Riwayat Log Chat** (`localStorage` key `appbisa_ai_chat_drawer_v1`). |
 | `src/lib/localAi.ts` | Otak utama BISAin Aja: parsing pertanyaan, pencocokan sektor/produk/wilayah/pulau/pasar Korporasi, analisis YoY, fallback Arsip Dokumen, dan sanitasi bahasa korporat. |
 | `src/lib/local-ai/typoNormalizer.ts` | Lapisan **Typo Tolerance** mandiri. Menangani frasa typo, slang/singkatan chat, alias provinsi, dan *fuzzy matching* Levenshtein sebelum pertanyaan diproses `localAi.ts`. |
-| `src/lib/local-ai/baseline.test.ts` | Kumpulan test otomatis (total **79 test** termasuk 20 test baru untuk typo, alias, pulau vs provinsi, dan bahasa korporat). |
+| `src/lib/local-ai/baseline.test.ts` | Kumpulan test otomatis (total **89 test** (59 awal + 20 typo/alias/pulau/korporat + 6 Arsip Dokumen + 4 edge database)). |
 
 ---
 
@@ -72,7 +72,7 @@ Supaya nada jawaban BISAin Aja tetap sopan, rapi, dan konsisten:
 Jalankan dari root folder frontend (`appbisa/`):
 
 ```bash
-# 1. Jalankan seluruh baseline test (target: PASSED: 79)
+# 1. Jalankan seluruh baseline test (target: PASSED: 89)
 npx tsx -e "import { runBaselineTests } from './src/lib/local-ai/baseline.test'; const res = runBaselineTests(); console.log('PASSED:', res.passed)"
 
 # 2. Type-check + build produksi
@@ -93,6 +93,47 @@ Supaya halaman awal tetap ringan (terutama di HP):
    - `localAi-*.js` → **~177,55 kB (54,43 kB gzip)**
 3. Saat user **membuka drawer chatbox BISAin Aja** (`aiDrawerOpen`), `loadLocalAi()` memanggil `import('./lib/localAi')` sekali lalu menyimpannya di *ref* + *state*. Setelah termuat pertama kali, semua balasan berikutnya tetap **instan di memori browser**.
 4. Tombol kirim pesan, salin WhatsApp, feedback 👍/👎, dan input suara juga memakai `loadLocalAi()` yang sama sebagai pengaman.
+
+---
+
+---
+
+## 7. Peta Tabel D1 (`appbisa-v2-db`) — Pegangan Admin
+
+> **Penting:** Jangan hapus (`DROP`) tabel apapun di D1 meskipun namanya terlihat kembar. Tabel `documents` dan `docs` **bukan** duplikat mati — keduanya masih aktif dipakai oleh endpoint Arsip Dokumen di `worker.js`.
+
+### A. Kelompok Arsip Dokumen
+
+| Tabel | Peran Singkat | Dibaca BISAin? |
+| --- | --- | --- |
+| `documents` | **Tabel utama (Master Arsip Dokumen).** Menyimpan judul, kategori, nomor surat, periode, nama/ukuran file, link file, status baca (`extract_status`, `ocr_doc_ok`, `extracted_chars`), ringkasan (`summary_text`), dan teks hasil baca gabungan (`extracted_text`). | **Ya** (sumber utama via `/api/documents`). |
+| `document_categories` | **Master kategori arsip** (mis. *SK Alokasi*, *Peraturan*, *COA Urea*, *Presentasi*). Dipakai untuk dropdown filter/upload dan fitur admin (ubah nama kategori otomatis memperbarui `documents.category`). | Tidak langsung (BISAin membaca nilai `category` di tabel `documents`). |
+| `docs` | **Tabel pendamping hasil pembacaan per halaman** (`id`, `nama_file`, `tipe_dokumen`, `total_halaman`, `updated_at`). Berpasangan dengan `pages` dan `tables_data`. Dipakai saat proses **Baca Ulang** dan endpoint `/api/documents/:id/extract`. | Tidak langsung. |
+| `pages` | **Isi teks per halaman** hasil pembacaan dokumen (`doc_id`, `halaman`, `teks_bersih`, `metode`). Memudahkan pemrosesan ulang atau pengecekan per halaman PDF. | Tidak langsung. |
+| `tables_data` | **Tabel hasil ekstraksi dari halaman PDF** dalam format JSON (`doc_id`, `halaman`, `tabel_json`). **Bukan** tempat menyimpan data penjualan atau master data. | Tidak langsung. |
+
+### B. Kelompok Data Penjualan, Master & Operasional
+
+| Tabel | Peran Singkat | Beda Utama |
+| --- | --- | --- |
+| `d1_data_rows` | **Data transaksi & deret waktu** (`sheet_name`, `record_id`, `periode`, `data_json`). Berisi angka operasional seperti Penjualan, Alokasi, RKAP, Stok, Distribusi, Lini 1, Harga Global, dan data per periode lainnya. | Punya kolom `periode` + index `(sheet_name, periode)` karena datanya bersifat bulanan/tahunan. |
+| `d1_master_rows` | **Data master referensi** (`sheet_name`, `row_key`, `data_json`, `row_order`). Berisi daftar statis/referensi seperti Master Wilayah, Master Produk, Master Sektor, dll. | Tidak memakai kolom `periode`; diidentifikasi lewat `row_key` per sheet. |
+| `d1_migration_meta` | **Catatan status migrasi sheet ke D1** (`sheet_name`, `row_count`, `migrated_at`). | Metadata internal migrasi saja. |
+| `region_transitions` | **Aturan Re-Rayon (alih wilayah kerja)** (`effective_month`, `transition_end_month`, `outgoing_regions_json`, `incoming_regions_json`, `sectors_json`, `products_json`, `note`). Dipakai BISAin untuk membedakan wilayah keluar/masuk dan menyaring rekomendasi aktif. | Khusus histori & aturan transisi wilayah. |
+
+### C. Kelompok Log & Diskusi Internal
+
+| Tabel | Peran Singkat |
+| --- | --- |
+| `ai_chat_logs` | Log pertanyaan dan jawaban BISAin Aja (`question`, `reply_json`, `page`, `active_year`, `username`) untuk bahan evaluasi & audit jawaban. |
+| `admin_discussions` | Catatan diskusi internal / papan tindak lanjut admin (`channel`, `tag`, `status`, `message`, `parent_id`). |
+
+### Cheat Sheet Biar Nggak Salah Kamar
+- Mau cek **teks dokumen yang dibaca BISAin** → buka **`documents`** (kolom `extracted_text`).
+- Mau cek **tabel PDF per halaman** → buka **`tables_data`** (jangan tertukar dengan data penjualan!).
+- Mau cek **angka penjualan / stok / harga global** → buka **`d1_data_rows`**.
+- Mau cek **daftar wilayah / produk / sektor** → buka **`d1_master_rows`**.
+- Mau cek **perpindahan wilayah Re-Rayon** → buka **`region_transitions`**.
 
 ---
 

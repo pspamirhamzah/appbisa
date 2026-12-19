@@ -85,7 +85,7 @@ export default function FilterSelect({
             setSearch('')
             return
         }
-        if (showSearch) {
+        if (showSearch && typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
             const t = window.setTimeout(() => searchInputRef.current?.focus(), 30)
             return () => window.clearTimeout(t)
         }

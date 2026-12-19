@@ -1623,5 +1623,230 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     assert(!joined.includes('Total Nasional'), `Should not show Total Nasional: ${joined}`)
   })
 
+
+  // 6 Test Baru: Arsip Dokumen & Pencarian Regulasi (Batch 1)
+  const arsipCtx: LocalAiContext = {
+    ...ctx,
+    documents: [
+      {
+        id: 'doc-permentan-15-2025',
+        title: 'Permentan 15-2025 Tata Kelola Pupuk Bersubsidi',
+        category: 'Peraturan',
+        doc_number: '15',
+        periode: '2025',
+        file_name: 'Permentan 15-2025.pdf',
+        mime_type: 'application/pdf',
+        extracted_chars: 640,
+        extracted_text:
+          'BAB I KETENTUAN UMUM\n' +
+          'Pasal 4\n' +
+          '(1) Pupuk bersubsidi hanya diperuntukkan bagi petani yang terdaftar dalam e-RDKK.\n' +
+          '(2) Ketentuan distribusi sebagaimana dimaksud dalam Pasal 4 ayat (1) dilaksanakan oleh PIHC.\n' +
+          'Pasal 12\n' +
+          '(1) Penyaluran pupuk bersubsidi dilakukan melalui penyalur resmi yang ditunjuk.\n' +
+          '(2) Laporan realisasi penyaluran disampaikan setiap bulan paling lambat tanggal 10.',
+      },
+      {
+        id: 'doc-kepmentan-2027',
+        title: 'Surat Penyampaian Kepmentan Alokasi 2027',
+        category: 'SK Alokasi',
+        doc_number: '5',
+        periode: '2027',
+        file_name: 'Surat Penyampaian Kepmentan Alokasi 2027 Selindo.pdf',
+        mime_type: 'application/pdf',
+        extracted_chars: 380,
+        extracted_text:
+          'SULAWESI UTARA | UREA 26.054 | NPK 29.296 | NPK FORMULA KHUSUS 844 | ORGANIK 2.473 | ZA - | TOTAL 58.667\n' +
+          'SUMATERA SELATAN | UREA 200.000 | NPK 250.000 | NPK FORMULA KHUSUS 5.000 | ORGANIK 10.000 | ZA - | TOTAL 465.000\n' +
+          'LAMPUNG | UREA 320.597 | NPK 448.512 | NPK FORMULA KHUSUS 7.189 | ORGANIK 8.405 | ZA 484 | TOTAL 785.187\n' +
+          'JUMLAH | UREA 4.149.213 | NPK 4.743.814 | NPK FORMULA KHUSUS 81.179 | ORGANIK 558.273 | ZA 17.521 | TOTAL 9.550.000',
+      },
+      {
+        id: 'doc-presentasi-2026',
+        title: 'Presentasi Kinerja Pemasaran Q1 2026',
+        category: 'Presentasi',
+        doc_number: 'Q1',
+        periode: '2026',
+        file_name: 'Presentasi Kinerja Q1 2026.pptx',
+        mime_type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        extracted_chars: 120,
+        extracted_text: 'Capaian kinerja pemasaran triwulan pertama berjalan sesuai target perusahaan.',
+      },
+      {
+        id: 'doc-belum-terbaca',
+        title: 'Lampiran Scan Surat Pengiriman 2026',
+        category: 'Lainnya',
+        doc_number: '99',
+        periode: '2026',
+        file_name: 'Scan Surat Pengiriman 2026.pdf',
+        mime_type: 'application/pdf',
+        extract_status: 'empty_text',
+        extracted_chars: 0,
+        extracted_text: '',
+      },
+    ],
+  }
+
+  test('Arsip Dokumen #1: Follow-up "pasal 4" dan "cek pasal 12" tetap mengunci lastDocId Permentan 15-2025', () => {
+    const first = answerLocalAi('carikan Permentan 15-2025', arsipCtx)
+    assert(first.resolvedContext?.lastDocId === 'doc-permentan-15-2025', `Expected lastDocId doc-permentan-15-2025, got: ${first.resolvedContext?.lastDocId}`)
+
+    const ctxAfterFirst: LocalAiContext = { ...arsipCtx, lastContext: first.resolvedContext }
+    const p4 = answerLocalAi('pasal 4', ctxAfterFirst)
+    assert(p4.resolvedContext?.lastDocId === 'doc-permentan-15-2025', `Pasal 4 drifted lastDocId to: ${p4.resolvedContext?.lastDocId}`)
+    const p4Text = [p4.headline, ...(p4.bullets || [])].join(' ')
+    assert(p4Text.includes('e-RDKK') && p4Text.includes('PIHC'), `Pasal 4 content incomplete/truncated: ${p4Text}`)
+
+    const ctxAfterP4: LocalAiContext = { ...arsipCtx, lastContext: p4.resolvedContext }
+    const p12 = answerLocalAi('cek pasal 12', ctxAfterP4)
+    assert(p12.resolvedContext?.lastDocId === 'doc-permentan-15-2025', `Pasal 12 drifted lastDocId to: ${p12.resolvedContext?.lastDocId}`)
+    const p12Text = [p12.headline, ...(p12.bullets || [])].join(' ')
+    assert(p12Text.includes('penyalur resmi') && p12Text.includes('tanggal 10'), `Pasal 12 content incomplete: ${p12Text}`)
+  })
+
+  test('Arsip Dokumen #2: "aturan subsidi" hanya regulasi relevan vs "tampilkan semua dokumen" semua arsip', () => {
+    const aturan = answerLocalAi('aturan subsidi', arsipCtx)
+    const aturanText = [aturan.headline, ...(aturan.bullets || [])].join(' ')
+    assert(aturanText.includes('Permentan 15-2025'), `Expected Permentan 15-2025 for aturan subsidi, got: ${aturanText}`)
+    assert(!aturanText.includes('Presentasi Kinerja Q1 2026'), `Should not leak Presentasi doc: ${aturanText}`)
+    assert(!aturanText.includes('Scan Surat Pengiriman 2026'), `Should not leak unrelated scan doc: ${aturanText}`)
+
+    const semua = answerLocalAi('tampilkan semua dokumen', arsipCtx)
+    const semuaText = [semua.headline, ...(semua.bullets || [])].join(' ')
+    assert(semuaText.includes('Permentan 15-2025'), `Expected Permentan in list: ${semuaText}`)
+    assert(semuaText.includes('Kepmentan Alokasi 2027'), `Expected Kepmentan in list: ${semuaText}`)
+    assert(semuaText.includes('Presentasi Kinerja Q1 2026'), `Expected Presentasi in list: ${semuaText}`)
+    assert(semuaText.includes('Scan Surat Pengiriman 2026'), `Expected Scan Surat in list: ${semuaText}`)
+  })
+
+  test('Arsip Dokumen #3: Alokasi 1 provinsi tidak menampilkan Total Nasional 9.550.000 kecuali diminta', () => {
+    const satuProv = answerLocalAi('detail alokasi lampung di surat kepmentan 2027', arsipCtx)
+    const satuMetrics = (satuProv.metrics || []).map((m) => `${m.label}: ${m.value}`).join(' ')
+    const satuText = [satuProv.headline, satuMetrics, ...(satuProv.bullets || [])].join(' ')
+    assert(satuText.includes('785.187') || satuText.includes('320.597'), `Expected Lampung allocation figures: ${satuText}`)
+    assert(!satuText.includes('Total Nasional') && !satuText.includes('9.550.000'), `Should suppress Total Nasional for single province: ${satuText}`)
+
+    const nasional = answerLocalAi('berapa total nasional alokasi di surat kepmentan 2027', arsipCtx)
+    const nasMetrics = (nasional.metrics || []).map((m) => `${m.label}: ${m.value}`).join(' ')
+    const nasText = [nasional.headline, nasMetrics, ...(nasional.bullets || [])].join(' ')
+    assert(nasText.includes('9.550.000'), `Expected Total Nasional 9.550.000 when explicitly requested: ${nasText}`)
+  })
+
+  test('Arsip Dokumen #4: Baris baru (\n) tetap terjaga agar poin pasal tidak menumpuk satu paragraf', () => {
+    const res = answerLocalAi('rincikan pasal 4 permentan 15-2025', arsipCtx)
+    const bullets = res.bullets || []
+    const joined = bullets.join('\n')
+    assert(bullets.length >= 2, `Expected multiple structured bullets, got ${bullets.length}: ${joined}`)
+    assert(joined.includes('e-RDKK') && joined.includes('PIHC'), `Expected Pasal 4 lines preserved: ${joined}`)
+  })
+
+  test('Arsip Dokumen #5: Dokumen belum terbaca tidak mengarang angka dan bebas kata OCR/ekstrak/server', () => {
+    const res = answerLocalAi('cek dokumen Scan Surat Pengiriman 2026', arsipCtx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(joined.includes('tidak mengandung teks terbaca'), `Expected readable empty-text note, got: ${joined}`)
+    assert(!/\b(ocr|ekstrak|ekstraksi|server|gemini|drive)\b/i.test(joined), `Forbidden technical wording in user output: ${joined}`)
+    assert(!/\d{2,3}\.\d{3}/.test(joined), `Should not fabricate numeric figures: ${joined}`)
+  })
+
+  test('Arsip Dokumen #6: Typo "atasanya" & sapaan pembuat "yang buat ini" tetap masuk jalur rapi', () => {
+    const bossRes = answerLocalAi('siapa atasanya korporasi?', arsipCtx)
+    const bossText = [bossRes.headline, ...(bossRes.bullets || [])].join(' ')
+    assert(bossText.includes('Dian Kemala Putri'), `Expected leadership reply for typo "atasanya", got: ${bossText}`)
+
+    const creatorRes = answerLocalAi('yang buat ini siapa?', arsipCtx)
+    const creatorText = [creatorRes.headline, ...(creatorRes.bullets || [])].join(' ')
+    assert(creatorText.trim().length > 0, 'Creator query returned empty response')
+    assert(!/belum diinput|memori dashboard|\b(ocr|ekstrak|server)\b/i.test(creatorText), `Unexpected wording in creator reply: ${creatorText}`)
+  })
+
+
+  // 4 Test Baru: Edge Case Database (Batch 2)
+  test('Edge Database #1: RKAP <= 0 pada Ritel/Korporasi menampilkan "RKAP belum ditetapkan", bukan 0,0%', () => {
+    const rkapZeroCtx: LocalAiContext = {
+      ...ctx,
+      salesData: [
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC002', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 0 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC002', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 4200 },
+      ],
+      korporasiData: [
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD002', PASAR: 'Ekspor', JENIS_DATA: 'ALOKASI', TONASE: 0 },
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD002', PASAR: 'Ekspor', JENIS_DATA: 'REALISASI', TONASE: 5500 },
+      ],
+    }
+
+    const ritelAdv = answerLocalAi('Saran agar realisasi Urea Ritel Sumsel tercapai 2026', rkapZeroCtx)
+    const ritelText = [ritelAdv.headline, ...(ritelAdv.bullets || [])].join(' ')
+    assert(ritelText.includes('RKAP belum ditetapkan'), `Expected "RKAP belum ditetapkan" for Ritel RKAP 0, got: ${ritelText}`)
+    assert(!ritelText.includes('0,0%'), `Should not display 0,0% when RKAP is 0: ${ritelText}`)
+
+    const korpRes = answerLocalAi('Berapa Korporasi NPK untuk pasar Ekspor 2026?', rkapZeroCtx)
+    const korpText = [korpRes.headline, ...(korpRes.bullets || [])].join(' ')
+    assert(korpText.includes('RKAP belum ditetapkan'), `Expected "RKAP belum ditetapkan" for Korporasi RKAP 0, got: ${korpText}`)
+    assert(!korpText.includes('0,0%'), `Should not display 0,0% when Korporasi RKAP is 0: ${korpText}`)
+  })
+
+  test('Edge Database #2: Filter PASAR Korporasi memisahkan Ekspor dan Dalam Negeri tanpa mencampur angka', () => {
+    const pasarCtx: LocalAiContext = {
+      ...ctx,
+      korporasiData: [
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD002', PASAR: 'Dalam Negeri', JENIS_DATA: 'ALOKASI', TONASE: 20000 },
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD002', PASAR: 'Dalam Negeri', JENIS_DATA: 'REALISASI', TONASE: 15000 },
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD002', PASAR: 'Ekspor', JENIS_DATA: 'ALOKASI', TONASE: 8000 },
+        { PERIODE: '2026-01', PRODUK_ID: 'PRD002', PASAR: 'Ekspor', JENIS_DATA: 'REALISASI', TONASE: 6000 },
+      ],
+    }
+
+    const ekspor = answerLocalAi('Berapa Korporasi NPK untuk pasar Ekspor 2026?', pasarCtx)
+    const eksporText = [ekspor.headline, ...(ekspor.metrics || []).map((m) => `${m.label}: ${m.value}`), ...(ekspor.bullets || [])].join(' ')
+    assert(eksporText.includes('6.000') && eksporText.includes('8.000'), `Expected Ekspor figures 6.000/8.000, got: ${eksporText}`)
+    assert(!eksporText.includes('15.000') && !eksporText.includes('20.000') && !eksporText.includes('21.000'), `Ekspor should not mix Dalam Negeri figures: ${eksporText}`)
+
+    const dn = answerLocalAi('Berapa Korporasi NPK untuk pasar Dalam Negeri 2026?', pasarCtx)
+    const dnText = [dn.headline, ...(dn.metrics || []).map((m) => `${m.label}: ${m.value}`), ...(dn.bullets || [])].join(' ')
+    assert(dnText.includes('15.000') && dnText.includes('20.000'), `Expected Dalam Negeri figures 15.000/20.000, got: ${dnText}`)
+    assert(!dnText.includes('6.000') && !dnText.includes('8.000') && !dnText.includes('21.000'), `Dalam Negeri should not mix Ekspor figures: ${dnText}`)
+  })
+
+  test('Edge Database #3: Stabilitas Harga Global (|delta| <= 2%) tidak disebut di analisis penyebab', () => {
+    const stableHargaCtx: LocalAiContext = {
+      ...ctx,
+      hargaGlobalData: [
+        { PERIODE: '2026-01', PRODUK: 'Urea', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 400 },
+        { PERIODE: '2026-02', PRODUK: 'Urea', WILAYAH_PASAR: 'FOB ASEAN', HARGA: 406 }, // +1.5% <= 2%
+      ],
+    }
+
+    const res = answerLocalAi('Kenapa capaian Sumsel menurun 2026?', stableHargaCtx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(!joined.includes('Tren Harga Global'), `Stable global price (+1.5%) should not be cited in cause analysis: ${joined}`)
+  })
+
+  test('Edge Database #4: Catatan Re-Rayon di detailBullets hanya menyebut wilayah yang muncul di byProv', () => {
+    const rerayonCtx: LocalAiContext = {
+      ...ctx,
+      salesData: [
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 10000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 8000 },
+      ],
+      regionTransitions: [
+        {
+          id: 'tr-other-region',
+          effective_month: '2026-01',
+          transition_end_month: '2026-01',
+          outgoing_regions: ['Jawa Timur'],
+          incoming_regions: ['Bali'],
+          sectors: ['Subsidi'],
+          note: 'Pengalihan rayon wilayah lain',
+          created_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+    }
+
+    const res = answerLocalAi('Wilayah mana saja penyaluran Urea Subsidi 2026?', rerayonCtx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(joined.includes('Sumatera Selatan'), `Expected Sumsel in output: ${joined}`)
+    assert(!joined.includes('Jawa Timur') && !joined.includes('Bali'), `Unrelated Re-Rayon regions should not appear in detailBullets: ${joined}`)
+  })
+
   return { passed: results.length, results }
 }

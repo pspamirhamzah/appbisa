@@ -226,8 +226,8 @@ export default function LogAktivitas() {
     return (
         <div className="space-y-4 sm:space-y-5">
             {/* Bar Kontrol: Tab Switch (Kiri) + Tombol Aksi Sejajar (Kanan) */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="relative inline-flex rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-xs">
+            <div className="flex flex-nowrap items-center justify-between gap-2">
+                <div className="relative inline-flex shrink-0 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-xs">
                     {tabIndicator.ready && (
                         <span
                             aria-hidden="true"
@@ -244,7 +244,7 @@ export default function LogAktivitas() {
                             ref={(el) => { tabBtnRefs.current[id] = el }}
                             type="button"
                             onClick={() => setActiveTab(id)}
-                            className={`relative z-10 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors duration-200 ${activeTab === id ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                            className={`relative z-10 whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors duration-200 sm:px-4 sm:text-xs ${activeTab === id ? 'text-white' : 'text-slate-600 hover:text-slate-900'
                                 }`}
                         >
                             {label}
@@ -253,7 +253,7 @@ export default function LogAktivitas() {
                 </div>
 
                 {activeTab === 'SISTEM' ? (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1.5">
                         <button
                             type="button"
                             onClick={() => void loadLogs()}
@@ -280,7 +280,7 @@ export default function LogAktivitas() {
                         )}
                     </div>
                 ) : (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1.5">
                         <button
                             type="button"
                             onClick={() => void loadAiLogs()}

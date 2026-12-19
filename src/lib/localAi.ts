@@ -534,10 +534,11 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
       buf = ''
     }
     for (const line of lines) {
-      const pageMatch = /^\[Halaman\s+(\d+)\]$/i.exec(line)
+      const pageMatch = /^(?:\[Halaman\s+(\d+)\]|===\s*HALAMAN\s+(\d+)\s*===)$/i.exec(line)
       if (pageMatch) {
         flushBuf()
-        currentPage = `Hal. ${pageMatch[1]}`
+        const pn = Number(pageMatch[1] || pageMatch[2] || 0)
+        currentPage = pn >= 1 ? `Hal. ${pn}` : ''
         continue
       }
       if (!buf) {
@@ -587,6 +588,104 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
       if (picked.length >= maxChunks) break
     }
     return picked
+  }
+
+  const findDocSourcePageLine = (
+    doc: { title?: string; extracted_text?: string },
+    queryTokens: string[],
+    focusRegionName = '',
+    matchedSnippet = '',
+    rawQuestionText = '',
+  ): string => {
+    const raw = String(doc.extracted_text || '').replace(/\r\n/g, '\n')
+    const title = String(doc.title || '').trim()
+    if (!raw || !title) return ''
+
+    const findNearestPageBefore = (index: number): number => {
+      if (index < 0) return 0
+      const before = raw.slice(0, index)
+      const markerRe = /(?:^|\n)\s*(?:\[Halaman\s+(\d+)\]|===\s*HALAMAN\s+(\d+)\s*===|-\s*(\d+)\s*-)\s*(?:\n|$)|(?<!\S)-\s*(\d+)\s*-(?!\S)/gi
+      let lastPage = 0
+      let m: RegExpExecArray | null
+      while ((m = markerRe.exec(before)) !== null) {
+        const pn = Number(m[1] || m[2] || m[3] || m[4] || 0)
+        if (Number.isInteger(pn) && pn >= 1 && pn < 2000) {
+          lastPage = pn
+        }
+      }
+      return lastPage
+    }
+
+    // 1. Jika user menanyakan Pasal tertentu (mis. "Pasal 15"), cari heading asli Pasal (bukan rujukan silang di pasal lain)
+    const pasalReq = /\bpasal\s+(\d+[a-z]?)\b/i.exec(rawQuestionText || '')
+    if (pasalReq) {
+      const pNum = pasalReq[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      // Prioritas utama: "Pasal N" diikuti baris baru / spasi lalu "(1)" (heading resmi pasal)
+      const strictHeadingRe = new RegExp(`(?:^|\\n|(?:-\\s*\\d+\\s*-))\\s*Pasal\\s+${pNum}\\b\\s*(?:\\n+|\\s+)\\(1\\)`, 'i')
+      const strictMatch = strictHeadingRe.exec(raw)
+      if (strictMatch && strictMatch.index !== undefined) {
+        const pasalOffset = strictMatch[0].search(/Pasal/i)
+        const headingPos = strictMatch.index + (pasalOffset > 0 ? pasalOffset : 0)
+        const page = findNearestPageBefore(headingPos)
+        if (page >= 1) return `Sumber: ${title}, Hal. ${page}`
+        return ''
+      }
+      // Fallback: baris heading berdiri sendiri "Pasal N" (bukan di tengah kalimat "Pasal 13, Pasal 14, Pasal 15")
+      const lineHeadingRe = new RegExp(`(?:^|\\n)\\s*Pasal\\s+${pNum}\\s*(?:\\n|$)`, 'i')
+      const lineMatch = lineHeadingRe.exec(raw)
+      if (lineMatch && lineMatch.index !== undefined) {
+        const page = findNearestPageBefore(lineMatch.index)
+        if (page >= 1) return `Sumber: ${title}, Hal. ${page}`
+      }
+      return ''
+    }
+
+    // 2. Untuk pencarian dokumen umum / wilayah: bagi berdasarkan penanda halaman yang tersedia (- N -, [Halaman N], === HALAMAN N ===)
+    const pageRe = /(?:^|\n)\s*(?:\[Halaman\s+(\d+)\]|===\s*HALAMAN\s+(\d+)\s*===|-\s*(\d+)\s*-)\s*(?:\n|$)/gi
+    const matches = [...raw.matchAll(pageRe)]
+    if (matches.length === 0) return ''
+
+    const sections: Array<{ pageNum: number; textNorm: string }> = []
+    for (let i = 0; i < matches.length; i++) {
+      const m = matches[i]
+      const pageNum = Number(m[1] || m[2] || m[3] || 0)
+      if (!Number.isInteger(pageNum) || pageNum < 1 || pageNum >= 2000) continue
+      const start = (m.index ?? 0) + m[0].length
+      const end = i + 1 < matches.length ? (matches[i + 1].index ?? raw.length) : raw.length
+      const body = raw.slice(start, end).trim()
+      if (!body) continue
+      sections.push({ pageNum, textNorm: normalizeAiText(body) })
+    }
+    if (sections.length === 0) return ''
+
+    const regionNorm = focusRegionName ? normalizeAiText(focusRegionName) : ''
+    const snippetTokens = matchedSnippet
+      ? normalizeAiText(matchedSnippet).split(/\s+/).filter((t) => t.length >= 4).slice(0, 8)
+      : []
+    const generic = /^(alokasi|kepmentan|permentan|skep|selindo|202\d|tahun|anggaran|berapa|apa|cek|lihat|cari|rincikan|detail|dokumen|arsip|berkas|sebutkan|nya|pasal)$/
+    let bestPage = 0
+    let bestScore = 0
+    for (const sec of sections) {
+      let score = 0
+      if (regionNorm && sec.textNorm.includes(regionNorm)) score += 30
+      for (const tok of queryTokens) {
+        if (tok.length >= 2 && !generic.test(tok) && sec.textNorm.includes(tok)) {
+          score += tok.length >= 4 ? 7 : 3
+        }
+      }
+      for (const st of snippetTokens) {
+        if (!generic.test(st) && sec.textNorm.includes(st)) score += 2
+      }
+      if (score > bestScore) {
+        bestScore = score
+        bestPage = sec.pageNum
+      }
+    }
+    // Jangan pernah default ke Hal. 1 tanpa kecocokan bermakna
+    if (bestPage >= 1 && bestScore > 0) {
+      return `Sumber: ${title}, Hal. ${bestPage}`
+    }
+    return ''
   }
 
   interface ParsedAllocationRow {
@@ -1065,6 +1164,16 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
         wantsDocDetail,
       )
       if (formatted.hasStructured) {
+        const srcPageLine = findDocSourcePageLine(
+          shown[0],
+          rawDocTokens.length > 0 ? rawDocTokens : ['alokasi', 'urea', 'npk'],
+          matchedRegion ? matchedRegion.name : '',
+          formatted.bullets.join(' '),
+          rawQuestion,
+        )
+        const structBullets = srcPageLine && !formatted.bullets.some((b) => b.includes(srcPageLine))
+          ? [...formatted.bullets, srcPageLine]
+          : formatted.bullets
         const docReply = withStaticCtx({
           headline: wantsDocDetail
             ? `Ini rincian lengkap dari **${shown[0].title}**:`
@@ -1072,7 +1181,7 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
               ? `Ini data **${matchedRegion.name}** dari **${shown[0].title}**:`
               : `Ini ringkasan singkat dari **${shown[0].title}**:`,
           metrics: formatted.metrics,
-          bullets: formatted.bullets,
+          bullets: structBullets,
           documents: [{
             id: shown[0].id,
             title: shown[0].title,
@@ -1103,6 +1212,18 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
         wantsDocDetail,
       ).bullets,
     )
+    if (effectiveMatches.length === 1 && shown[0]) {
+      const srcPageLine = findDocSourcePageLine(
+        shown[0],
+        rawDocTokens.length > 0 ? rawDocTokens : ['alokasi', 'urea', 'npk'],
+        matchedRegion ? matchedRegion.name : '',
+        bullets.join(' '),
+        rawQuestion,
+      )
+      if (srcPageLine && !bullets.some((b) => b.includes(srcPageLine))) {
+        bullets.push(srcPageLine)
+      }
+    }
     if (effectiveMatches.length > shown.length) {
       bullets.push(`Dan ${effectiveMatches.length - shown.length} dokumen lainnya di Arsip Dokumen.`)
     }

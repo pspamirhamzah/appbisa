@@ -544,22 +544,26 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
   async function handleCreateCategory(e: FormEvent) {
     e.preventDefault()
     const name = newCatName.trim()
-    if (!name) return
+    if (!name) {
+      setCatError('Nama kategori tidak boleh kosong.')
+      return
+    }
     setCatSaving(true)
-    setError('')
+    setCatError(null)
     setNotice('')
     try {
       const res = await createDocumentCategory(name)
       if (!res.success) {
-        setError(res.message || 'Gagal menambah kategori.')
+        setCatError(res.message || 'Gagal menambah kategori.')
         return
       }
       setNewCatName('')
+      setCatError(null)
       setCatModalOpen(false)
       setNotice(`Kategori "${name}" berhasil ditambahkan.`)
       await loadDocs()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menambah kategori.')
+      setCatError(err instanceof Error ? err.message : 'Gagal menambah kategori.')
     } finally {
       setCatSaving(false)
     }
@@ -657,14 +661,15 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
 
       if (uploadedId && extractStatus === 'processing') {
         setReprocessingId(uploadedId)
+        setNotice(`BISAin sedang membaca "${titleToUpload}"...`)
         try {
           const poll = await pollDocumentExtractStatus(uploadedId, titleToUpload, (msg) => setNotice(msg))
           if (poll.status === 'ocr_doc_ok') {
-            setNotice(`BISAin selesai mempelajari "${titleToUpload}" (${poll.pages} hal., ${poll.chars.toLocaleString('id-ID')} kar.).`)
+            setNotice(`Sudah dibaca BISAin — "${titleToUpload}" (${poll.pages} hal., ${poll.chars.toLocaleString('id-ID')} kar.).`)
           } else if (poll.status === 'needs_verification') {
-            setNotice(`BISAin selesai membaca "${titleToUpload}" (${poll.chars.toLocaleString('id-ID')} kar.) — sebagian isi perlu dicek manual.`)
+            setNotice(`Belum terbaca penuh — "${titleToUpload}" (${poll.chars.toLocaleString('id-ID')} kar.), sebagian isi perlu dicek manual.`)
           } else if (poll.status === 'error') {
-            setError(poll.detail || `BISAin belum dapat membaca "${titleToUpload}".`)
+            setError(poll.detail || `Belum dapat dibaca BISAin — "${titleToUpload}". Silakan coba Baca Ulang.`)
           } else {
             setNotice(poll.detail)
           }
@@ -758,11 +763,11 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
         await loadDocs()
         const poll = await pollDocumentExtractStatus(doc.id, doc.title, (msg) => setNotice(msg))
         if (poll.status === 'ocr_doc_ok') {
-          setNotice(`BISAin selesai mempelajari "${doc.title}" (${poll.pages} hal., ${poll.chars.toLocaleString('id-ID')} kar.).`)
+          setNotice(`Sudah dibaca BISAin — "${doc.title}" (${poll.pages} hal., ${poll.chars.toLocaleString('id-ID')} kar.).`)
         } else if (poll.status === 'needs_verification') {
-          setNotice(`BISAin selesai membaca "${doc.title}" (${poll.chars.toLocaleString('id-ID')} kar.) — sebagian isi perlu dicek manual.`)
+          setNotice(`Belum terbaca penuh — "${doc.title}" (${poll.chars.toLocaleString('id-ID')} kar.), sebagian isi perlu dicek manual.`)
         } else if (poll.status === 'error') {
-          setError(poll.detail || `BISAin belum dapat membaca "${doc.title}".`)
+          setError(poll.detail || `Belum dapat dibaca BISAin — "${doc.title}". Silakan coba Baca Ulang.`)
         } else {
           setNotice(poll.detail)
         }
