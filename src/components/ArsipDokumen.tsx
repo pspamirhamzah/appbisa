@@ -27,6 +27,8 @@ import {
 import FilterSelect from './FilterSelect'
 import {
   createDocumentCategory,
+  deleteDocumentCategory,
+  updateDocumentCategory,
   deleteDocument,
   getDocumentDownloadUrl,
   getDocumentExtract,
@@ -328,6 +330,10 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
   const [catModalOpen, setCatModalOpen] = useState(false)
   const [newCatName, setNewCatName] = useState('')
   const [catSaving, setCatSaving] = useState(false)
+  const [editingCatId, setEditingCatId] = useState<string | null>(null)
+  const [editingCatName, setEditingCatName] = useState('')
+  const [catBusyId, setCatBusyId] = useState<string | null>(null)
+  const [catError, setCatError] = useState<string | null>(null)
 
   // Preview modal state
   const [previewDoc, setPreviewDoc] = useState<DocumentItem | null>(null)
@@ -449,7 +455,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
       total: docs.length,
       ready: readyCount,
       needsCheck: checkCount,
-      categories: categories.filter((c) => !/persentasi|presentasi/i.test(c.name)).length || countsByCat.size,
+      categories: categories.filter((c) => !/persentasi\)/i.test(c.name)).length || countsByCat.size,
     }
   }, [docs, categories.length, countsByCat.size])
 
@@ -521,6 +527,63 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
       setError(err instanceof Error ? err.message : 'Gagal menambah kategori.')
     } finally {
       setCatSaving(false)
+    }
+  }
+
+  async function handleRenameCategory(cat: DocumentCategory) {
+    const nextName = editingCatName.trim()
+    if (!nextName) {
+      setCatError('Nama kategori tidak boleh kosong.')
+      return
+    }
+    if (nextName === cat.name) {
+      setEditingCatId(null)
+      setCatError(null)
+      return
+    }
+    setCatBusyId(cat.id)
+    setCatError(null)
+    try {
+      const res = await updateDocumentCategory(cat.id, nextName)
+      if (!res.success) {
+        setCatError(res.message || 'Gagal mengubah nama kategori.')
+        return
+      }
+      if (selectedCat === cat.name) setSelectedCat(nextName)
+      if (upCategory === cat.name) setUpCategory(nextName)
+      if (editCategory === cat.name) setEditCategory(nextName)
+      setEditingCatId(null)
+      setEditingCatName('')
+      setNotice(`Kategori diubah menjadi "${nextName}".`)
+      await loadDocs()
+    } catch (err) {
+      setCatError(err instanceof Error ? err.message : 'Gagal mengubah nama kategori.')
+    } finally {
+      setCatBusyId(null)
+    }
+  }
+
+  async function handleDeleteCategory(cat: DocumentCategory) {
+    const usedCount = countsByCat.get(cat.name) || 0
+    if (usedCount > 0) {
+      setCatError(`Kategori "${cat.name}" masih dipakai oleh ${usedCount} dokumen. Pindahkan dokumen terlebih dahulu.`)
+      return
+    }
+    setCatBusyId(cat.id)
+    setCatError(null)
+    try {
+      const res = await deleteDocumentCategory(cat.id)
+      if (!res.success) {
+        setCatError(res.message || 'Gagal menghapus kategori.')
+        return
+      }
+      if (selectedCat === cat.name) setSelectedCat('ALL')
+      setNotice(`Kategori "${cat.name}" berhasil dihapus.`)
+      await loadDocs()
+    } catch (err) {
+      setCatError(err instanceof Error ? err.message : 'Gagal menghapus kategori.')
+    } finally {
+      setCatBusyId(null)
     }
   }
 
@@ -750,7 +813,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
               options={[
                 { value: 'ALL', label: `Semua Kategori (${docs.length})` },
                 ...categories
-                  .filter((cat) => !/persentasi|presentasi/i.test(cat.name))
+                  .filter((cat) => !/persentasi\)/i.test(cat.name))
                   .map((cat) => ({
                     value: cat.name,
                     label: `${cat.name} (${countsByCat.get(cat.name) || 0})`,
@@ -824,8 +887,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                     }}
                     aria-label="Urutkan dokumen"
                     className={`relative inline-flex h-8 w-8 items-center justify-center transition-colors duration-150 active:scale-90 ${sortMode !== 'newest'
-                      ? 'text-[#204473] hover:text-[#25A6D9]'
-                      : 'text-slate-400 hover:text-[#204473]'
+                        ? 'text-[#204473] hover:text-[#25A6D9]'
+                        : 'text-slate-400 hover:text-[#204473]'
                       }`}
                   >
                     <ArrowUpDown size={16} strokeWidth={2} />
@@ -854,8 +917,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                           setSortMenuOpen(false)
                         }}
                         className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${sortMode === opt.value
-                          ? 'bg-sky-50 text-[#204473]'
-                          : 'text-slate-700 hover:bg-slate-50'
+                            ? 'bg-sky-50 text-[#204473]'
+                            : 'text-slate-700 hover:bg-slate-50'
                           }`}
                       >
                         <span>{opt.label}</span>
@@ -883,8 +946,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                 type="button"
                 onClick={() => setViewMode('list')}
                 className={`inline-flex items-center justify-center rounded-full p-1.5 transition ${viewMode === 'list'
-                  ? 'bg-white text-[#204473] shadow-sm'
-                  : 'text-slate-400 hover:text-slate-700'
+                    ? 'bg-white text-[#204473] shadow-sm'
+                    : 'text-slate-400 hover:text-slate-700'
                   }`}
                 aria-label="Tampilan daftar"
                 title="Tampilan daftar"
@@ -895,8 +958,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                 type="button"
                 onClick={() => setViewMode('grid')}
                 className={`inline-flex items-center justify-center rounded-full p-1.5 transition ${viewMode === 'grid'
-                  ? 'bg-white text-[#204473] shadow-sm'
-                  : 'text-slate-400 hover:text-slate-700'
+                    ? 'bg-white text-[#204473] shadow-sm'
+                    : 'text-slate-400 hover:text-slate-700'
                   }`}
                 aria-label="Tampilan kartu"
                 title="Tampilan kartu"
@@ -1293,17 +1356,13 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">Kategori</label>
-                  <select
+                  <FilterSelect
                     value={upCategory}
-                    onChange={(e) => setUpCategory(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
-                  >
-                    {categories.map((cat) => (
-                      <option key={cat.id} value={cat.name}>
-                        {cat.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setUpCategory}
+                    ariaLabel="Pilih kategori dokumen"
+                    options={categories.map((cat) => ({ value: cat.name, label: cat.name }))}
+                    buttonClassName="w-full justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-white"
+                  />
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1380,46 +1439,170 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
         </div>
       )}
 
-      {/* Category Modal */}
+      {/* Category Manager Modal (Tambah, Rename, Hapus) */}
       {catModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+          onClick={() => {
+            setCatModalOpen(false)
+            setEditingCatId(null)
+            setCatError(null)
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-slate-900">Tambah Kategori</h3>
+              <h3 className="text-base font-bold text-slate-900">Kelola Kategori</h3>
               <button
                 type="button"
-                onClick={() => setCatModalOpen(false)}
+                aria-label="Tutup"
+                onClick={() => {
+                  setCatModalOpen(false)
+                  setEditingCatId(null)
+                  setCatError(null)
+                }}
                 className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
               >
                 <X size={16} />
               </button>
             </div>
-            <form onSubmit={handleCreateCategory} className="mt-4 space-y-3">
+
+            <form onSubmit={handleCreateCategory} className="mt-4 flex items-center gap-2">
               <input
                 type="text"
                 required
                 value={newCatName}
-                onChange={(e) => setNewCatName(e.target.value)}
-                placeholder="Contoh: SK Re-Alokasi"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
+                onChange={(e) => {
+                  setNewCatName(e.target.value)
+                  if (catError) setCatError(null)
+                }}
+                placeholder="Tambah kategori baru (mis. SK Re-Alokasi)"
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
               />
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCatModalOpen(false)}
-                  className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={catSaving}
-                  className="rounded-full bg-[#204473] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1a375e] disabled:opacity-60"
-                >
-                  {catSaving ? 'Menyimpan...' : 'Simpan'}
-                </button>
-              </div>
+              <button
+                type="submit"
+                disabled={catSaving}
+                className="shrink-0 rounded-full bg-[#204473] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1a375e] disabled:opacity-60"
+              >
+                {catSaving ? '...' : 'Tambah'}
+              </button>
             </form>
+
+            {catError && (
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-700">
+                <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                <span>{catError}</span>
+              </div>
+            )}
+
+            <div className="mt-4 max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
+              {categories.length === 0 ? (
+                <p className="py-4 text-center text-xs text-slate-400">Belum ada kategori.</p>
+              ) : (
+                categories.map((cat) => {
+                  const usedCount = countsByCat.get(cat.name) || 0
+                  const isEditing = editingCatId === cat.id
+                  const isBusy = catBusyId === cat.id
+                  return (
+                    <div
+                      key={cat.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2"
+                    >
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          value={editingCatName}
+                          onChange={(e) => setEditingCatName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              void handleRenameCategory(cat)
+                            } else if (e.key === 'Escape') {
+                              setEditingCatId(null)
+                              setCatError(null)
+                            }
+                          }}
+                          autoFocus
+                          className="min-w-0 flex-1 rounded-lg border border-[#25A6D9] bg-white px-2.5 py-1 text-xs font-medium text-slate-800 outline-none"
+                        />
+                      ) : (
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <span className="truncate text-xs font-semibold text-slate-700">{cat.name}</span>
+                          <span className="shrink-0 text-[10px] font-medium text-slate-400">
+                            {usedCount} berkas
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="flex shrink-0 items-center gap-1">
+                        {isEditing ? (
+                          <>
+                            <AppBisaTip label="Simpan">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleRenameCategory(cat)}
+                                aria-label="Simpan nama kategori"
+                                className="inline-flex h-7 w-7 items-center justify-center text-emerald-600 transition-colors duration-150 hover:text-emerald-700 active:scale-90 disabled:opacity-40"
+                              >
+                                <Check size={15} />
+                              </button>
+                            </AppBisaTip>
+                            <AppBisaTip label="Batal">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCatId(null)
+                                  setCatError(null)
+                                }}
+                                aria-label="Batal ubah kategori"
+                                className="inline-flex h-7 w-7 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+                              >
+                                <X size={15} />
+                              </button>
+                            </AppBisaTip>
+                          </>
+                        ) : (
+                          <>
+                            <AppBisaTip label="Ubah nama">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  setEditingCatId(cat.id)
+                                  setEditingCatName(cat.name)
+                                  setCatError(null)
+                                }}
+                                aria-label={`Ubah nama ${cat.name}`}
+                                className="inline-flex h-7 w-7 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90 disabled:opacity-40"
+                              >
+                                <Pencil size={14} />
+                              </button>
+                            </AppBisaTip>
+                            <AppBisaTip label={usedCount > 0 ? 'Masih dipakai dokumen' : 'Hapus'}>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleDeleteCategory(cat)}
+                                aria-label={`Hapus ${cat.name}`}
+                                className={`inline-flex h-7 w-7 items-center justify-center transition-colors duration-150 active:scale-90 disabled:opacity-40 ${usedCount > 0
+                                    ? 'text-slate-300 hover:text-slate-400'
+                                    : 'text-slate-400 hover:text-rose-600'
+                                  }`}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </AppBisaTip>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1520,17 +1703,13 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">Kategori</label>
-                  <select
+                  <FilterSelect
                     value={editCategory}
-                    onChange={(e) => setEditCategory(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#25A6D9] focus:bg-white"
-                  >
-                    {categories.map((cat) => (
-                      <option key={cat.id} value={cat.name}>
-                        {cat.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setEditCategory}
+                    ariaLabel="Pilih kategori dokumen"
+                    options={categories.map((cat) => ({ value: cat.name, label: cat.name }))}
+                    buttonClassName="w-full justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-white"
+                  />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">Periode</label>

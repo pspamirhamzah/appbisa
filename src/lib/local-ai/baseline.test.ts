@@ -887,7 +887,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
 
   test('Audit #3 Confidence Advice tanpa data relevan tidak terangkat data nasional', () => {
     const emptyAdv = answerLocalAi('Saran agar realisasi Bengkulu tercapai 2026', ctx)
-    assert(emptyAdv.headline.includes('Belum ada data penjualan'), `Expected empty advice headline, got: ${emptyAdv.headline}`)
+    assert(emptyAdv.headline.includes('Belum terdapat data penjualan'), `Expected empty advice headline, got: ${emptyAdv.headline}`)
     assert(emptyAdv.confidence?.level === 'rendah', `Confidence harus rendah saat data wilayah kosong, got: ${emptyAdv.confidence?.level} (${emptyAdv.confidence?.score})`)
     assert((emptyAdv.confidence?.score ?? 1) <= 0.25, `Score maksimal 0.25 saat data relevan kosong, got: ${emptyAdv.confidence?.score}`)
     assert(emptyAdv.bullets?.some((b) => b.includes('Catatan Data')), 'Harus menyertakan Catatan Data saat data kosong')
@@ -1461,6 +1461,22 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     assert(
       cmpSec.headline.toLowerCase().includes('ritel') && cmpSec.headline.toLowerCase().includes('korporasi'),
       `Banding Ritel vs Korporasi harus menampilkan perbandingan kedua sektor, got: ${cmpSec.headline}`,
+    )
+  })
+
+  test('Typo Tolerance: Sulawesi Utarra & bpr/kalimantann', () => {
+    const sulutBase = answerLocalAi('Berapa Alokasi Subsidi Urea Sulawesi Utara tahun 2027?', ctx)
+    const sulutTypo = answerLocalAi('Berapa Alokasi Subsidi Urea Sulawesi Utarra tahun 2027?', ctx)
+    assert(
+      sulutTypo.headline === sulutBase.headline,
+      `Typo Sulawesi Utarra harus menghasilkan headline sama dengan Sulawesi Utara. Base: ${sulutBase.headline} | Typo: ${sulutTypo.headline}`,
+    )
+
+    const kalBase = answerLocalAi('berapa realisasi urea ritel kalimantan?', ctx)
+    const kalTypo = answerLocalAi('bpr, berapa realisasi urea ritel kalimantann?', ctx)
+    assert(
+      kalTypo.headline === kalBase.headline,
+      `Typo bpr/kalimantann harus menghasilkan headline sama dengan Kalimantan. Base: ${kalBase.headline} | Typo: ${kalTypo.headline}`,
     )
   })
 
