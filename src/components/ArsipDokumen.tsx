@@ -14,6 +14,7 @@ import {
   Layers,
   LayoutGrid,
   List,
+  Loader2,
   MoreVertical,
   Pencil,
   Presentation,
@@ -23,6 +24,7 @@ import {
   Trash2,
   Upload,
   X,
+  XCircle,
 } from 'lucide-react'
 import FilterSelect from './FilterSelect'
 import {
@@ -176,11 +178,14 @@ async function pollDocumentExtractStatus(
   }
 }
 
+type BisaInBadgeIconType = 'ok' | 'warn' | 'loading' | 'error'
+
 function getBisaInBadgeInfo(doc: DocumentItem): {
   label: string
   shortLabel: string
   className: string
   dotClass: string
+  iconType: BisaInBadgeIconType
   detail?: string
 } {
   const status = String(doc.extract_status || '').trim().toLowerCase()
@@ -192,43 +197,48 @@ function getBisaInBadgeInfo(doc: DocumentItem): {
     return {
       label: 'BISAin sedang membaca...',
       shortLabel: 'Membaca...',
-      className: 'bg-sky-50 text-[#204473] border-sky-200',
+      className: 'text-[#25A6D9]',
       dotClass: 'bg-[#25A6D9] animate-pulse',
+      iconType: 'loading',
       detail: 'BISAin sedang mempelajari isi dokumen agar siap dicari.',
     }
   }
   if (status === 'needs_verification') {
     return {
-      label: `Perlu Dicek · ${chars.toLocaleString('id-ID')} kar.`,
-      shortLabel: 'Perlu Dicek',
-      className: 'bg-amber-50 text-amber-800 border-amber-200',
+      label: 'Belum Terbaca',
+      shortLabel: 'Belum Terbaca',
+      className: 'text-amber-500',
       dotClass: 'bg-amber-500',
+      iconType: 'warn',
       detail: sanitizeBisaInNote(doc.extract_error) || 'Sebagian isi dokumen perlu dicek manual.',
     }
   }
   if (isReady) {
     return {
-      label: `Siap Dicari · ${chars.toLocaleString('id-ID')} kar.`,
+      label: 'Terbaca BISAin',
       shortLabel: 'Terbaca BISAin',
-      className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      className: 'text-emerald-600',
       dotClass: 'bg-emerald-500',
+      iconType: 'ok',
       detail: 'Seluruh isi dokumen siap ditanyakan langsung ke BISAin.',
     }
   }
   if ((status === 'plain_text' || status === 'slides_ok') && hasText) {
     return {
-      label: `Siap Dicari · ${chars.toLocaleString('id-ID')} kar.`,
-      shortLabel: 'Siap Dicari',
-      className: 'bg-sky-50 text-[#204473] border-sky-200',
-      dotClass: 'bg-[#25A6D9]',
+      label: 'Terbaca BISAin',
+      shortLabel: 'Terbaca BISAin',
+      className: 'text-emerald-600',
+      dotClass: 'bg-emerald-500',
+      iconType: 'ok',
     }
   }
   if (status === 'empty_text' || (status === 'ocr_doc_ok' && !hasText)) {
     return {
-      label: 'Isi Belum Terbaca',
+      label: 'Belum Terbaca',
       shortLabel: 'Belum Terbaca',
-      className: 'bg-amber-50 text-amber-700 border-amber-200',
+      className: 'text-amber-500',
       dotClass: 'bg-amber-400',
+      iconType: 'warn',
       detail: 'Belum ditemukan teks yang dapat dibaca pada berkas ini.',
     }
   }
@@ -239,10 +249,11 @@ function getBisaInBadgeInfo(doc: DocumentItem): {
     status === 'unsupported_drive_api'
   ) {
     return {
-      label: 'Belum Terbaca',
-      shortLabel: 'Belum Terbaca',
-      className: 'bg-rose-50 text-rose-700 border-rose-200',
+      label: 'Gagal Dibaca',
+      shortLabel: 'Gagal',
+      className: 'text-rose-500',
       dotClass: 'bg-rose-500',
+      iconType: 'error',
       detail: sanitizeBisaInNote(doc.extract_error) || 'Silakan coba Baca Ulang dokumen ini.',
     }
   }
@@ -250,24 +261,48 @@ function getBisaInBadgeInfo(doc: DocumentItem): {
     return {
       label: 'Format Tidak Didukung',
       shortLabel: 'Dilewati',
-      className: 'bg-slate-100 text-slate-600 border-slate-200',
+      className: 'text-slate-400',
       dotClass: 'bg-slate-400',
+      iconType: 'warn',
     }
   }
   if (hasText) {
     return {
-      label: `Siap Dicari · ${chars.toLocaleString('id-ID')} kar.`,
-      shortLabel: 'Siap Dicari',
-      className: 'bg-sky-50 text-[#204473] border-sky-200',
-      dotClass: 'bg-[#25A6D9]',
+      label: 'Terbaca BISAin',
+      shortLabel: 'Terbaca BISAin',
+      className: 'text-emerald-600',
+      dotClass: 'bg-emerald-500',
+      iconType: 'ok',
     }
   }
   return {
-    label: 'Belum Diindeks',
-    shortLabel: 'Belum Diindeks',
-    className: 'bg-slate-100 text-slate-600 border-slate-200',
-    dotClass: 'bg-slate-400',
+    label: 'Belum Terbaca',
+    shortLabel: 'Belum Terbaca',
+    className: 'text-slate-400',
+    dotClass: 'bg-slate-300',
+    iconType: 'warn',
+    detail: 'Klik ikon Baca Ulang untuk membaca isi dokumen.',
   }
+}
+
+function renderBisaInBadgeIcon(badge: ReturnType<typeof getBisaInBadgeInfo>) {
+  const iconNode =
+    badge.iconType === 'ok' ? (
+      <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-label={badge.label} />
+    ) : badge.iconType === 'loading' ? (
+      <Loader2 className="h-4 w-4 animate-spin text-[#25A6D9]" aria-label={badge.label} />
+    ) : badge.iconType === 'error' ? (
+      <XCircle className="h-4 w-4 text-rose-500" aria-label={badge.label} />
+    ) : (
+      <AlertCircle className={`h-4 w-4 ${badge.className}`} aria-label={badge.label} />
+    )
+  return (
+    <AppBisaTip label={badge.label}>
+      <span className="inline-flex shrink-0 items-center justify-center">
+        {iconNode}
+      </span>
+    </AppBisaTip>
+  )
 }
 
 function AppBisaTip({
@@ -760,7 +795,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
           <div className="flex items-center gap-3 rounded-2xl border border-emerald-200/60 bg-emerald-50/40 px-3.5 py-2.5 transition hover:bg-emerald-50/70">
             <Sparkles size={20} strokeWidth={1.85} className="shrink-0 text-emerald-600" />
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-emerald-700/80">Siap Dicari BISAin</div>
+              <div className="text-[11px] font-medium text-emerald-700/80">Terbaca BISAin</div>
               <div className="text-sm font-bold text-emerald-800">{kpiStats.ready}</div>
             </div>
           </div>
@@ -768,7 +803,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
           <div className="flex items-center gap-3 rounded-2xl border border-amber-200/60 bg-amber-50/40 px-3.5 py-2.5 transition hover:bg-amber-50/70">
             <AlertTriangle size={20} strokeWidth={1.85} className="shrink-0 text-amber-600" />
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-amber-700/80">Perlu Dicek</div>
+              <div className="text-[11px] font-medium text-amber-700/80">Belum Terbaca</div>
               <div className="text-sm font-bold text-amber-800">{kpiStats.needsCheck}</div>
             </div>
           </div>
@@ -887,8 +922,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                     }}
                     aria-label="Urutkan dokumen"
                     className={`relative inline-flex h-8 w-8 items-center justify-center transition-colors duration-150 active:scale-90 ${sortMode !== 'newest'
-                        ? 'text-[#204473] hover:text-[#25A6D9]'
-                        : 'text-slate-400 hover:text-[#204473]'
+                      ? 'text-[#204473] hover:text-[#25A6D9]'
+                      : 'text-slate-400 hover:text-[#204473]'
                       }`}
                   >
                     <ArrowUpDown size={16} strokeWidth={2} />
@@ -917,8 +952,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                           setSortMenuOpen(false)
                         }}
                         className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${sortMode === opt.value
-                            ? 'bg-sky-50 text-[#204473]'
-                            : 'text-slate-700 hover:bg-slate-50'
+                          ? 'bg-sky-50 text-[#204473]'
+                          : 'text-slate-700 hover:bg-slate-50'
                           }`}
                       >
                         <span>{opt.label}</span>
@@ -946,8 +981,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                 type="button"
                 onClick={() => setViewMode('list')}
                 className={`inline-flex items-center justify-center rounded-full p-1.5 transition ${viewMode === 'list'
-                    ? 'bg-white text-[#204473] shadow-sm'
-                    : 'text-slate-400 hover:text-slate-700'
+                  ? 'bg-white text-[#204473] shadow-sm'
+                  : 'text-slate-400 hover:text-slate-700'
                   }`}
                 aria-label="Tampilan daftar"
                 title="Tampilan daftar"
@@ -958,8 +993,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                 type="button"
                 onClick={() => setViewMode('grid')}
                 className={`inline-flex items-center justify-center rounded-full p-1.5 transition ${viewMode === 'grid'
-                    ? 'bg-white text-[#204473] shadow-sm'
-                    : 'text-slate-400 hover:text-slate-700'
+                  ? 'bg-white text-[#204473] shadow-sm'
+                  : 'text-slate-400 hover:text-slate-700'
                   }`}
                 aria-label="Tampilan kartu"
                 title="Tampilan kartu"
@@ -1068,13 +1103,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                     <div className="flex items-start justify-between gap-2.5">
                       <DocIcon mime={doc.mime_type} category={doc.category} fileName={doc.file_name} />
                       <div className="flex items-center gap-1">
-                        <span
-                          title={badge.detail || badge.label}
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}
-                        >
-                          <span className={`h-1.5 w-1.5 rounded-full ${badge.dotClass}`} />
-                          {badge.shortLabel}
-                        </span>
+                        {renderBisaInBadgeIcon(badge)}
                         {canManage && (
                           <div className="relative">
                             <button
@@ -1208,28 +1237,24 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                   <div className="flex min-w-0 items-start gap-3">
                     <DocIcon mime={doc.mime_type} category={doc.category} fileName={doc.file_name} />
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-1.5">
                         <h3 className="truncate text-sm font-bold text-slate-900">{doc.title}</h3>
-                        <span className="rounded-full bg-[#204473]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#204473]">
-                          {doc.category}
-                        </span>
-                        {latestDocIdsByCat.has(doc.id) && (
-                          <span className="rounded-full border border-emerald-200/70 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                            Terbaru
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-full bg-[#204473]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#204473]">
+                            {doc.category}
                           </span>
-                        )}
-                        {doc.periode && (
-                          <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                            {doc.periode}
-                          </span>
-                        )}
-                        <span
-                          title={badge.detail || badge.label}
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}
-                        >
-                          <span className={`h-1.5 w-1.5 rounded-full ${badge.dotClass}`} />
-                          {badge.label}
-                        </span>
+                          {latestDocIdsByCat.has(doc.id) && (
+                            <span className="rounded-full border border-emerald-200/70 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              Terbaru
+                            </span>
+                          )}
+                          {doc.periode && (
+                            <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                              {doc.periode}
+                            </span>
+                          )}
+                          {renderBisaInBadgeIcon(badge)}
+                        </div>
                       </div>
                       <div className="mt-1 flex min-w-0 flex-nowrap items-center gap-1.5 text-[11px] text-slate-500">
                         <span className="min-w-0 truncate">{doc.file_name}</span>
@@ -1588,8 +1613,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                                 onClick={() => void handleDeleteCategory(cat)}
                                 aria-label={`Hapus ${cat.name}`}
                                 className={`inline-flex h-7 w-7 items-center justify-center transition-colors duration-150 active:scale-90 disabled:opacity-40 ${usedCount > 0
-                                    ? 'text-slate-300 hover:text-slate-400'
-                                    : 'text-slate-400 hover:text-rose-600'
+                                  ? 'text-slate-300 hover:text-slate-400'
+                                  : 'text-slate-400 hover:text-rose-600'
                                   }`}
                               >
                                 <Trash2 size={14} />
