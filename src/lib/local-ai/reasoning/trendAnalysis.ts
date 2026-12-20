@@ -38,7 +38,6 @@ export interface TrendAndSectorDiagnostics {
   yoyDeltaTon: number | null
   yoyDeltaPct: number | null
   yoyPrevYear: string
-  activeMonths: number[]
   laggingSectors: Array<{ name: string; alok: number; real: number; pct: number }>
   orderedSectors: SectorTrendItem[]
   worstSectorName: string | null
@@ -53,8 +52,6 @@ export function analyzeSalesTrendAndCauses(
   sourceSales: DataRecord[],
   opts: {
     qYear: string
-    months?: number[] | null
-    ymRange?: { startYm: string; endYm: string } | null
     matchedRegionIds: Set<string>
     matchedProductIds: Set<string>
     matchedSectorId?: string
@@ -62,17 +59,7 @@ export function analyzeSalesTrendAndCauses(
     sectorName: (id: unknown) => string
   },
 ): TrendAndSectorDiagnostics {
-  const { qYear, months, ymRange, matchedRegionIds, matchedProductIds, matchedSectorId, isKorporasi, sectorName } = opts
-
-  const matchesCurrentPeriod = (periode: unknown): boolean => {
-    if (ymRange) {
-      const ym = ymOf(periode)
-      return Boolean(ym && ym >= ymRange.startYm && ym <= ymRange.endYm)
-    }
-    if (qYear && yearOf(periode) !== qYear) return false
-    if (months && months.length > 0 && !months.includes(monthOf(periode))) return false
-    return true
-  }
+  const { qYear, matchedRegionIds, matchedProductIds, matchedSectorId, isKorporasi, sectorName } = opts
 
   const matchesEntity = (r: DataRecord) => {
     const wid = txt(r.WILAYAH_ID)
@@ -91,7 +78,8 @@ export function analyzeSalesTrendAndCauses(
 
   for (const r of sourceSales) {
     if (!matchesEntity(r)) continue
-    if (!matchesCurrentPeriod(r.PERIODE)) continue
+    const y = yearOf(r.PERIODE)
+    if (qYear && y !== qYear) continue
     const j = txt(r.JENIS_DATA).toUpperCase()
     const v = num(r.TONASE)
     const ym = ymOf(r.PERIODE)
@@ -214,10 +202,137 @@ export function analyzeSalesTrendAndCauses(
     yoyDeltaTon,
     yoyDeltaPct,
     yoyPrevYear: prevYear,
-    activeMonths: [...activeMonths].sort((a, b) => a - b),
     laggingSectors,
     orderedSectors,
     worstSectorName,
     hasSubsidiDominant,
+  }
+}
+
+// --- Tambahan nalar pola 3 periode & jujur tanpa mengarang penyebab ---
+export interface PeriodValue {
+  period: string
+  value: number
+}
+
+export interface ReasoningInput {
+  series: PeriodValue[]
+  realisasi?: number
+  alokasi?: number
+  stokAktual?: number
+  stokSafety?: number
+  entityLabel?: string
+}
+
+export interface ReasoningResult {
+  hasEnoughPattern: boolean
+  trendLabel: 'naik terus' | 'turun terus' | 'fluktuatif' | 'stabil' | 'data kurang'
+  summary: string
+  bullets: string[]
+  suggestion: string
+}
+
+const fmtId = (n: number, maxDec = 1) =>
+  new Intl.NumberFormat('id-ID', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxDec,
+  }).format(n)
+
+/**
+ * Analisis pola angka 3 periode terakhir + perbandingan realisasi/alokasi & stok/safety.
+ * Tidak pernah mengarang penyebab yang tidak tertulis di data.
+ */
+export function reasonFromNumericPatterns(input: ReasoningInput): ReasoningResult {
+  const { series, realisasi = 0, alokasi = 0, stokAktual, stokSafety, entityLabel } = input
+  const sorted = [...series].filter((s) => Number.isFinite(s.value)).sort((a, b) => a.period.localeCompare(b.period))
+  const last3 = sorted.slice(-3)
+  const label = entityLabel ? ` untuk ${entityLabel}` : ''
+
+  const bullets: string[] = []
+  let trendLabel: ReasoningResult['trendLabel'] = 'data kurang'
+
+  if (last3.length >= 3) {
+    const [p1, p2, p3] = last3
+    if (p3.value < p2.value && p2.value < p1.value) {
+      trendLabel = 'turun terus'
+      bullets.push(
+        `3 periode terakhir turun terus: ${p1.period} (${fmtId(p1.value)} ton) → ${p2.period} (${fmtId(p2.value)} ton) → ${p3.period} (${fmtId(p3.value)} ton).`,
+      )
+    } else if (p3.value > p2.value && p2.value > p1.value) {
+      trendLabel = 'naik terus'
+      bullets.push(
+        `3 periode terakhir naik terus: ${p1.period} (${fmtId(p1.value)} ton) → ${p2.period} (${fmtId(p2.value)} ton) → ${p3.period} (${fmtId(p3.value)} ton).`,
+      )
+    } else if (p1.value === p2.value && p2.value === p3.value) {
+      trendLabel = 'stabil'
+      bullets.push(`3 periode terakhir stabil di kisaran ${fmtId(p3.value)} ton.`)
+    } else {
+      trendLabel = 'fluktuatif'
+      bullets.push(
+        `3 periode terakhir fluktuatif: ${p1.period} (${fmtId(p1.value)} ton) → ${p2.period} (${fmtId(p2.value)} ton) → ${p3.period} (${fmtId(p3.value)} ton).`,
+      )
+    }
+  } else if (last3.length > 0) {
+    bullets.push(`Periode tercatat baru ${last3.length} titik (${last3.map((x) => `${x.period}: ${fmtId(x.value)} ton`).join(', ')}).`)
+  }
+
+  let hasRealGap = false
+  if (alokasi > 0) {
+    const pct = (realisasi / alokasi) * 100
+    hasRealGap = pct < 80
+    bullets.push(
+      `Realisasi dibanding alokasi${label}: ${fmtId(realisasi)} / ${fmtId(alokasi)} ton (${fmtId(pct, 1)}%).`,
+    )
+  }
+
+  let stokSafe: boolean | null = null
+  if (typeof stokAktual === 'number' && typeof stokSafety === 'number' && stokSafety > 0) {
+    const ratio = (stokAktual / stokSafety) * 100
+    stokSafe = stokAktual >= stokSafety
+    bullets.push(
+      `Stok dibanding safety stock: ${fmtId(stokAktual)} / ${fmtId(stokSafety)} ton (${fmtId(ratio, 0)}%, ${stokSafe ? 'masih aman' : 'di bawah batas aman'}).`,
+    )
+  }
+
+  // Simpulkan HANYA berdasarkan pola angka yang nyata di data — jangan mengarang penyebab eksternal
+  if (trendLabel === 'turun terus' && stokSafe === true) {
+    return {
+      hasEnoughPattern: true,
+      trendLabel,
+      summary: `3 periode terakhir turun terus${label}, sementara stok masih aman — jadi kemungkinan besar kendalanya bukan stok habis, melainkan penyaluran yang melambat.`,
+      bullets,
+      suggestion: 'Cek data distribusi dan jadwal pengiriman di wilayah tersebut.',
+    }
+  }
+
+  if (trendLabel === 'turun terus' && stokSafe === false) {
+    return {
+      hasEnoughPattern: true,
+      trendLabel,
+      summary: `3 periode terakhir turun terus${label} dan posisi stok juga di bawah batas aman — ketersediaan stok perlu diprioritaskan.`,
+      bullets,
+      suggestion: 'Cek rencana pengisian stok dan jadwal kirim ke gudang tujuan.',
+    }
+  }
+
+  if (trendLabel === 'naik terus') {
+    return {
+      hasEnoughPattern: true,
+      trendLabel,
+      summary: `Polanya positif: 3 periode terakhir naik terus${label}${hasRealGap ? ', meski capaian kumulatif masih di bawah 80%' : ''}.`,
+      bullets,
+      suggestion: hasRealGap
+        ? 'Pertahankan laju pengiriman agar sisa alokasi cepat terkejar.'
+        : 'Pantau stok agar tren positif ini tetap terjaga.',
+    }
+  }
+
+  // Jika pola tidak cukup untuk menyimpulkan penyebab, jawab jujur tanpa mengarang
+  return {
+    hasEnoughPattern: false,
+    trendLabel,
+    summary: `Di data yang tersedia tidak ada alasan penyebabnya${label}, yang terlihat hanya polanya seperti ini.`,
+    bullets,
+    suggestion: 'Bandingkan dengan data distribusi atau stok per bulan untuk melihat titik perubahannya.',
   }
 }

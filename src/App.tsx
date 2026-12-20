@@ -137,6 +137,7 @@ const navigation = [
 ]
 
 const MONTH_SHORT_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+const MONTH_FULL_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 const OPERATIONAL_MODULES: ModulType[] = ['Penjualan', 'Stok', 'Distribusi', 'Lini 1', 'Harga Global', 'Informasi']
 
 function parseNumber(value: unknown): number {
@@ -1850,7 +1851,11 @@ function App() {
         (row) =>
           getYearFromPeriod(getText(row.PERIODE)) === activeYear &&
           getText(row.SEKTOR_ID) === sector &&
-          (!isKorporasiSector || isAllScope || getText(row.PASAR).toUpperCase() === activeProvince.toUpperCase()) &&
+          (isAllScope
+            ? true
+            : isKorporasiSector
+              ? getText(row.PASAR).toUpperCase() === activeProvince.toUpperCase()
+              : getText(row.WILAYAH_ID) === activeProvince) &&
           getText(row.JENIS_DATA).toUpperCase() === 'REALISASI' &&
           parseNumber(row.TONASE) > 0,
       )
@@ -1889,7 +1894,11 @@ function App() {
     const productIds = categoryProductIds[category]
     const available = productIds.length > 0
     const matchesMarket = (row: DataRecord) =>
-      !isKorporasiSector || isAllScope || getText(row.PASAR).toUpperCase() === activeProvince.toUpperCase()
+      isAllScope
+        ? true
+        : isKorporasiSector
+          ? getText(row.PASAR).toUpperCase() === activeProvince.toUpperCase()
+          : getText(row.WILAYAH_ID) === activeProvince
     const currentYearRows = combinedSalesData.filter((row) => {
       const year = getYearFromPeriod(getText(row.PERIODE))
       return (
@@ -2213,7 +2222,8 @@ function App() {
       if (
         getYearFromPeriod(getText(r.PERIODE)) !== activeYear ||
         (sector && getText(r.SEKTOR_ID) !== sector) ||
-        (activeProduct && getText(r.PRODUK_ID) !== activeProduct)
+        (activeProduct && getText(r.PRODUK_ID) !== activeProduct) ||
+        (!isKorporasiSector && !isAllScope && getText(r.WILAYAH_ID) && getText(r.WILAYAH_ID) !== activeProvince)
       ) {
         return
       }
@@ -2238,7 +2248,8 @@ function App() {
       if (
         getYearFromPeriod(getText(r.PERIODE)) !== activeYear ||
         (sector && getText(r.SEKTOR_ID) !== sector) ||
-        (activeProduct && getText(r.PRODUK_ID) !== activeProduct)
+        (activeProduct && getText(r.PRODUK_ID) !== activeProduct) ||
+        (!isKorporasiSector && !isAllScope && getText(r.WILAYAH_ID) && getText(r.WILAYAH_ID) !== activeProvince)
       ) {
         return
       }
@@ -2345,7 +2356,7 @@ function App() {
         avgVsPeakPct: korpAvgVsPeakPct,
       },
     }
-  }, [stockData, distribusiData, lini1Data, hargaGlobalData, scopedSales, activeYear, sector, activeProduct, productData])
+  }, [stockData, distribusiData, lini1Data, hargaGlobalData, scopedSales, activeYear, sector, activeProduct, productData, isKorporasiSector, isAllScope, activeProvince])
 
   const sectorChips = useMemo(
     () =>
@@ -2397,7 +2408,9 @@ function App() {
       if (activePage === 'Harga Global') {
         return hargaGlobalData.filter((r) => getYearFromPeriod(getText(r.PERIODE)) === activeYear)
       }
-      return scopedSalesBySector
+      return scopedSalesBySector.filter(
+        (r) => getText(r.JENIS_DATA).toUpperCase() === 'REALISASI' && parseNumber(r.TONASE) > 0,
+      )
     }
 
     const rows = pickRows()
@@ -2428,12 +2441,14 @@ function App() {
       if (sameDay) {
         return {
           label: `Diperbarui hari ini, ${timeStr}`,
+          mobileLabel: `Diperbarui hari ini, ${timeStr}`,
           title: `Pembaruan input terakhir pada data yang sedang ditampilkan: ${dateStr} pukul ${timeStr}`,
           tone: 'fresh' as const,
         }
       }
       return {
         label: `Update terakhir: ${dateStr}`,
+        mobileLabel: `Update terakhir: ${dateStr}`,
         title: `Pembaruan input terakhir pada data yang sedang ditampilkan: ${dateStr} pukul ${timeStr}`,
         tone: diffDays > 3 ? ('stale' as const) : ('normal' as const),
       }
@@ -2442,16 +2457,19 @@ function App() {
     if (latestPeriod) {
       const m = getMonthFromPeriod(latestPeriod)
       const y = getYearFromPeriod(latestPeriod)
-      const periodText = m >= 1 && m <= 12 && y ? `${MONTH_SHORT_NAMES[m - 1]} ${y}` : latestPeriod
+      const periodFullText = m >= 1 && m <= 12 && y ? `${MONTH_FULL_NAMES[m - 1]} ${y}` : latestPeriod
+      const periodShortText = m >= 1 && m <= 12 && y ? `${MONTH_SHORT_NAMES[m - 1]} ${y}` : latestPeriod
       return {
-        label: `Data s.d. ${periodText}`,
-        title: 'Menampilkan periode data terbaru yang sudah terisi untuk filter aktif',
+        label: `Data s.d. ${periodFullText}`,
+        mobileLabel: `Data s.d. ${periodShortText}`,
+        title: 'Menampilkan periode realisasi terbaru yang sudah terisi untuk filter aktif',
         tone: 'period' as const,
       }
     }
 
     return {
-      label: 'Belum ada data periode ini',
+      label: activePage === 'Dashboard' || activePage === 'Penjualan' ? 'Belum ada realisasi periode ini' : 'Belum ada data periode ini',
+      mobileLabel: activePage === 'Dashboard' || activePage === 'Penjualan' ? 'Belum ada realisasi' : 'Belum ada data',
       title: 'Belum ada baris data untuk filter yang dipilih',
       tone: 'period' as const,
     }
@@ -2653,7 +2671,7 @@ function App() {
     { title: 'Realisasi NPK', data: kpiNpk, icon: Package },
     ...(kpiAmonia.available ? [{ title: 'Realisasi Amonia', data: kpiAmonia, icon: Factory }] : []),
   ]
-  const ytdLabel = ytdMonth > 0 ? `YTD s.d. ${MONTH_SHORT_NAMES[ytdMonth - 1]} ${activeYear}` : `YTD ${activeYear || '—'}`
+  const ytdLabel = ytdMonth > 0 ? `YTD s.d. ${MONTH_FULL_NAMES[ytdMonth - 1]} ${activeYear}` : `YTD ${activeYear || '—'}`
   const ytdMobileLabel = ytdMonth > 0 ? `s.d. ${MONTH_SHORT_NAMES[ytdMonth - 1]} ${activeYear}` : activeYear || '—'
 
 
@@ -3355,7 +3373,7 @@ function App() {
       <div className="min-h-screen">
         <main className="mx-auto max-w-6xl px-4 pt-6 pb-28 sm:px-8 sm:pt-8">
           {/* Sticky Top Floating Bar: HP ([Menu][Sektor] di kiri, [Tahun] di kanan) | Desktop ([Menu] kiri, [Sektor] tengah, [Tahun] kanan) */}
-          <div className="sticky top-3 z-30 mb-5 flex items-center justify-between gap-2">
+          <div className="sticky top-3 z-30 mb-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               {/* 1. Floating Pill Menu Sidebar (ikon saja, tinggi seragam h-[46px] dengan pill bawah) */}
               <button
@@ -3506,7 +3524,8 @@ function App() {
                             : 'bg-slate-400'
                         }`}
                     />
-                    <span>{activeFreshnessInfo.label}</span>
+                    <span className="lg:hidden">{activeFreshnessInfo.mobileLabel}</span>
+                    <span className="hidden lg:inline">{activeFreshnessInfo.label}</span>
                   </div>
                 )}
               </div>
@@ -3760,7 +3779,7 @@ function App() {
               <div
                 data-export-header="true"
                 style={{ display: 'none' }}
-                className={`mb-5 items-end justify-between border-b pb-3.5 ${colorMode === 'dark' ? 'border-slate-700/80' : isEditorial ? 'border-black/10' : 'border-slate-200/80'
+                className={`mb-3 items-end justify-between border-b pb-2.5 ${colorMode === 'dark' ? 'border-slate-700/80' : isEditorial ? 'border-black/10' : 'border-slate-200/80'
                   }`}
               >
                 <div>
@@ -3811,7 +3830,7 @@ function App() {
                 </button>
               )}
               <div key={`dash-${activePage}`} className="appbisa-enter">
-                <div className={`-mx-4 mb-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:grid lg:gap-4 lg:overflow-visible lg:px-0 lg:pb-0 ${kpiCards.length >= 4 ? 'lg:grid-cols-2 xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
+                <div className={`-mx-4 mb-3.5 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:grid lg:gap-3 lg:overflow-visible lg:px-0 lg:pb-0 ${kpiCards.length >= 4 ? 'lg:grid-cols-2 xl:grid-cols-4' : kpiCards.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
                   {kpiCards.map((item, kpiIdx) => {
                     const data = item.data
                     const growth = data.growth
@@ -3829,7 +3848,7 @@ function App() {
                     return (
                       <section
                         key={item.title}
-                        className={`relative flex h-full w-[74%] shrink-0 snap-start min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-4 shadow-sm transition-shadow duration-200 lg:w-auto lg:transition-all lg:hover:-translate-y-0.5 lg:hover:shadow-md lg:shrink lg:p-6 ${isEditorial ? editorialToneClass : 'border-slate-200 bg-white'
+                        className={`relative flex h-full w-[74%] shrink-0 snap-start min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-3 shadow-sm transition-shadow duration-200 lg:w-auto lg:transition-all lg:hover:-translate-y-0.5 lg:hover:shadow-md lg:shrink lg:px-4 lg:py-3 ${isEditorial ? editorialToneClass : 'border-slate-200 bg-white'
                           }`}
                       >
 
@@ -3838,9 +3857,12 @@ function App() {
                             <p className={`truncate text-xs font-bold lg:text-sm lg:font-semibold ${isHeroDark ? 'text-zinc-300' : 'text-slate-600 lg:text-slate-500'}`}>
                               {item.title}
                             </p>
-                            <p className={`mt-0.5 text-[10px] lg:mt-1 lg:text-[11px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>
-                              <span className="lg:hidden">{ytdMobileLabel}</span>
-                              <span className="hidden lg:inline">{ytdLabel}</span>
+                            <p
+                              title={`${ytdLabel} · ${activeProvinceName}`}
+                              className={`mt-0.5 truncate whitespace-nowrap text-[10px] lg:mt-1 lg:text-[11px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}
+                            >
+                              <span className="lg:hidden">{ytdMobileLabel} · {activeProvinceName}</span>
+                              <span className="hidden lg:inline">{ytdLabel} · {activeProvinceName}</span>
                             </p>
                           </div>
                           {!dataLoading && (
@@ -3855,9 +3877,9 @@ function App() {
                           )}
                         </div>
 
-                        <div className="mt-3 lg:mt-5">
+                        <div className="mt-1.5 lg:mt-2">
                           <div className="flex flex-wrap items-baseline gap-1 lg:gap-2">
-                            <span className={`font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums lg:text-4xl ${isHeroDark ? 'text-white' : 'text-slate-900'}`}>
+                            <span className={`font-['Plus_Jakarta_Sans'] text-lg font-extrabold tracking-tight tabular-nums lg:text-3xl xl:text-[32px] ${isHeroDark ? 'text-white' : 'text-slate-900'}`}>
                               {dataLoading ? (
                                 <span className="appbisa-shimmer inline-block h-6 w-24 rounded-lg align-middle lg:h-9 lg:w-36" />
                               ) : data.available ? (
@@ -3868,11 +3890,10 @@ function App() {
                             </span>
                             <span className={`text-[11px] font-medium lg:text-sm ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
                           </div>
-                          <p className={`mt-0.5 text-[10px] lg:mt-1 lg:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Total realisasi penjualan</p>
                         </div>
 
-                        <div className="mt-3.5 lg:mt-6">
-                          <div className="mb-1.5 flex items-center justify-between gap-1.5 lg:mb-2 lg:gap-2">
+                        <div className="mt-2 lg:mt-2.5">
+                          <div className="mb-1 flex items-center justify-between gap-1.5 lg:mb-1.5 lg:gap-2">
                             <span className={`text-[10px] font-medium lg:text-xs ${isHeroDark ? 'text-zinc-400' : 'text-slate-500'}`}>
                               <span className="lg:hidden">Capaian</span>
                               <span className="hidden lg:inline">Pencapaian {targetLabelLower}</span>
@@ -3900,35 +3921,33 @@ function App() {
                           </div>
                         </div>
 
-                        {/* Mobile (< sm): 2 baris ringkas agar angka tidak berhimpitan */}
-                        <div className={`mt-3 space-y-1.5 border-t pt-2.5 lg:hidden ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
-                          <div className="flex items-center justify-between gap-2 text-[11px]">
-                            <span className={`font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{targetLabel}</span>
-                            <span className={`font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>
+                        {/* Mobile (< lg): 1 baris ringkas kiri–kanan agar kartu lebih ramping */}
+                        <div className={`mt-2.5 flex items-center justify-between gap-2 whitespace-nowrap border-t pt-2 text-[11px] lg:hidden ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
+                          <span className={`min-w-0 truncate font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>
+                            {targetLabel}{' '}
+                            <strong className={`font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>
                               {dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-2 text-[11px]">
-                            <span className={`font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>YoY</span>
-                            <span className={`font-bold tabular-nums ${growth === null ? (isHeroDark ? 'text-zinc-400' : 'text-slate-400') : positive ? (isHeroDark ? 'text-emerald-400' : 'text-[#55A63F]') : (isHeroDark ? 'text-rose-400' : 'text-rose-600')}`}>
-                              {dataLoading ? '...' : !data.available || growth === null ? '—' : `${positive ? '↑' : '↓'} ${growth >= 0 ? '+' : ''}${formatPercent(growth)}`}
-                            </span>
-                          </div>
+                            </strong>
+                          </span>
+                          <span className={`shrink-0 font-bold tabular-nums ${growth === null ? (isHeroDark ? 'text-zinc-400' : 'text-slate-400') : positive ? (isHeroDark ? 'text-emerald-400' : 'text-[#55A63F]') : (isHeroDark ? 'text-rose-400' : 'text-rose-600')}`}>
+                            {dataLoading ? '...' : !data.available || growth === null ? '—' : `${positive ? '↑' : '↓'} ${growth >= 0 ? '+' : ''}${formatPercent(growth)}`}
+                          </span>
                         </div>
 
-                        {/* Desktop (sm+): Kiri rata kiri (Alokasi), Kanan rata kanan (Growth YoY) */}
-                        <div className={`mt-5 hidden items-start justify-between gap-4 border-t pt-4 lg:flex ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
+                        {/* Desktop (lg+): 2 baris padat & proporsional (tanpa baris ke-3 kosong) */}
+                        <div className={`mt-3 hidden items-end justify-between gap-3 border-t pt-2.5 lg:flex ${isHeroDark ? 'border-white/15' : 'border-slate-100'}`}>
                           <div className="min-w-0">
-                            <p className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{targetLabel}</p>
-                            <p className={`mt-1 break-words text-base font-bold tabular-nums ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>{dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}</p>
-                            <p className={`mt-0.5 text-[10px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Ton</p>
+                            <p className={`text-[10.5px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>{targetLabel}</p>
+                            <p className={`mt-0.5 whitespace-nowrap text-sm font-bold tabular-nums xl:text-[15px] ${isHeroDark ? 'text-white' : 'text-slate-800'}`}>
+                              {dataLoading ? '...' : data.available ? formatTonRounded(data.alokasi) : '—'}
+                              <span className={`ml-1 text-[10px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>ton</span>
+                            </p>
                           </div>
                           <div className="flex min-w-0 flex-col items-end text-right">
-                            <p className={`text-[11px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Growth YoY</p>
-                            <div className={`mt-1 flex items-center justify-end gap-1 text-base font-bold tabular-nums ${growth === null ? (isHeroDark ? 'text-zinc-400' : 'text-slate-400') : positive ? (isHeroDark ? 'text-emerald-400' : 'text-[#55A63F]') : (isHeroDark ? 'text-rose-400' : 'text-rose-600')}`}>
+                            <p className={`whitespace-nowrap text-[10.5px] font-medium ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>Growth YoY</p>
+                            <div className={`mt-0.5 flex items-center justify-end gap-1 whitespace-nowrap text-sm font-bold tabular-nums xl:text-[15px] ${growth === null ? (isHeroDark ? 'text-zinc-400' : 'text-slate-400') : positive ? (isHeroDark ? 'text-emerald-400' : 'text-[#55A63F]') : (isHeroDark ? 'text-rose-400' : 'text-rose-600')}`}>
                               {dataLoading ? <span>...</span> : !data.available || growth === null ? <span>—</span> : <><span>{positive ? '↑' : '↓'}</span><span>{growth >= 0 ? '+' : ''}{formatPercent(growth)}</span></>}
                             </div>
-                            <p className={`mt-0.5 whitespace-nowrap text-[10px] ${isHeroDark ? 'text-zinc-400' : 'text-slate-400'}`}>vs Tahun Lalu</p>
                           </div>
                         </div>
                       </section>

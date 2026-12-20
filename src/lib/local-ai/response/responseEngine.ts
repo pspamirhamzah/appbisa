@@ -24,16 +24,7 @@ export function finalizeReply(
     })
   const bullets = [...(reply.bullets || [])]
 
-  if (
-    !stats.isStaticKnowledge &&
-    confidence.level === 'rendah' &&
-    matchedRows === 0 &&
-    !bullets.some((b) => b.includes('Catatan Data'))
-  ) {
-    bullets.push(
-      '**Catatan Data:** Data untuk kombinasi filter ini belum tersedia di memori dashboard; pastikan periode/wilayah sudah diinput atau pilih saran di bawah.',
-    )
-  }
+  // Boilerplate generik 'Catatan Data' dihapus; pesan spesifik dihitung dinamis di localAi.ts.
 
   return {
     ...reply,

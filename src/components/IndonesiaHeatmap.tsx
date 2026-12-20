@@ -353,6 +353,7 @@ export default function IndonesiaHeatmap({
     const layerByRegionIdRef = useRef<Map<string, L.Layer>>(new Map())
 
     const [geoReady, setGeoReady] = useState(Boolean(cachedIndonesiaGeoJson))
+    const [geoVersion, setGeoVersion] = useState(0)
     const [geoError, setGeoError] = useState<string | null>(null)
     const [hasInteracted, setHasInteracted] = useState(false)
     const [isMobile, setIsMobile] = useState(() =>
@@ -548,6 +549,7 @@ export default function IndonesiaHeatmap({
                 geoLayerRef.current = geoLayer
                 setGeoError(null)
                 setGeoReady(true)
+                setGeoVersion((v) => v + 1)
             })
             .catch(() => {
                 if (!cancelled) {
@@ -787,7 +789,7 @@ export default function IndonesiaHeatmap({
             }).addTo(korpLayer)
             ekBadge.on('click', onEkClick)
         }
-    }, [geoReady, isKorporasi, matchRow, marketRows, activeScope, sectorLabel, productLabel, year, palette, isDark])
+    }, [geoReady, geoVersion, isKorporasi, matchRow, marketRows, activeScope, sectorLabel, productLabel, year, palette, isDark])
 
     // 3. Sinkronisasi 2 arah zoom + fokus otomatis data aktif di mode HP
     useEffect(() => {
@@ -969,7 +971,7 @@ export default function IndonesiaHeatmap({
 
     return (
         <section
-            className={`mb-6 rounded-2xl border p-4 shadow-sm sm:p-5 ${isEditorial ? 'border-black/[0.07] bg-[#fcfcfb]' : 'border-slate-200/90 bg-white'
+            className={`mb-4 rounded-2xl border p-3 shadow-sm sm:p-4 ${isEditorial ? 'border-black/[0.07] bg-[#fcfcfb]' : 'border-slate-200/90 bg-white'
                 }`}
         >
             <style>{`
@@ -998,11 +1000,11 @@ export default function IndonesiaHeatmap({
       `}</style>
 
             {/* Header + Legend Pill + Tombol Flip Khusus HP */}
-            <div className="mb-3.5 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+            <div className="mb-2.5 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex flex-nowrap items-center justify-between gap-2 min-w-0">
                     <div className="min-w-0 flex-1">
                         <h2 className="truncate text-sm font-bold text-slate-800">
-                            {isKorporasi ? 'Peta Sebaran Pasar Korporasi' : 'Peta Panas Realisasi per Provinsi'}
+                            {isKorporasi ? 'Peta Sebaran Pasar Korporasi' : 'Peta Realisasi per Provinsi'}
                         </h2>
                         <p className="mt-0.5 truncate text-xs text-slate-400">
                             {sectorLabel} · {productLabel || 'Produk'} · {year}
