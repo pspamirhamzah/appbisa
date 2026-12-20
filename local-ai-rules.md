@@ -48,3 +48,4 @@ npm run build
   - Catatan di menu **Informasi** dengan kategori mengandung `revisi`, **atau**
   - Kolom **`REALOKASI === 'YA'`** pada baris data (ditambahkan sebagai `REALOKASI?: 'YA' | '' | 'TIDAK'` di `PenjualanInput`; `DataRecord` sudah generik lewat index signature).
 - Bila tidak ada bukti eksplisit di atas, **sembunyikan** bullet tersebut sepenuhnya. Jangan campur produk (mis. Urea saat user menanyakan NPK).
+- **Re-Alokasi (`REALOKASI` & Revisi Alokasi) hanya berlaku untuk sektor Subsidi (`SEC001`).** Ritel & Korporasi tidak pakai re-alokasi.

@@ -400,7 +400,6 @@ export interface PenjualanInput {
   WILAYAH_ID: string;
   JENIS_DATA: 'ALOKASI' | 'REALISASI';
   TONASE: number;
-  REALOKASI?: 'YA' | '' | 'TIDAK';
 }
 
 export async function createPenjualan(data: PenjualanInput): Promise<ApiResponse> {
@@ -857,6 +856,18 @@ export async function createInfoAI(data: InfoAiInput): Promise<ApiResponse> {
       'X-AppBisa-CSRF': csrfToken,
     },
     body: JSON.stringify(data),
+  });
+}
+
+export async function deleteInfoAI(infoId: string): Promise<ApiResponse> {
+  const csrfToken = await getCsrfToken();
+  return request<ApiResponse>('/api/admin/info-ai/delete', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify({ INFO_ID: infoId }),
   });
 }
 

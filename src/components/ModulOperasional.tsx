@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx'
 import {
     Activity,
     AlertCircle,
+    AlertTriangle,
     ArrowDown,
     ArrowDownRight,
     ArrowRight,
@@ -42,6 +43,7 @@ import {
     createAdminDiscussion,
     createInfoAI,
     deleteAdminDiscussion,
+    deleteInfoAI,
     fetchAdminDiscussions,
     type DataRecord,
     type DataTabPermission,
@@ -604,10 +606,10 @@ function SlidingTabPill<T extends string>({
         <div
             ref={containerRef}
             className={`relative w-full rounded-full border p-1 sm:inline-flex sm:w-auto ${items.length === 2
-                    ? 'grid grid-cols-2'
-                    : items.length === 3
-                        ? 'grid grid-cols-3'
-                        : 'flex items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:overflow-visible'
+                ? 'grid grid-cols-2'
+                : items.length === 3
+                    ? 'grid grid-cols-3'
+                    : 'flex items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:overflow-visible'
                 } ${isEditorial
                     ? 'border-black/[0.06] bg-[#e4e4e1]'
                     : 'border-slate-200/80 bg-white/95 shadow-xs'
@@ -741,6 +743,14 @@ export default function ModulOperasional({
     const [editTonase, setEditTonase] = useState('')
     const [editRevisiChecked, setEditRevisiChecked] = useState(false)
     const [editRevisiNote, setEditRevisiNote] = useState('')
+    const [editRevisiTmt, setEditRevisiTmt] = useState('')
+    const checkIsSubsidiSector = (secId: string) => {
+        const idClean = txt(secId).toUpperCase()
+        const nmClean = txt(sectorName(secId)).toUpperCase()
+        return idClean === 'SEC001' || (nmClean.includes('SUBSIDI') && !nmClean.includes('NON'))
+    }
+    const [deletingInfoId, setDeletingInfoId] = useState<string | null>(null)
+    const [deleteInfoTarget, setDeleteInfoTarget] = useState<DataRecord | null>(null)
     const [editSaving, setEditSaving] = useState(false)
     const [editError, setEditError] = useState('')
 
@@ -1014,6 +1024,23 @@ export default function ModulOperasional({
             setNoteError(err instanceof Error ? err.message : 'Gagal menyimpan catatan.')
         } finally {
             setNoteSaving(false)
+        }
+    }
+
+    async function handleConfirmDeleteInfoNote() {
+        const infoId = txt(deleteInfoTarget?.INFO_ID)
+        if (!infoId || !isAdminOrSuper) return
+        setDeletingInfoId(infoId)
+        try {
+            const res = await deleteInfoAI(infoId)
+            if (!res.success) throw new Error(res.message || 'Gagal menghapus catatan.')
+            await onDataUpdated?.()
+            setDeleteInfoTarget(null)
+            setToast({ type: 'success', text: 'Catatan Informasi berhasil dihapus.' })
+        } catch (err) {
+            setToast({ type: 'error', text: err instanceof Error ? err.message : 'Gagal menghapus catatan.' })
+        } finally {
+            setDeletingInfoId(null)
         }
     }
 
@@ -3184,6 +3211,7 @@ export default function ModulOperasional({
         setEditTonase(currentVal > 0 ? String(currentVal) : '')
         setEditRevisiChecked(false)
         setEditRevisiNote('')
+        setEditRevisiTmt(`${activeYear}-${String(monthIdx + 1).padStart(2, '0')}`)
         setEditingCell({
             label: row.label,
             wilayahId: row.wilayahId,
@@ -3275,6 +3303,14 @@ export default function ModulOperasional({
             }
         } else {
             sheet = 'PENJUALAN'
+            const isSubEdit = checkIsSubsidiSector(activeSector)
+            const isRealokasiRow =
+                modul === 'Penjualan' &&
+                !editingCell.isKorporasi &&
+                isSubEdit &&
+                salesTab === 'ALOKASI' &&
+                editRevisiChecked &&
+                parsed !== editingCell.originalVal
             item = {
                 ...(editingCell.recordId ? { RECORD_ID: editingCell.recordId } : {}),
                 PERIODE: periodeStr,
@@ -3283,6 +3319,9 @@ export default function ModulOperasional({
                 WILAYAH_ID: editingCell.wilayahId,
                 JENIS_DATA: salesTab === 'REALISASI' ? 'REALISASI' : 'ALOKASI',
                 TONASE: parsed,
+                ...(modul === 'Penjualan' && !editingCell.isKorporasi && isSubEdit && salesTab === 'ALOKASI'
+                    ? { REALOKASI: isRealokasiRow ? 'YA' : '' }
+                    : {}),
             }
         }
 
@@ -3291,22 +3330,25 @@ export default function ModulOperasional({
         try {
             const res = await batchSaveClosing(sheet, [item])
             if (!res.success) throw new Error(res.message || 'Gagal menyimpan perubahan.')
-            const isAlokEdit = (modul === 'Penjualan' || editingCell.isKorporasi) && salesTab === 'ALOKASI'
+            const isAlokEdit = modul === 'Penjualan' && !editingCell.isKorporasi && checkIsSubsidiSector(activeSector) && salesTab === 'ALOKASI'
             const diffVal = parsed - editingCell.originalVal
             if (isAlokEdit && editRevisiChecked && diffVal !== 0) {
-                const secLabel = editingCell.isKorporasi ? 'Korporasi' : sectorName(activeSector)
+                const secLabel = sectorName(activeSector)
                 const prodLabel = productName(activeProduct)
-                const regLabel = editingCell.isKorporasi ? (editingCell.pasar || editingCell.label) : editingCell.label
+                const regLabel = editingCell.label
                 const actionWord = diffVal > 0 ? 'Penambahan' : 'Pengurangan'
                 const signStr = diffVal > 0 ? `+${fmt(diffVal)}` : `-${fmt(Math.abs(diffVal))}`
+                const tmtVal = editRevisiTmt || periodeStr
+                const tmtMIdx = Number(tmtVal.slice(5, 7)) - 1
+                const tmtLabel = tmtMIdx >= 0 && tmtMIdx < 12 ? `${MONTHS[tmtMIdx]} ${tmtVal.slice(0, 4)}` : `${MONTHS[editingCell.monthIdx]} ${activeYear}`
                 const extra = editRevisiNote.trim()
-                const infoText = `${actionWord} ${editingCell.isKorporasi || targetLabel === 'RKAP' ? 'RKAP' : 'alokasi'} ${secLabel} ${prodLabel} di ${regLabel} sebesar ${signStr} ton (dari ${fmt(editingCell.originalVal)} menjadi ${fmt(parsed)} ton, TMT ${MONTHS[editingCell.monthIdx]} ${activeYear})${extra ? ` — ${extra}` : '.'}`
+                const infoText = `${actionWord} alokasi ${secLabel} ${prodLabel} di ${regLabel} sebesar ${signStr} ton (dari ${fmt(editingCell.originalVal)} menjadi ${fmt(parsed)} ton, TMT ${tmtLabel})${extra ? ` — ${extra}` : '.'}`
                 await createInfoAI({
                     PERIODE: periodeStr,
                     KATEGORI: 'Revisi Alokasi',
-                    SEKTOR_ID: editingCell.isKorporasi ? 'SEC003' : activeSector,
+                    SEKTOR_ID: activeSector,
                     PRODUK_ID: activeProduct,
-                    WILAYAH_ID: editingCell.isKorporasi ? '' : editingCell.wilayahId,
+                    WILAYAH_ID: editingCell.wilayahId,
                     INFORMASI: infoText,
                 }).catch(() => { })
             }
@@ -3363,8 +3405,8 @@ export default function ModulOperasional({
                                     {c.statusBadge ? (
                                         <span
                                             className={`inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-bold ${c.statusBadge.positive
-                                                    ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
-                                                    : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
+                                                ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
+                                                : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
                                                 }`}
                                         >
                                             {c.statusBadge.positive ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
@@ -3373,8 +3415,8 @@ export default function ModulOperasional({
                                     ) : hasYtd ? (
                                         <span
                                             className={`inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums ${isUp
-                                                    ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
-                                                    : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
+                                                ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
+                                                : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
                                                 }`}
                                         >
                                             <TrendIcon size={12} />
@@ -3483,10 +3525,10 @@ export default function ModulOperasional({
                                     aria-label="Reset filter wilayah"
                                     title={isKorporasiPenjualan ? 'Reset ke All' : 'Reset ke Nasional'}
                                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${(modul === 'Penjualan'
-                                            ? activeSalesScope !== defaultSalesScope
-                                            : (modul === 'Stok' ? activeStockScope : activeDistScope) !== 'NASIONAL')
-                                            ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
-                                            : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
+                                        ? activeSalesScope !== defaultSalesScope
+                                        : (modul === 'Stok' ? activeStockScope : activeDistScope) !== 'NASIONAL')
+                                        ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
+                                        : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
                                         }`}
                                 >
                                     <RotateCcw size={14} />
@@ -3735,8 +3777,8 @@ export default function ModulOperasional({
                                         placeholder="Produk tidak tersedia"
                                         options={availableProducts.map((p) => ({ value: p.id, label: p.label }))}
                                         buttonClassName={`w-full rounded-xl border bg-white px-3 py-2.5 text-sm font-medium ${activeProduct && activeProduct !== defaultProductId
-                                                ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
-                                                : 'border-slate-200 text-slate-700'
+                                            ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
+                                            : 'border-slate-200 text-slate-700'
                                             }`}
                                     />
                                 </div>
@@ -3828,7 +3870,24 @@ export default function ModulOperasional({
                                             <span className="rounded-full bg-[#25A6D9]/15 px-2.5 py-1 text-[11px] font-semibold text-[#204473]">
                                                 {txt(r.KATEGORI) || 'Kebijakan'}
                                             </span>
-                                            <span className="text-xs font-medium text-slate-400">{fmtPeriod(r.PERIODE)}</span>
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs font-medium text-slate-400">{fmtPeriod(r.PERIODE)}</span>
+                                                {isAdminOrSuper && Boolean(txt(r.INFO_ID)) && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setDeleteInfoTarget(r)}
+                                                        disabled={deletingInfoId === txt(r.INFO_ID)}
+                                                        title="Hapus catatan"
+                                                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-transparent text-slate-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                                                    >
+                                                        {deletingInfoId === txt(r.INFO_ID) ? (
+                                                            <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                                                        ) : (
+                                                            <Trash2 className="h-3.5 w-3.5" />
+                                                        )}
+                                                    </button>
+                                                )}
+                                            </div>
                                         </div>
                                         <p className="text-sm leading-6 text-slate-700">{txt(r.INFORMASI)}</p>
                                         <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
@@ -3837,6 +3896,23 @@ export default function ModulOperasional({
                                             <span>Produk: <strong>{productName(r.PRODUK_ID)}</strong></span>
                                             <span>·</span>
                                             <span>Wilayah: <strong>{regionName(r.WILAYAH_ID)}</strong></span>
+                                            {(() => {
+                                                const isRev = txt(r.KATEGORI).toLowerCase().includes('revisi')
+                                                const tmtM = /TMT\s+([^),\n—.]+)/i.exec(txt(r.INFORMASI))
+                                                if (!isRev && !tmtM) return null
+                                                return (
+                                                    <>
+                                                        <span>·</span>
+                                                        <span>Alokasi Bulan: <strong>{fmtPeriod(r.PERIODE)}</strong></span>
+                                                        {tmtM && (
+                                                            <>
+                                                                <span>·</span>
+                                                                <span>TMT: <strong>{tmtM[1].trim()}</strong></span>
+                                                            </>
+                                                        )}
+                                                    </>
+                                                )
+                                            })()}
                                         </div>
                                     </div>
                                 ))}
@@ -4263,8 +4339,8 @@ export default function ModulOperasional({
                                 onClick={handleExportExcel}
                                 disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : modul === 'Stok' ? stockMatrix.rows.length === 0 : modul === 'Distribusi' ? distMatrix.rows.length === 0 : modul === 'Lini 1' ? lini1Matrix.totalProduksi === 0 && lini1Matrix.grandPengeluaran === 0 : hargaMatrix.rows.length === 0}
                                 className={`inline-flex shrink-0 items-center justify-center border p-2 transition disabled:opacity-40 sm:hidden ${isEditorial
-                                        ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
-                                        : 'rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50'
+                                    ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
+                                    : 'rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50'
                                     }`}
                             >
                                 <Download size={15} />
@@ -4344,8 +4420,8 @@ export default function ModulOperasional({
                                 onClick={handleExportExcel}
                                 disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : modul === 'Stok' ? stockMatrix.rows.length === 0 : modul === 'Distribusi' ? distMatrix.rows.length === 0 : modul === 'Lini 1' ? lini1Matrix.totalProduksi === 0 && lini1Matrix.grandPengeluaran === 0 : hargaMatrix.rows.length === 0}
                                 className={`hidden cursor-pointer items-center gap-1.5 border px-3.5 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 sm:inline-flex ${isEditorial
-                                        ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
-                                        : 'rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                    ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
+                                    : 'rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                                     }`}
                             >
                                 <Download size={14} />
@@ -4475,8 +4551,8 @@ export default function ModulOperasional({
                                                                         )
                                                                     }
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                            : 'cursor-default'
+                                                                        ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                        : 'cursor-default'
                                                                         }`}
                                                                 >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -4730,10 +4806,10 @@ export default function ModulOperasional({
                                                                     <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
                                                                         <div
                                                                             className={`h-full rounded-full ${row.pct >= 85
-                                                                                    ? 'bg-[#55A63F]'
-                                                                                    : row.pct >= 60
-                                                                                        ? 'bg-[#F2A341]'
-                                                                                        : 'bg-rose-500'
+                                                                                ? 'bg-[#55A63F]'
+                                                                                : row.pct >= 60
+                                                                                    ? 'bg-[#F2A341]'
+                                                                                    : 'bg-rose-500'
                                                                                 }`}
                                                                             style={{ width: `${barWidth}%` }}
                                                                         />
@@ -4774,8 +4850,8 @@ export default function ModulOperasional({
                                                                     disabled={!canInlineEdit}
                                                                     onClick={(e: ReactMouseEvent<HTMLElement>) => openCellEdit(row, idx, salesTab === 'REALISASI' ? row.realisasi[idx] : row.alokasi[idx], salesTab === 'REALISASI' ? row.realisasiIds[idx] : row.alokasiIds[idx], e.currentTarget)}
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                            : 'cursor-default'
+                                                                        ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                        : 'cursor-default'
                                                                         }`}
                                                                 >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -5061,8 +5137,8 @@ export default function ModulOperasional({
                                                                             )
                                                                         }
                                                                         className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                                ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                                : 'cursor-default'
+                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                            : 'cursor-default'
                                                                             }`}
                                                                     >
                                                                         <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -5305,8 +5381,8 @@ export default function ModulOperasional({
                                                                         )
                                                                     }
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                            : 'cursor-default'
+                                                                        ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                        : 'cursor-default'
                                                                         }`}
                                                                 >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -5482,8 +5558,8 @@ export default function ModulOperasional({
                                                                         )
                                                                     }
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                            : 'cursor-default'
+                                                                        ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                        : 'cursor-default'
                                                                         }`}
                                                                 >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -5578,12 +5654,12 @@ export default function ModulOperasional({
                                                             }
                                                             title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
                                                             className={`px-2.5 py-3 text-right tabular-nums ${isEmpty
-                                                                    ? 'text-slate-300'
-                                                                    : hargaTab === 'MOM' && diff !== null
-                                                                        ? diff >= 0
-                                                                            ? 'font-semibold text-[#3f832d]'
-                                                                            : 'font-semibold text-rose-600'
-                                                                        : 'font-medium text-slate-700'
+                                                                ? 'text-slate-300'
+                                                                : hargaTab === 'MOM' && diff !== null
+                                                                    ? diff >= 0
+                                                                        ? 'font-semibold text-[#3f832d]'
+                                                                        : 'font-semibold text-rose-600'
+                                                                    : 'font-medium text-slate-700'
                                                                 } ${canInlineEdit
                                                                     ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:text-[#204473]'
                                                                     : ''
@@ -5774,7 +5850,7 @@ export default function ModulOperasional({
                                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-right text-base font-bold tabular-nums text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
                                 />
                                 {(() => {
-                                    const isAlokEdit = (modul === 'Penjualan' || editingCell.isKorporasi) && salesTab === 'ALOKASI'
+                                    const isAlokEdit = modul === 'Penjualan' && !editingCell.isKorporasi && checkIsSubsidiSector(activeSector) && salesTab === 'ALOKASI'
                                     if (!isAlokEdit) return null
                                     const parsedPreview = editTonase.trim() === '' ? 0 : Number(editTonase.replace(',', '.'))
                                     const validNum = Number.isFinite(parsedPreview) && parsedPreview >= 0
@@ -5805,13 +5881,32 @@ export default function ModulOperasional({
                                                 </span>
                                             </label>
                                             {editRevisiChecked && (
-                                                <input
-                                                    type="text"
-                                                    value={editRevisiNote}
-                                                    onChange={(e) => setEditRevisiNote(e.target.value)}
-                                                    placeholder="Keterangan tambahan, misal: SK TMT Nov 2026 (opsional)"
-                                                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-[#25A6D9]"
-                                                />
+                                                <div className="space-y-2">
+                                                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                                                        <label className="shrink-0 text-[11px] font-semibold text-slate-600">
+                                                            TMT (Berlaku Mulai)
+                                                        </label>
+                                                        <div className="w-full sm:w-48">
+                                                            <FilterSelect
+                                                                ariaLabel="TMT (Berlaku Mulai)"
+                                                                value={editRevisiTmt || `${activeYear}-${String(editingCell.monthIdx + 1).padStart(2, '0')}`}
+                                                                onChange={(val) => setEditRevisiTmt(val)}
+                                                                options={MONTHS.map((mLabel, idx) => ({
+                                                                    value: `${activeYear}-${String(idx + 1).padStart(2, '0')}`,
+                                                                    label: `${mLabel} ${activeYear}`,
+                                                                }))}
+                                                                buttonClassName="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 hover:border-[#25A6D9]"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                    <input
+                                                        type="text"
+                                                        value={editRevisiNote}
+                                                        onChange={(e) => setEditRevisiNote(e.target.value)}
+                                                        placeholder="Keterangan tambahan, misal: SK TMT Nov 2026 (opsional)"
+                                                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-[#25A6D9]"
+                                                    />
+                                                </div>
                                             )}
                                         </div>
                                     )
@@ -5906,8 +6001,8 @@ export default function ModulOperasional({
                                         type="button"
                                         onClick={() => setNoteSectors([])}
                                         className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${noteSectors.length === 0
-                                                ? 'border-[#204473] bg-[#204473] text-white'
-                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                            ? 'border-[#204473] bg-[#204473] text-white'
+                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                             }`}
                                     >
                                         Semua Sektor
@@ -5926,8 +6021,8 @@ export default function ModulOperasional({
                                                     )
                                                 }
                                                 className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
-                                                        ? 'border-[#204473] bg-[#204473] text-white'
-                                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                                    ? 'border-[#204473] bg-[#204473] text-white'
+                                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                                                     }`}
                                             >
                                                 {txt(s.NAMA_SEKTOR) || id}
@@ -5946,8 +6041,8 @@ export default function ModulOperasional({
                                         type="button"
                                         onClick={() => setNoteProducts([])}
                                         className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${noteProducts.length === 0
-                                                ? 'border-[#204473] bg-[#204473] text-white'
-                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                            ? 'border-[#204473] bg-[#204473] text-white'
+                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                             }`}
                                     >
                                         Semua Produk
@@ -5966,8 +6061,8 @@ export default function ModulOperasional({
                                                     )
                                                 }
                                                 className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
-                                                        ? 'border-[#204473] bg-[#204473] text-white'
-                                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                                    ? 'border-[#204473] bg-[#204473] text-white'
+                                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                                                     }`}
                                             >
                                                 {txt(p.NAMA_PRODUK) || id}
@@ -5995,8 +6090,8 @@ export default function ModulOperasional({
                                         type="button"
                                         onClick={() => setNoteRegions([])}
                                         className={`min-h-[30px] rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${noteRegions.length === 0
-                                                ? 'border-[#204473] bg-[#204473] text-white'
-                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                                            ? 'border-[#204473] bg-[#204473] text-white'
+                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
                                             }`}
                                     >
                                         Nasional / Umum
@@ -6021,8 +6116,8 @@ export default function ModulOperasional({
                                                         )
                                                     }
                                                     className={`min-h-[30px] rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${active
-                                                            ? 'border-[#204473] bg-[#204473] text-white'
-                                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                                                        ? 'border-[#204473] bg-[#204473] text-white'
+                                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
                                                         }`}
                                                 >
                                                     {txt(r.NAMA_WILAYAH) || id}
@@ -6083,8 +6178,8 @@ export default function ModulOperasional({
                         aria-label={infoTab === 'CATATAN' ? 'Tambah Catatan' : 'Buat Obrolan Baru'}
                         title={infoTab === 'CATATAN' ? 'Tambah Catatan' : 'Buat Obrolan Baru'}
                         className={`fixed bottom-5 right-4 z-30 inline-flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-full border shadow-xl transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 sm:hidden ${isEditorial
-                                ? 'border-[#121212] bg-[#121212] text-white shadow-black/25 hover:bg-[#27272a]'
-                                : 'border-[#204473] bg-[#204473] text-white shadow-[#204473]/30 hover:bg-[#19365c]'
+                            ? 'border-[#121212] bg-[#121212] text-white shadow-black/25 hover:bg-[#27272a]'
+                            : 'border-[#204473] bg-[#204473] text-white shadow-[#204473]/30 hover:bg-[#19365c]'
                             }`}
                     >
                         <Plus size={22} strokeWidth={2.5} />
@@ -6182,6 +6277,60 @@ export default function ModulOperasional({
                         <X size={14} />
                     </button>
                 </div>
+            )}
+            {deleteInfoTarget && createPortal(
+                <div
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="delete-info-title"
+                    onClick={() => !deletingInfoId && setDeleteInfoTarget(null)}
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6"
+                    >
+                        <div className="flex items-start gap-3">
+                            <AlertTriangle size={24} className="mt-0.5 shrink-0 text-rose-600" />
+                            <div className="min-w-0 flex-1">
+                                <h3 id="delete-info-title" className="text-base font-bold text-slate-900">
+                                    Konfirmasi Hapus Catatan
+                                </h3>
+                                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                                    Tindakan ini tidak dapat dibatalkan. Catatan Informasi berikut akan dihapus permanen:
+                                </p>
+                                <div className="mt-3 rounded-2xl border border-rose-100 bg-rose-50/60 px-3.5 py-2.5 text-xs">
+                                    <div className="font-bold text-slate-900">
+                                        {txt(deleteInfoTarget.KATEGORI) || 'Kebijakan'} · {fmtPeriod(deleteInfoTarget.PERIODE)}
+                                    </div>
+                                    <div className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">
+                                        {txt(deleteInfoTarget.INFORMASI)}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="mt-5 flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                disabled={Boolean(deletingInfoId)}
+                                onClick={() => setDeleteInfoTarget(null)}
+                                className="inline-flex h-9 items-center justify-center rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="button"
+                                disabled={Boolean(deletingInfoId)}
+                                onClick={() => void handleConfirmDeleteInfoNote()}
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-rose-600 px-5 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60"
+                            >
+                                {deletingInfoId ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                                <span>{deletingInfoId ? 'Menghapus...' : 'Ya, Hapus'}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body,
             )}
             <style>{`
         @keyframes appbisaMarquee {

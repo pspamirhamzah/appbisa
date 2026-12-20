@@ -147,6 +147,12 @@ export function filterRelevantTransitions(
   matchedSector: EntityRef | null,
 ): string[] {
   if (!regionTransitions.length) return []
+  if (matchedSector) {
+    const msId = normalizeAiText(matchedSector.id)
+    const msNm = normalizeAiText(matchedSector.name)
+    const isSub = msId === 'sec001' || (msNm.includes('subsidi') && !msNm.includes('non'))
+    if (!isSub) return []
+  }
   const yrs = new Set(yearsToCheck.filter(Boolean))
 
   const matched = regionTransitions.filter((r) => {
@@ -159,14 +165,12 @@ export function filterRelevantTransitions(
       if (!yearOk) return false
     }
 
-    if (matchedSector && r.sectors && r.sectors.length > 0) {
-      const secNorm = normalizeAiText(matchedSector.name)
-      const secIdNorm = normalizeAiText(matchedSector.id)
-      const secOk = r.sectors.some((rs) => {
+    if (r.sectors && r.sectors.length > 0) {
+      const ruleHasSub = r.sectors.some((rs) => {
         const n = normalizeAiText(rs)
-        return n === secNorm || n === secIdNorm
+        return n === 'sec001' || (n.includes('subsidi') && !n.includes('non'))
       })
-      if (!secOk) return false
+      if (!ruleHasSub) return false
     }
 
     if (matchedRegions.length > 0) {
