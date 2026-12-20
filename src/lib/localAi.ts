@@ -722,7 +722,13 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
   }
 
 
-  const detectAllocationShiftBullets = (rows: DataRecord[]): string[] => {
+  const detectAllocationShiftBullets = (rows: DataRecord[], hasExplicitRevisiNote = false): string[] => {
+    // Gate wajib: jangan pernah nebak re-alokasi hanya dari selisih angka/rata-rata.
+    // Hanya tampil bila ada bukti eksplisit: kolom REALOKASI === 'YA' atau catatan revisi.
+    const hasExplicitRealokasi = rows.some(
+      (r) => txt(r.REALOKASI).toUpperCase() === 'YA',
+    )
+    if (!hasExplicitRealokasi && !hasExplicitRevisiNote) return []
     const groups = new Map<string, { secLabel: string; prodLabel: string; hasProd: boolean; byYm: Map<string, number> }>()
     for (const r of rows) {
       if (txt(r.JENIS_DATA).toUpperCase() !== 'ALOKASI') continue
@@ -3283,7 +3289,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
         bullets.push(`**Revisi Alokasi Resmi (${rn.periode}):** ${rn.text}`)
       }
     } else {
-      const shiftBulletsAdv = detectAllocationShiftBullets(filteredSalesAdv)
+      const shiftBulletsAdv = detectAllocationShiftBullets(filteredSalesAdv, revisiNotes.length > 0)
       if (shiftBulletsAdv.length > 1) {
         const compactShifts = shiftBulletsAdv
           .map((b) => {
@@ -4890,7 +4896,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
         detailBullets.push(`**Revisi Alokasi (${rn.periode}):** ${rn.text}`)
       }
     } else if (matchedRegion && matchedSector && matchedProduct) {
-      detailBullets.push(...detectAllocationShiftBullets(filteredSales))
+      detailBullets.push(...detectAllocationShiftBullets(filteredSales, salesRevisiNotes.length > 0))
     }
     const actualProvRefs = [...byProv.values()].filter((w) => w.id).map((w) => ({ id: w.id, name: w.name }))
     if (actualProvRefs.length > 0 || matchedRegions.length > 0) {

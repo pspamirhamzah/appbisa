@@ -400,6 +400,7 @@ export interface PenjualanInput {
   WILAYAH_ID: string;
   JENIS_DATA: 'ALOKASI' | 'REALISASI';
   TONASE: number;
+  REALOKASI?: 'YA' | '' | 'TIDAK';
 }
 
 export async function createPenjualan(data: PenjualanInput): Promise<ApiResponse> {

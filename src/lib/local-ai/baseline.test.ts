@@ -1252,7 +1252,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
           JENIS_DATA: 'ALOKASI',
           TONASE: 100000,
         })),
-        { PERIODE: '2026-11', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 180000 },
+        { PERIODE: '2026-11', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 180000, REALOKASI: 'YA' },
         // NPK Jan-Oct 99.000/bln -> Nov 149.324 (+50.324 / +50,8%)
         ...Array.from({ length: 10 }, (_, i) => ({
           PERIODE: `2026-${String(i + 1).padStart(2, '0')}`,
@@ -1262,7 +1262,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
           JENIS_DATA: 'ALOKASI',
           TONASE: 99000,
         })),
-        { PERIODE: '2026-11', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 149324 },
+        { PERIODE: '2026-11', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 149324, REALOKASI: 'YA' },
         { PERIODE: '2026-11', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 900000 },
       ],
     }
@@ -1280,7 +1280,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
       salesData: [
         { PERIODE: '2026-08', SEKTOR_ID: 'SEC001', PRODUK_ID: '', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 100000 },
         { PERIODE: '2026-09', SEKTOR_ID: 'SEC001', PRODUK_ID: '', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 100000 },
-        { PERIODE: '2026-11', SEKTOR_ID: 'SEC001', PRODUK_ID: '', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 165500 },
+        { PERIODE: '2026-11', SEKTOR_ID: 'SEC001', PRODUK_ID: '', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 165500, REALOKASI: 'YA' },
         { PERIODE: '2026-11', SEKTOR_ID: 'SEC001', PRODUK_ID: '', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 200000 },
       ],
     }
@@ -2346,6 +2346,26 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     assert(
       res26.headline.includes('tidak tersedia dalam daftar wilayah PSP saat ini'),
       `2026 behavior must remain unchanged, got: ${res26.headline}`,
+    )
+  })
+
+  test('Gate Re-Alokasi #114: fluktuasi alokasi tanpa catatan revisi dan tanpa REALOKASI=YA tidak menampilkan Perubahan Alokasi', () => {
+    const fluktuasiCtx: LocalAiContext = {
+      ...ctx,
+      activeYear: '2026',
+      regions: [{ WILAYAH_ID: 'WIL007', NAMA_WILAYAH: 'Jambi', STATUS: 'AKTIF' }],
+      salesData: [
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL007', JENIS_DATA: 'ALOKASI', TONASE: 1000 },
+        { PERIODE: '2026-02', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL007', JENIS_DATA: 'ALOKASI', TONASE: 1000 },
+        { PERIODE: '2026-03', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL007', JENIS_DATA: 'ALOKASI', TONASE: 2500 },
+        { PERIODE: '2026-03', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL007', JENIS_DATA: 'REALISASI', TONASE: 1500 },
+      ],
+    }
+    const res = answerLocalAi('Saran subsidi Urea Jambi 2026', fluktuasiCtx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(
+      !joined.includes('Perubahan Alokasi') && !joined.includes('Fluktuasi Alokasi'),
+      `Should NOT guess re-allocation without explicit revisi note or REALOKASI='YA', got: ${joined}`,
     )
   })
 
