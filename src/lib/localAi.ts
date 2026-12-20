@@ -1,4 +1,4 @@
-import { saveAiChatLog, type DataRecord } from './api'
+import type { DataRecord } from './api'
 import {
   MONTHS,
   normalizeAiText,
@@ -9,12 +9,32 @@ import {
   buildClarificationFollowUps,
   finalizeReply,
   type LocalAiReply,
-  type LocalAiMessage,
-  type LocalAiAuditEntry,
   type LocalAiContext,
 } from './local-ai'
 import { normalizeTypos } from './local-ai/typoNormalizer'
+import {
+  detectDocRoute,
+  searchDocuments,
+  answerFromTablesData,
+  findDocSourcePageLine,
+  buildReadableDocAnswer,
+  type DocTableRecord,
+  type SearchableDoc,
+} from './local-ai/docSearch'
+import { formatAssistantStyle, polishReplyTone } from './local-ai/style'
+import { tryHandleDomainKnowledge } from './local-ai/domainKnowledge'
+import { tryHandleDist } from './local-ai/handlers/distHandler'
+import { tryHandleExecutive } from './local-ai/handlers/executiveHandler'
 export { normalizeTypos } from './local-ai/typoNormalizer'
+export {
+  detectDocRoute,
+  searchDocuments,
+  answerFromTablesData,
+  type DocTableRecord,
+  type SearchableDoc,
+} from './local-ai/docSearch'
+export { reasonFromNumericPatterns } from './local-ai/reasoning'
+export { formatAssistantStyle, polishReplyTone } from './local-ai/style'
 
 
 export type {
@@ -171,7 +191,485 @@ export function formatReplyForWhatsApp(reply: LocalAiReply, question?: string): 
 
 
 
-export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): LocalAiReply {
+type TurnMemory = {
+  question?: string
+  regionId?: string
+  productId?: string
+  year?: string
+  sectorId?: string
+  docId?: string
+}
+
+const INDONESIA_PROVINCE_ALIASES: Array<{ canonical: string; aliases: string[] }> = [
+  { canonical: 'Aceh', aliases: ['aceh', 'nad', 'nanggroe aceh darussalam'] },
+  { canonical: 'Sumatera Utara', aliases: ['sumatera utara', 'sumut'] },
+  { canonical: 'Sumatera Barat', aliases: ['sumatera barat', 'sumbar'] },
+  { canonical: 'Riau', aliases: ['riau'] },
+  { canonical: 'Kepulauan Riau', aliases: ['kepulauan riau', 'kepri'] },
+  { canonical: 'Jambi', aliases: ['jambi'] },
+  { canonical: 'Sumatera Selatan', aliases: ['sumatera selatan', 'sumsel'] },
+  { canonical: 'Bangka Belitung', aliases: ['bangka belitung', 'babel'] },
+  { canonical: 'Bengkulu', aliases: ['bengkulu'] },
+  { canonical: 'Lampung', aliases: ['lampung'] },
+  { canonical: 'DKI Jakarta', aliases: ['dki jakarta', 'dki', 'jakarta'] },
+  { canonical: 'Banten', aliases: ['banten'] },
+  { canonical: 'Jawa Barat', aliases: ['jawa barat', 'jabar'] },
+  { canonical: 'Jawa Tengah', aliases: ['jawa tengah', 'jateng'] },
+  { canonical: 'DI Yogyakarta', aliases: ['di yogyakarta', 'yogyakarta', 'jogja', 'diy'] },
+  { canonical: 'Jawa Timur', aliases: ['jawa timur', 'jatim'] },
+  { canonical: 'Bali', aliases: ['bali'] },
+  { canonical: 'Nusa Tenggara Barat', aliases: ['nusa tenggara barat', 'ntb'] },
+  { canonical: 'Nusa Tenggara Timur', aliases: ['nusa tenggara timur', 'ntt'] },
+  { canonical: 'Kalimantan Barat', aliases: ['kalimantan barat', 'kalbar'] },
+  { canonical: 'Kalimantan Tengah', aliases: ['kalimantan tengah', 'kalteng'] },
+  { canonical: 'Kalimantan Selatan', aliases: ['kalimantan selatan', 'kalsel'] },
+  { canonical: 'Kalimantan Timur', aliases: ['kalimantan timur', 'kaltim'] },
+  { canonical: 'Kalimantan Utara', aliases: ['kalimantan utara', 'kaltara', 'kalut'] },
+  { canonical: 'Sulawesi Utara', aliases: ['sulawesi utara', 'sulut'] },
+  { canonical: 'Sulawesi Tengah', aliases: ['sulawesi tengah', 'sulteng'] },
+  { canonical: 'Sulawesi Selatan', aliases: ['sulawesi selatan', 'sulsel'] },
+  { canonical: 'Sulawesi Tenggara', aliases: ['sulawesi tenggara', 'sultra'] },
+  { canonical: 'Sulawesi Barat', aliases: ['sulawesi barat', 'sulbar'] },
+  { canonical: 'Gorontalo', aliases: ['gorontalo'] },
+  { canonical: 'Maluku Utara', aliases: ['maluku utara', 'malut'] },
+  { canonical: 'Maluku', aliases: ['maluku'] },
+  { canonical: 'Papua Barat', aliases: ['papua barat', 'pabar'] },
+  { canonical: 'Papua', aliases: ['papua'] },
+]
+
+function isRowActiveLocal(row: DataRecord): boolean {
+  const status = String(row.STATUS ?? '').trim().toUpperCase()
+  return !status || status === 'AKTIF'
+}
+
+/**
+ * Menghitung daftar nama wilayah EFEKTIF untuk tahun aktif yang ditanyakan:
+ * (a) status aktif di MASTER_WILAYAH,
+ * (b) punya baris data pada salesData / stockData / korporasiData untuk tahun aktif,
+ * (c) bukan WIL018 NASIONAL.
+ */
+function getEffectiveRegionNames(ctx: LocalAiContext, targetYear?: string): string[] {
+  const year = String(targetYear || ctx.activeYear || '').trim()
+  const activeRegionIds = new Set<string>()
+  const collectIds = (rows: DataRecord[] | undefined) => {
+    if (!Array.isArray(rows)) return
+    for (const r of rows) {
+      const p = String(r.PERIODE ?? '').trim()
+      if (year && !p.startsWith(year)) continue
+      const wid = String(r.WILAYAH_ID ?? '').trim().toUpperCase()
+      if (wid && wid !== 'WIL018') activeRegionIds.add(wid)
+    }
+  }
+  collectIds(ctx.salesData)
+  collectIds(ctx.stockData)
+  collectIds(ctx.korporasiData)
+
+  // Jika tahun yang ditanya belum punya baris data sama sekali, JANGAN kembalikan semua MASTER_WILAYAH!
+  if (activeRegionIds.size === 0) return []
+
+  const rawRegs = Array.isArray(ctx.regions) ? ctx.regions : []
+  const names = rawRegs
+    .filter((r) => {
+      if (!isRowActiveLocal(r)) return false
+      const wid = String(r.WILAYAH_ID ?? '').trim().toUpperCase()
+      const nm = String(r.NAMA_WILAYAH ?? '').trim()
+      if (!nm || wid === 'WIL018' || nm.toUpperCase() === 'NASIONAL') return false
+      if (wid && !activeRegionIds.has(wid)) return false
+      return true
+    })
+    .map((r) => toTitle(String(r.NAMA_WILAYAH ?? '').trim()))
+    .filter(Boolean)
+
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b, 'id'))
+}
+
+const OUT_OF_SCOPE_MESSAGE =
+  'Pertanyaan tersebut tidak tersedia dalam data maupun dokumen yang tersedia di aplikasi ini. Data yang tersedia saat ini: Alokasi, Realisasi, Stok, Distribusi, dan Dokumen Arsip. Silakan pilih topik yang ingin ditampilkan.'
+
+function isOutOfScopeQuestion(rawQ: string): boolean {
+  const qLow = String(rawQ || '').toLowerCase()
+  const hasFertilizerCue = /\b(urea|npk|amonia|ammonia|organik|phonska|pupuk|za)\b/.test(qLow)
+  if (hasFertilizerCue) return false
+  return /\b(emas|gold|perak|beras|sawit|cpo|kopi|teh|gula|bbm|bensin|solar|batu\s*bara|batubara|nikel|minyak\s+goreng|jagung|kedelai|gandum|cabai|bawang|telur|ayam|daging|presiden|wapres|pilpres|pemilu|politik|cuaca|hujan|gempa|resep|masak|memasak|makan|restoran|film|lagu|musik|sepak\s*bola|bola|timnas|bitcoin|kripto|crypto|ethereum|saham|ihsg|kurs\s+rupiah)\b/.test(
+    qLow,
+  )
+}
+
+function detectUnknownProvinceMention(rawQ: string, ctx: LocalAiContext, targetYear?: string): string | null {
+  const qLow = String(rawQ || '').toLowerCase()
+  // Jangan blokir pertanyaan dokumen/arsip/regulasi yang menyebut provinsi luar daftar (mis. Kepmentan 2027)
+  if (/\b(dokumen|arsip|berkas|file|pdf|surat|sk|kepmentan|permentan|pasal|coa|presentasi)\b/.test(qLow)) {
+    return null
+  }
+  const rawRegs = Array.isArray(ctx.regions) ? ctx.regions : []
+  const masterActiveNorm = new Set(
+    rawRegs
+      .filter((r) => {
+        if (!isRowActiveLocal(r)) return false
+        const wid = String(r.WILAYAH_ID ?? '').trim().toUpperCase()
+        const nm = String(r.NAMA_WILAYAH ?? '').trim().toUpperCase()
+        return Boolean(nm) && wid !== 'WIL018' && nm !== 'NASIONAL'
+      })
+      .map((r) => String(r.NAMA_WILAYAH ?? '').trim().toLowerCase()),
+  )
+  const effectiveNorm = new Set(
+    getEffectiveRegionNames(ctx, targetYear).map((n) => n.toLowerCase()),
+  )
+  const isStrictAlokOrCmp = /\b(alokasi|kuota|pagu|rkap|banding|bandingin|bandingkan|selisih|beda|bedanya|vs|versus)\b/.test(qLow)
+  const hasSpecificProdOrSec = /\b(urea|npk|amonia|ammonia|organik|phonska|subsidi|pso|ritel|retail|korporasi|ekspor|non\s*subsidi)\b/.test(qLow)
+  const availYears = getAvailableYearsInData(ctx)
+  const isMissingYearQuery = Boolean(
+    targetYear && availYears.length > 0 && !availYears.includes(String(targetYear).trim()),
+  )
+  // Hapus frasa terpanjang dulu agar "kepulauan riau" tidak memicu "riau", dll.
+  let scanQ = ` ${qLow.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim()} `
+  const entries = [...INDONESIA_PROVINCE_ALIASES].sort((a, b) => b.canonical.length - a.canonical.length)
+  for (const prov of entries) {
+    const sortedAliases = [...prov.aliases].sort((a, b) => b.length - a.length)
+    for (const al of sortedAliases) {
+      const token = ` ${al} `
+      if (scanQ.includes(token)) {
+        scanQ = scanQ.split(token).join(' ')
+        const canonLow = prov.canonical.toLowerCase()
+        const notInMaster = masterActiveNorm.size > 0 && !masterActiveNorm.has(canonLow)
+        const notInEffective = effectiveNorm.size > 0 && !effectiveNorm.has(canonLow)
+        // 1. Jika tidak ada di MASTER_WILAYAH aktif -> langsung pakai template PSP.
+        if (notInMaster) {
+          return prov.canonical
+        }
+        // 2. Jika ADA di MASTER_WILAYAH aktif, namun pertanyaan menyebut produk/sektor spesifik
+        //    atau tahun yang tidak tersedia -> biar ditangani buildMissingComboMessage (template produk/tahun).
+        if (isStrictAlokOrCmp && notInEffective && !hasSpecificProdOrSec && !isMissingYearQuery) {
+          return prov.canonical
+        }
+        break
+      }
+    }
+  }
+
+  // Fallback generik: deteksi nama tempat tak dikenal (mis. "di Mars?", "di Atlantis?", "di Pluto?")
+  // setelah preposisi wilayah ("di", "untuk", "wilayah", "provinsi", "daerah").
+  const nonPlaceWords = new Set([
+    'mana', 'sini', 'situ', 'sana', 'atas', 'bawah', 'dalam', 'luar', 'depan', 'belakang',
+    'awal', 'akhir', 'saat', 'ini', 'itu', 'sekarang', 'nanti', 'kemarin', 'lalu', 'baru', 'lama',
+    'tahun', 'bulan', 'periode', 'kuartal', 'triwulan', 'semester', 'hari', 'minggu', 'waktu',
+    'januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember',
+    'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'agu', 'agt', 'sep', 'okt', 'nov', 'des',
+    'd1', 'psp', 'app', 'dashboard', 'aplikasi', 'sistem', 'modul', 'menu', 'tabel', 'arsip',
+    'dokumen', 'pdf', 'sheet', 'data', 'database', 'memori', 'halaman', 'layar', 'chart', 'grafik',
+    'laporan', 'rekap', 'ringkasan', 'detail', 'rincian', 'catatan', 'informasi', 'info',
+    'sektor', 'produk', 'pupuk', 'komoditas', 'lini', 'pabrik', 'gudang', 'safety', 'buffer',
+    'pasar', 'negeri', 'ekspor', 'nasional', 'global', 'dunia', 'asean', 'indonesia',
+    'sumatera', 'jawa', 'kalimantan', 'sulawesi', 'bali', 'maluku', 'papua', 'nusa', 'tenggara',
+    'barat', 'timur', 'tengah', 'utara', 'selatan', 'kepulauan', 'lombok', 'sumbawa',
+    'subsidi', 'pso', 'ritel', 'retail', 'korporasi', 'urea', 'npk', 'amonia', 'ammonia', 'organik', 'phonska',
+    'inbag', 'curah', 'kantong', 'truk', 'kapal', 'armada', 'moda', 'angkutan', 'fob', 'cfr', 'cif', 'usd',
+    'black', 'sea', 'mid', 'east', 'china', 'egypt', 'usa', 'nola', 'india', 'brazil', 'vietnam', 'thailand', 'malaysia',
+    'apa', 'saja', 'aja', 'berapa', 'siapa', 'kapan', 'semua', 'seluruh', 'setiap', 'tiap', 'masing',
+    'beberapa', 'banyak', 'sedikit', 'lain', 'lainnya', 'bisa', 'harus', 'akan', 'sudah', 'belum',
+    'tidak', 'bukan', 'yang', 'dan', 'atau', 'dengan', 'tanpa', 'per', 'dari', 'sumber', 'cek', 'lihat',
+    'hitung', 'tampilkan', 'jual', 'kirim', 'simpan', 'stok', 'stock', 'realisasi', 'alokasi', 'rkap',
+    'target', 'capaian', 'serapan', 'sisa', 'kelebihan', 'penjualan', 'penyaluran', 'distribusi',
+    'pengiriman', 'produksi', 'harga', 'persen', 'persentase', 'ton', 'tonase', 'volume', 'paling',
+    'terbesar', 'terkecil', 'tertinggi', 'terendah', 'rata', 'total', 'jumlah', 'daftar', 'list',
+    'urutan', 'peringkat', 'top', 'bagaimana', 'gimana', 'kenapa', 'mengapa', 'sebab', 'penyebab',
+    'saran', 'solusi', 'strategi', 'rekomendasi', 'kejar', 'percepat', 'upaya', 'cara', 'audit',
+    'kelengkapan', 'input', 'isi', 'ubah', 'edit', 'hapus', 'cari', 'buat', 'bikin', 'export', 'unduh',
+    'wilayah', 'provinsi', 'daerah', 'kota', 'kabupaten', 'kecamatan', 'desa', 'pulau',
+    'aktif', 'nonaktif', 'normal', 'aman', 'kritis', 'tipis', 'kosong', 'hilang', 'penuh',
+    'rendah', 'tinggi', 'besar', 'kecil', 'baik', 'buruk', 'sekitar', 'hampir', 'kurang', 'lebih',
+    'maksimal', 'minimal', 'tetap', 'juga', 'lagi', 'masih', 'hanya', 'cuma', 'khusus', 'umum',
+    'resmi', 'sementara', 'berikut', 'tersebut', 'terkait', 'mengenai', 'tentang', 'berdasarkan',
+    'sesuai', 'karena', 'supaya', 'agar', 'sehingga', 'bahwa', 'yaitu', 'yakni', 'seperti', 'contoh',
+    'misal', 'misalnya', 'antara', 'termasuk', 'kecuali', 'hingga', 'sampai', 'sejak', 'selama',
+    'sebelum', 'sesudah', 'setelah', 'terhadap', 'bagi', 'kepada', 'oleh', 'pada', 'dekat', 'jauh',
+    'selain', 'kantor', 'cabang', 'unit', 'pusat', 'regional', 'area', 'zona', 'rayon', 'jaring',
+    'distributor', 'kios', 'petani', 'pelanggan', 'konsumen', 'rekanan', 'mitra', 'pihak',
+    'semuanya', 'seluruhnya', 'sebagian', 'samping', 'persediaan', 'ketersediaan',
+    'alokasinya', 'realisasinya', 'stoknya', 'distribusinya', 'harganya',
+  ])
+  const knownRegionWords = new Set<string>()
+  for (const r of rawRegs) {
+    const nm = String(r.NAMA_WILAYAH ?? '').trim().toLowerCase()
+    for (const w of nm.split(/\s+/)) if (w.length >= 2) knownRegionWords.add(w)
+  }
+  for (const prov of INDONESIA_PROVINCE_ALIASES) {
+    for (const w of prov.canonical.toLowerCase().split(/\s+/)) if (w.length >= 2) knownRegionWords.add(w)
+    for (const al of prov.aliases) {
+      for (const w of al.toLowerCase().split(/\s+/)) if (w.length >= 2) knownRegionWords.add(w)
+    }
+  }
+  if (Array.isArray(ctx.korporasiData)) {
+    for (const r of ctx.korporasiData) {
+      const ps = String(r.PASAR ?? '').trim().toLowerCase()
+      for (const w of ps.split(/\s+/)) if (w.length >= 2) knownRegionWords.add(w)
+    }
+  }
+  if (Array.isArray(ctx.hargaGlobalData)) {
+    for (const r of ctx.hargaGlobalData) {
+      const wp = String(r.WILAYAH_PASAR ?? '').trim().toLowerCase()
+      for (const w of wp.split(/\s+/)) if (w.length >= 2) knownRegionWords.add(w)
+    }
+  }
+  const prepRe = /\b(?:di|untuk|pada\s+wilayah|wilayah|provinsi|daerah)\s+([a-z]{3,24})(?=\s|\?|\.|,|!|$)/gi
+  let mPrep: RegExpExecArray | null
+  while ((mPrep = prepRe.exec(qLow)) !== null) {
+    const cand = mPrep[1].toLowerCase()
+    if (!cand || /^\d+$/.test(cand)) continue
+    if (nonPlaceWords.has(cand)) continue
+    if (knownRegionWords.has(cand)) continue
+    return toTitle(cand)
+  }
+
+  return null
+}
+
+function getAvailableRegionsForCombo(
+  ctx: LocalAiContext,
+  sectorId: string,
+  productId: string,
+  targetYear?: string,
+): string[] {
+  const year = String(targetYear || ctx.activeYear || '').trim()
+  const activeRegionIds = new Set<string>()
+  const sales = Array.isArray(ctx.salesData) ? ctx.salesData : []
+  for (const r of sales) {
+    const p = String(r.PERIODE ?? '').trim()
+    if (year && !p.startsWith(year)) continue
+    if (String(r.SEKTOR_ID ?? '').trim() !== sectorId) continue
+    if (String(r.PRODUK_ID ?? '').trim() !== productId) continue
+    if (num(r.TONASE) <= 0) continue
+    const wid = String(r.WILAYAH_ID ?? '').trim().toUpperCase()
+    if (wid && wid !== 'WIL018') activeRegionIds.add(wid)
+  }
+  const regs = Array.isArray(ctx.regions) ? ctx.regions : []
+  const names = regs
+    .filter((r) => {
+      if (!isRowActiveLocal(r)) return false
+      const wid = String(r.WILAYAH_ID ?? '').trim().toUpperCase()
+      const nm = String(r.NAMA_WILAYAH ?? '').trim()
+      return Boolean(nm) && wid !== 'WIL018' && nm.toUpperCase() !== 'NASIONAL' && activeRegionIds.has(wid)
+    })
+    .map((r) => toTitle(String(r.NAMA_WILAYAH ?? '').trim()))
+    .filter(Boolean)
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b, 'id'))
+}
+
+function getAvailableYearsInData(ctx: LocalAiContext): string[] {
+  const years = new Set<string>()
+  const scan = (rows: DataRecord[] | undefined) => {
+    if (!Array.isArray(rows)) return
+    for (const r of rows) {
+      const y = String(r.PERIODE ?? '').trim().slice(0, 4)
+      if (/^20\d{2}$/.test(y) && num(r.TONASE) > 0) years.add(y)
+    }
+  }
+  scan(ctx.salesData)
+  scan(ctx.korporasiData)
+  return [...years].sort((a, b) => a.localeCompare(b))
+}
+
+function getAvailableTargetsForSector(
+  ctx: LocalAiContext,
+  sectorId: string,
+  sectorNameStr: string,
+  targetYear?: string,
+): string[] {
+  const year = String(targetYear || ctx.activeYear || '').trim()
+  const isKorpSec = sectorNameStr.toLowerCase().includes('korporasi')
+  if (isKorpSec) {
+    const markets = new Set<string>()
+    const korp = Array.isArray(ctx.korporasiData) ? ctx.korporasiData : []
+    for (const r of korp) {
+      const p = String(r.PERIODE ?? '').trim()
+      if (year && !p.startsWith(year)) continue
+      if (num(r.TONASE) <= 0) continue
+      const ps = String(r.PASAR ?? '').trim()
+      if (ps) markets.add(ps)
+    }
+    if (markets.size > 0) return [...markets].sort((a, b) => a.localeCompare(b, 'id'))
+  }
+  const activeRegionIds = new Set<string>()
+  const sales = Array.isArray(ctx.salesData) ? ctx.salesData : []
+  for (const r of sales) {
+    const p = String(r.PERIODE ?? '').trim()
+    if (year && !p.startsWith(year)) continue
+    if (String(r.SEKTOR_ID ?? '').trim() !== sectorId) continue
+    if (num(r.TONASE) <= 0) continue
+    const wid = String(r.WILAYAH_ID ?? '').trim().toUpperCase()
+    if (wid && wid !== 'WIL018') activeRegionIds.add(wid)
+  }
+  const regs = Array.isArray(ctx.regions) ? ctx.regions : []
+  const names = regs
+    .filter((r) => {
+      if (!isRowActiveLocal(r)) return false
+      const wid = String(r.WILAYAH_ID ?? '').trim().toUpperCase()
+      const nm = String(r.NAMA_WILAYAH ?? '').trim()
+      return Boolean(nm) && wid !== 'WIL018' && nm.toUpperCase() !== 'NASIONAL' && activeRegionIds.has(wid)
+    })
+    .map((r) => toTitle(String(r.NAMA_WILAYAH ?? '').trim()))
+    .filter(Boolean)
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b, 'id'))
+}
+
+function buildMissingComboMessage(
+  ctx: LocalAiContext,
+  matchedRegion: { id: string; name: string } | null,
+  matchedSector: { id: string; name: string } | null,
+  matchedProduct: { id: string; name: string } | null,
+  qYear: string,
+): { headline: string; followUps: string[] } | null {
+  const availYears = getAvailableYearsInData(ctx)
+  if (qYear && availYears.length > 0 && !availYears.includes(qYear)) {
+    return {
+      headline: `Data ${qYear} tidak tersedia / belum di-input. Data yang tersedia: ${formatIndonesianJoin(availYears)}. Silakan cek Surat Kepmentan ${qYear} di Arsip Dokumen dan input di Manajemen Data → Penjualan agar bisa ditampilkan.`,
+      followUps: availYears.slice(-3).map((y) => (matchedRegion ? `${toTitle(matchedRegion.name)} ${y}` : `Penjualan ${y}`)),
+    }
+  }
+  if (matchedRegion && matchedProduct && matchedSector && qYear) {
+    const availRegs = getAvailableRegionsForCombo(ctx, matchedSector.id, matchedProduct.id, qYear)
+    if (availRegs.length > 0) {
+      const prodLbl = toTitle(matchedProduct.name)
+      const secLbl = toTitle(matchedSector.name)
+      const regLbl = toTitle(matchedRegion.name)
+      return {
+        headline: `${prodLbl} ${secLbl} tidak tersedia untuk ${regLbl} pada ${qYear}. ${prodLbl} ${secLbl} saat ini hanya tersedia di ${formatIndonesianJoin(availRegs)}. Silakan pilih wilayah yang ingin ditampilkan.`,
+        followUps: availRegs.slice(0, 3).map((r) => `${prodLbl} ${secLbl} ${r}`),
+      }
+    }
+  }
+  if (matchedRegion && matchedSector && !matchedProduct && qYear) {
+    const availTargets = getAvailableTargetsForSector(ctx, matchedSector.id, matchedSector.name, qYear)
+    if (availTargets.length > 0) {
+      const secLbl = toTitle(matchedSector.name)
+      const regLbl = toTitle(matchedRegion.name)
+      return {
+        headline: `${secLbl} tidak tersedia untuk ${regLbl} pada ${qYear}. ${secLbl} saat ini hanya tersedia di ${formatIndonesianJoin(availTargets)}. Silakan pilih wilayah yang ingin ditampilkan.`,
+        followUps: availTargets.slice(0, 3).map((r) => `${secLbl} ${r}`),
+      }
+    }
+  }
+  return null
+}
+
+function formatIndonesianJoin(items: string[]): string {
+  if (items.length === 0) return ''
+  if (items.length === 1) return items[0]
+  if (items.length === 2) return `${items[0]} dan ${items[1]}`
+  return `${items.slice(0, -1).join(', ')}, dan ${items[items.length - 1]}`
+}
+
+function formatD1RegionList(ctx: LocalAiContext, targetYear?: string): string {
+  const effectiveNames = getEffectiveRegionNames(ctx, targetYear)
+  if (effectiveNames.length === 0) return 'belum ada wilayah PSP tersedia saat ini'
+  return effectiveNames.join(', ')
+}
+
+function hasExplicitRegionMention(qLow: string, ctx: LocalAiContext): boolean {
+  const aliases = [
+    'jawa barat', 'jabar', 'jawa timur', 'jatim', 'jawa tengah', 'jateng',
+    'sumatera selatan', 'sumsel', 'sumatera barat', 'sumbar', 'sumatera utara', 'sumut',
+    'lampung', 'bengkulu', 'jambi', 'riau', 'kepri', 'bangka', 'belitung', 'babel', 'aceh',
+    'banten', 'dki', 'jakarta', 'yogyakarta', 'jogja', 'diy', 'bali', 'ntb', 'ntt',
+    'kalimantan', 'kalbar', 'kaltim', 'kalsel', 'kalteng', 'kalut',
+    'sulawesi', 'sulsel', 'sulut', 'sulteng', 'sultra', 'sulbar', 'gorontalo',
+    'maluku', 'papua',
+  ]
+  if (aliases.some((a) => new RegExp(`\\b${a.replace(/\s+/g, '\\s+')}\\b`).test(qLow))) return true
+  const regs = Array.isArray(ctx.regions) ? ctx.regions : []
+  for (const r of regs) {
+    const nm = String(r.NAMA_WILAYAH ?? '').trim().toLowerCase()
+    if (nm.length >= 3 && qLow.includes(nm)) return true
+  }
+  return false
+}
+
+function getEffectiveLastContext(rawQ: string, ctx: LocalAiContext): LocalAiContext['lastContext'] {
+  const base = ctx.lastContext || {}
+  const qLow = String(rawQ || '').toLowerCase()
+  const mentionsRegion = hasExplicitRegionMention(qLow, ctx)
+  const mentionsYear = /\b202\d\b/.test(qLow)
+  const mentionsProduct = /\b(urea|npk|amonia|ammonia|organik|phonska)\b/.test(qLow)
+  const isFollowUpCue =
+    /\b(nya|tersebut|itu|tadi|lanjut|terus|bagaimana dengan|gimana dengan|stoknya|realisasinya|alokasinya|kenapa|penyebabnya)\b/.test(qLow)
+
+  // Cek apakah pertanyaan baru memiliki intent metrik eksplisit sendiri
+  const hasExplicitIntent =
+    /\b(alokasi(?:nya)?|kuota|pagu|rkap(?:nya)?|realisasi(?:nya)?|penjualan|penyaluran|stok(?:nya)?|stock|persediaan|safety|gudang|distribusi(?:nya)?|kirim|pengiriman|truk|kapal|harga|global|fob|usd|lini|produksi|pabrik|banding|bandingin|bandingkan|selisih|beda|bedanya|vs|versus|urutin|urutkan|peringkat|ranking)\b/.test(
+      qLow,
+    )
+
+  // Saring recentTurns agar riwayat wilayah lain (mis. Lampung saat tanya Jawa Timur) tidak ikut terbawa
+  const rawRecent: TurnMemory[] = Array.isArray((base as { recentTurns?: TurnMemory[] }).recentTurns)
+    ? ((base as { recentTurns?: TurnMemory[] }).recentTurns || []).slice(-4)
+    : []
+  const matchedExplicitRegionIds = new Set<string>()
+  if (mentionsRegion) {
+    const rawRegs = Array.isArray(ctx.regions) ? ctx.regions : []
+    for (const r of rawRegs) {
+      const rid = String(r.WILAYAH_ID ?? '').trim()
+      const nm = String(r.NAMA_WILAYAH ?? '').trim().toLowerCase()
+      if (rid && nm.length >= 3 && qLow.includes(nm)) matchedExplicitRegionIds.add(rid)
+    }
+  }
+  const filteredRecent = mentionsRegion
+    ? rawRecent.filter((t) => {
+      if (!t.regionId) return true
+      if (matchedExplicitRegionIds.size > 0) return matchedExplicitRegionIds.has(t.regionId)
+      return false
+    })
+    : rawRecent
+
+  const isSameExplicitRegion = Boolean(
+    mentionsRegion && base.regionId && matchedExplicitRegionIds.has(base.regionId),
+  )
+
+  // Jika menyebut wilayah eksplisit:
+  // - Selalu buang regionId lama bila wilayah berbeda (dan saring recentTurns dari wilayah lain)
+  // - Pertahankan lastIntent bila tidak ada intent baru (mis. "Kalau Lampung?" setelah cek stok)
+  //   atau bila menyebut wilayah yang sama lagi
+  const nextBase = {
+    ...base,
+    ...(mentionsRegion && !isSameExplicitRegion ? { regionId: undefined } : {}),
+    ...(mentionsRegion && hasExplicitIntent && !isSameExplicitRegion ? { lastIntent: undefined } : {}),
+    ...(mentionsProduct ? { productId: undefined } : {}),
+    ...(mentionsYear ? { year: undefined } : {}),
+  }
+
+  if (!isFollowUpCue) return nextBase
+
+  const recent: TurnMemory[] = filteredRecent
+
+  let lastRegionId = nextBase.regionId
+  let lastProductId = nextBase.productId
+  let lastYear = nextBase.year
+  let lastSectorId = nextBase.sectorId
+  let lastDocId = nextBase.lastDocId
+
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const turn = recent[i]
+    if (!mentionsRegion && !lastRegionId && turn.regionId) lastRegionId = turn.regionId
+    if (!mentionsProduct && !lastProductId && turn.productId) lastProductId = turn.productId
+    if (!mentionsYear && !lastYear && turn.year) lastYear = turn.year
+    if (!lastSectorId && turn.sectorId) lastSectorId = turn.sectorId
+    if (!lastDocId && turn.docId) lastDocId = turn.docId
+  }
+
+  return {
+    ...nextBase,
+    regionId: lastRegionId,
+    productId: lastProductId,
+    year: lastYear,
+    sectorId: lastSectorId,
+    lastDocId,
+  }
+}
+
+function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): LocalAiReply {
+  const ctx: LocalAiContext = {
+    ...ctxInput,
+    lastContext: getEffectiveLastContext(rawQuestionInput, ctxInput),
+  }
   const typoResult = normalizeTypos(String(rawQuestionInput || '').toLowerCase())
   if (typoResult.ambiguous) {
     const [optA, optB] = typoResult.ambiguous.candidates
@@ -463,7 +961,7 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
 
   const sanitizeCorporateText = (val: string): string =>
     val
-      .replace(/Data untuk kombinasi filter ini belum tersedia di memori dashboard; pastikan periode\/wilayah sudah diinput atau pilih saran di bawah\./gi, 'Data untuk kombinasi filter ini belum tercatat pada periode tersebut.')
+      .replace(/\*\*Catatan Data:\*\*\s*Data untuk kombinasi filter ini belum (?:tersedia di memori dashboard|tercatat pada periode tersebut)\.?/gi, '')
       .replace(/belum diinput ke tabel Penjualan dashboard/gi, 'belum tercatat pada tabel Penjualan')
       .replace(/belum tersedia di memori dashboard/gi, 'belum tercatat pada periode tersebut')
 
@@ -509,497 +1007,133 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
   const withStaticCtx = (reply: LocalAiReply): LocalAiReply => withCtx(reply, 0, undefined, true)
 
 
-  const extractRelevantDocChunks = (
-    rawText: string | undefined,
-    queryTokens: string[],
-    focusRegionName = '',
-    maxChunks = 3,
-  ): string[] => {
-    if (!rawText) return []
-    // Normalisasi spasi tanpa mengubah angka asli
-    const lines = rawText
-      .replace(/\r\n/g, '\n')
-      .split(/\n+/)
-      .map((l) => l.replace(/[ \t]+/g, ' ').trim())
-      .filter((l) => l.length >= 4)
-    if (lines.length === 0) return []
 
-    // Bangun chunk 1-3 baris sambil mempertahankan penanda [Halaman N] agar sumber halaman jelas
-    const chunks: string[] = []
-    let currentPage = ''
-    let buf = ''
-    const flushBuf = () => {
-      if (!buf) return
-      chunks.push(currentPage ? `[${currentPage}] ${buf}` : buf)
-      buf = ''
+  // Jalur Perbandingan via tables_data JSON (docSearch.ts) jika tersedia
+  const qCompareCheck = normalizeAiText(rawQuestion)
+  // Out-of-scope guard: jalankan sebelum handler harga/sales/stock/advice agar konteks lama tidak bocor
+  if (isOutOfScopeQuestion(rawQuestion)) {
+    return {
+      headline: OUT_OF_SCOPE_MESSAGE,
+      bullets: [],
+      sectorCards: undefined,
+      notes: [],
+      sources: ['BISAin Aja · Asisten'],
+      followUps: ['Alokasi', 'Realisasi', 'Stok', 'Distribusi'],
+      resolvedContext: {},
+      debug: {
+        intent: 'fallback',
+        isRanking: false,
+        isLowest: false,
+        matchedProducts: [],
+        matchedRegions: [],
+        year: qYear,
+      },
+      confidence: {
+        score: 0.1,
+        level: 'rendah',
+        reasons: [],
+      },
     }
-    for (const line of lines) {
-      const pageMatch = /^(?:\[Halaman\s+(\d+)\]|===\s*HALAMAN\s+(\d+)\s*===)$/i.exec(line)
-      if (pageMatch) {
-        flushBuf()
-        const pn = Number(pageMatch[1] || pageMatch[2] || 0)
-        currentPage = pn >= 1 ? `Hal. ${pn}` : ''
-        continue
-      }
-      if (!buf) {
-        buf = line
-      } else if (buf.length + 1 + line.length <= 280) {
-        buf = `${buf} | ${line}`
-      } else {
-        flushBuf()
-        buf = line
-      }
-      if (buf.length >= 240) flushBuf()
-    }
-    flushBuf()
-
-    const regionNorm = focusRegionName ? normalizeAiText(focusRegionName) : ''
-    const scored = chunks
-      .map((chunk, idx) => {
-        const cn = normalizeAiText(chunk)
-        let score = 0
-        const hasExactRegion = Boolean(regionNorm && cn.includes(regionNorm))
-        if (hasExactRegion) score += 30
-        for (const tok of queryTokens) {
-          if (tok.length >= 2 && cn.includes(tok)) {
-            const isGeneric = /^(alokasi|kepmentan|permentan|skep|selindo|202\d|tahun|anggaran|berapa|apa|dasar|hukum|ketentuan)$/.test(tok)
-            score += isGeneric ? 2 : (tok.length >= 4 ? 7 : 3)
-          }
-        }
-        if (score > 0) {
-          if (/\d[\d.,]{1,}/.test(chunk)) score += 3
-          if (/\b(ton|kg|urea|npk|alokasi|realokasi|subsidi|pasal|dasar|ketentuan|kepmentan|provinsi)\b/.test(cn)) {
-            score += 2
-          }
-        }
-        return { chunk, score, idx }
-      })
-      .filter((x) => x.score > 0)
-      .sort((a, b) => b.score - a.score || a.idx - b.idx)
-
-    const picked: string[] = []
-    const seen = new Set<string>()
-    for (const item of scored) {
-      const clipped = item.chunk.length > 260 ? `${item.chunk.slice(0, 260)}…` : item.chunk
-      const key = clipped.toLowerCase()
-      if (seen.has(key)) continue
-      seen.add(key)
-      picked.push(clipped)
-      if (picked.length >= maxChunks) break
-    }
-    return picked
   }
 
-  const findDocSourcePageLine = (
-    doc: { title?: string; extracted_text?: string },
-    queryTokens: string[],
-    focusRegionName = '',
-    matchedSnippet = '',
-    rawQuestionText = '',
-  ): string => {
-    const raw = String(doc.extracted_text || '').replace(/\r\n/g, '\n')
-    const title = String(doc.title || '').trim()
-    if (!raw || !title) return ''
-
-    const findNearestPageBefore = (index: number): number => {
-      if (index < 0) return 0
-      const before = raw.slice(0, index)
-      const markerRe = /(?:^|\n)\s*(?:\[Halaman\s+(\d+)\]|===\s*HALAMAN\s+(\d+)\s*===|-\s*(\d+)\s*-)\s*(?:\n|$)|(?<!\S)-\s*(\d+)\s*-(?!\S)/gi
-      let lastPage = 0
-      let m: RegExpExecArray | null
-      while ((m = markerRe.exec(before)) !== null) {
-        const pn = Number(m[1] || m[2] || m[3] || m[4] || 0)
-        if (Number.isInteger(pn) && pn >= 1 && pn < 2000) {
-          lastPage = pn
-        }
-      }
-      return lastPage
-    }
-
-    // 1. Jika user menanyakan Pasal tertentu (mis. "Pasal 15"), cari heading asli Pasal (bukan rujukan silang di pasal lain)
-    const pasalReq = /\bpasal\s+(\d+[a-z]?)\b/i.exec(rawQuestionText || '')
-    if (pasalReq) {
-      const pNum = pasalReq[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      // Prioritas utama: "Pasal N" diikuti baris baru / spasi lalu "(1)" (heading resmi pasal)
-      const strictHeadingRe = new RegExp(`(?:^|\\n|(?:-\\s*\\d+\\s*-))\\s*Pasal\\s+${pNum}\\b\\s*(?:\\n+|\\s+)\\(1\\)`, 'i')
-      const strictMatch = strictHeadingRe.exec(raw)
-      if (strictMatch && strictMatch.index !== undefined) {
-        const pasalOffset = strictMatch[0].search(/Pasal/i)
-        const headingPos = strictMatch.index + (pasalOffset > 0 ? pasalOffset : 0)
-        const page = findNearestPageBefore(headingPos)
-        if (page >= 1) return `Sumber: ${title}, Hal. ${page}`
-        return ''
-      }
-      // Fallback: baris heading berdiri sendiri "Pasal N" (bukan di tengah kalimat "Pasal 13, Pasal 14, Pasal 15")
-      const lineHeadingRe = new RegExp(`(?:^|\\n)\\s*Pasal\\s+${pNum}\\s*(?:\\n|$)`, 'i')
-      const lineMatch = lineHeadingRe.exec(raw)
-      if (lineMatch && lineMatch.index !== undefined) {
-        const page = findNearestPageBefore(lineMatch.index)
-        if (page >= 1) return `Sumber: ${title}, Hal. ${page}`
-      }
-      return ''
-    }
-
-    // 2. Untuk pencarian dokumen umum / wilayah: bagi berdasarkan penanda halaman yang tersedia (- N -, [Halaman N], === HALAMAN N ===)
-    const pageRe = /(?:^|\n)\s*(?:\[Halaman\s+(\d+)\]|===\s*HALAMAN\s+(\d+)\s*===|-\s*(\d+)\s*-)\s*(?:\n|$)/gi
-    const matches = [...raw.matchAll(pageRe)]
-    if (matches.length === 0) return ''
-
-    const sections: Array<{ pageNum: number; textNorm: string }> = []
-    for (let i = 0; i < matches.length; i++) {
-      const m = matches[i]
-      const pageNum = Number(m[1] || m[2] || m[3] || 0)
-      if (!Number.isInteger(pageNum) || pageNum < 1 || pageNum >= 2000) continue
-      const start = (m.index ?? 0) + m[0].length
-      const end = i + 1 < matches.length ? (matches[i + 1].index ?? raw.length) : raw.length
-      const body = raw.slice(start, end).trim()
-      if (!body) continue
-      sections.push({ pageNum, textNorm: normalizeAiText(body) })
-    }
-    if (sections.length === 0) return ''
-
-    const regionNorm = focusRegionName ? normalizeAiText(focusRegionName) : ''
-    const snippetTokens = matchedSnippet
-      ? normalizeAiText(matchedSnippet).split(/\s+/).filter((t) => t.length >= 4).slice(0, 8)
-      : []
-    const generic = /^(alokasi|kepmentan|permentan|skep|selindo|202\d|tahun|anggaran|berapa|apa|cek|lihat|cari|rincikan|detail|dokumen|arsip|berkas|sebutkan|nya|pasal)$/
-    let bestPage = 0
-    let bestScore = 0
-    for (const sec of sections) {
-      let score = 0
-      if (regionNorm && sec.textNorm.includes(regionNorm)) score += 30
-      for (const tok of queryTokens) {
-        if (tok.length >= 2 && !generic.test(tok) && sec.textNorm.includes(tok)) {
-          score += tok.length >= 4 ? 7 : 3
-        }
-      }
-      for (const st of snippetTokens) {
-        if (!generic.test(st) && sec.textNorm.includes(st)) score += 2
-      }
-      if (score > bestScore) {
-        bestScore = score
-        bestPage = sec.pageNum
-      }
-    }
-    // Jangan pernah default ke Hal. 1 tanpa kecocokan bermakna
-    if (bestPage >= 1 && bestScore > 0) {
-      return `Sumber: ${title}, Hal. ${bestPage}`
-    }
-    return ''
-  }
-
-  interface ParsedAllocationRow {
-    provinsi: string
-    urea: string
-    npk: string
-    khusus: string
-    organik: string
-    za: string
-    total: string
-    totalNum: number
-    isGrandTotal: boolean
-  }
-
-  const parseIndoNumLocal = (raw: string): number => {
-    const t = String(raw || '').trim()
-    if (!t || t === '-' || t === '–') return 0
-    const n = Number(t.replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.'))
-    return Number.isFinite(n) ? n : 0
-  }
-
-  const parseFlattenedAllocationRows = (rawText: string | undefined): ParsedAllocationRow[] => {
-    if (!rawText) return []
-    const rows: ParsedAllocationRow[] = []
-    const seen = new Set<string>()
-    const lines = rawText.replace(/\r\n/g, '\n').split(/\n+/)
-    for (const rawLine of lines) {
-      const line = rawLine.trim()
-      if (!line || !line.includes('|')) continue
-      // Format flattened: "SUMATERA SELATAN | UREA 142.552 | NPK 214.153 | ... | TOTAL 366.752"
-      if (!/\bUREA\s+[\d.,-]+/i.test(line) || !/\bTOTAL\s+[\d.,-]+/i.test(line)) continue
-      const segs = line.split('|').map((s) => s.trim()).filter(Boolean)
-      if (segs.length < 3) continue
-      const prov = segs[0].replace(/^\d+\s*/, '').replace(/\s+/g, ' ').trim().toUpperCase()
-      if (!prov || prov.length < 3) continue
-      if (seen.has(prov)) continue
-      const pick = (re: RegExp): string => {
-        for (const s of segs.slice(1)) {
-          const m = re.exec(s)
-          if (m) return m[1].trim()
-        }
-        return '-'
-      }
-      const urea = pick(/^UREA\s+(.+)$/i)
-      const npk = pick(/^NPK\s+(.+)$/i)
-      const khusus = pick(/^NPK\s+FORMULA\s+KHUSUS\s+(.+)$/i)
-      const organik = pick(/^ORGANIK\s+(.+)$/i)
-      const za = pick(/^ZA\s+(.+)$/i)
-      const total = pick(/^TOTAL\s+(.+)$/i)
-      seen.add(prov)
-      rows.push({
-        provinsi: prov,
-        urea,
-        npk,
-        khusus,
-        organik,
-        za,
-        total,
-        totalNum: parseIndoNumLocal(total),
-        isGrandTotal: /\b(JUMLAH|GRAND TOTAL|TOTAL KESELURUHAN)\b/i.test(prov),
-      })
-    }
-    return rows
-  }
-
-  const formatAllocationRowBullet = (r: ParsedAllocationRow): string => {
-    const label = r.isGrandTotal ? 'Total Nasional' : toTitle(r.provinsi)
-    const parts = [
-      `Urea: **${r.urea}** ton`,
-      `NPK: **${r.npk}** ton`,
-      ...(r.khusus !== '-' ? [`NPK Formula Khusus: **${r.khusus}** ton`] : []),
-      `Organik: **${r.organik}** ton`,
-      ...(r.za !== '-' ? [`ZA: **${r.za}** ton`] : []),
-      `Total: **${r.total}** ton`,
-    ]
-    return `**${label}** — ${parts.join(' · ')}`
-  }
-
-  const buildReadableDocAnswer = (
-    doc: {
-      title: string
-      category?: string
-      doc_number?: string
-      periode?: string
-      file_name?: string
-      summary_text?: string
-      extracted_text?: string
-      extract_status?: string
-      extract_error?: string
-      extracted_chars?: number
-    },
-    queryText: string,
-    queryTokens: string[],
-    focusRegionName = '',
-    detailMode = false,
-  ): {
-    metrics?: Array<{ label: string; value: string }>
-    bullets: string[]
-    hasStructured: boolean
-  } => {
-    const allocRows = parseFlattenedAllocationRows(doc.extracted_text)
-    if (allocRows.length >= 3) {
-      const qNorm = normalizeAiText(queryText)
-      const regNorm = focusRegionName ? normalizeAiText(focusRegionName) : ''
-      const matchedProvRows = allocRows.filter((r) => {
-        if (r.isGrandTotal) return false
-        const pn = normalizeAiText(r.provinsi)
-        return (regNorm && pn.includes(regNorm)) || (pn.length >= 4 && qNorm.includes(pn))
-      })
-      const grandRow = allocRows.find((r) => r.isGrandTotal)
-      const docMeta = [
-        doc.doc_number ? `No: ${doc.doc_number}` : '',
-        doc.periode ? `Periode: ${doc.periode}` : '',
-        doc.file_name ? `Berkas: ${doc.file_name}` : '',
-      ].filter(Boolean).join(' · ')
-
-      if (matchedProvRows.length > 0) {
-        const first = matchedProvRows[0]
-        const bullets = matchedProvRows.map(formatAllocationRowBullet)
-        if (grandRow && /\b(total nasional|nasional|seluruh indonesia|keseluruhan)\b/.test(qNorm)) {
-          bullets.push(formatAllocationRowBullet(grandRow))
-        }
-        bullets.push(`Sumber dokumen: **${doc.title}**${docMeta ? ` (${docMeta})` : ''}.`)
-        return {
-          hasStructured: true,
-          metrics: [
-            { label: `${toTitle(first.provinsi)} · Total`, value: `${first.total} ton` },
-            { label: 'Urea', value: `${first.urea} ton` },
-            { label: 'NPK', value: `${first.npk} ton` },
-            { label: 'Organik', value: `${first.organik} ton` },
-          ],
-          bullets,
-        }
-      }
-
-      // Pertanyaan umum tanpa menyebut provinsi spesifik -> ringkas dulu, detail semua provinsi hanya saat diminta
-      const provOnly = allocRows.filter((r) => !r.isGrandTotal).sort((a, b) => b.totalNum - a.totalNum)
-      const top3 = provOnly.slice(0, 3)
-      const bullets: string[] = []
-      if (detailMode) {
-        if (grandRow) bullets.push(formatAllocationRowBullet(grandRow))
-        provOnly.forEach((r) => bullets.push(formatAllocationRowBullet(r)))
-        if (docMeta) bullets.push(`Sumber: **${doc.title}** (${docMeta}).`)
-      } else {
-        if (grandRow) {
-          bullets.push(`Total alokasi nasional mencapai **${grandRow.total} ton** untuk **${provOnly.length} provinsi** (terbanyak NPK **${grandRow.npk} ton** dan Urea **${grandRow.urea} ton**).`)
-        }
-        if (top3.length > 0) {
-          bullets.push(`Tiga provinsi terbesar: ${top3.map((r) => `**${toTitle(r.provinsi)}** (${r.total} ton)`).join(', ')}.`)
-        }
-        if (docMeta) bullets.push(`Info berkas: ${docMeta}.`)
-        bullets.push('Kalau mau saya jabarkan semua provinsi atau tanya satu provinsi tertentu, tinggal bilang **"rincikan"** ya.')
-      }
-      return {
-        hasStructured: true,
-        metrics: grandRow
-          ? [
-            { label: 'Total Nasional', value: `${grandRow.total} ton` },
-            { label: 'Urea', value: `${grandRow.urea} ton` },
-            { label: 'NPK', value: `${grandRow.npk} ton` },
-            { label: 'Organik', value: `${grandRow.organik} ton` },
-          ]
-          : undefined,
-        bullets,
-      }
-    }
-
-    // Fallback untuk dokumen teks/naratif biasa (bersihkan baris pipa mentah & penanda halaman)
-    const parts: string[] = [`**${doc.title}** (${doc.category || 'Umum'})`]
-    const meta = [
-      doc.doc_number ? `No: ${doc.doc_number}` : '',
-      doc.periode ? `Periode: ${doc.periode}` : '',
-      doc.file_name ? `Berkas: ${doc.file_name}` : '',
-    ].filter(Boolean)
-    if (meta.length) parts.push(meta.join(' · '))
-
-    const linePreservedText = String(doc.extracted_text || '')
-      .replace(/\r\n/g, '\n')
-      .replace(/^===\s*HALAMAN\s+\d+\s*===$/gim, '')
-      .replace(/^\s*\d+\s*\|[^\n]*$/gm, '')
-      .split('\n')
-      .map((line) => line.replace(/\s*\|\s*/g, ' ').replace(/[ \t]+/g, ' ').trim())
-      .filter((line) => line.length > 0)
-      .join('\n')
-
-    const cleanedText = linePreservedText.replace(/\s+/g, ' ').trim()
-
-    const cleanSummary = String(doc.summary_text || '').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim()
-
-    // Lompat langsung ke "Pasal N" jika user menyebut nomor pasal tertentu
-    const pasalMatch = /\bpasal\s+(\d+[a-z]?)\b/i.exec(queryText)
-    if (pasalMatch && linePreservedText) {
-      const targetNum = pasalMatch[1]
-      const targetBase = parseInt(targetNum, 10)
-      const pasalHeadingRe = new RegExp(`(?:^|\\n)\\s*Pasal\\s+${targetNum}\\b`, 'i')
-      const pasalInlineRe = new RegExp(`\\bPasal\\s+${targetNum}\\b`, 'i')
-      const hit = pasalHeadingRe.exec(linePreservedText) || pasalInlineRe.exec(linePreservedText)
-      if (hit) {
-        const start = hit.index + (hit[0].startsWith('\n') ? 1 : 0)
-        const after = linePreservedText.slice(start + hit[0].trim().length)
-        // Cari heading Pasal berikutnya (hindari salah potong di referensi silang seperti "dalam Pasal 4")
-        const nextHeadingRe = /(?:^|\n)\s*Pasal\s+\d+[a-z]?\b/i
-        const nextHeadingHit = nextHeadingRe.exec(after)
-        const nextSeqHit = !Number.isNaN(targetBase)
-          ? new RegExp(`(?<!\\b(?:dalam|pada|di|sebagaimana|ketentuan)\\s)\\bPasal\\s+${targetBase + 1}\\b`, 'i').exec(after)
-          : null
-        const cutIndex = nextHeadingHit
-          ? nextHeadingHit.index
-          : nextSeqHit
-            ? nextSeqHit.index
-            : -1
-        const rawSlice = cutIndex >= 0
-          ? after.slice(0, Math.min(cutIndex, 900))
-          : after.slice(0, 900)
-        const fullSlice = `${linePreservedText.slice(start, start + hit[0].trim().length)}${rawSlice}`
-          .replace(/\s+/g, ' ')
-          .trim()
-        const isTruncated = cutIndex > 900 || (cutIndex < 0 && after.length > 900)
-        return {
-          hasStructured: false,
-          bullets: [
-            parts.join(' — '),
-            `${fullSlice}${isTruncated ? '…' : ''}`,
-          ],
-        }
-      }
-    }
-
-    // Jika user menanyakan topik spesifik di dalam dokumen (di luar judul/nomor/tahun), langsung ambil bagian yang cocok
-    const metaTokensSet = new Set(
-      normalizeAiText(`${doc.title || ''} ${doc.category || ''} ${doc.doc_number || ''} ${doc.periode || ''} ${doc.file_name || ''}`)
-        .split(/\s+/)
-        .filter(Boolean),
+  // Guard Tahun Kosong: jika tahun yang ditanya (mis. 2027) belum memiliki data Penjualan/Korporasi sama sekali,
+  // JANGAN tampilkan daftar MASTER_WILAYAH sebagai wilayah tersedia untuk tahun itu.
+  const isDataQueryForEmptyYear =
+    /\b(alokasi(?:nya)?|realisasi(?:nya)?|penjualan|penyaluran|stok(?:nya)?|stock|persediaan|safety|distribusi(?:nya)?|kirim|pengiriman|saran|solusi|strategi|rekomendasi|kuota|pagu|rkap(?:nya)?|psp|rincian)\b/i.test(
+      rawQuestion,
     )
-    const genericDocWords = new Set(['peraturan', 'aturan', 'regulasi', 'pasal', 'definisi', 'maksud', 'ketentuan', 'poin', 'bagian', 'undang'])
-    const topicTokens = queryTokens.filter((t) => t.length >= 3 && !metaTokensSet.has(t) && !genericDocWords.has(t))
-    if (!detailMode && topicTokens.length > 0 && cleanedText) {
-      const topicExcerpts = extractRelevantDocChunks(linePreservedText, topicTokens, focusRegionName, 3)
-      if (topicExcerpts.length > 0) {
-        const bullets: string[] = [parts.join(' — ')]
-        topicExcerpts.forEach((ex) => {
-          const cleanEx = ex.replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim()
-          if (cleanEx) bullets.push(cleanEx)
-        })
-        return { hasStructured: false, bullets }
-      }
-    }
-
-    if (!detailMode) {
-      const bullets: string[] = [parts.join(' — ')]
-      if (cleanSummary) {
-        bullets.push(cleanSummary.length > 320 ? `${cleanSummary.slice(0, 320)}…` : cleanSummary)
-      } else if (cleanedText) {
-        const snippet = cleanedText.length > 320 ? `${cleanedText.slice(0, 320).replace(/\s+\S*$/, '')}…` : cleanedText
-        bullets.push(snippet)
-      } else {
-        const stNote = describeDocExtractStatus(doc)
-        if (stNote) bullets.push(stNote)
-      }
-      if (cleanedText.length > 320) {
-        bullets.push('Kalau mau saya tampilkan bagian atau pasal lainnya, tinggal bilang **"rincikan"** atau sebut topik/nomor pasalnya (mis. **"pasal 5"**) ya.')
-      }
-      return { hasStructured: false, bullets }
-    }
-
-    const bullets: string[] = [parts.join(' — ')]
-    if (cleanSummary) {
-      bullets.push(`Ringkasan: ${cleanSummary}`)
-    }
-    const rawKeywords = queryTokens.length > 0 ? queryTokens : []
-    const excerpts = rawKeywords.length > 0
-      ? extractRelevantDocChunks(linePreservedText, rawKeywords, focusRegionName, 5)
-      : []
-    if (excerpts.length > 0) {
-      excerpts.forEach((ex) => {
-        const cleanEx = ex.replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim()
-        if (cleanEx) bullets.push(cleanEx)
+  const isExplicitDocLookup =
+    /\b(dokumen|arsip|berkas|file|pdf|surat|sk|kepmentan|permentan|pasal|coa|presentasi)\b/i.test(rawQuestion)
+  if (qYear && yearsMentioned.length > 0 && isDataQueryForEmptyYear && !isExplicitDocLookup) {
+    const availYearsGlobal = getAvailableYearsInData(ctx)
+    if (availYearsGlobal.length > 0 && !availYearsGlobal.includes(qYear)) {
+      const kepDoc = (Array.isArray(ctx.documents) ? ctx.documents : []).find((d) => {
+        const hay = `${d.title || ''} ${d.periode || ''} ${d.file_name || ''}`.toLowerCase()
+        return hay.includes(qYear) && /kepmentan|permentan|alokasi|sk/.test(hay)
       })
-    } else if (cleanedText) {
-      // Pecah isi dokumen panjang menjadi beberapa potongan bacaan yang rapi (maks ~4 blok / ~1.400 kar)
-      const chunkSize = 350
-      let pos = 0
-      let count = 0
-      while (pos < cleanedText.length && count < 4) {
-        const slice = cleanedText.slice(pos, pos + chunkSize)
-        let end = slice.length
-        if (pos + chunkSize < cleanedText.length) {
-          const lastSpace = slice.lastIndexOf(' ')
-          if (lastSpace > 180) end = lastSpace
-        }
-        const part = slice.slice(0, end).trim()
-        if (part) bullets.push(part + (pos + end < cleanedText.length && count === 3 ? '…' : ''))
-        pos += end
-        count += 1
+      const docHint = kepDoc
+        ? `Silakan cek Surat Kepmentan ${qYear} (${kepDoc.file_name || kepDoc.title}) di Arsip Dokumen dan input di Manajemen Data → Penjualan agar bisa ditampilkan.`
+        : `Silakan cek Surat Kepmentan ${qYear} di Arsip Dokumen dan input di Manajemen Data → Penjualan agar bisa ditampilkan.`
+      return {
+        ...withStaticCtx({
+          headline: `Data ${qYear} tidak tersedia / belum di-input. Data yang tersedia: ${formatIndonesianJoin(availYearsGlobal)}. ${docHint}`,
+          bullets: [],
+          sectorCards: undefined,
+          notes: [],
+          documents: kepDoc
+            ? [
+              {
+                id: kepDoc.id,
+                title: kepDoc.title,
+                file_name: kepDoc.file_name,
+                mime_type: kepDoc.mime_type,
+              },
+            ]
+            : undefined,
+          sources: kepDoc ? ['Arsip Dokumen'] : ['Manajemen Data → Penjualan'],
+          followUps: availYearsGlobal.slice(-3).map((y) => `Penjualan ${y}`),
+        }),
+        confidence: {
+          score: 0.1,
+          level: 'rendah',
+          reasons: [`Data untuk tahun ${qYear} belum di-input / tidak tersedia.`],
+        },
       }
     }
-    return { hasStructured: false, bullets }
   }
 
-  const describeDocExtractStatus = (d: {
-    extract_status?: string
-    extract_error?: string
-    extracted_text?: string
-    extracted_chars?: number
-  }): string => {
-    const st = String(d.extract_status || '').trim().toLowerCase()
-    const chars = Number(d.extracted_chars ?? (d.extracted_text ? d.extracted_text.length : 0)) || 0
-    if (chars > 0) return ''
-    if (st === 'empty_text') return 'Dokumen sudah diproses tetapi tidak mengandung teks terbaca.'
-    if (st === 'drive_service_disabled') return 'BISAin belum dapat mengakses berkas ini untuk dibaca.'
-    if (st === 'error' || st.startsWith('error:')) {
-      return `BISAin belum berhasil membaca isi dokumen ini (${d.extract_error || st}). Gunakan tombol **Baca Ulang** di menu **Arsip Dokumen**.`
+  // Bug 1 & Bug 3 Guard: jika pertanyaan menyebut provinsi yang TIDAK ADA di MASTER_WILAYAH D1
+  // (mis. Jawa Barat), JANGAN fallback ke WIL018 NASIONAL dan JANGAN jawab hanya 1 wilayah.
+  const unknownProvName = detectUnknownProvinceMention(rawQuestion, ctx, qYear)
+  const isDataQueryForUnknownProv =
+    /\b(alokasi(?:nya)?|realisasi(?:nya)?|penjualan|penyaluran|stok(?:nya)?|stock|persediaan|safety|distribusi(?:nya)?|kirim|pengiriman|saran|solusi|strategi|rekomendasi|harga|kuota|pagu|rkap(?:nya)?|banding|bandingin|bandingkan|selisih|beda|bedanya|vs|versus)\b/i.test(
+      rawQuestion,
+    )
+  if (unknownProvName && isDataQueryForUnknownProv) {
+    const regListText = formatD1RegionList(ctx, qYear)
+    const periodNote = qYear ? ` pada ${qYear}` : ''
+    const msg = `${unknownProvName} tidak tersedia dalam daftar wilayah PSP saat ini${periodNote}. Wilayah yang tersedia saat ini${qYear ? ` untuk ${qYear}` : ''}: ${regListText}. Silakan pilih wilayah yang ingin ditampilkan.`
+    return withStaticCtx({
+      headline: msg,
+      bullets: [],
+      sectorCards: undefined,
+      notes: [],
+      sources: ['MASTER_WILAYAH'],
+      followUps: ['Alokasi Jawa Timur', 'Alokasi Jawa Tengah', 'Alokasi Sumatera Selatan'],
+    })
+  }
+
+  if (/\b(banding|bandingin|bandingkan|selisih|beda|bedanya|vs|versus)\b/.test(qCompareCheck)) {
+    const allTables: DocTableRecord[] = [
+      ...(Array.isArray((ctx as { tablesData?: DocTableRecord[] }).tablesData)
+        ? ((ctx as { tablesData?: DocTableRecord[] }).tablesData || [])
+        : []),
+      ...(Array.isArray(ctx.documents)
+        ? ctx.documents.flatMap((d) => {
+          const dt = (d as { tables_data?: DocTableRecord[] }).tables_data
+          return Array.isArray(dt) ? dt : []
+        })
+        : []),
+    ]
+    if (allTables.length > 0) {
+      const tblCmp = answerFromTablesData(allTables, rawQuestion)
+      if (tblCmp.found) {
+        const styledCmp = formatAssistantStyle({
+          opener: tblCmp.headline || 'Ini hasil perbandingan dari data tabel:',
+          coreNumbers: tblCmp.bullets.filter((b) => !/^sumber:/i.test(b)),
+          conclusion: 'Angka perbandingan dan selisih dihitung langsung dari data tabel yang tersedia.',
+          suggestion: 'Sebutkan dua wilayah atau produk lain kalau ingin dibandingkan lagi.',
+          sourceLine: tblCmp.sourceLine,
+        })
+        return withStaticCtx({
+          headline: styledCmp.headline,
+          metrics: tblCmp.metrics,
+          bullets: styledCmp.bullets,
+          sources: tblCmp.sourceLine ? [tblCmp.sourceLine.replace(/^Sumber:\s*/i, '')] : ['Arsip Dokumen'],
+          followUps: ['Siapa yang terbesar?', 'Daftar semua dokumen'],
+        })
+      }
     }
-    return 'Isi dokumen belum terbaca BISAin. Gunakan tombol **Baca Ulang** di menu **Arsip Dokumen** atau tambahkan ringkasan.'
   }
 
   // Arsip Dokumen Search Handler
@@ -1010,16 +1144,10 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
     ctx.lastContext?.lastDocId &&
     /\b(detail|detailnya|rinci|rincian|rincikan|jabarkan|penjabaran|lengkap|lengkapnya|semua provinsi|seluruh provinsi|38 provinsi|per provinsi|uraikan|bedah|isi lengkap|rangkum|ringkas|ringkasan|isinya|apa isinya|maksudnya|pasal\s+\d+[a-z]?)\b/.test(qDocNorm),
   )
-  const docCueExplicit =
-    /\b(dokumen|arsip|berkas|lampiran|surat|pdf|pptx|ppt|coa|certificate of analysis|presentasi|kepmentan|permentan|keputusan menteri|skep|selindo|peraturan|aturan|regulasi|pasal\s+\d+[a-z]?)\b/.test(qDocNorm) ||
-    /\bsk\s+(?:alokasi|re-?alokasi|realokasi|penyaluran|terbaru|nomor)\b/.test(qDocNorm) ||
-    /\b(?:cari|carikan|tampilkan|lihat|cek|mana|ada|rangkum|ringkas|daftar|list)\s+(?:file|dokumen|arsip|berkas|surat|sk|coa|presentasi|peraturan|aturan|regulasi)\b/.test(qDocNorm) ||
-    /\b(?:daftar|list|jumlah|total)\s+(?:file|dokumen|arsip|berkas|sk|coa|presentasi|peraturan|aturan)\b/.test(qDocNorm) ||
-    isDocFollowUp
-  const isPureNumericWithoutDoc =
-    !docCueExplicit &&
-    /\b(rkap|realisasi|penjualan|stok|distribusi|lini 1|harga global|margin|persen|grafik|tren|saran)\b/.test(qDocNorm)
-  if (docCueExplicit && !isPureNumericWithoutDoc) {
+  const docRoute = detectDocRoute(qDocNorm, isDocFollowUp)
+  const { hasNumericCue, shouldTryDocPath } = docRoute
+  let fellThroughFromDoc = false
+  if (shouldTryDocPath) {
     const docs = Array.isArray(ctx.documents) ? ctx.documents : []
     const docStopwords = new Set([
       'cari', 'carikan', 'tolong', 'tampilkan', 'lihat', 'cek', 'daftar', 'list', 'semua',
@@ -1039,75 +1167,23 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
       .map((t) => t.trim())
       .filter((t) => t.length >= 2 && !docStopwords.has(t))
 
-    const normDocText = (val?: string) => normalizeAiText(val || '')
-    const matchesPhrase = (hay: string, phrase: string) => hay.includes(phrase)
 
-    let matchedDocs = docs
-    if (!wantsAllDocs && (rawDocTokens.length > 0 || /\bsk\s+(?:alokasi|re-?alokasi|realokasi)\b/.test(qDocNorm))) {
-      const scored = docs
-        .map((d) => {
-          const titleN = normDocText(d.title)
-          const catN = normDocText(d.category)
-          const numN = normDocText(d.doc_number)
-          const fileN = normDocText(d.file_name)
-          const kwN = normDocText(d.keywords)
-          const sumN = normDocText(d.summary_text)
-          const extN = normDocText(d.extracted_text)
-          const perN = normDocText(d.periode)
-          const combined = `${titleN} ${catN} ${numN} ${fileN} ${kwN} ${sumN} ${extN} ${perN}`
-          let score = 0
-
-          if (matchesPhrase(qDocNorm, 'sk re alokasi') || matchesPhrase(qDocNorm, 'sk realokasi') || matchesPhrase(qDocNorm, 'sk re-alokasi')) {
-            if (catN.includes('re alokasi') || catN.includes('realokasi') || catN.includes('re-alokasi') || titleN.includes('re alokasi') || titleN.includes('realokasi')) score += 6
-          } else if (matchesPhrase(qDocNorm, 'sk alokasi')) {
-            if ((catN.includes('alokasi') && !catN.includes('re')) || (titleN.includes('alokasi') && !titleN.includes('re'))) score += 6
-          }
-
-          for (const tok of rawDocTokens) {
-            if (tok === 'sk') {
-              if (catN.includes('sk') || titleN.includes('sk') || numN.includes('sk')) score += 2
-              continue
-            }
-            const escTok = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-            const tokRe = new RegExp(`\\b${escTok}\\b`)
-            if (catN.includes(tok)) score += 6
-            if ((tok === 'aturan' || tok === 'regulasi') && catN.includes('peraturan')) score += 6
-            if (titleN.includes(tok)) score += 8
-            if (numN.includes(tok)) score += 8
-            if (kwN.includes(tok)) score += 5
-            if (fileN.includes(tok)) score += 6
-            if (perN.includes(tok)) score += 6
-            if (tokRe.test(sumN)) score += 3
-            if (tokRe.test(extN)) score += 1
-          }
-          const metaOnly = `${titleN} ${catN} ${numN} ${fileN} ${kwN} ${perN}`
-          // Strong bonus if all tokens match metadata (title/file/category/number/periode)
-          if (rawDocTokens.length > 1 && rawDocTokens.every((tok) => metaOnly.includes(tok))) {
-            score += 12
-          } else if (rawDocTokens.length > 1 && rawDocTokens.every((tok) => combined.includes(tok))) {
-            score += 4
-          }
-          return { doc: d, score }
-        })
-        .filter((item) => item.score > 0)
-        .sort((a, b) => b.score - a.score)
-      const topScore = scored[0]?.score || 0
-      const filteredScored = topScore >= 8
-        ? scored.filter((item) => item.score >= Math.max(4, topScore * 0.45))
-        : scored
-      matchedDocs = filteredScored.map((item) => item.doc)
-    }
+    let matchedDocs = searchDocuments(docs as SearchableDoc[], qDocNorm, rawDocTokens, wantsAllDocs) as typeof docs
 
     if (docs.length === 0) {
-      return withStaticCtx({
-        headline: 'Belum ada dokumen yang tersedia di Arsip Dokumen saat ini.',
-        bullets: [
-          'Silakan buka menu **Arsip Dokumen** untuk mengunggah dokumen baru atau menyinkronkan berkas yang sudah tersedia.',
-          'Pengelolaan unggah dan kategori dapat dilakukan oleh **Owner** atau **Editor**.',
-        ],
-        sources: ['Arsip Dokumen'],
-        followUps: ['Ringkasan penjualan tahun ini', 'Cek wilayah stok kritis'],
-      })
+      if (hasNumericCue) {
+        fellThroughFromDoc = true
+      } else {
+        return withStaticCtx({
+          headline: 'Belum ada dokumen yang tersedia di Arsip Dokumen saat ini.',
+          bullets: [
+            'Silakan buka menu **Arsip Dokumen** untuk mengunggah dokumen baru atau menyinkronkan berkas yang sudah tersedia.',
+            'Pengelolaan unggah dan kategori dapat dilakukan oleh **Owner** atau **Editor**.',
+          ],
+          sources: ['Arsip Dokumen'],
+          followUps: ['Ringkasan penjualan tahun ini', 'Cek wilayah stok kritis'],
+        })
+      }
     }
 
     const isPasalOnlyFollowUp = Boolean(
@@ -1124,7 +1200,10 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
       matchedDocs = [lastContextDoc]
     }
 
-    if (matchedDocs.length === 0) {
+    if (!fellThroughFromDoc && matchedDocs.length === 0 && hasNumericCue) {
+      fellThroughFromDoc = true
+    }
+    if (!fellThroughFromDoc && matchedDocs.length === 0) {
       const catCounts = new Map<string, number>()
       for (const d of docs) {
         const c = d.category || 'Lainnya'
@@ -1149,545 +1228,196 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
       })
     }
 
-    const followUpDoc = isDocFollowUp && rawDocTokens.length === 0 && ctx.lastContext?.lastDocId
-      ? docs.find((d) => d.id === ctx.lastContext?.lastDocId)
-      : undefined
-    const effectiveMatches = followUpDoc && matchedDocs.length !== 1 ? [followUpDoc] : matchedDocs
-    const shown = effectiveMatches.slice(0, 8)
-    const uniqueCats = new Set(effectiveMatches.map((d) => d.category || 'Lainnya'))
-    if (shown.length === 1) {
-      const formatted = buildReadableDocAnswer(
-        shown[0],
-        rawQuestion,
-        rawDocTokens.length > 0 ? rawDocTokens : ['alokasi', 'urea', 'npk'],
-        matchedRegion ? matchedRegion.name : '',
-        wantsDocDetail,
+    if (!fellThroughFromDoc) {
+      const followUpDoc = isDocFollowUp && rawDocTokens.length === 0 && ctx.lastContext?.lastDocId
+        ? docs.find((d) => d.id === ctx.lastContext?.lastDocId)
+        : undefined
+      const effectiveMatches = followUpDoc && matchedDocs.length !== 1 ? [followUpDoc] : matchedDocs
+      const shown = effectiveMatches.slice(0, 8)
+      const uniqueCats = new Set(effectiveMatches.map((d) => d.category || 'Lainnya'))
+      if (shown.length === 1) {
+        const docTables = (shown[0] as { tables_data?: DocTableRecord[] }).tables_data
+        const globalTables = (ctx as { tablesData?: DocTableRecord[] }).tablesData
+        const candidateTables = Array.isArray(docTables) && docTables.length > 0
+          ? docTables
+          : Array.isArray(globalTables)
+            ? globalTables.filter((t) => !t.doc_id || String(t.doc_id) === String(shown[0].id))
+            : []
+        const tableAns = answerFromTablesData(
+          candidateTables,
+          rawQuestion,
+          shown[0].title,
+          matchedRegion ? matchedRegion.name : '',
+        )
+        if (tableAns.found) {
+          const styledTable = formatAssistantStyle({
+            opener: tableAns.headline || `Data tabel ditemukan pada ${shown[0].title}.`,
+            coreNumbers: tableAns.bullets.filter((b) => !/^sumber:/i.test(b)),
+            conclusion: `Angka di atas dihitung langsung dari tabel pada ${shown[0].title}.`,
+            suggestion: 'Tanyakan wilayah lain atau perbandingan antar provinsi untuk cek selisihnya.',
+            sourceLine: tableAns.sourceLine,
+          })
+          const tableReply = withStaticCtx({
+            headline: styledTable.headline,
+            metrics: tableAns.metrics,
+            bullets: styledTable.bullets,
+            documents: [{
+              id: shown[0].id,
+              title: shown[0].title,
+              file_name: shown[0].file_name,
+              mime_type: shown[0].mime_type,
+            }],
+            sources: ['Arsip Dokumen'],
+            followUps: ['Bandingkan dua wilayah di tabel', 'Siapa yang terbesar?', 'Daftar semua dokumen'],
+          })
+          return {
+            ...tableReply,
+            resolvedContext: {
+              ...(tableReply.resolvedContext || {}),
+              lastDocId: shown[0].id,
+            },
+          }
+        }
+
+        const formatted = buildReadableDocAnswer(
+          shown[0],
+          rawQuestion,
+          rawDocTokens.length > 0 ? rawDocTokens : ['alokasi', 'urea', 'npk'],
+          matchedRegion ? matchedRegion.name : '',
+          wantsDocDetail,
+        )
+        if (formatted.hasStructured) {
+          const srcPageLine = findDocSourcePageLine(
+            shown[0],
+            rawDocTokens.length > 0 ? rawDocTokens : ['alokasi', 'urea', 'npk'],
+            matchedRegion ? matchedRegion.name : '',
+            formatted.bullets.join(' '),
+            rawQuestion,
+          )
+          const structBullets = srcPageLine && !formatted.bullets.some((b) => b.includes(srcPageLine))
+            ? [...formatted.bullets, srcPageLine]
+            : formatted.bullets
+          const docReply = withStaticCtx({
+            headline: wantsDocDetail
+              ? `Ini rincian lengkap dari **${shown[0].title}**:`
+              : matchedRegion
+                ? `Ini data **${matchedRegion.name}** dari **${shown[0].title}**:`
+                : `Ini ringkasan singkat dari **${shown[0].title}**:`,
+            metrics: formatted.metrics,
+            bullets: structBullets,
+            documents: [{
+              id: shown[0].id,
+              title: shown[0].title,
+              file_name: shown[0].file_name,
+              mime_type: shown[0].mime_type,
+            }],
+            sources: ['Arsip Dokumen'],
+            followUps: wantsDocDetail
+              ? ['Alokasi Sumatera Selatan 2027', 'Alokasi Jawa Timur 2027', 'Daftar semua dokumen']
+              : ['Rincikan semua provinsi', 'Alokasi Sumatera Selatan 2027', 'Daftar semua dokumen'],
+          })
+          return {
+            ...docReply,
+            resolvedContext: {
+              ...(docReply.resolvedContext || {}),
+              lastDocId: shown[0].id,
+            },
+          }
+        }
+      }
+
+      const bullets = shown.flatMap((d) =>
+        buildReadableDocAnswer(
+          d,
+          rawQuestion,
+          rawDocTokens.length > 0 ? rawDocTokens : ['alokasi', 'urea', 'npk'],
+          matchedRegion ? matchedRegion.name : '',
+          wantsDocDetail,
+        ).bullets,
       )
-      if (formatted.hasStructured) {
+      if ((hasNumericCue || /\balokasi\b/.test(qDocNorm)) && shown[0]) {
+        const docBody = `${shown[0].summary_text || ''} ${shown[0].extracted_text || ''}`.replace(/\s+/g, ' ').trim()
+        const numSnippets = docBody.match(/(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)\s*(?:ton|t\b|%|kg|m3|liter)/gi) || []
+        const uniqNums = [...new Set(numSnippets.map((s) => s.trim()))].slice(0, 4)
+        if (uniqNums.length > 0 && !bullets.some((b) => uniqNums.some((n) => b.includes(n)))) {
+          bullets.push(`Angka dalam dokumen: ${uniqNums.join(', ')}`)
+        }
+      }
+      if (effectiveMatches.length === 1 && shown[0]) {
         const srcPageLine = findDocSourcePageLine(
           shown[0],
           rawDocTokens.length > 0 ? rawDocTokens : ['alokasi', 'urea', 'npk'],
           matchedRegion ? matchedRegion.name : '',
-          formatted.bullets.join(' '),
+          bullets.join(' '),
           rawQuestion,
         )
-        const structBullets = srcPageLine && !formatted.bullets.some((b) => b.includes(srcPageLine))
-          ? [...formatted.bullets, srcPageLine]
-          : formatted.bullets
-        const docReply = withStaticCtx({
-          headline: wantsDocDetail
-            ? `Ini rincian lengkap dari **${shown[0].title}**:`
-            : matchedRegion
-              ? `Ini data **${matchedRegion.name}** dari **${shown[0].title}**:`
-              : `Ini ringkasan singkat dari **${shown[0].title}**:`,
-          metrics: formatted.metrics,
-          bullets: structBullets,
-          documents: [{
-            id: shown[0].id,
-            title: shown[0].title,
-            file_name: shown[0].file_name,
-            mime_type: shown[0].mime_type,
-          }],
-          sources: ['Arsip Dokumen'],
-          followUps: wantsDocDetail
-            ? ['Alokasi Sumatera Selatan 2027', 'Alokasi Jawa Timur 2027', 'Daftar semua dokumen']
-            : ['Rincikan semua provinsi', 'Alokasi Sumatera Selatan 2027', 'Daftar semua dokumen'],
-        })
-        return {
-          ...docReply,
-          resolvedContext: {
-            ...(docReply.resolvedContext || {}),
-            lastDocId: shown[0].id,
-          },
+        if (srcPageLine && !bullets.some((b) => b.includes(srcPageLine))) {
+          bullets.push(srcPageLine)
         }
       }
-    }
+      if (effectiveMatches.length > shown.length) {
+        bullets.push(`Dan ${effectiveMatches.length - shown.length} dokumen lainnya di Arsip Dokumen.`)
+      }
 
-    const bullets = shown.flatMap((d) =>
-      buildReadableDocAnswer(
-        d,
-        rawQuestion,
-        rawDocTokens.length > 0 ? rawDocTokens : ['alokasi', 'urea', 'npk'],
-        matchedRegion ? matchedRegion.name : '',
-        wantsDocDetail,
-      ).bullets,
-    )
-    if (effectiveMatches.length === 1 && shown[0]) {
-      const srcPageLine = findDocSourcePageLine(
-        shown[0],
-        rawDocTokens.length > 0 ? rawDocTokens : ['alokasi', 'urea', 'npk'],
-        matchedRegion ? matchedRegion.name : '',
-        bullets.join(' '),
-        rawQuestion,
+      const polishedMulti = polishReplyTone(
+        effectiveMatches.length === 1
+          ? (wantsDocDetail
+            ? `Ini rincian dari **${shown[0].title}**:`
+            : `Ini ringkasan singkat dari **${shown[0].title}**:`)
+          : `Ada **${effectiveMatches.length} dokumen** yang cocok dengan pertanyaanmu:`,
+        bullets,
+        effectiveMatches.length === 1
+          ? `Informasi diambil langsung dari dokumen ${shown[0].title}.`
+          : `Ditemukan ${effectiveMatches.length} dokumen relevan di Arsip Dokumen.`,
+        effectiveMatches.length === 1
+          ? 'Kalau butuh angka per wilayah atau pasal tertentu, sebutkan langsung di pertanyaan berikutnya.'
+          : 'Sebutkan nama atau periode dokumen yang ingin dibuka lebih rinci.',
       )
-      if (srcPageLine && !bullets.some((b) => b.includes(srcPageLine))) {
-        bullets.push(srcPageLine)
-      }
-    }
-    if (effectiveMatches.length > shown.length) {
-      bullets.push(`Dan ${effectiveMatches.length - shown.length} dokumen lainnya di Arsip Dokumen.`)
-    }
 
-    const multiReply = withStaticCtx({
-      headline: effectiveMatches.length === 1
-        ? (wantsDocDetail
-          ? `Ini rincian dari **${shown[0].title}**:`
-          : `Ini ringkasan singkat dari **${shown[0].title}**:`)
-        : `Ada **${effectiveMatches.length} dokumen** yang cocok dengan pertanyaanmu:`,
-      metrics: [
-        { label: 'Dokumen Ditemukan', value: `${effectiveMatches.length}` },
-        { label: 'Kategori Tercakup', value: `${uniqueCats.size}` },
-        { label: 'Total Arsip', value: `${docs.length}` },
-      ],
-      bullets,
-      documents: shown.map((d) => ({
-        id: d.id,
-        title: d.title,
-        file_name: d.file_name,
-        mime_type: d.mime_type,
-      })),
-      sources: ['Arsip Dokumen'],
-      followUps: effectiveMatches.length === 1
-        ? ['Jabarkan isinya', 'Daftar semua dokumen']
-        : ['Daftar semua dokumen', 'Cari dokumen SK Re-Alokasi', 'Cari dokumen Presentasi'],
-    })
-    return {
-      ...multiReply,
-      resolvedContext: {
-        ...(multiReply.resolvedContext || {}),
-        lastDocId: shown[0]?.id,
-      },
-    }
-  }
-
-  // Creator / Developer Credit Handler
-  const qCreatorNorm = normalizeAiText(rawQuestion)
-  const asksCreator =
-    /(siapa|siapakah|siapo|sapa|who|pembuat|creator|developer|author|perancang|pengembang)/.test(qCreatorNorm) &&
-    /(buat|bikin|bangun|rancang|kembang|develop|create|app bisa|appbisa|aplikasi|sistem|dashboard|web|ini|pembuat|developer|pengembang|creator)/.test(
-      qCreatorNorm,
-    )
-  const asksDirectCreator =
-    /\b(created by|made by|pembuatnya|developernya|pengembangnya|siapa yang buat|siapa yang bikin|siapo yang buat|siapo yg buat|sapa yang buat|sapa yg buat|yang buat siapa|yang bikin siapa|yg buat ini sapa|yang buat ini sapa|yang buat ini|yg buat ini)\b/.test(
-      qCreatorNorm,
-    )
-  if ((asksCreator || asksDirectCreator) && !/(alokasi|rkap|realisasi|stok|distribusi|harga|urea|npk|amonia)/.test(qCreatorNorm)) {
-    return withStaticCtx({
-      headline:
-        'APP Bisa V2 ~(Administrasi Pemasaran dan Penjualan)~ dirancang dan dikembangkan oleh Amir Hamzah ~(Badge 00.0034)~.',
-      bullets: [
-        '**Pengembang:** Amir Hamzah',
-        '**Badge:** 00.0034',
-        '**Unit Kerja:** Adm Penjualan PSO & Ritel',
-        '**Departemen:** Administrasi Pemasaran & Penjualan',
-        '**Cakupan Sistem:** Dashboard eksekutif interaktif dan *mobile-friendly* yang dapat diakses di mana pun dan kapan pun, manajemen data operasional lintas sektor, sinkronisasi *cloud*, serta asisten analisis **BISAin Aja · Asisten (100% Lokal)** untuk membantu tim dan pimpinan membaca cerita di balik angka.',
-      ],
-      sources: ['Tentang APP Bisa V2'],
-      followUps: ['Ringkasan penjualan tahun ini', 'Cek wilayah stok kritis', 'Tren harga global tahun ini'],
-    })
-  }
-
-  // Domain Knowledge Handler: Pimpinan & Penanggung Jawab Departemen APP
-  const hasLeaderMetricBlock =
-    /(alokasi|rkap|realisasi|stok|distribusi|harga|lini 1|ton|tonase|capaian|urea|npk|amonia)/.test(qCreatorNorm)
-  const isCreatorVerb =
-    /(buat|bikin|bangun|rancang|kembang|develop|create|pembuat|developer|pengembang|creator)/.test(qCreatorNorm)
-  const asksLeadershipCue =
-    /\b(bos(?:nya|nyo)?|pimpinan(?:nya|nyo)?|kepala(?:nya|nyo)?|pic(?:nya|nyo)?|penanggung jawab(?:nya|nyo)?|atasan(?:nya|ya|nyo)?|manager(?:nya|nyo)?|manajer(?:nya|nyo)?|leader(?:nya|nyo)?)\b/.test(
-      qCreatorNorm,
-    ) ||
-    (/(siapa|siapakah|siapo|sapa|who)/.test(qCreatorNorm) &&
-      /\b(korpo|kopro|korporasi|pso|ritel|pelaporan|business support|departemen|adm pemasaran|administrasi pemasaran|app)\b/.test(
-        qCreatorNorm,
-      ))
-  if (asksLeadershipCue && !hasLeaderMetricBlock && !isCreatorVerb) {
-    if (/\b(korpo|kopro|korporasi)\b/.test(qCreatorNorm)) {
-      return withStaticCtx({
-        headline:
-          'Penanggung jawab unit **Penjualan Korporasi** di Departemen Administrasi Pemasaran & Penjualan saat ini adalah **Dian Kemala Putri** (Badge 080747).',
-        bullets: [
-          '**Nama:** Dian Kemala Putri',
-          '**Badge:** 080747',
-          '**Unit Kerja:** Penjualan Korporasi',
-          '**Departemen:** Administrasi Pemasaran & Penjualan',
+      const multiReply = withStaticCtx({
+        headline: polishedMulti.headline,
+        metrics: [
+          { label: 'Dokumen Ditemukan', value: `${effectiveMatches.length}` },
+          { label: 'Kategori Tercakup', value: `${uniqueCats.size}` },
+          { label: 'Total Arsip', value: `${docs.length}` },
         ],
-        sources: ['Struktur Departemen APP'],
-        followUps: ['Ringkasan penjualan Korporasi tahun ini', 'Siapa pimpinan departemen APP?', 'Siapa yang buat aplikasi ini?'],
+        bullets: polishedMulti.bullets,
+        documents: shown.map((d) => ({
+          id: d.id,
+          title: d.title,
+          file_name: d.file_name,
+          mime_type: d.mime_type,
+        })),
+        sources: ['Arsip Dokumen'],
+        followUps: effectiveMatches.length === 1
+          ? ['Jabarkan isinya', 'Daftar semua dokumen']
+          : ['Daftar semua dokumen', 'Cari dokumen SK Re-Alokasi', 'Cari dokumen Presentasi'],
       })
-    }
-    if (/\b(pso|subsidi|ritel|non subsidi)\b/.test(qCreatorNorm)) {
-      return withStaticCtx({
-        headline:
-          'Penanggung jawab unit **Adm Penjualan PSO & Ritel** di Departemen Administrasi Pemasaran & Penjualan saat ini adalah **Mukhrizal** (Badge 931338).',
-        bullets: [
-          '**Nama:** Mukhrizal',
-          '**Badge:** 931338',
-          '**Unit Kerja:** Adm Penjualan PSO & Ritel',
-          '**Departemen:** Administrasi Pemasaran & Penjualan',
-        ],
-        sources: ['Struktur Departemen APP'],
-        followUps: ['Ringkasan penjualan Subsidi tahun ini', 'Siapa pimpinan departemen APP?', 'Cek wilayah stok kritis'],
-      })
-    }
-    if (/\b(pelaporan|laporan|business support|support)\b/.test(qCreatorNorm)) {
-      return withStaticCtx({
-        headline:
-          'Penanggung jawab unit **Business Support & Pelaporan** di Departemen Administrasi Pemasaran & Penjualan saat ini adalah **Nico Valentino** (Badge 020503).',
-        bullets: [
-          '**Nama:** Nico Valentino',
-          '**Badge:** 020503',
-          '**Unit Kerja:** Business Support & Pelaporan',
-          '**Departemen:** Administrasi Pemasaran & Penjualan',
-        ],
-        sources: ['Struktur Departemen APP'],
-        followUps: ['Siapa pimpinan departemen APP?', 'Ringkasan eksekutif', 'Siapa yang buat aplikasi ini?'],
-      })
-    }
-    return withStaticCtx({
-      headline:
-        'Pimpinan **Departemen Administrasi Pemasaran & Penjualan (APP)** saat ini adalah **Kriswidiatmoko** (Badge 112235).',
-      bullets: [
-        '**Pimpinan Departemen:** Kriswidiatmoko (Badge 112235)',
-        '**Adm Penjualan PSO & Ritel:** Mukhrizal (Badge 931338)',
-        '**Penjualan Korporasi:** Dian Kemala Putri (Badge 080747)',
-        '**Business Support & Pelaporan:** Nico Valentino (Badge 020503)',
-      ],
-      sources: ['Struktur Departemen APP'],
-      followUps: ['Siapa bosnya korpo?', 'Siapa bos PSO & Ritel?', 'Siapa yang buat aplikasi ini?'],
-    })
-  }
-
-
-  // Domain Knowledge Handler: Aturan Alokasi Subsidi (bukan Target)
-  const asksSubsidiRule =
-    /\b(subsidi|alokasi)\b/.test(qCreatorNorm) &&
-    /\b(tidak ada target|tanpa target|bukan target|bedanya|dibayar|melebihi|lebih dari alokasi|aturan|ketentuan|prinsip|kenapa tidak|kenapa alokasi)\b/.test(
-      qCreatorNorm,
-    ) &&
-    !/\b(re rayon|rerayon|realokasi)\b/.test(qCreatorNorm) &&
-    !matchedRegion &&
-    !intent.isRanking &&
-    !intent.isStock &&
-    !intent.isDist &&
-    !intent.isLini1 &&
-    !intent.isHarga
-  if (asksSubsidiRule) {
-    return withStaticCtx({
-      headline:
-        'Untuk sektor Subsidi tidak ada istilah Target — yang berlaku adalah Alokasi (pagu batas maksimal dari pemerintah).',
-      bullets: [
-        '**Batas Maksimal Pemerintah:** Alokasi merupakan kuota/batasan penyaluran yang ditetapkan oleh pemerintah.',
-        '**Konsekuensi Kelebihan Penyaluran:** Jika penyaluran melebihi alokasi yang diberikan, kelebihannya **tidak dibayar oleh pemerintah**.',
-        '**Peran Produsen:** Produsen pupuk hanya menyalurkan pupuk bersubsidi **sesuai dengan alokasi** yang telah ditetapkan pemerintah (bukan mengejar target di atas pagu).',
-      ],
-      sources: ['Aturan Penyaluran Pupuk Bersubsidi'],
-      followUps: ['Ringkasan eksekutif', 'Cek stok di bawah safety', 'Produk subsidi apa saja di Jambi?'],
-    })
-  }
-
-  // Domain Knowledge & Rule Lookup: Re-Rayon / Realokasi Wilayah
-  const isReRayonDefinitionQuery =
-    /\b(apa itu|apa arti|artinya|maksudnya|maksud dari|pengertian|definisi|bedanya|perbedaan|beda antara|apa beda)\b/.test(
-      qCreatorNorm,
-    ) &&
-    matchedRegions.length === 0 &&
-    matchedProducts.length === 0 &&
-    yearsMentioned.length === 0 &&
-    qMonths === null
-  const asksReRayonRules =
-    /\b(re rayon|rerayon|realokasi)\b/.test(qCreatorNorm) &&
-    !isReRayonDefinitionQuery &&
-    !intent.isRanking &&
-    !intent.isStock &&
-    !intent.isDist &&
-    !intent.isLini1 &&
-    !intent.isHarga
-  if (asksReRayonRules) {
-    const requestedYm =
-      yearsMentioned.length > 0 && qMonths && qMonths.length > 0
-        ? `${yearsMentioned[0]}-${String(qMonths[0]).padStart(2, '0')}`
-        : null
-    const matchingRules = regionTransitions.filter((r) => {
-      if (matchedSector && r.sectors && r.sectors.length > 0) {
-        const secNorm = normalizeAiText(matchedSector.name)
-        const secIdNorm = normalizeAiText(matchedSector.id)
-        const secOk = r.sectors.some((rs) => {
-          const n = normalizeAiText(rs)
-          return n === secNorm || n === secIdNorm
-        })
-        if (!secOk) return false
-      }
-      if (matchedRegions.length > 0) {
-        const ruleRegs = [...(r.outgoing_regions || []), ...(r.incoming_regions || [])].map((x) =>
-          normalizeAiText(x),
-        )
-        const regOk = matchedRegions.some(
-          (mr) => ruleRegs.includes(normalizeAiText(mr.name)) || ruleRegs.includes(normalizeAiText(mr.id)),
-        )
-        if (!regOk) return false
-      }
-      if (requestedYm) {
-        const eff = txt(r.effective_month)
-        if (eff && eff > requestedYm) return false
-      } else if (yearsMentioned.length > 0) {
-        const effY = txt(r.effective_month).slice(0, 4)
-        const endY = txt(r.transition_end_month).slice(0, 4) || effY
-        const yrOk = yearsMentioned.some((y) => y >= effY && (y <= endY || Number(y) >= Number(effY)))
-        if (!yrOk) return false
-      }
-      return true
-    })
-
-    if (matchingRules.length > 0) {
-      const ruleBullets = matchingRules.map((r) => {
-        const outStr = (r.outgoing_regions || []).map(toTitle).join(', ') || 'Tidak ada'
-        const inStr = (r.incoming_regions || []).map(toTitle).join(', ') || 'Tidak ada'
-        const secStr = (r.sectors || []).length ? (r.sectors || []).map(toTitle).join(', ') : 'Semua Sektor'
-        const prdStr = (r.products || []).length ? ` (${(r.products || []).map(toTitle).join(', ')})` : ''
-        const endStr = r.transition_end_month ? ` · Transisi sisa alokasi s.d. ${r.transition_end_month}` : ''
-        const noteStr = r.note ? ` — ${r.note}` : ''
-        return `**TMT ${r.effective_month || '-'} (${secStr}${prdStr}):** Keluar: ${outStr} → Masuk: ${inStr}${endStr}${noteStr}.`
-      })
-      return withCtx(
-        {
-          headline: `Ditemukan ${matchingRules.length} aturan Re-Rayon / realokasi wilayah${matchedSector ? ` sektor ${matchedSector.name}` : ''}${requestedYm ? ` yang berlaku per ${requestedYm}` : ''}:`,
-          bullets: ruleBullets,
-          sources: ['Manajemen Data → Aturan Re-Rayon'],
-          followUps: ['Apa itu Re-Rayon?', 'Ringkasan eksekutif', 'Cek stok di bawah safety'],
+      return {
+        ...multiReply,
+        resolvedContext: {
+          ...(multiReply.resolvedContext || {}),
+          lastDocId: shown[0]?.id,
         },
-        matchingRules.length,
-      )
-    }
-
-    return withStaticCtx({
-      headline: `Belum ada aturan Re-Rayon / realokasi yang tercatat${matchedSector ? ` untuk sektor ${matchedSector.name}` : ''}${requestedYm ? ` pada periode ${requestedYm}` : ''}.`,
-      bullets: [
-        '**Cara Cek atau Tambah Aturan:** Buka menu **Manajemen Data → Re-Rayon** untuk melihat atau mengatur wilayah keluar/masuk dan tanggal efektif (*TMT*).',
-      ],
-      sources: ['Manajemen Data → Aturan Re-Rayon'],
-      followUps: ['Apa itu Re-Rayon?', 'Ringkasan eksekutif', 'Cek stok di bawah safety'],
-    })
-  }
-
-
-  // Domain Knowledge Handler: Keamanan Data & Privasi APP Bisa V2
-  const hasOperationalMetricWord = /\b(stok|alokasi|rkap|realisasi|harga|distribusi|produksi|lini 1|ton|tonase|urea|npk|amonia)\b/.test(
-    qCreatorNorm,
-  )
-  const asksSecurity =
-    !hasOperationalMetricWord &&
-    (/(keamanan|kemanan|privasi|privacy|enkripsi|bocor|server luar|pihak ketiga|security|hack|hacker|bobol|dibobol|jebol|dijebol|usil|iseng|brute force)/.test(
-      qCreatorNorm,
-    ) ||
-      (/\b(aman|amankah|terjaga|dilindungi|proteksi)\b/.test(qCreatorNorm) &&
-        /\b(data|app|appbisa|aplikasi|sistem|web|ai|bisain|lokal|chat|password|akun|cloud|ini)\b/.test(qCreatorNorm)))
-  if (asksSecurity) {
-    return withStaticCtx({
-      headline:
-        'APP Bisa V2 (Administrasi Pemasaran dan Penjualan) dilindungi pengamanan berlapis dari sisi API, database, maupun browser — dan BISAin Aja · Asisten berjalan 100% lokal tanpa kirim data ke AI luar.',
-      bullets: [
-        '**Anti Tebak Password (Rate Limit):** Percobaan login gagal berulang kali otomatis diblokir sementara oleh backend, sehingga tidak bisa ditembak paksa (*brute force*).',
-        '**Proteksi Password & Sesi Ketat:** Password di-hash satu arah dengan standar enkripsi modern (bukan teks asli), sesi diverifikasi token bertanda tangan digital, dan kunci rahasia disimpan terpisah di environment server (bukan di kode).',
-        '**Kunci Domain Resmi & Super Admin:** API hanya menerima akses dari domain resmi aplikasi, jalur komunikasi terenkripsi **HTTPS/TLS**, dan rute sensitif (kelola akun, migrasi database, hapus log) terkunci khusus untuk **Super Admin**.',
-        '**Tanpa 2FA untuk Kepraktisan Internal:** Aplikasi ini sengaja tidak menerapkan 2FA agar pelaporan operasional dan akses pimpinan tetap cepat tanpa hambatan OTP, sementara pengamanan tetap dijaga lewat *rate limit*, pembatasan role, dan jejak audit.',
-        '**Lokal AI & Jejak Audit:** Analisis **BISAin Aja** diproses 100% di browser tanpa mengirim data ke server AI luar, dan setiap login, ubah data, upload Excel, hingga chat tercatat di **Log Aktivitas**.',
-      ],
-      sources: ['Arsitektur Keamanan APP Bisa V2'],
-      followUps: ['Kamu bisa apa aja?', 'Apa bedanya Alokasi dan RKAP?', 'Ringkasan eksekutif'],
-    })
-  }
-
-
-  // Domain Knowledge Handler: Kamus Istilah & Aturan Bisnis (Poin 1)
-  const asksDefinition =
-    /\b(apa itu|apa arti|artinya|maksudnya|maksud dari|pengertian|definisi|bedanya|perbedaan|beda antara|apa beda)\b/.test(
-      qCreatorNorm,
-    ) &&
-    matchedRegions.length === 0 &&
-    matchedProducts.length === 0 &&
-    yearsMentioned.length === 0 &&
-    qMonths === null
-  if (asksDefinition) {
-    if (/\b(rkap|alokasi)\b/.test(qCreatorNorm)) {
-      return withStaticCtx({
-        headline:
-          'Alokasi dipakai untuk sektor Subsidi (kuota pemerintah), sedangkan RKAP dipakai untuk sektor Ritel dan Korporasi (target perusahaan).',
-        bullets: [
-          '**Alokasi (Subsidi):** Pagu batas maksimal penyaluran yang ditetapkan oleh pemerintah. Penyaluran tidak boleh melebihi pagu karena kelebihannya tidak dibayar pemerintah.',
-          '**RKAP (Ritel & Korporasi):** Rencana Kerja dan Anggaran Perusahaan — target penjualan komersial yang memang didorong untuk dicapai atau dilampaui.',
-          '**Konsistensi Data:** Di belakang layar keduanya tersimpan rapi untuk menghitung `% Capaian` (Realisasi dibagi Alokasi/RKAP) dan selisih sisa target.',
-        ],
-        sources: ['Kamus Istilah APP Bisa V2'],
-        followUps: ['Ringkasan eksekutif', 'Apa itu Safety Stok?', 'Apa itu Growth YoY dan YTD?'],
-      })
-    }
-    if (/\b(safety|safety stok|stok safety|stok minimum)\b/.test(qCreatorNorm)) {
-      return withStaticCtx({
-        headline:
-          'Safety Stok adalah batas minimum persediaan yang harus dijaga di wilayah (khususnya sektor Subsidi) agar tidak terjadi kelangkaan.',
-        bullets: [
-          '**Fungsi Pengaman:** Menjadi alarm dini jika **Stok Aktual** turun di bawah kebutuhan penyaluran minimum.',
-          '**Indikator Kritis:** Jika rasio `Stok Aktual / Safety Stok < 100%`, wilayah tersebut ditandai **di bawah safety** dan perlu prioritas pasokan.',
-          '**Cakupan Sektor:** Batas Safety Stok aktif dipantau pada sektor **Subsidi**; sektor Ritel dan Korporasi hanya memantau posisi stok aktual.',
-        ],
-        sources: ['Kamus Istilah APP Bisa V2'],
-        followUps: ['Cek stok di bawah safety', 'Apa bedanya Alokasi dan RKAP?', 'Ringkasan distribusi truk dan kapal'],
-      })
-    }
-    if (/\b(yoy|year on year|ytd|year to date|growth)\b/.test(qCreatorNorm)) {
-      return withStaticCtx({
-        headline:
-          'YTD adalah akumulasi data sejak Januari hingga bulan terakhir berjalan, sedangkan Growth YoY membandingkan capaian YTD tersebut dengan periode yang sama tahun lalu.',
-        bullets: [
-          '**YTD (Year-to-Date):** Menjumlahkan realisasi/target dari **Januari s.d. bulan terakhir yang sudah terisi datanya** di tahun aktif (bukan dibanding 12 bulan penuh tahun lalu) agar perbandingannya seimbang.',
-          '**Growth YoY (Year-on-Year):** Persentase naik atau turunnya angka YTD tahun ini dibandingkan rentang bulan yang sama di tahun sebelumnya.',
-          '**Contoh:** Jika data 2026 baru terisi sampai November, maka `YTD Nov 2026` otomatis dibandingkan dengan `Jan–Nov 2025`.',
-        ],
-        sources: ['Kamus Istilah APP Bisa V2'],
-        followUps: ['Bandingkan penjualan tahun ini vs tahun lalu', 'Apa bedanya Alokasi dan RKAP?', 'Ringkasan eksekutif'],
-      })
-    }
-    if (/\b(inbag|curah|kemasan)\b/.test(qCreatorNorm)) {
-      return withStaticCtx({
-        headline:
-          'Inbag adalah penyaluran pupuk dalam kemasan karung/zak, sedangkan Curah adalah penyaluran tanpa kemasan karung (bulk).',
-        bullets: [
-          '**Inbag:** Pupuk sudah dikemas dalam karung (umumnya untuk distribusi ritel/subsidi melalui truk atau kapal kontainer/gudang lini).',
-          '**Curah:** Pupuk diangkut dalam bentuk curah tanpa karung, umumnya untuk kebutuhan industri/korporasi atau pengapalan volume besar sebelum pengantongan.',
-        ],
-        sources: ['Kamus Istilah APP Bisa V2'],
-        followUps: ['Ringkasan distribusi truk dan kapal', 'Ringkasan Lini 1 tahun ini', 'Kamu bisa apa aja?'],
-      })
-    }
-    if (/\b(re rayon|rerayon|rayon)\b/.test(qCreatorNorm)) {
-      return withStaticCtx({
-        headline:
-          'Re-rayon adalah pengalihan wilayah tanggung jawab penyaluran pupuk antarpabrikan/produsen sesuai ketentuan resmi.',
-        bullets: [
-          '**Dampak ke Data:** Wilayah yang masuk mulai periode tertentu baru mencatat penyaluran sejak tanggal efektif (*TMT*), sedangkan wilayah yang keluar masih bisa mencatat **penyaluran sisa alokasi** selama masa transisi.',
-          '**Pencatatan di Sistem:** Aturan re-rayon wilayah dicatat di menu **Manajemen Data → Re-Rayon** agar analisis BISAin Aja tidak salah menganggap wilayah transisi sebagai keterlambatan.',
-        ],
-        sources: ['Kamus Istilah APP Bisa V2'],
-        followUps: ['Ringkasan eksekutif', 'Cek stok di bawah safety', 'Kamu bisa apa aja?'],
-      })
+      }
     }
   }
 
+  const domainKnowledgeReply = tryHandleDomainKnowledge({
+    rawQuestion,
+    intent,
+    matchedRegion,
+    matchedRegions,
+    matchedProducts,
+    matchedSector,
+    yearsMentioned,
+    qMonths,
+    regionTransitions,
+    withCtx: withCtx as any,
+    withStaticCtx,
+  })
+  if (domainKnowledgeReply) return domainKnowledgeReply
 
-  // Domain Knowledge Handler: Panduan Cara Pakai Aplikasi (Poin 2)
-  const asksAppGuide =
-    /\b(cara|bagaimana|gimana|kenapa ditolak|gagal upload|panduan|tutorial|langkah)\b/.test(qCreatorNorm) &&
-    !hasOperationalMetricWord
-  if (asksAppGuide) {
-    if (/\b(upload|unggah|import|excel|xlsx|template|ditolak)\b/.test(qCreatorNorm)) {
-      return withStaticCtx({
-        headline: 'Panduan Upload Excel di Manajemen Data agar file tidak ditolak sistem:',
-        bullets: [
-          '**1. Unduh Template Resmi:** Masuk ke menu **Manajemen Data** → pilih tab modul (`Penjualan`, `Stok`, `Korporasi`, `Distribusi`, `Lini 1`, atau `Harga Global`) → klik **Unduh Template**.',
-          '**2. Jangan Ubah Nama Sheet & Header:** Biarkan nama sheet asli (`Realisasi`, `Alokasi` / `RKAP`, `Aktual`, `Safety`, `Truk`, `Kapal`) dan baris judul kolom tetap utuh.',
-          '**3. Isi Angka Secara Fleksibel:** Sel kosong tidak menimpa data lama, dan desimal boleh memakai titik (`.`) atau koma (`,`).',
-          '**4. Penyebab Umum Ditolak:** File dari tab modul lain tertukar (misalnya file Stok di-upload di tab Penjualan) atau nama kolom wajib (`PROVINSI` / `PASAR` / `WILAYAH_PASAR`) terhapus.',
-        ],
-        sources: ['Panduan Manajemen Data APP Bisa V2'],
-        followUps: ['Cara edit angka langsung di tabel?', 'Cara ganti mode gelap?', 'Kamu bisa apa aja?'],
-      })
-    }
-    if (/\b(edit angka|ubah angka|klik angka|koreksi|inline)\b/.test(qCreatorNorm)) {
-      return withStaticCtx({
-        headline: 'Untuk akun Admin, angka operasional bisa diedit langsung dari tabel tanpa perlu upload ulang Excel:',
-        bullets: [
-          '**1. Buka Halaman Modul:** Masuk ke **Penjualan**, **Stok**, **Distribusi**, **Lini 1**, atau **Harga Global**.',
-          '**2. Pilih Tab Angka:** Pastikan bukan di tab rasio/persentase (`%` atau `Capaian`), melainkan tab nilai tonase/harga (`Realisasi`, `Alokasi`/`RKAP`, `Aktual`, `Safety`, `Truk`, `Kapal`, dll.).',
-          '**3. Klik Angka di Tabel:** Klik langsung sel bulan yang ingin dikoreksi, masukkan angka baru, lalu simpan.',
-          '**4. Catat Revisi (Opsional):** Saat mengubah Alokasi/RKAP, Anda bisa mencentang **Revisi Alokasi/RKAP** agar otomatis tercatat ke feed **Informasi**.',
-        ],
-        sources: ['Panduan Modul Operasional APP Bisa V2'],
-        followUps: ['Cara upload Excel?', 'Cara ganti mode gelap?', 'Kamu bisa apa aja?'],
-      })
-    }
-    if (/\b(tema|theme|dark mode|mode gelap|mode terang|tampilan|gaya grafik|kapsul|klasik|minimalis)\b/.test(qCreatorNorm)) {
-      return withStaticCtx({
-        headline: 'Anda dapat mengganti Mode Gelap/Terang dan Gaya Grafik langsung dari menu Pengaturan:',
-        bullets: [
-          '**1. Buka Pengaturan:** Klik menu **Pengaturan** di sidebar paling bawah → pilih tab **Tampilan**.',
-          '**2. Pilih Mode Warna:** Pilih **Terang** atau **Gelap** (mode gelap menggunakan palet arang hangat dengan aksen kuning brand).',
-          '**3. Pilih Gaya Grafik:** Tersedia gaya **Default**, **Kapsul**, **Minimalis**, **Klasik**, dan **Dot-Matrix** yang langsung diterapkan ke seluruh grafik Dashboard dan modul operasional.',
-        ],
-        sources: ['Panduan Pengaturan Tampilan APP Bisa V2'],
-        followUps: ['Cara upload Excel?', 'Cara edit angka langsung di tabel?', 'Keamanan data APP Bisa V2'],
-      })
-    }
-  }
-
-
-  // Domain Knowledge Handler: Fitur & Profil APP Bisa V2
-  const asksAppFeatures =
-    !hasOperationalMetricWord &&
-    /(fitur apa|fitur disini|fitur di sini|fitur app|fitur aplikasi|menu apa|tentang app|apa itu app|fungsi aplikasi|kegunaan aplikasi)/.test(
-      qCreatorNorm,
-    )
-  if (asksAppFeatures) {
-    return withStaticCtx({
-      headline:
-        'APP Bisa V2 (Administrasi Pemasaran dan Penjualan) adalah dashboard interaktif dan *mobile-friendly* yang bisa diakses kapan pun dan di mana pun (desktop, tablet, maupun HP).',
-      bullets: [
-        '**Overview (KPI Utama):** Ringkasan capaian YTD, progres RKAP, stok aktual, dan tren operasional secara *real-time*.',
-        '**Penjualan, Stok, Distribusi, Lini 1 & Harga Global:** Grafik interaktif per sektor/produk/wilayah serta rincian tabel bulanan.',
-        '**Informasi (Catatan, Diskusi & Feedback):** Catatan kebijakan resmi, ruang koordinasi antar-Admin, serta obrolan Feedback bersama tim terkait.',
-        '**Manajemen Data & Edit Cepat:** Unggah Excel massal, edit nilai langsung di tabel (*inline edit*), pengaturan aturan Re-Rayon, serta jejak audit.',
-        '**BISAin Aja · Asisten (Lokal):** Tanya jawab data, perbandingan periode/wilayah, dan saran strategi 100% lokal di *browser*.',
-      ],
-      sources: ['Profil & Fitur APP Bisa V2'],
-      followUps: ['Aman gak data di sini?', 'BISAin Aja bisa apa?', 'Apa itu RKAP?'],
-    })
-  }
-
-  // Domain Knowledge Handler: Ruang Diskusi & Feedback Antar-Admin
-  const asksAdminDiscussion =
-    !hasOperationalMetricWord &&
-    /(diskusi|forum|ngobrol|komunikasi|koordinasi|feedback)/.test(qCreatorNorm) &&
-    /(admin|tim|sesama|dimana|di mana|tempat|ruang|menu|fitur|cara)/.test(qCreatorNorm)
-  if (asksAdminDiscussion) {
-    return withStaticCtx({
-      headline:
-        'Ruang koordinasi, catatan kebijakan, dan diskusi antar-Admin tersedia di menu **Informasi**.',
-      bullets: [
-        '**Cara Akses:** Buka menu **Informasi** di sidebar → pilih tab **Diskusi** untuk berkoordinasi dengan sesama Admin atau tab **Feedback** untuk masukan sistem.',
-        '**Catatan Kebijakan:** Pembaruan aturan resmi dan revisi Alokasi/RKAP juga tercatat otomatis di halaman **Informasi**.',
-      ],
-      sources: ['Menu Informasi APP Bisa V2'],
-      followUps: ['Fitur apa saja di APP Bisa V2?', 'Cara upload Excel?', 'Ringkasan eksekutif'],
-    })
-  }
-
-
-  // Domain Knowledge Handler: Kemampuan & Panduan Asisten (Poin 3)
-  const asksCapabilities =
-    !hasOperationalMetricWord &&
-    /(bisa apa|kemampuan|fitur asisten|fitur ai|fitur chat|contoh pertanyaan|cara tanya|cara pakai|cara menggunakan|cara gunakan|panduan chat|panduan asisten|tutorial|\bbantuan\b|\bhelp\b)/.test(
-      qCreatorNorm,
-    )
-  if (asksCapabilities) {
-    return withStaticCtx({
-      headline:
-        'BISAin Aja · Asisten siap membantu membaca data operasional, membandingkan periode/wilayah, dan memberi saran strategi secara lokal di browser:',
-      bullets: [
-        '**Cara Pakai & Tanya Lanjutan:** Ketik pertanyaan dengan bahasa sehari-hari (sebutkan metrik, wilayah, produk, atau tahun jika spesifik), lalu lanjutkan percakapan secara alami seperti *"Bagaimana dengan stoknya?"* atau *"Kalau dibandingkan tahun lalu?"*.',
-        '**Penjualan & Capaian:** Cek Alokasi/RKAP, Realisasi, sisa target, peringkat provinsi tertinggi/terendah, serta rincian per sektor (Subsidi, Ritel, Korporasi) dan produk.',
-        '**Stok & Safety Stok:** Pantau posisi stok aktual per wilayah dan deteksi otomatis wilayah yang berada di bawah batas Safety Stok.',
-        '**Distribusi, Lini 1 & Harga Global:** Cek volume truk vs kapal (Inbag/Curah), produksi Lini 1, serta pergerakan harga pasar global.',
-        '**Perbandingan & Analisis:** Bandingkan kinerja antarwilayah atau YoY antartahun, lengkap dengan rekomendasi langkah cepat.',
-        '**Aturan Bisnis & Panduan:** Tanya istilah (`Alokasi vs RKAP`, `YTD/YoY`, `Safety Stok`), cara upload Excel/edit tabel, hingga keamanan data.',
-      ],
-      sources: ['BISAin Aja · Asisten'],
-      followUps: [
-        'Ringkasan eksekutif',
-        'Cek stok di bawah safety',
-        'Provinsi capaian terendah',
-        'Bagaimana keamanan data di APP Bisa V2?',
-      ],
-    })
-  }
 
 
   const {
@@ -2105,241 +1835,33 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
   }
 
 
-  if (isExecutive) {
-    const salesYear = salesData.filter((r) => period.matchesPeriod(r.PERIODE))
-    const korpYear = korporasiData.filter((r) => period.matchesPeriod(r.PERIODE))
-    const byProv = new Map<string, { name: string; alok: number; real: number; secId: string }>()
-    const bySectorProdExec = new Map<string, { sectorName: string; prodName: string; alok: number; real: number }>()
-
-
-    for (const r of [...salesYear, ...korpYear]) {
-      const j = txt(r.JENIS_DATA).toUpperCase()
-      const v = num(r.TONASE)
-      const a = j === 'ALOKASI' ? v : 0
-      const rl = j === 'REALISASI' ? v : 0
-      const wid = txt(r.WILAYAH_ID)
-      const isKorpRow = !wid && Boolean(txt(r.PASAR))
-      const secId = isKorpRow ? 'KORPORASI' : txt(r.SEKTOR_ID) || 'KORPORASI'
-      const secName = isKorpRow || secId === 'KORPORASI' ? 'Korporasi' : sectorName(secId)
-      if (wid) {
-        const cur = byProv.get(`${secId}|${wid}`) || { name: regionName(wid), alok: 0, real: 0, secId }
-        cur.alok += a
-        cur.real += rl
-        byProv.set(`${secId}|${wid}`, cur)
-      }
-      const pid = txt(r.PRODUK_ID)
-      const spKey = `${secId}|${pid}`
-      const spCur = bySectorProdExec.get(spKey) || { sectorName: secName, prodName: productName(pid), alok: 0, real: 0 }
-      spCur.alok += a
-      spCur.real += rl
-      bySectorProdExec.set(spKey, spCur)
-    }
-
-
-    const SECTOR_ORDER = ['subsidi', 'ritel', 'korporasi']
-    const sectorRank = (name: string) => {
-      const idx = SECTOR_ORDER.indexOf(name.trim().toLowerCase())
-      return idx >= 0 ? idx : 99
-    }
-
-
-    const execPairs = [...bySectorProdExec.values()].filter((sp) => sp.alok > 0 || sp.real > 0)
-    const sectorMapExec = new Map<string, typeof execPairs>()
-    for (const sp of execPairs) {
-      const label = toTitle(sp.sectorName)
-      const arr = sectorMapExec.get(label) || []
-      arr.push(sp)
-      sectorMapExec.set(label, arr)
-    }
-
-
-    const sectorCards = [...sectorMapExec.entries()]
-      .sort(([a], [b]) => sectorRank(a) - sectorRank(b) || a.localeCompare(b))
-      .map(([secLabel, items]) => ({
-        sector: secLabel,
-        products: items
-          .sort((a, b) => b.alok - a.alok || b.real - a.real)
-          .map((sp) => {
-            const pSisa = sp.alok - sp.real
-            const pPct = sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0
-            const pSisaAlok = sp.alok === 0 && sp.real > 0
-            return {
-              name: toTitle(sp.prodName),
-              metrics: [
-                { label: isSubsidiSec('', secLabel) ? 'Alokasi' : 'RKAP', value: `${fmt(sp.alok)} ton` },
-                { label: 'Realisasi', value: `${fmt(sp.real)} ton` },
-                pSisa < 0
-                  ? { label: 'Kelebihan', value: `+${fmt(Math.abs(pSisa))} ton` }
-                  : { label: isSubsidiSec('', secLabel) ? 'Sisa Alokasi' : 'Sisa RKAP', value: `${fmt(pSisa)} ton` },
-                { label: 'Capaian', value: pSisaAlok ? (isSubsidiSec('', secLabel) ? 'Tanpa Alokasi' : 'Tanpa RKAP') : fmtPct(pPct) },
-              ],
-            }
-          }),
-      }))
-
-
-    const byProvProdExec = new Map<string, { wid: string; name: string; alok: number; real: number; secId: string; pid: string }>()
-    for (const r of salesYear) {
-      const wid = txt(r.WILAYAH_ID)
-      if (!wid) continue
-      const secId = txt(r.SEKTOR_ID)
-      const pid = txt(r.PRODUK_ID)
-      const j = txt(r.JENIS_DATA).toUpperCase()
-      const v = num(r.TONASE)
-      const k = `${secId}|${pid}|${wid}`
-      const cur = byProvProdExec.get(k) || { wid, name: regionName(wid), alok: 0, real: 0, secId, pid }
-      if (j === 'ALOKASI') cur.alok += v
-      else if (j === 'REALISASI') cur.real += v
-      byProvProdExec.set(k, cur)
-    }
-    const lagProvCandidates = [...byProvProdExec.values()].filter((w) => {
-      if (w.alok <= 0 || w.real >= w.alok) return false
-      const isSubRow = isSubsidiSec(w.secId, sectorName(w.secId))
-      if (isSubRow && isRegionMasterInactive(w.wid)) return false
-      if (isSubRow && !isRegionAllowedForSubsidiProduct(w.wid, w.name, w.pid, qYear, qMonths)) return false
-      const st = getRegionTransitionStatus(w.wid, w.name, qYear, qMonths, w.secId, w.pid, true)
-      return st.status === 'normal'
-    })
-    const lagProv = lagProvCandidates.sort((a, b) => {
-      const subA = isSubsidiSec(a.secId, sectorName(a.secId)) ? 0 : 1
-      const subB = isSubsidiSec(b.secId, sectorName(b.secId)) ? 0 : 1
-      return subA - subB || a.real / a.alok - b.real / b.alok
-    })[0]
-
-
-    // Stok Kritis: cek posisi BULAN TERAKHIR per (SEKTOR_ID, WILAYAH_ID, PRODUK_ID), agar defisit satu produk tidak tertutup surplus produk lain
-    const stockYear = stockData.filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
-    let maxGlobalStockYm = ''
-    const stockBySecWilMonth = new Map<string, { wid: string; secId: string; pid: string; name: string; ym: string; aktual: number; safety: number }>()
-    for (const r of stockYear) {
-      const wid = txt(r.WILAYAH_ID)
-      const secId = txt(r.SEKTOR_ID) || 'SEC001'
-      const pid = txt(r.PRODUK_ID) || 'PRD001'
-      const ym = ymOf(r.PERIODE)
-      if (!wid || !ym) continue
-      if (ym > maxGlobalStockYm) maxGlobalStockYm = ym
-      const k = `${secId}|${wid}|${pid}|${ym}`
-      const cur = stockBySecWilMonth.get(k) || { wid, secId, pid, name: regionName(wid), ym, aktual: 0, safety: 0 }
-      if (txt(r.JENIS_STOK).toUpperCase() === 'SAFETY') cur.safety += num(r.TONASE)
-      else cur.aktual += num(r.TONASE)
-      stockBySecWilMonth.set(k, cur)
-    }
-
-
-    const latestStockPerSecWil = new Map<string, { wid: string; secId: string; pid: string; name: string; ym: string; aktual: number; safety: number }>()
-    for (const entry of stockBySecWilMonth.values()) {
-      const k = `${entry.secId}|${entry.wid}|${entry.pid}`
-      const prev = latestStockPerSecWil.get(k)
-      if (!prev || entry.ym > prev.ym) latestStockPerSecWil.set(k, entry)
-    }
-
-
-    let stAktualLatest = 0
-    let stSafetyLatest = 0
-    const critProvs: Array<{ name: string; sector: string; pct: number; isSevere: boolean }> = []
-    const globalMonthIdx = maxGlobalStockYm ? Number(maxGlobalStockYm.slice(5, 7)) - 1 : -1
-
-
-    for (const v of latestStockPerSecWil.values()) {
-      const checkMonthIdx = globalMonthIdx >= 0 ? globalMonthIdx : Number(v.ym.slice(5, 7)) - 1
-      const isSubStock = isSubsidiSec(v.secId, sectorName(v.secId))
-      if (isSubStock && isRegionMasterInactive(v.wid, v.name, qYear, [checkMonthIdx], 'Subsidi')) continue
-      if (isSubStock && !isRegionAllowedForSubsidiProduct(v.wid, v.name, v.pid, qYear, [checkMonthIdx])) continue
-      const st = getRegionTransitionStatus(v.wid, v.name, qYear, [checkMonthIdx], v.secId, v.pid, true)
-      if (st.status === 'exited' || st.status === 'not_started') continue
-      if (maxGlobalStockYm && v.ym < maxGlobalStockYm && st.status === 'transition') continue
-      stAktualLatest += v.aktual
-      stSafetyLatest += v.safety
-      if (v.safety > 0 && v.aktual < v.safety) {
-        const prodLbl = v.pid ? ` ${toTitle(productName(v.pid))}` : ''
-        const ratioPct = (v.aktual / v.safety) * 100
-        critProvs.push({ name: toTitle(v.name), sector: `${toTitle(sectorName(v.secId))}${prodLbl}`, pct: ratioPct, isSevere: ratioPct < 80 })
-      }
-    }
-    critProvs.sort((a, b) => a.pct - b.pct)
-
-
-    let lini1Prod = 0
-    for (const r of lini1Data) {
-      if (!qYear || yearOf(r.PERIODE) === qYear) lini1Prod += num(r.PRODUKSI)
-    }
-    let distTruk = 0
-    let distKapal = 0
-    for (const r of distribusiData) {
-      if (!qYear || yearOf(r.PERIODE) === qYear) {
-        const v = num(r.TONASE)
-        if (txt(r.TRANSPORTASI).toUpperCase() === 'KAPAL') distKapal += v
-        else distTruk += v
-      }
-    }
-
-
-    const execHarga = getHargaSummary({ year: qYear })
-    const hLatest = execHarga.latest
-    const hDelta = execHarga.deltaPct
-
-
-    const seenExecNotes = new Set<string>()
-    const latestNotes = [...infoAiData]
-      .filter((r) => !qYear || yearOf(r.PERIODE) === qYear)
-      .sort((a, b) => txt(b.PERIODE).localeCompare(txt(a.PERIODE)))
-      .filter((r) => {
-        const key = `${fmtPeriod(r.PERIODE)}|${txt(r.KATEGORI).toLowerCase()}|${txt(r.INFORMASI).toLowerCase()}`
-        if (!txt(r.INFORMASI) || seenExecNotes.has(key)) return false
-        seenExecNotes.add(key)
-        return true
-      })
-      .slice(0, 3)
-      .map((r) => ({
-        kategori: txt(r.KATEGORI) || 'Catatan',
-        periode: fmtPeriod(r.PERIODE),
-        text: txt(r.INFORMASI),
-        meta: txt(r.WILAYAH_ID) ? regionName(r.WILAYAH_ID) : 'Umum',
-      }))
-
-
-    const totalDistExec = distTruk + distKapal
-    const bullets: string[] = []
-    if (lagProv) {
-      const prodTag = lagProv.pid ? ` ${toTitle(productName(lagProv.pid))}` : ''
-      bullets.push(`**Wilayah Tertinggal (${toTitle(sectorName(lagProv.secId))}${prodTag}):** ${toTitle(lagProv.name)} (${fmtPct((lagProv.real / lagProv.alok) * 100)}).`)
-    }
-    const hasSevereCrit = critProvs.some((c) => c.isSevere)
-    const hasWatchCrit = critProvs.some((c) => !c.isSevere)
-    const critTitle = hasSevereCrit && hasWatchCrit ? 'Stok Kritis & Waspada' : hasSevereCrit ? 'Stok Kritis' : 'Stok di Bawah Safety'
-    const critSub = hasSevereCrit ? `${critProvs.length} titik di bawah safety` : `${critProvs.length} titik di bawah safety (waspada 80–99%)`
-    const critList = critProvs
-      .slice(0, 3)
-      .map((c) => `${c.name} (${c.sector} · ${fmtPct(c.pct)}${hasSevereCrit && hasWatchCrit ? ` · ${c.isSevere ? 'Kritis <80%' : 'Waspada'}` : ''})`)
-      .join(', ')
-    bullets.push(
-      critProvs.length > 0
-        ? `**${critTitle} (${maxGlobalStockYm || qYear}):** ${critSub} (${critList}).`
-        : `**Stok Nasional Aman (${maxGlobalStockYm || qYear}):** Aktual ${fmt(stAktualLatest)} ton vs safety ${fmt(stSafetyLatest)} ton.`,
-      totalDistExec > 0
-        ? `**Produksi & Distribusi:** Lini 1 produksi ${fmt(lini1Prod)} ton; Distribusi ${fmt(totalDistExec)} ton (Truk ${fmt(distTruk)} · Kapal ${fmt(distKapal)}).`
-        : `**Produksi Lini 1:** Tercatat ${fmt(lini1Prod)} ton.`,
-      hLatest
-        ? `**Harga Global (${fmtPeriod(hLatest.PERIODE)}):** USD ${fmt(num(hLatest.HARGA))}/ton di ${getHargaMarket(hLatest)}${hDelta !== null ? ` (${hDelta >= 0 ? '+' : ''}${fmtPct(hDelta)} MoM)` : ''}.`
-        : `**Harga Global:** Belum ada pembaruan untuk ${qYear}.`,
-    )
-
-
-    bullets.push(...formatTransitionBullets([qYear], isAudit || isExecutive))
-
-
-    return withCtx({
-      headline: `Ringkasan Eksekutif APP Bisa ${qYear} (Subsidi, Ritel & Korporasi) · ${critProvs.length} titik stok di bawah safety.`,
-      sectorCards: sectorCards.length > 0 ? sectorCards : undefined,
-      bullets,
-      notes: latestNotes,
-      sources: [`Penjualan ${qYear}`, `Stok ${qYear}`, `Lini 1 & Distribusi ${qYear}`, ...(hLatest ? [`Harga Global ${qYear}`] : [])],
-      followUps: ['Saran agar realisasi tercapai', 'Provinsi capaian terendah', 'Cek stok di bawah safety'],
-    }, salesYear.length + korpYear.length + stockYear.length +
-    lini1Data.filter((r) => (!qYear || yearOf(r.PERIODE) === qYear)).length +
-    distribusiData.filter((r) => (!qYear || yearOf(r.PERIODE) === qYear)).length +
-    execHarga.rows.length)
-  }
+  const execHandlerReply = tryHandleExecutive({
+    isExecutive,
+    salesData,
+    korporasiData,
+    stockData,
+    distribusiData,
+    lini1Data,
+    infoAiData,
+    period,
+    qYear,
+    qMonths,
+    sectorName,
+    productName,
+    regionName,
+    isSubsidiSec,
+    isAudit,
+    isRegionMasterInactive,
+    isRegionAllowedForSubsidiProduct,
+    getRegionTransitionStatus,
+    formatTransitionBullets,
+    getHargaMarket,
+    ymOf,
+    fmtPeriod,
+    getHargaSummary,
+    withCtx: withCtx as any,
+  })
+  if (execHandlerReply) return execHandlerReply
 
 
   const compareMonthTokens = (() => {
@@ -3800,6 +3322,20 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
     ]
 
 
+    if (filteredSalesAdv.length === 0) {
+      const missingMsg = buildMissingComboMessage(ctx, matchedRegion, matchedSector, matchedProduct, qYear)
+      if (missingMsg) {
+        return withCtx({
+          headline: missingMsg.headline,
+          bullets: [],
+          sectorCards: undefined,
+          notes: [],
+          sources: [qYear ? `Penjualan ${qYear}` : 'Penjualan'],
+          followUps: missingMsg.followUps,
+        }, 0)
+      }
+    }
+
     if (filteredSalesAdv.length > 0 && totalAlok <= 0 && !isSubsidiAdvScope) {
       bullets.unshift(`**Status RKAP:** RKAP belum ditetapkan, sehingga persentase capaian belum dapat ditampilkan. Realisasi tercatat sebesar ${fmt(totalReal)} ton.`)
     }
@@ -4311,191 +3847,27 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
   const asksDistAdvice =
     isDist &&
     /\b(saran|rekomendasi|evaluasi|analisa|analisis|anomali|efisiensi|kendala|tindak\s+lanjut)\b/i.test(rawQuestion)
-  if (asksDistAdvice && distribusiData.length > 0) {
-    const rows = distribusiData.filter((r) => {
-      if (!period.matchesPeriod(r.PERIODE)) return false
-      if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
-      if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) return false
-      if (matchedSector && !matchesSelectedSector(r, false)) return false
-      return true
-    })
-    let truk = 0
-    let kapal = 0
-    let inbag = 0
-    let curah = 0
-    const byMonth = new Map<string, number>()
-    const byRegion = new Map<string, { name: string; total: number }>()
-    for (const r of rows) {
-      const v = num(r.TONASE)
-      if (v <= 0) continue
-      if (txt(r.TRANSPORTASI).toUpperCase() === 'KAPAL') kapal += v
-      else truk += v
-      if (txt(r.KEMASAN).toUpperCase() === 'CURAH') curah += v
-      else inbag += v
-      const p = txt(r.PERIODE)
-      if (/^\d{4}-\d{2}$/.test(p)) byMonth.set(p, (byMonth.get(p) || 0) + v)
-      const rid = txt(r.WILAYAH_ID)
-      if (rid) {
-        const cur = byRegion.get(rid) || { name: regionName(rid), total: 0 }
-        cur.total += v
-        byRegion.set(rid, cur)
-      }
-    }
-    const total = truk + kapal
-    const sortedMonths = [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b))
-    const bullets: string[] = []
-    if (total > 0) {
-      const trukShare = (truk / total) * 100
-      const kapalShare = (kapal / total) * 100
-      const dominantMode = truk >= kapal ? 'Truk' : 'Kapal'
-      const dominantShare = Math.max(trukShare, kapalShare)
-      bullets.push(
-        `**Komposisi moda transportasi:** **${dominantMode}** mendominasi distribusi sebesar **${dominantShare.toFixed(1).replace('.', ',')}%** (Truk ${fmt(truk)} ton vs Kapal ${fmt(kapal)} ton). Pastikan ketersediaan armada dan jadwal muat pada moda utama tetap terjaga.`,
-      )
-      const curahShare = (curah / total) * 100
-      bullets.push(
-        `**Komposisi kemasan:** Distribusi **Inbag** tercatat **${fmt(inbag)} ton** (${(100 - curahShare).toFixed(1).replace('.', ',')}%) dan **Curah** **${fmt(curah)} ton** (${curahShare.toFixed(1).replace('.', ',')}%).`,
-      )
-      const topReg = [...byRegion.values()].sort((a, b) => b.total - a.total)[0]
-      if (topReg) {
-        bullets.push(
-          `**Konsentrasi wilayah terbesar:** **${toTitle(topReg.name)}** menyerap **${fmt(topReg.total)} ton** (**${fmtPct((topReg.total / total) * 100)}** dari total distribusi).`,
-        )
-      }
-      if (sortedMonths.length >= 2) {
-        const [lastP, lastV] = sortedMonths[sortedMonths.length - 1]
-        const [prevP, prevV] = sortedMonths[sortedMonths.length - 2]
-        if (prevV > 0) {
-          const momPct = ((lastV - prevV) / prevV) * 100
-          const sign = momPct >= 0 ? '+' : ''
-          const lastLbl = fmtPeriod(lastP)
-          const prevLbl = fmtPeriod(prevP)
-          if (Math.abs(momPct) >= 25) {
-            bullets.push(
-              `**Deteksi perubahan tajam antar-bulan:** Volume **${lastLbl}** (${fmt(lastV)} ton) berubah **${sign}${momPct.toFixed(1).replace('.', ',')}%** dibanding **${prevLbl}** (${fmt(prevV)} ton). Disarankan meninjau faktor jadwal pengiriman, ketersediaan armada, atau permintaan wilayah pada periode tersebut.`,
-            )
-          } else {
-            bullets.push(
-              `**Stabilitas arus distribusi:** Volume **${lastLbl}** (${fmt(lastV)} ton) relatif stabil (**${sign}${momPct.toFixed(1).replace('.', ',')}%**) dibandingkan **${prevLbl}** (${fmt(prevV)} ton).`,
-            )
-          }
-        }
-      }
-    } else {
-      bullets.push('Belum terdapat data distribusi pada periode dan filter yang dipilih.')
-    }
-    return withCtx({
-      headline: `Evaluasi & Rekomendasi Distribusi ${scopeLabel || qYear}: Total penyaluran tercatat **${fmt(total)} ton**.`,
-      metrics: [
-        { label: 'Total Distribusi', value: `${fmt(total)} ton` },
-        { label: 'Truk', value: `${fmt(truk)} ton` },
-        { label: 'Kapal', value: `${fmt(kapal)} ton` },
-        { label: 'Inbag / Curah', value: `${fmt(inbag)} / ${fmt(curah)}` },
-      ],
-      bullets,
-      notes: scoredNotes,
-      sources: [`Data Distribusi ${qYear}`],
-      followUps: ['Saran lini 1?', 'Saran stok?', 'Proyeksi akhir tahun subsidi'],
-    }, rows.length)
-  }
-
-  if (isDist) {
-    const rows = distribusiData.filter((r) => {
-      if (!period.matchesPeriod(r.PERIODE)) return false
-      if (matchedRegion && txt(r.WILAYAH_ID) !== matchedRegion.id) return false
-      if (matchedProductIds.size > 0 && !matchedProductIds.has(txt(r.PRODUK_ID))) return false
-      if (matchedSector && !matchesSelectedSector(r, false)) return false
-      return true
-    })
-    if (!matchedSector || !matchedProduct) {
-      const spMap = new Map<string, { secName: string; prodName: string; truk: number; kapal: number; inbag: number; curah: number }>()
-      for (const r of rows) {
-        const secId = txt(r.SEKTOR_ID) || 'LAINNYA'
-        const secLabel = secId === 'LAINNYA' ? 'Lainnya' : sectorName(secId)
-        const pid = txt(r.PRODUK_ID)
-        const spKey = `${secId}|${pid}`
-        const cur = spMap.get(spKey) || { secName: secLabel, prodName: productName(pid), truk: 0, kapal: 0, inbag: 0, curah: 0 }
-        const v = num(r.TONASE)
-        if (txt(r.TRANSPORTASI).toUpperCase() === 'KAPAL') cur.kapal += v
-        else cur.truk += v
-        if (txt(r.KEMASAN).toUpperCase() === 'CURAH') cur.curah += v
-        else cur.inbag += v
-        spMap.set(spKey, cur)
-      }
-      const secGroups = new Map<string, Array<{ secName: string; prodName: string; truk: number; kapal: number; inbag: number; curah: number }>>()
-      for (const item of spMap.values()) {
-        if (item.truk + item.kapal <= 0) continue
-        const sLabel = toTitle(item.secName)
-        const arr = secGroups.get(sLabel) || []
-        arr.push(item)
-        secGroups.set(sLabel, arr)
-      }
-      const sortedSecs = [...secGroups.entries()].sort(
-        ([a], [b]) => sectorRankMid(a) - sectorRankMid(b) || a.localeCompare(b),
-      )
-      const bullets: string[] = []
-      const sectorCards = sortedSecs.map(([secLabel, items]) => ({
-        sector: secLabel,
-        products: items
-          .sort((a, b) => b.truk + b.kapal - (a.truk + a.kapal))
-          .map((item) => {
-            const tot = item.truk + item.kapal
-            bullets.push(
-              `**${secLabel} — ${toTitle(item.prodName)}:** Total ${fmt(tot)} ton (Truk ${fmt(item.truk)} · Kapal ${fmt(item.kapal)} · Inbag ${fmt(item.inbag)} · Curah ${fmt(item.curah)}).`,
-            )
-            return {
-              name: toTitle(item.prodName),
-              metrics: [
-                { label: 'Total Distribusi', value: `${fmt(tot)} ton` },
-                { label: 'Truk / Kapal', value: `${fmt(item.truk)} / ${fmt(item.kapal)}` },
-                { label: 'Inbag', value: `${fmt(item.inbag)} ton` },
-                { label: 'Curah', value: `${fmt(item.curah)} ton` },
-              ],
-            }
-          }),
-      }))
-      return withCtx({
-        headline: `Rincian Distribusi ${scopeLabel || qYear} per sektor & produk:`,
-        sectorCards: sectorCards.length > 0 ? sectorCards : undefined,
-        bullets: bullets.length > 0 ? bullets : ['Belum terdapat data distribusi pada filter ini.'],
-        notes: scoredNotes,
-        sources: [`Data Distribusi ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
-        followUps: [
-          matchedRegion ? `Cek stok ${matchedRegion.name}` : 'Cek stok di bawah safety',
-          'Provinsi capaian terendah',
-        ],
-      }, rows.length)
-    }
-
-
-    let truk = 0
-    let kapal = 0
-    let inbag = 0
-    let curah = 0
-    for (const r of rows) {
-      const v = num(r.TONASE)
-      if (txt(r.TRANSPORTASI).toUpperCase() === 'KAPAL') kapal += v
-      else truk += v
-      if (txt(r.KEMASAN).toUpperCase() === 'CURAH') curah += v
-      else inbag += v
-    }
-    const total = truk + kapal
-    return withCtx({
-      headline: `Total Distribusi ${scopeLabel || qYear} tercatat ${fmt(total)} ton.`,
-      metrics: [
-        { label: 'Total Distribusi', value: `${fmt(total)} ton` },
-        { label: 'Truk / Kapal', value: `${fmt(truk)} / ${fmt(kapal)}` },
-        { label: 'Inbag', value: `${fmt(inbag)} ton` },
-        { label: 'Curah', value: `${fmt(curah)} ton` },
-      ],
-      notes: scoredNotes,
-      sources: [`Data Distribusi ${qYear}`, ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : [])],
-      followUps: [
-        matchedRegion ? `Cek stok ${matchedRegion.name}` : 'Cek stok di bawah safety',
-        'Provinsi capaian terendah',
-      ],
-    }, rows.length)
-  }
+  const distHandlerReply = tryHandleDist({
+    asksDistAdvice,
+    isDist,
+    distribusiData,
+    period,
+    matchedSector,
+    matchedProduct,
+    matchedProductIds,
+    matchedRegion,
+    matchesSelectedSector,
+    productName,
+    regionName,
+    sectorName,
+    sectorRankMid,
+    fmtPeriod,
+    qYear,
+    scopeLabel,
+    scoredNotes,
+    withCtx: withCtx as any,
+  })
+  if (distHandlerReply) return distHandlerReply
 
 
   // Evaluasi & Proyeksi Akhir Tahun (Run-Rate + Landing Estimate + YoY + Anomali)
@@ -5346,11 +4718,14 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
 
 
     const qRankLow = normalizeAiText(rawQuestion)
-    const asksAlokRank = /\b(alokasi|rkap|pagu)\b/.test(qRankLow) && !/\b(realisasi|capaian|serapan)\b/.test(qRankLow)
+    const asksAlokRank =
+      /\b(alokasi(?:nya)?|rkap(?:nya)?|pagu(?:nya)?)\b/.test(qRankLow) &&
+      !/\b(realisasi|capaian|serapan)\b/.test(qRankLow)
     const asksVolumeRank =
       !/\b(capaian|serapan|persen|persentase|%)\b/.test(qRankLow) &&
-      /\b(realisasi|alokasi|rkap|tonase|volume|terbesar|terbanyak|terkecil|tersedikit)\b/.test(qRankLow)
+      /\b(realisasi|alokasi(?:nya)?|rkap(?:nya)?|tonase|volume|terbesar|terbanyak|terkecil|tersedikit|gede)\b/.test(qRankLow)
     const isRankRegionAllowed = (wid: string, wname: string) => {
+      if (wid.toUpperCase() === 'WIL018' || wname.trim().toUpperCase() === 'NASIONAL') return false
       if (!wid) return true
       const isSubScope = Boolean(matchedSector && isSubsidiSec(matchedSector.id, matchedSector.name))
       if (isSubScope && isRegionMasterInactive(wid, wname, qYear, qMonths, matchedSector?.name || 'Subsidi')) return false
@@ -5380,18 +4755,24 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
         const pb = b.alok > 0 ? b.real / b.alok : 0
         return isLowest ? pa - pb : pb - pa
       })
-      .slice(0, 5)
+      .slice(0, (() => {
+        const mTop = qRankLow.match(/\b(?:top|urutin|urutkan|tampilkan)?\s*(\d{1,2})\s*(?:wilayah|provinsi|daerah|besar|terbesar|teratas|terendah|terkecil)?\b/)
+        const nTop = mTop ? Number(mTop[1]) : 5
+        return Number.isFinite(nTop) && nTop >= 1 && nTop <= 19 ? nTop : 5
+      })())
       .map(
         (w, i) =>
-          `${i + 1}. **${toTitle(w.name)}:** ${fmt(w.real)} / ${fmt(w.alok)} ton (${fmtPct(
-            w.alok > 0 ? (w.real / w.alok) * 100 : 0,
-          )})`,
+          asksAlokRank
+            ? `${i + 1}. **${toTitle(w.name)}:** ${fmt(w.alok)} ton`
+            : `${i + 1}. **${toTitle(w.name)}:** ${fmt(w.real)} / ${fmt(w.alok)} ton (${fmtPct(
+              w.alok > 0 ? (w.real / w.alok) * 100 : 0,
+            )})`,
       )
 
 
     const rankingBullets: string[] = []
     if (isRanking && !matchedRegion) {
-      if (showPerSectorProductCards) {
+      if (showPerSectorProductCards && !asksAlokRank) {
         const bySecProdProv = new Map<
           string,
           {
@@ -5528,6 +4909,20 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
 
 
 
+    if (filteredSales.length === 0) {
+      const missingMsg = buildMissingComboMessage(ctx, matchedRegion, matchedSector, matchedProduct, qYear)
+      if (missingMsg) {
+        return withCtx({
+          headline: missingMsg.headline,
+          bullets: [],
+          sectorCards: undefined,
+          notes: [],
+          sources: [qYear ? `Penjualan ${qYear}` : 'Penjualan'],
+          followUps: missingMsg.followUps,
+        }, 0)
+      }
+    }
+
     const singleProdSuffix = !matchedProduct && prodList.length === 1 ? ` (${toTitle(prodList[0].name)})` : ''
     const headline =
       filteredSales.length > 0
@@ -5536,7 +4931,9 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
           : asksRegionList && byProv.size > 0
             ? `Wilayah penyaluran ${scopeLabel || qYear} berdasarkan data (${byProv.size} wilayah): ${[...byProv.values()].sort((a, b) => b.alok - a.alok).slice(0, 5).map((w) => toTitle(w.name)).join(', ')}${byProv.size > 5 ? ', dll.' : ''}:`
             : isRanking && !matchedRegion
-              ? `Peringkat ${asksAlokRank ? (isLowest ? 'alokasi terkecil' : 'alokasi terbesar') : asksVolumeRank ? (isLowest ? 'volume terkecil' : 'volume terbesar') : (isLowest ? 'capaian terendah' : 'capaian tertinggi')} ${scopeLabel || qYear}${showPerSectorProductCards ? ' (rincian per sektor & produk)' : ''}:`
+              ? asksAlokRank
+                ? `Peringkat ${isLowest ? 'Alokasi Terkecil' : 'Alokasi Terbesar'}${qYear ? ` ${qYear}` : ''}:`
+                : `Peringkat ${asksVolumeRank ? (isLowest ? 'volume terkecil' : 'volume terbesar') : (isLowest ? 'capaian terendah' : 'capaian tertinggi')}${scopeLabel || qYear ? ` ${scopeLabel || qYear}` : ''}${showPerSectorProductCards ? ' (rincian per sektor & produk)' : ''}:`
               : showPerSectorProductCards
                 ? `Rincian ${scopeLabel || `Alokasi & Realisasi ${qYear}`} per sektor & produk:${matchedRegion && matchedProduct ? ` Realisasi total ${fmt(totalReal)} ton.` : ''}`
                 : isSisaAlokasiOnly
@@ -5662,7 +5059,7 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
     return withCtx({
       headline,
       metrics:
-        filteredSales.length > 0 && !showPerSectorProductCards
+        filteredSales.length > 0 && !showPerSectorProductCards && !(isRanking && !matchedRegion && asksAlokRank)
           ? [
             { label: salesTargetLbl, value: `${fmt(totalAlok)} ton` },
             { label: 'Realisasi', value: `${fmt(totalReal)} ton` },
@@ -5672,9 +5069,9 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
             { label: 'Capaian', value: isSisaAlokasiOnly ? 'Sisa Alokasi' : fmtPct(pct) },
           ]
           : undefined,
-      sectorCards: salesSectorCards,
+      sectorCards: isRanking && !matchedRegion && asksAlokRank ? undefined : salesSectorCards,
       bullets: isRanking && !matchedRegion ? rankingBullets : detailBullets,
-      notes: scoredNotes,
+      notes: isRanking && !matchedRegion && asksAlokRank ? [] : scoredNotes,
       sources: [
         `${isKorp ? 'Korporasi' : 'Penjualan'} ${qYear}`,
         ...(includeKorpInGeneral && salesSectorCards?.some((sc) => sc.sector === 'Korporasi') ? [`Korporasi ${qYear}`] : []),
@@ -5770,430 +5167,118 @@ export function answerLocalAi(rawQuestionInput: string, ctx: LocalAiContext): Lo
   }
 
 
-  return withCtx({
-    headline: `Saya belum menemukan metrik atau catatan spesifik untuk "${rawQuestion}". Coba sebutkan wilayah, produk, atau metrik (contoh: alokasi, realisasi, stok, distribusi).`,
+  return {
+    headline: OUT_OF_SCOPE_MESSAGE,
+    bullets: [],
+    sectorCards: undefined,
+    notes: [],
     sources: ['BISAin Aja · Asisten'],
-    followUps: ['Berapa alokasi subsidi Sumatera Barat?', 'Provinsi capaian terendah', 'Cek stok di bawah safety', 'Ringkasan distribusi truk dan kapal'],
-  }, 0)
-}
-
-
-export function isVoiceSupported(): boolean {
-  if (typeof window === 'undefined') return false
-  const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown }
-  return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition)
-}
-
-
-export function startVoiceRecognition(handlers: {
-  onTranscript: (text: string, isFinal: boolean) => void
-  onEnd: () => void
-  onError: (msg: string) => void
-}): (() => void) | null {
-  if (typeof window === 'undefined') return null
-  const w = window as unknown as {
-    SpeechRecognition?: new () => {
-      lang: string
-      interimResults: boolean
-      maxAlternatives: number
-      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }> }) => void) | null
-      onerror: ((ev: { error?: string }) => void) | null
-      onend: (() => void) | null
-      start: () => void
-      stop: () => void
-    }
-    webkitSpeechRecognition?: new () => {
-      lang: string
-      interimResults: boolean
-      maxAlternatives: number
-      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }> }) => void) | null
-      onerror: ((ev: { error?: string }) => void) | null
-      onend: (() => void) | null
-      start: () => void
-      stop: () => void
-    }
-  }
-  const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition
-  if (!Ctor) {
-    handlers.onError('Browser ini belum mendukung input suara.')
-    return null
-  }
-  const rec = new Ctor()
-  rec.lang = 'id-ID'
-  rec.interimResults = true
-  rec.maxAlternatives = 1
-
-
-  rec.onresult = (ev) => {
-    let text = ''
-    let isFinal = false
-    for (let i = 0; i < ev.results.length; i++) {
-      const res = ev.results[i]
-      if (res && res[0]) text += res[0].transcript
-      if (res?.isFinal) isFinal = true
-    }
-    handlers.onTranscript(text.trim(), isFinal)
-  }
-
-
-  rec.onerror = (ev) => {
-    const code = ev?.error || ''
-    if (code === 'not-allowed' || code === 'service-not-allowed') {
-      handlers.onError('Izin mikrofon ditolak oleh browser.')
-    } else if (code !== 'aborted' && code !== 'no-speech') {
-      handlers.onError('Gagal menangkap suara, coba lagi.')
-    }
-  }
-
-
-  rec.onend = () => {
-    handlers.onEnd()
-  }
-
-
-  try {
-    rec.start()
-  } catch {
-    handlers.onError('Mikrofon sedang sibuk, coba lagi.')
-    return null
-  }
-  return () => {
-    try {
-      rec.stop()
-    } catch {
-      // ignore
-    }
-  }
-}
-
-
-export function formatChatLogAsText(
-  messages: LocalAiMessage[],
-  meta?: { page?: string; activeYear?: string },
-): string {
-  const exportedAt = new Date().toISOString()
-  const lines: string[] = [
-    '=== APP BISA INTELLIGENCE — LOG PERCAKAPAN ===',
-    `Diekspor : ${exportedAt}`,
-    ...(meta?.page ? [`Halaman  : ${meta.page}`] : []),
-    ...(meta?.activeYear ? [`Tahun    : ${meta.activeYear}`] : []),
-    `Jumlah   : ${messages.length} pesan`,
-    '==============================================',
-    '',
-  ]
-
-
-  messages.forEach((msg, idx) => {
-    const timeStr = msg.timestamp ? ` [${msg.timestamp}]` : ''
-    if (msg.role === 'user') {
-      lines.push(`[#${idx + 1}] USER${timeStr}:`)
-      lines.push(msg.text)
-      lines.push('')
-      return
-    }
-    lines.push(`[#${idx + 1}] APP BISA INTELLIGENCE${timeStr}:`)
-    if (msg.reply) {
-      lines.push(formatReplyForWhatsApp(msg.reply))
-      if (msg.reply.debug) {
-        const d = msg.reply.debug
-        const parts = [
-          `intent=${d.intent}`,
-          d.isRanking ? `ranking=${d.isLowest ? 'terendah' : 'tertinggi'}` : '',
-          `tahun=${d.year}`,
-          d.monthLabel ? `bulan=${d.monthLabel}` : '',
-          d.matchedSector ? `sektor=${d.matchedSector}` : '',
-          d.matchedProducts?.length ? `produk=${d.matchedProducts.join(',')}` : '',
-          d.matchedRegions?.length ? `wilayah=${d.matchedRegions.join(',')}` : '',
-        ].filter(Boolean)
-        lines.push(`[Debug: ${parts.join(' | ')}]`)
-      }
-    } else {
-      lines.push(msg.text)
-    }
-    lines.push('')
-    lines.push('----------------------------------------------')
-    lines.push('')
-  })
-
-
-  return lines.join('\n')
-}
-
-
-export function formatChatLogAsJson(
-  messages: LocalAiMessage[],
-  meta?: { page?: string; activeYear?: string },
-): string {
-  const payload = {
-    app: 'BISAin Aja · Asisten',
-    exportedAt: new Date().toISOString(),
-    page: meta?.page ?? null,
-    activeYear: meta?.activeYear ?? null,
-    totalMessages: messages.length,
-    messages: messages.map((m, idx) => ({
-      index: idx + 1,
-      id: m.id,
-      role: m.role,
-      timestamp: m.timestamp ?? null,
-      text: m.text,
-      formattedReply: m.reply ? formatReplyForWhatsApp(m.reply) : undefined,
-      reply: m.reply
-        ? {
-          headline: m.reply.headline,
-          metrics: m.reply.metrics,
-          sectorCards: m.reply.sectorCards,
-          bullets: m.reply.bullets,
-          notes: m.reply.notes,
-          sources: m.reply.sources,
-          followUps: m.reply.followUps,
-          resolvedContext: m.reply.resolvedContext,
-          debug: m.reply.debug,
-        }
-        : undefined,
-    })),
-  }
-  return JSON.stringify(payload, null, 2)
-}
-
-
-export function downloadChatLog(
-  messages: LocalAiMessage[],
-  format: 'txt' | 'json',
-  meta?: { page?: string; activeYear?: string },
-): void {
-  if (messages.length === 0 || typeof window === 'undefined') return
-  const now = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
-  const content =
-    format === 'json' ? formatChatLogAsJson(messages, meta) : formatChatLogAsText(messages, meta)
-  const mime = format === 'json' ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8'
-  const blob = new Blob([content], { type: mime })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `appbisa-ai-log-${stamp}.${format}`
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-}
-
-
-const AI_AUDIT_STORAGE_KEY = 'appbisa_ai_chat_audit_log_v1'
-
-
-export function getChatAuditLog(): LocalAiAuditEntry[] {
-  if (typeof window === 'undefined') return []
-  try {
-    const raw = localStorage.getItem(AI_AUDIT_STORAGE_KEY)
-    const parsed = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? (parsed as LocalAiAuditEntry[]) : []
-  } catch {
-    return []
-  }
-}
-
-
-export function appendChatAuditEntry(
-  entry: Omit<LocalAiAuditEntry, 'id' | 'timestamp'>,
-): string {
-  const newId = `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-  if (typeof window === 'undefined') return newId
-  try {
-    const existing = getChatAuditLog()
-    const next: LocalAiAuditEntry = {
-      id: newId,
-      timestamp: new Date().toISOString(),
-      ...entry,
-    }
-    const merged = [...existing, next].slice(-500)
-    localStorage.setItem(AI_AUDIT_STORAGE_KEY, JSON.stringify(merged))
-  } catch {
-    // ignore storage quota errors
-  }
-
-  void saveAiChatLog({
-    page: entry.page,
-    active_year: entry.activeYear,
-    question: entry.question,
-    reply: entry.reply,
-  }).catch(() => { })
-  return newId
-}
-
-export function updateChatAuditFeedback(auditId: string, feedback?: 'up' | 'down'): void {
-  if (typeof window === 'undefined' || !auditId) return
-  try {
-    const existing = getChatAuditLog()
-    const next = existing.map((item) =>
-      item.id === auditId ? { ...item, feedback } : item,
-    )
-    localStorage.setItem(AI_AUDIT_STORAGE_KEY, JSON.stringify(next))
-  } catch {
-    // ignore
-  }
-}
-
-
-export function clearChatAuditLog(): void {
-  if (typeof window === 'undefined') return
-  try {
-    localStorage.removeItem(AI_AUDIT_STORAGE_KEY)
-  } catch {
-    // ignore
-  }
-}
-
-
-export interface DeduplicatedAuditGroup {
-  normalizedQuestion: string
-  question: string
-  count: number
-  firstSeen: string
-  lastSeen: string
-  users: string[]
-  pages: string[]
-  activeYears: string[]
-  formattedReply: string
-  reply: LocalAiReply
-}
-
-
-export function deduplicateAndSortAuditLogs(entries: LocalAiAuditEntry[]): DeduplicatedAuditGroup[] {
-  const groups = new Map<string, DeduplicatedAuditGroup>()
-  const questionTotalCount = new Map<string, number>()
-
-
-  for (const entry of entries) {
-    const normQ = entry.question.trim().toLowerCase().replace(/\s+/g, ' ')
-    const formatted = formatReplyForWhatsApp(entry.reply)
-    const replyKey = `${entry.reply.headline}||${entry.reply.debug?.intent || ''}||${entry.reply.debug?.year || ''}||${formatted}`
-    const compositeKey = `${normQ}||${replyKey}`
-
-
-    questionTotalCount.set(normQ, (questionTotalCount.get(normQ) || 0) + 1)
-
-
-    const existing = groups.get(compositeKey)
-    if (!existing) {
-      groups.set(compositeKey, {
-        normalizedQuestion: normQ,
-        question: entry.question.trim(),
-        count: 1,
-        firstSeen: entry.timestamp,
-        lastSeen: entry.timestamp,
-        users: entry.username ? [entry.username] : [],
-        pages: entry.page ? [entry.page] : [],
-        activeYears: entry.activeYear ? [entry.activeYear] : [],
-        formattedReply: formatted,
-        reply: entry.reply,
-      })
-    } else {
-      existing.count += 1
-      if (entry.timestamp < existing.firstSeen) existing.firstSeen = entry.timestamp
-      if (entry.timestamp > existing.lastSeen) existing.lastSeen = entry.timestamp
-      if (entry.username && !existing.users.includes(entry.username)) existing.users.push(entry.username)
-      if (entry.page && !existing.pages.includes(entry.page)) existing.pages.push(entry.page)
-      if (entry.activeYear && !existing.activeYears.includes(entry.activeYear)) existing.activeYears.push(entry.activeYear)
-    }
-  }
-
-
-  return [...groups.values()].sort((a, b) => {
-    const totA = questionTotalCount.get(a.normalizedQuestion) || a.count
-    const totB = questionTotalCount.get(b.normalizedQuestion) || b.count
-    if (totB !== totA) return totB - totA
-    const qCmp = a.normalizedQuestion.localeCompare(b.normalizedQuestion)
-    if (qCmp !== 0) return qCmp
-    if (b.count !== a.count) return b.count - a.count
-    return b.lastSeen.localeCompare(a.lastSeen)
-  })
-}
-
-
-export function formatAuditLogAsText(entries: LocalAiAuditEntry[]): string {
-  const exportedAt = new Date().toISOString()
-  const grouped = deduplicateAndSortAuditLogs(entries)
-  const lines: string[] = [
-    '=== APP BISA INTELLIGENCE — AUDIT LOG PERCAKAPAN (TERDEDUPLIKASI) ===',
-    `Diekspor          : ${exportedAt}`,
-    `Total Percakapan  : ${entries.length} kali`,
-    `Pola Unik         : ${grouped.length} pasang tanya-jawab`,
-    '=====================================================================',
-    '',
-  ]
-  grouped.forEach((g, idx) => {
-    lines.push(
-      `[#${idx + 1}] Ditanyakan ${g.count}x | User: ${g.users.join(', ') || '-'} | Halaman: ${g.pages.join(', ') || '-'}${g.activeYears.length ? ` | Tahun: ${g.activeYears.join(', ')}` : ''} | Terakhir: ${g.lastSeen}`,
-    )
-    lines.push(`PERTANYAAN: ${g.question}`)
-    lines.push('JAWABAN:')
-    lines.push(g.formattedReply)
-    if (g.reply.debug) {
-      const d = g.reply.debug
-      const parts = [
-        `intent=${d.intent}`,
-        d.isRanking ? `ranking=${d.isLowest ? 'terendah' : 'tertinggi'}` : '',
-        `tahun=${d.year}`,
-        d.monthLabel ? `bulan=${d.monthLabel}` : '',
-        d.matchedSector ? `sektor=${d.matchedSector}` : '',
-        d.matchedProducts?.length ? `produk=${d.matchedProducts.join(',')}` : '',
-        d.matchedRegions?.length ? `wilayah=${d.matchedRegions.join(',')}` : '',
-      ].filter(Boolean)
-      lines.push(`[Debug: ${parts.join(' | ')}]`)
-    }
-    lines.push('')
-    lines.push('---------------------------------------------------------------------')
-    lines.push('')
-  })
-  return lines.join('\n')
-}
-
-
-export function formatAuditLogAsJson(entries: LocalAiAuditEntry[]): string {
-  const grouped = deduplicateAndSortAuditLogs(entries)
-  return JSON.stringify(
-    {
-      app: 'BISAin Aja · Asisten',
-      type: 'chat_audit_log_deduplicated',
-      exportedAt: new Date().toISOString(),
-      totalRawEntries: entries.length,
-      totalUniqueGroups: grouped.length,
-      entries: grouped.map((g, idx) => ({
-        index: idx + 1,
-        count: g.count,
-        firstSeen: g.firstSeen,
-        lastSeen: g.lastSeen,
-        users: g.users,
-        pages: g.pages,
-        activeYears: g.activeYears,
-        question: g.question,
-        formattedReply: g.formattedReply,
-        reply: g.reply,
-      })),
+    followUps: ['Alokasi', 'Realisasi', 'Stok', 'Distribusi'],
+    resolvedContext: {},
+    debug: {
+      intent: 'fallback',
+      isRanking: false,
+      isLowest: false,
+      matchedProducts: [],
+      matchedRegions: [],
+      year: qYear,
     },
-    null,
-    2,
+    confidence: {
+      score: 0.1,
+      level: 'rendah',
+      reasons: [],
+    },
+  }
+}
+
+export function answerLocalAi(rawQuestionInput: string, ctxInput: LocalAiContext): LocalAiReply {
+  const reply = answerLocalAiCore(rawQuestionInput, ctxInput)
+  // Jangan ubah kalimat klarifikasi/ambigu atau pesan wilayah tidak ditemukan
+  const isQuestionPrompt =
+    reply.headline.trim().endsWith('?') ||
+    /^maksudnya\b/i.test(reply.headline.trim()) ||
+    reply.headline.includes('tidak tersedia dalam daftar wilayah PSP saat ini') ||
+    Boolean((reply as { clarification?: unknown }).clarification)
+  // Pertahankan baris Harga Global agar filter produk/pasar tetap presisi tanpa tambahan baris generik
+  const isHargaGlobalReply = Boolean(
+    reply.sources?.some((s) => /harga global/i.test(s)),
   )
+  if (isQuestionPrompt || isHargaGlobalReply) return reply
+
+  // Mode penjelasan formal: susun kalimat jelas tanpa kartu "[Subsidi] • ..." dan tanpa "Persempit Jawaban / Kesimpulan / Saran"
+  const wantsExplanationStyle = /\b(jelasin|jelaskan|bahasa\s+(?:yang\s+)?gampang|mudah\s+dipahami|kayak\s+ngobrol|gaya\s+ngobrol|santai|awam|simpel|simple)\b/i.test(
+    rawQuestionInput,
+  )
+  const hasExplainableData = (reply.metrics?.length || 0) > 0 || (reply.sectorCards?.length || 0) > 0
+  if (wantsExplanationStyle && hasExplainableData) {
+    const regNameRaw = reply.resolvedContext?.regionId
+      ? String(ctxInput.regions.find((r) => String(r.WILAYAH_ID ?? '').trim() === reply.resolvedContext?.regionId)?.NAMA_WILAYAH ?? '').trim()
+      : ''
+    const regLabel = regNameRaw ? toTitle(regNameRaw) : ''
+    const explainBullets: string[] = []
+    const alokM = reply.metrics?.find((m) => /alokasi|rkap/i.test(m.label))
+    const realM = reply.metrics?.find((m) => /realisasi/i.test(m.label))
+    const pctM = reply.metrics?.find((m) => /capaian|serapan|%/i.test(m.label))
+
+    if (alokM || realM || pctM) {
+      const parts: string[] = []
+      if (alokM) parts.push(`${alokM.label.toLowerCase()} sebesar ${alokM.value}`)
+      if (realM) parts.push(`realisasi sebesar ${realM.value}`)
+      if (pctM) parts.push(`dengan tingkat capaian ${pctM.value}`)
+      explainBullets.push(
+        `${regLabel ? `Untuk ${regLabel}, ` : ''}${parts.join(', ')}.`.replace(/,\s+dengan/, ' dengan'),
+      )
+    } else if (reply.sectorCards && reply.sectorCards.length > 0) {
+      for (const sc of reply.sectorCards) {
+        const prodDescs = sc.products.map((pr) => {
+          const pAlok = pr.metrics.find((m) => /alokasi|rkap/i.test(m.label))
+          const pReal = pr.metrics.find((m) => /realisasi/i.test(m.label))
+          const pPct = pr.metrics.find((m) => /capaian|serapan|%/i.test(m.label))
+          const bits: string[] = []
+          if (pAlok) bits.push(`${pAlok.label.toLowerCase()} ${pAlok.value}`)
+          if (pReal) bits.push(`realisasi ${pReal.value}`)
+          if (pPct) bits.push(`capaian ${pPct.value}`)
+          return `${pr.name} mencatat ${bits.join(', ')}`
+        })
+        explainBullets.push(`Pada sektor ${sc.sector}, ${prodDescs.join('; ')}.`)
+      }
+    }
+    const srcLines = (reply.bullets || []).filter((b) => /^\s*sumber\s*:/i.test(b))
+    explainBullets.push(...srcLines)
+    const opener = regLabel
+      ? `Berikut penjelasan alokasi dan realisasi ${regLabel}:`
+      : `Berikut penjelasan berdasarkan data yang tersedia:`
+    return {
+      ...reply,
+      headline: opener,
+      sectorCards: undefined,
+      bullets: explainBullets,
+    }
+  }
+
+  // Bersihkan kata teknis terlarang tanpa menambahkan Kesimpulan/Saran template generik
+  const cleanedBullets = (reply.bullets || []).filter((b) => !/^\s*\*\*?catatan data:/i.test(b))
+  const polished = polishReplyTone(reply.headline, cleanedBullets)
+  return {
+    ...reply,
+    headline: polished.headline,
+    bullets: polished.bullets,
+  }
 }
 
-
-export function downloadChatAuditLog(format: 'txt' | 'json', externalEntries?: LocalAiAuditEntry[]): void {
-  const entries = externalEntries ?? getChatAuditLog()
-  if (entries.length === 0 || typeof window === 'undefined') return
-  const now = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
-  const content = format === 'json' ? formatAuditLogAsJson(entries) : formatAuditLogAsText(entries)
-  const mime = format === 'json' ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8'
-  const blob = new Blob([content], { type: mime })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `appbisa-ai-audit-log-${stamp}.${format}`
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-}
+export {
+  isVoiceSupported,
+  startVoiceRecognition,
+  formatChatLogAsText,
+  formatChatLogAsJson,
+  downloadChatLog,
+  getChatAuditLog,
+  appendChatAuditEntry,
+  updateChatAuditFeedback,
+  clearChatAuditLog,
+  deduplicateAndSortAuditLogs,
+  formatAuditLogAsText,
+  formatAuditLogAsJson,
+  downloadChatAuditLog,
+  type DeduplicatedAuditGroup,
+} from './local-ai/voiceAndLogs'

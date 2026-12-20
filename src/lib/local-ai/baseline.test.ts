@@ -6,6 +6,9 @@ import {
   type LocalAiContext,
 } from '../localAi'
 import { analyzeSalesTrendAndCauses, buildClarificationFollowUps, buildQueryPlan, evaluateConfidence, finalizeReply, tokenizeQuery } from './index'
+import { detectDocRoute, searchDocuments, answerFromTablesData } from './docSearch'
+import { reasonFromNumericPatterns } from './reasoning'
+import { formatAssistantStyle } from './style'
 import { normalizeTypos } from './typoNormalizer'
 
 function assert(cond: unknown, msg: string): void {
@@ -205,7 +208,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     const res = answerLocalAi('Berapa stok Bengkulu 2026?', ctx)
     assert(res.headline.toLowerCase().includes('stok'), 'Handles empty stock region gracefully without crash')
     assert(res.confidence?.level === 'rendah', 'Empty data produces low confidence')
-    assert(res.bullets?.some((b) => b.includes('Catatan Data')), 'Empty data adds data boundary note')
+    assert(!res.bullets?.some((b) => b.includes('Catatan Data')), 'Should not append generic Catatan Data boilerplate')
   })
 
   test('INFO_AI multi-select & sinonim Kebijakan <-> Strategi', () => {
@@ -470,7 +473,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     )
     assert(finalized.sources.length === 1, 'Sources deduplicated')
     assert(finalized.followUps.length === 2, 'FollowUps deduplicated')
-    assert(finalized.bullets?.some((b) => b.includes('Catatan Data')), 'Data boundary note added on empty result')
+    assert(!finalized.bullets?.some((b) => b.includes('Catatan Data')), 'Generic Catatan Data boilerplate removed')
 
     const finalizedWithNotes = finalizeReply(
       {
@@ -486,7 +489,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     assert(finalizedWithNotes.confidence?.score === 0.25, 'Notes do not raise 0-row confidence')
     assert(finalizedWithNotes.confidence?.level === 'rendah', 'Notes still produce low confidence')
     assert(
-      finalizedWithNotes.bullets?.some((b) => b.includes('Catatan Data')),
+      !finalizedWithNotes.bullets?.some((b) => b.includes('Catatan Data')),
       'Data boundary note added when only notes exist',
     )
   })
@@ -891,7 +894,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     assert(emptyAdv.headline.includes('Belum terdapat data penjualan'), `Expected empty advice headline, got: ${emptyAdv.headline}`)
     assert(emptyAdv.confidence?.level === 'rendah', `Confidence harus rendah saat data wilayah kosong, got: ${emptyAdv.confidence?.level} (${emptyAdv.confidence?.score})`)
     assert((emptyAdv.confidence?.score ?? 1) <= 0.25, `Score maksimal 0.25 saat data relevan kosong, got: ${emptyAdv.confidence?.score}`)
-    assert(emptyAdv.bullets?.some((b) => b.includes('Catatan Data')), 'Harus menyertakan Catatan Data saat data kosong')
+    assert(!emptyAdv.bullets?.some((b) => b.includes('Catatan Data')), 'Tidak boleh menyertakan template Catatan Data generik')
   })
 
   test('Audit #4 Compare: stok, distribusi, harga global, beda wilayah, dan bulan lintas tahun', () => {
@@ -1571,10 +1574,24 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     assert(res.headline.includes('wilayah Sulawesi'), `Expected island Sulawesi message, got: ${res.headline}`)
   })
 
-  test('Pulau vs Provinsi #4: Sulawesi Utara jatuh ke Arsip Dokumen Kepmentan 2027 (58.667 ton)', () => {
+  test('Pulau vs Provinsi #4: Sulawesi Utara tahun 2027 (tanpa data 2027) mengarahkan ke Kepmentan 2027 tanpa daftar MASTER_WILAYAH', () => {
     const res = answerLocalAi('Berapa Alokasi Subsidi Urea Sulawesi Utara tahun 2027?', docCtx)
-    assert(res.headline.includes('berada di luar cakupan penugasan Subsidi'), `Expected Sulut outside scope headline, got: ${res.headline}`)
-    assert(res.headline.includes('58.667'), `Expected 58.667 ton from Kepmentan, got: ${res.headline}`)
+    assert(
+      res.headline.includes('Data 2027 tidak tersedia / belum di-input'),
+      `Expected empty-year 2027 message, got: ${res.headline}`,
+    )
+    assert(
+      res.headline.includes('cek Surat Kepmentan 2027'),
+      `Expected Kepmentan 2027 guidance, got: ${res.headline}`,
+    )
+    assert(
+      res.headline.includes('input di Manajemen Data'),
+      `Expected Manajemen Data guidance, got: ${res.headline}`,
+    )
+    assert(
+      !res.headline.includes('Sumatera Selatan') && !res.headline.includes('Lampung') && !res.headline.includes('Bengkulu'),
+      `Must NOT list MASTER_WILAYAH as available for empty year 2027, got: ${res.headline}`,
+    )
   })
 
   test('Pulau vs Provinsi #5: Sumatera Selatan mengembalikan data provinsi, bukan pesan pulau kosong', () => {
@@ -1846,6 +1863,490 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     const joined = [res.headline, ...(res.bullets || [])].join(' ')
     assert(joined.includes('Sumatera Selatan'), `Expected Sumsel in output: ${joined}`)
     assert(!joined.includes('Jawa Timur') && !joined.includes('Bali'), `Unrelated Re-Rayon regions should not appear in detailBullets: ${joined}`)
+  })
+
+  test('Doc Routing #1: Pertanyaan panjang dokumen + realisasi/stok masuk jalur dokumen & sertakan angka dokumen', () => {
+    const docCtx: LocalAiContext = {
+      ...ctx,
+      documents: [
+        {
+          id: 'doc-sk-2026',
+          title: 'SK Alokasi Pupuk Bersubsidi 2026',
+          category: 'SK Alokasi',
+          file_name: 'sk-alokasi-2026.pdf',
+          summary_text: 'Penetapan alokasi Urea 120.000 ton dan NPK 45.000 ton untuk wilayah Sumatera Selatan tahun 2026.',
+          extracted_text: 'SK Alokasi Pupuk Bersubsidi 2026: Alokasi Urea Sumatera Selatan sebesar 120.000 ton dan NPK 45.000 ton.',
+        },
+      ],
+    }
+    const res = answerLocalAi(
+      'Tolong carikan dokumen SK Alokasi Urea 2026 dan cek juga bagaimana realisasi stok penjualan Sumatera Selatan',
+      docCtx,
+    )
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(Boolean(res.sources?.includes('Arsip Dokumen')), `Harus masuk jalur Arsip Dokumen, got sources: ${res.sources?.join(', ')}`)
+    assert(joined.includes('SK Alokasi Pupuk Bersubsidi 2026'), `Harus menyebut judul dokumen: ${joined}`)
+    assert(joined.includes('120.000 ton') || joined.includes('45.000 ton'), `Harus menampilkan angka dari dokumen: ${joined}`)
+  })
+
+  test('Doc Routing #2: Pertanyaan dokumen saja tetap masuk jalur dokumen', () => {
+    const docCtx: LocalAiContext = {
+      ...ctx,
+      documents: [
+        {
+          id: 'doc-sk-2026',
+          title: 'SK Alokasi Pupuk Bersubsidi 2026',
+          category: 'SK Alokasi',
+          file_name: 'sk-alokasi-2026.pdf',
+          summary_text: 'Alokasi Urea 2026 untuk Sumatera Selatan.',
+        },
+      ],
+    }
+    const res = answerLocalAi('Cari dokumen SK Alokasi 2026', docCtx)
+    assert(Boolean(res.sources?.includes('Arsip Dokumen')), `Harus masuk jalur Arsip Dokumen, got sources: ${res.sources?.join(', ')}`)
+  })
+
+  test('Doc Routing #3: Pertanyaan angka saja tanpa kata dokumen tetap masuk jalur angka', () => {
+    const docCtx: LocalAiContext = {
+      ...ctx,
+      documents: [
+        {
+          id: 'doc-sk-2026',
+          title: 'SK Alokasi Pupuk Bersubsidi 2026',
+          category: 'SK Alokasi',
+          file_name: 'sk-alokasi-2026.pdf',
+          summary_text: 'Alokasi Urea 2026.',
+        },
+      ],
+    }
+    const res = answerLocalAi('Berapa realisasi stok Urea Subsidi 2026?', docCtx)
+    assert(!res.sources?.includes('Arsip Dokumen'), `Tidak boleh masuk jalur dokumen, got sources: ${res.sources?.join(', ')}`)
+  })
+
+  test('Upgrade #1: Jawaban perbandingan dihitung langsung dari tables_data JSON', () => {
+    const tblRes = answerFromTablesData(
+      [
+        {
+          id: 'tbl-1',
+          doc_title: 'SK Alokasi 2026',
+          halaman: 3,
+          headers: ['Provinsi', 'Alokasi Urea'],
+          rows: [
+            { Provinsi: 'Sumatera Selatan', 'Alokasi Urea': '120.000' },
+            { Provinsi: 'Jawa Timur', 'Alokasi Urea': '95.000' },
+          ],
+        },
+      ],
+      'Bandingkan selisih alokasi Urea Sumatera Selatan dan Jawa Timur',
+    )
+    assert(tblRes.found, 'Harus ketemu dari tables_data')
+    assert(Boolean(tblRes.headline?.includes('25.000 ton')), `Selisih harus 25.000 ton, got: ${tblRes.headline}`)
+  })
+
+  test('Upgrade #2: docSearch.ts bisa dipanggil terpisah', () => {
+    const route = detectDocRoute('tolong cek dokumen sk alokasi 2026 dan realisasi')
+    assert(route.shouldTryDocPath && !route.isPureNumericWithoutDoc, 'Harus masuk jalur dokumen')
+    const found = searchDocuments(
+      [
+        { id: 'd1', title: 'SK Alokasi 2026', category: 'SK Alokasi' },
+        { id: 'd2', title: 'COA Urea Jan 2026', category: 'COA Urea' },
+      ],
+      'cari dokumen sk alokasi 2026',
+      ['alokasi', '2026'],
+    )
+    assert(found.length === 1 && found[0].id === 'd1', `Harus mengembalikan d1 saja, got: ${found.map((d) => d.id).join(',')}`)
+  })
+
+  test('Upgrade #3: Jawaban style.ts punya pembuka + kesimpulan + saran + sumber', () => {
+    const styled = formatAssistantStyle({
+      opener: 'Ini ringkasan singkat untukmu.',
+      coreNumbers: ['Total: 120.000 ton'],
+      conclusion: 'Capaian sudah melampaui target.',
+      suggestion: 'Pertahankan jadwal pengiriman bulan depan.',
+      sourceLine: 'Sumber: SK Alokasi 2026, Hal. 3',
+    })
+    const joined = [styled.headline, ...styled.bullets].join(' | ')
+    assert(joined.includes('Kesimpulan:') && joined.includes('Saran:') && joined.includes('Sumber:'), `Struktur tidak lengkap: ${joined}`)
+  })
+
+  test('Upgrade #4: reasoning.ts menjawab pola angka tanpa mengarang penyebab', () => {
+    const r = reasonFromNumericPatterns({
+      series: [
+        { period: '2026-01', value: 10000 },
+        { period: '2026-02', value: 8500 },
+        { period: '2026-03', value: 7000 },
+      ],
+      realisasi: 25500,
+      alokasi: 40000,
+      stokAktual: 5000,
+      stokSafety: 3000,
+      entityLabel: 'Sumatera Selatan',
+    })
+    assert(r.trendLabel === 'turun terus', `Trend harus turun terus, got: ${r.trendLabel}`)
+    assert(r.summary.toLowerCase().includes('stok masih aman'), `Harus menyebut stok masih aman: ${r.summary}`)
+    const rUnknown = reasonFromNumericPatterns({
+      series: [{ period: '2026-01', value: 5000 }, { period: '2026-02', value: 6000 }, { period: '2026-03', value: 5500 }],
+      entityLabel: 'Lampung',
+    })
+    assert(rUnknown.summary.includes('tidak ada alasan penyebabnya'), `Harus jujur saat pola tak cukup: ${rUnknown.summary}`)
+  })
+
+  test('Upgrade #5: Pertanyaan lanjutan mengingat wilayah sebelumnya dari riwayat 4 giliran', () => {
+    const memCtx = {
+      ...ctx,
+      lastContext: {
+        recentTurns: [
+          { question: 'Penjualan Urea Sumatera Selatan 2026', regionId: 'WIL001', productId: 'PRD001', year: '2026' },
+          { question: 'Cek grafik tren bulanan', year: '2026' },
+          { question: 'Bagaimana capaian tahun ini?', year: '2026' },
+        ],
+      },
+    } as LocalAiContext
+    const res = answerLocalAi('Bagaimana dengan stoknya?', memCtx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(joined.toLowerCase().includes('sumatera selatan') || joined.toLowerCase().includes('stok'), `Harus tetap relevan dengan konteks stok Sumatera Selatan: ${joined}`)
+  })
+
+  test('Guard PSP #98: Jawa Barat ada di MASTER tetapi salesData 2026 kosong tetap ditolak sebagai luar wilayah PSP', () => {
+    const jabarCtx: LocalAiContext = {
+      ...ctx,
+      activeYear: '2026',
+      regions: [
+        ...ctx.regions,
+        { WILAYAH_ID: 'WIL_JABAR', NAMA_WILAYAH: 'Jawa Barat', STATUS: 'AKTIF' },
+        { WILAYAH_ID: 'WIL018', NAMA_WILAYAH: 'Nasional', STATUS: 'AKTIF' },
+      ],
+      salesData: [
+        ...ctx.salesData,
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL018', JENIS_DATA: 'ALOKASI', TONASE: 1474562 },
+      ],
+    }
+    const res = answerLocalAi('alokasi Jawa Barat berapa?', jabarCtx)
+    assert(
+      res.headline.includes('tidak tersedia dalam daftar wilayah PSP saat ini'),
+      `Expected missing PSP region message for Jawa Barat, got: ${res.headline}`,
+    )
+    assert(
+      res.headline.includes('Silakan pilih wilayah yang ingin ditampilkan'),
+      `Expected formal clarifying prompt for PSP regions, got: ${res.headline}`,
+    )
+    assert(
+      !res.headline.includes('1.474.562') && !res.headline.toLowerCase().includes('nasional'),
+      `Should never fall back to WIL018 Nasional total, got: ${res.headline}`,
+    )
+  })
+
+  test('Ranking Alokasi #99: urutin 5 wilayah alokasinya paling gede memakai SUM alokasi tanpa Nasional', () => {
+    const rankCtx: LocalAiContext = {
+      ...ctx,
+      activeYear: '2026',
+      regions: [
+        ...ctx.regions,
+        { WILAYAH_ID: 'WIL018', NAMA_WILAYAH: 'Nasional', STATUS: 'AKTIF' },
+      ],
+      salesData: [
+        ...ctx.salesData,
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL018', JENIS_DATA: 'ALOKASI', TONASE: 1474562 },
+      ],
+    }
+    const res = answerLocalAi('urutin 5 wilayah yang alokasinya paling gede 2026', rankCtx)
+    assert(
+      res.headline.includes('Peringkat Alokasi Terbesar'),
+      `Expected Peringkat Alokasi Terbesar headline, got: ${res.headline}`,
+    )
+    assert(
+      !res.headline.toLowerCase().includes('capaian'),
+      `Alokasi ranking should not say capaian, got: ${res.headline}`,
+    )
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(!joined.toLowerCase().includes('nasional'), `WIL018 Nasional must be excluded from ranking, got: ${joined}`)
+    assert(!joined.includes('Persempit Jawaban'), `Ranking must not include Persempit Jawaban, got: ${joined}`)
+    assert(res.sectorCards === undefined, 'Alokasi ranking should not render per-sector cards')
+    assert(res.bullets && res.bullets[0].includes('Sumatera Selatan'), `Highest alokasi region should be first, got: ${res.bullets?.join(' | ')}`)
+  })
+
+  test('Reset Konteks & Penjelasan #100: wilayah baru membuang Lampung lama dan memakai kalimat formal', () => {
+    const staleCtx: LocalAiContext = {
+      ...ctx,
+      lastContext: {
+        regionId: 'WIL002', // Lampung lama
+        year: '2026',
+        recentTurns: [
+          { question: 'alokasi Lampung berapa?', regionId: 'WIL002', year: '2026' },
+        ],
+      } as LocalAiContext['lastContext'],
+    }
+    const res = answerLocalAi('jelasin alokasi Sumatera Selatan dengan bahasa yang gampang', staleCtx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(
+      !joined.includes('Lampung'),
+      `Explicit new region must clear old Lampung context, got: ${joined}`,
+    )
+    assert(
+      res.headline.startsWith('Berikut penjelasan'),
+      `Expected formal explanation opener, got: ${res.headline}`,
+    )
+    assert(res.sectorCards === undefined, 'Explanation mode should render prose, not sector cards')
+    assert(
+      !joined.includes('Kesimpulan:') && !joined.includes('Saran:') && !joined.includes('Persempit Jawaban'),
+      `Explanation mode must avoid boilerplate labels, got: ${joined}`,
+    )
+  })
+
+  test('Kombinasi Tidak Tersedia #101: saran subsidi npk jambi menyebut hanya tersedia di Sumsel dan Lampung', () => {
+    const comboCtx: LocalAiContext = {
+      ...ctx,
+      activeYear: '2026',
+      regions: [
+        ...ctx.regions,
+        { WILAYAH_ID: 'WIL007', NAMA_WILAYAH: 'Jambi', STATUS: 'AKTIF' },
+      ],
+      salesData: [
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 5000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL001', JENIS_DATA: 'REALISASI', TONASE: 3500 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL002', JENIS_DATA: 'ALOKASI', TONASE: 4000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL002', JENIS_DATA: 'REALISASI', TONASE: 3000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL007', JENIS_DATA: 'ALOKASI', TONASE: 2000 },
+      ],
+    }
+    const res = answerLocalAi('saran subsidi npk jambi?', comboCtx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(
+      res.headline.includes('tidak tersedia untuk Jambi'),
+      `Expected formal unavailable message for Jambi, got: ${res.headline}`,
+    )
+    assert(
+      res.headline.includes('Lampung dan Sumatera Selatan'),
+      `Expected available regions list (Lampung dan Sumatera Selatan), got: ${res.headline}`,
+    )
+    assert(!joined.includes('3.500') && !joined.includes('5.000'), `Must not leak Sumsel figures for Jambi, got: ${joined}`)
+    assert(
+      !joined.includes('Kesimpulan:') && !joined.includes('Saran:') && !joined.includes('Persempit Jawaban'),
+      `Must not include boilerplate labels, got: ${joined}`,
+    )
+  })
+
+  test('Data Kosong Spesifik #102: Jambi NPK Subsidi kosong menyebut daftar wilayah efektif tanpa Catatan Data', () => {
+    const comboCtx: LocalAiContext = {
+      ...ctx,
+      activeYear: '2026',
+      regions: [
+        ...ctx.regions,
+        { WILAYAH_ID: 'WIL007', NAMA_WILAYAH: 'Jambi', STATUS: 'AKTIF' },
+      ],
+      salesData: [
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 5000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL002', JENIS_DATA: 'ALOKASI', TONASE: 4000 },
+      ],
+    }
+    const res = answerLocalAi('alokasi subsidi npk jambi 2026', comboCtx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(res.headline.includes('tidak tersedia untuk Jambi'), `Got: ${res.headline}`)
+    assert(res.headline.includes('Lampung dan Sumatera Selatan'), `Got: ${res.headline}`)
+    assert(!joined.includes('Catatan Data'), `Must not include Catatan Data: ${joined}`)
+  })
+
+  test('Data Kosong Spesifik #103: Bali Korporasi kosong menyebut cakupan tersedia tanpa Catatan Data', () => {
+    const baliCtx: LocalAiContext = {
+      ...ctx,
+      activeYear: '2026',
+      regions: [
+        ...ctx.regions,
+        { WILAYAH_ID: 'WIL_BALI', NAMA_WILAYAH: 'Bali', STATUS: 'AKTIF' },
+      ],
+    }
+    const res = answerLocalAi('alokasi korporasi bali 2026', baliCtx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(res.headline.includes('Korporasi tidak tersedia untuk Bali pada 2026'), `Got: ${res.headline}`)
+    assert(res.headline.includes('Ekspor ASEAN'), `Should list available market from korporasiData, got: ${res.headline}`)
+    assert(!joined.includes('Catatan Data'), `Must not include Catatan Data: ${joined}`)
+  })
+
+  test('Data Kosong Spesifik #104: Jawa Timur 2024 kosong menyebut daftar tahun tersedia tanpa Catatan Data', () => {
+    const jatimCtx: LocalAiContext = {
+      ...ctx,
+      activeYear: '2026',
+      regions: [
+        ...ctx.regions,
+        { WILAYAH_ID: 'WIL009', NAMA_WILAYAH: 'Jawa Timur', STATUS: 'AKTIF' },
+      ],
+    }
+    const res = answerLocalAi('alokasi jawa timur 2024', jatimCtx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(res.headline.includes('Data 2024 tidak tersedia'), `Got: ${res.headline}`)
+    assert(res.headline.includes('2025') && res.headline.includes('2026'), `Should list available years, got: ${res.headline}`)
+    assert(!joined.includes('Catatan Data'), `Must not include Catatan Data: ${joined}`)
+  })
+
+  test('Guard PSP Fiktif #105: Berapa alokasi pupuk di Mars? ditolak dengan template PSP tanpa nasional', () => {
+    const res = answerLocalAi('Berapa alokasi pupuk di Mars?', ctx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(res.headline.includes('Mars tidak tersedia dalam daftar wilayah PSP saat ini'), `Got: ${res.headline}`)
+    assert(res.headline.includes('Silakan pilih wilayah yang ingin ditampilkan'), `Got: ${res.headline}`)
+    assert(!joined.includes('Persempit Jawaban') && !joined.includes('Re-Rayon') && !joined.includes('Top 3 Wilayah'), `Must not leak extra blocks: ${joined}`)
+    assert(res.sectorCards === undefined && (!res.notes || res.notes.length === 0), 'No sectorCards or notes allowed on PSP rejection')
+  })
+
+  test('Guard PSP Fiktif #106: Berapa stok di Atlantis? ditolak dengan template PSP tanpa nasional', () => {
+    const res = answerLocalAi('Berapa stok di Atlantis?', ctx)
+    assert(res.headline.includes('Atlantis tidak tersedia dalam daftar wilayah PSP saat ini'), `Got: ${res.headline}`)
+    assert(res.headline.includes('Silakan pilih wilayah yang ingin ditampilkan'), `Got: ${res.headline}`)
+    assert(res.sectorCards === undefined, 'No sectorCards allowed on PSP rejection')
+  })
+
+  test('Guard PSP Fiktif #107: Berapa alokasi pupuk di Pluto? ditolak dengan template PSP tanpa nasional', () => {
+    const res = answerLocalAi('Berapa alokasi pupuk di Pluto?', ctx)
+    assert(res.headline.includes('Pluto tidak tersedia dalam daftar wilayah PSP saat ini'), `Got: ${res.headline}`)
+    assert(res.headline.includes('Silakan pilih wilayah yang ingin ditampilkan'), `Got: ${res.headline}`)
+    assert(res.sectorCards === undefined, 'No sectorCards allowed on PSP rejection')
+  })
+
+  test('Out-of-Scope #108: harga emas setelah Jambi NPK Subsidi harus reset konteks dan dijawab out-of-scope', () => {
+    const firstCtx: LocalAiContext = {
+      ...ctx,
+      activeYear: '2026',
+      regions: [
+        ...ctx.regions,
+        { WILAYAH_ID: 'WIL007', NAMA_WILAYAH: 'Jambi', STATUS: 'AKTIF' },
+      ],
+    }
+    const first = answerLocalAi('Saran subsidi NPK Jambi?', firstCtx)
+    const second = answerLocalAi('Berapa harga emas hari ini?', { ...firstCtx, lastContext: first.resolvedContext })
+    assert(
+      second.headline ===
+      'Pertanyaan tersebut tidak tersedia dalam data maupun dokumen yang tersedia di aplikasi ini. Data yang tersedia saat ini: Alokasi, Realisasi, Stok, Distribusi, dan Dokumen Arsip. Silakan pilih topik yang ingin ditampilkan.',
+      `Expected exact out-of-scope message, got: ${second.headline}`,
+    )
+    assert(
+      !second.resolvedContext?.regionId && !second.resolvedContext?.productId && !second.resolvedContext?.sectorId,
+      `resolvedContext must be empty on out-of-scope, got: ${JSON.stringify(second.resolvedContext)}`,
+    )
+    assert(
+      (second.debug?.matchedProducts?.length ?? 0) === 0 && (second.debug?.matchedRegions?.length ?? 0) === 0,
+      `debug entities must be empty on out-of-scope, got: ${JSON.stringify(second.debug)}`,
+    )
+  })
+
+  test('Out-of-Scope #109: Siapa presiden Indonesia? dijawab dengan template out-of-scope baku', () => {
+    const res = answerLocalAi('Siapa presiden Indonesia?', ctx)
+    assert(
+      res.headline ===
+      'Pertanyaan tersebut tidak tersedia dalam data maupun dokumen yang tersedia di aplikasi ini. Data yang tersedia saat ini: Alokasi, Realisasi, Stok, Distribusi, dan Dokumen Arsip. Silakan pilih topik yang ingin ditampilkan.',
+      `Expected exact out-of-scope message, got: ${res.headline}`,
+    )
+    assert(
+      !res.resolvedContext?.regionId && !res.resolvedContext?.productId && !res.resolvedContext?.sectorId,
+      `resolvedContext must be empty on out-of-scope, got: ${JSON.stringify(res.resolvedContext)}`,
+    )
+  })
+
+  test('Re-Rayon #110: SK Re-Rayon 2026-04 membaca aturan aktif Manajemen Data tanpa off-by-one bulan', () => {
+    const rrCtx: LocalAiContext = {
+      ...ctx,
+      activeYear: '2026',
+      regionTransitions: [
+        {
+          id: 'test-re-rayon-2026-04',
+          effective_month: '2026-04',
+          transition_end_month: '2026-05',
+          sectors: ['SUBSIDI'],
+          outgoing_regions: ['BALI', 'JAWA TIMUR'],
+          incoming_regions: ['RIAU', 'SUMATERA BARAT'],
+        },
+      ],
+    }
+    const res = answerLocalAi('Apa isi SK Re-Rayon 2026-04?', rrCtx)
+    const joined = [res.headline, ...(res.bullets || [])].join(' ')
+    assert(!joined.includes('Belum ada aturan'), `Should find active rule, got: ${joined}`)
+    assert(!joined.includes('2026-03'), `Must not shift 2026-04 to 2026-03, got: ${joined}`)
+    assert(joined.includes('2026-04') && joined.includes('2026-05'), `Expected 2026-04 and 2026-05, got: ${joined}`)
+    assert(joined.includes('Bali') && joined.includes('Jawa Timur'), `Expected outgoing Bali & Jawa Timur, got: ${joined}`)
+    assert(joined.includes('Riau') && joined.includes('Sumatera Barat'), `Expected incoming Riau & Sumatera Barat, got: ${joined}`)
+    assert(joined.includes('File / Nomor SK belum di-input di Manajemen Data'), `Expected missing SK notice, got: ${joined}`)
+    assert(res.sources.some((s) => s.includes('Manajemen Data → Aturan Re-Rayon')), `Expected Manajemen Data source, got: ${res.sources.join(', ')}`)
+  })
+
+  test('Dinamis Lintas Tahun #111: data 2027 untuk Jawa Barat & NPK Subsidi Jambi harus dijawab ADA', () => {
+    const dynCtx: LocalAiContext = {
+      ...ctx,
+      activeYear: '2026',
+      regions: [
+        ...ctx.regions,
+        { WILAYAH_ID: 'WIL_JABAR', NAMA_WILAYAH: 'Jawa Barat', STATUS: 'AKTIF' },
+        { WILAYAH_ID: 'WIL007', NAMA_WILAYAH: 'Jambi', STATUS: 'AKTIF' },
+      ],
+      salesData: [
+        // 2026: hanya Sumsel & Lampung untuk NPK Subsidi, Jawa Barat belum ada
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 5000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL002', JENIS_DATA: 'ALOKASI', TONASE: 4000 },
+        // 2027: Jawa Barat & Jambi NPK Subsidi sudah di-input
+        { PERIODE: '2027-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_JABAR', JENIS_DATA: 'ALOKASI', TONASE: 12000 },
+        { PERIODE: '2027-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_JABAR', JENIS_DATA: 'REALISASI', TONASE: 8000 },
+        { PERIODE: '2027-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL007', JENIS_DATA: 'ALOKASI', TONASE: 3000 },
+        { PERIODE: '2027-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL007', JENIS_DATA: 'REALISASI', TONASE: 2100 },
+      ],
+    }
+    const jb27 = answerLocalAi('Berapa alokasi Jawa Barat 2027?', dynCtx)
+    const jb27CardTxt = (jb27.sectorCards || [])
+      .flatMap((sc) => sc.products.flatMap((pr) => pr.metrics.map((m) => `${m.label}: ${m.value}`)))
+      .join(' ')
+    const jb27Txt = [jb27.headline, ...(jb27.bullets || []), jb27CardTxt].join(' ')
+    assert(!jb27Txt.includes('tidak tersedia dalam daftar wilayah PSP'), `Jawa Barat 2027 should exist, got: ${jb27Txt}`)
+    assert(jb27Txt.includes('12.000') || jb27.metrics?.some((m) => m.value.includes('12.000')), `Expected 12.000 ton for Jawa Barat 2027, got: ${jb27Txt}`)
+
+    const jm27 = answerLocalAi('Saran subsidi NPK Jambi 2027?', dynCtx)
+    const jm27Txt = [jm27.headline, ...(jm27.bullets || [])].join(' ')
+    assert(!jm27Txt.includes('tidak tersedia untuk Jambi'), `NPK Subsidi Jambi 2027 should exist, got: ${jm27Txt}`)
+    assert(jm27Txt.includes('3.000') || jm27Txt.includes('2.100'), `Expected 2027 Jambi NPK figures, got: ${jm27Txt}`)
+  })
+
+  test('Dinamis Lintas Tahun #112: pertanyaan sama untuk 2026 tetap TIDAK ADA sesuai data 2026', () => {
+    const dynCtx: LocalAiContext = {
+      ...ctx,
+      activeYear: '2026',
+      regions: [
+        ...ctx.regions,
+        { WILAYAH_ID: 'WIL_JABAR', NAMA_WILAYAH: 'Jawa Barat', STATUS: 'AKTIF' },
+        { WILAYAH_ID: 'WIL007', NAMA_WILAYAH: 'Jambi', STATUS: 'AKTIF' },
+      ],
+      salesData: [
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL001', JENIS_DATA: 'ALOKASI', TONASE: 5000 },
+        { PERIODE: '2026-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL002', JENIS_DATA: 'ALOKASI', TONASE: 4000 },
+        { PERIODE: '2027-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD001', WILAYAH_ID: 'WIL_JABAR', JENIS_DATA: 'ALOKASI', TONASE: 12000 },
+        { PERIODE: '2027-01', SEKTOR_ID: 'SEC001', PRODUK_ID: 'PRD002', WILAYAH_ID: 'WIL007', JENIS_DATA: 'ALOKASI', TONASE: 3000 },
+      ],
+    }
+    const jb26 = answerLocalAi('Berapa alokasi Jawa Barat 2026?', dynCtx)
+    assert(jb26.headline.includes('tidak tersedia dalam daftar wilayah PSP saat ini') && jb26.headline.includes('2026'), `Expected 2026 PSP rejection for Jawa Barat, got: ${jb26.headline}`)
+
+    const jm26 = answerLocalAi('Saran subsidi NPK Jambi 2026?', dynCtx)
+    assert(jm26.headline.includes('tidak tersedia untuk Jambi pada 2026'), `Expected 2026 unavailable for Jambi NPK Subsidi, got: ${jm26.headline}`)
+  })
+
+  test('Tahun Kosong #113: alokasi Jawa Barat 2027 tanpa data 2027 tidak boleh menampilkan MASTER_WILAYAH', () => {
+    const empty2027Ctx: LocalAiContext = {
+      ...ctx,
+      activeYear: '2026',
+      regions: [
+        ...ctx.regions,
+        { WILAYAH_ID: 'WIL_JABAR', NAMA_WILAYAH: 'Jawa Barat', STATUS: 'AKTIF' },
+      ],
+    }
+    const res27 = answerLocalAi('Berapa alokasi Jawa Barat 2027?', empty2027Ctx)
+    assert(res27.headline.includes('belum di-input'), `Expected belum di-input for 2027, got: ${res27.headline}`)
+    assert(res27.headline.includes('Surat Kepmentan 2027'), `Expected Kepmentan 2027 guidance, got: ${res27.headline}`)
+    assert(res27.headline.includes('Manajemen Data → Penjualan'), `Expected Manajemen Data guidance, got: ${res27.headline}`)
+    assert(res27.headline.includes('2025') && res27.headline.includes('2026'), `Expected available years list, got: ${res27.headline}`)
+    assert(
+      !res27.headline.includes('Sumatera Selatan') && !res27.headline.includes('Lampung') && !res27.headline.includes('Bengkulu'),
+      `Must NOT list MASTER_WILAYAH as available for empty year 2027, got: ${res27.headline}`,
+    )
+
+    const res26 = answerLocalAi('Berapa alokasi Jawa Barat 2026?', empty2027Ctx)
+    assert(
+      res26.headline.includes('tidak tersedia dalam daftar wilayah PSP saat ini'),
+      `2026 behavior must remain unchanged, got: ${res26.headline}`,
+    )
   })
 
   return { passed: results.length, results }
