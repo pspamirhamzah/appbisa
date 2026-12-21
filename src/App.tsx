@@ -1191,6 +1191,15 @@ function App() {
   })
   const [ownerLabelSaving, setOwnerLabelSaving] = useState(false)
   const [ownerLabelMsg, setOwnerLabelMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+  const [userLabels, setUserLabels] = useState<Record<string, string>>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem('appbisa_user_labels') : null
+      const parsed = raw ? JSON.parse(raw) : null
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+    } catch {
+      return {}
+    }
+  })
 
   useEffect(() => {
     window.localStorage.setItem('appbisa_chart_theme', chartTheme)
@@ -1242,6 +1251,14 @@ function App() {
         const next = String(res.owner_label || '').trim() || 'Owner'
         setOwnerLabel(next)
         setOwnerLabelDraft(next)
+        if (res.user_labels && typeof res.user_labels === 'object') {
+          setUserLabels(res.user_labels)
+          try {
+            window.localStorage.setItem('appbisa_user_labels', JSON.stringify(res.user_labels))
+          } catch {
+            // ignore storage errors
+          }
+        }
       })
       .catch(() => {
         // Keep local cache if offline
@@ -1269,6 +1286,25 @@ function App() {
       })
     } finally {
       setOwnerLabelSaving(false)
+    }
+  }
+
+  async function handleSaveUserBadge(username: string, label: string, oldUsername?: string) {
+    const key = username.trim().toLowerCase()
+    const oldKey = oldUsername ? oldUsername.trim().toLowerCase() : key
+    const val = label.trim().slice(0, 24)
+    const nextMap: Record<string, string> = { ...userLabels }
+    if (oldKey && oldKey !== key) delete nextMap[oldKey]
+    if (val) nextMap[key] = val
+    else delete nextMap[key]
+    const res = await updateBrandingSettings(undefined, nextMap)
+    if (!res?.success) throw new Error(res?.message || 'Gagal menyimpan label badge.')
+    const finalMap = res.user_labels && typeof res.user_labels === 'object' ? res.user_labels : nextMap
+    setUserLabels(finalMap)
+    try {
+      window.localStorage.setItem('appbisa_user_labels', JSON.stringify(finalMap))
+    } catch {
+      // ignore storage errors
     }
   }
 
@@ -3413,13 +3449,15 @@ function App() {
             } catch {
               // ignore storage errors
             }
-            const roleLabel = isOwnerRole
-              ? (ownerLabel.trim() || 'Owner')
-              : user.role === 'ADMIN' && (user.tier === 'EXECUTIVE' || (user.tier === undefined && execSet.has(uname)))
-                ? 'Executive'
-                : user.role === 'ADMIN'
-                  ? 'Editor'
-                  : 'Viewer'
+            const roleLabel =
+              userLabels[uname]?.trim() ||
+              (isOwnerRole
+                ? ownerLabel.trim() || 'Owner'
+                : user.role === 'ADMIN' && (user.tier === 'EXECUTIVE' || (user.tier === undefined && execSet.has(uname)))
+                  ? 'Executive'
+                  : user.role === 'ADMIN'
+                    ? 'Editor'
+                    : 'Viewer')
             const avatarCls =
               isOwnerRole
                 ? 'bg-amber-100 text-amber-800 ring-amber-200/80'
@@ -4607,6 +4645,7 @@ function App() {
                 <ModulOperasional
                   modul={activePage as ModulType}
                   ownerLabel={ownerLabel}
+                  userLabels={userLabels}
                   selectedYear={activeYear}
                   selectedSector={sector}
                   selectedProduct={activeProduct}
@@ -5318,6 +5357,8 @@ function App() {
                     currentUserId={user.id}
                     isSuperAdmin={user.username?.toLowerCase() === 'admin' || user.is_super_admin === true}
                     ownerLabel={ownerLabel}
+                    userLabels={userLabels}
+                    onSaveUserBadge={handleSaveUserBadge}
                   />
                 </Suspense>
               )}

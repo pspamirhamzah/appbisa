@@ -80,8 +80,24 @@ const ROLE_META: Record<RoleTier, { label: string; badgeClass: string; desc: str
     },
 }
 
-export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerLabel }: { currentUserId: string; isSuperAdmin?: boolean; ownerLabel?: string }) {
+export default function Pengaturan({
+    currentUserId,
+    isSuperAdmin = false,
+    ownerLabel,
+    userLabels,
+    onSaveUserBadge,
+}: {
+    currentUserId: string
+    isSuperAdmin?: boolean
+    ownerLabel?: string
+    userLabels?: Record<string, string>
+    onSaveUserBadge?: (username: string, label: string, oldUsername?: string) => Promise<void>
+}) {
     const getRoleLabel = (tier: RoleTier) => (tier === 'OWNER' ? (ownerLabel?.trim() || 'Owner') : ROLE_META[tier].label)
+    const getUserBadgeLabel = (u: ManagedUser) => {
+        const custom = userLabels?.[u.username.toLowerCase()]?.trim()
+        return custom || getRoleLabel(getRoleTier(u, executiveUsernames))
+    }
     const [users, setUsers] = useState<ManagedUser[]>([])
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
@@ -122,6 +138,7 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
     const [editUserTarget, setEditUserTarget] = useState<ManagedUser | null>(null)
     const [editUsernameVal, setEditUsernameVal] = useState('')
     const [editDisplayNameVal, setEditDisplayNameVal] = useState('')
+    const [editBadgeLabelVal, setEditBadgeLabelVal] = useState('')
 
     const [deleteTarget, setDeleteTarget] = useState<ManagedUser | null>(null)
     const [searchQuery, setSearchQuery] = useState('')
@@ -326,7 +343,14 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
                 setExecutiveUsernames(nextExec)
                 saveExecutiveUsernames(nextExec)
             }
-            setNotice(res.message || 'Username berhasil diperbarui.')
+            if (onSaveUserBadge) {
+                const prevBadge = userLabels?.[oldUname]?.trim() || ''
+                const nextBadge = editBadgeLabelVal.trim().slice(0, 24)
+                if (prevBadge !== nextBadge || oldUname !== newUname) {
+                    await onSaveUserBadge(newUname, nextBadge, oldUname)
+                }
+            }
+            setNotice(res.message || 'Data akun & badge berhasil diperbarui.')
             setEditUserTarget(null)
             await loadUsers()
         } catch (err) {
@@ -405,8 +429,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
                             type="button"
                             onClick={() => setRoleFilter((prev) => (prev === tier ? 'ALL' : tier))}
                             className={`flex flex-col justify-between rounded-2xl border p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] ${isSelected
-                                    ? 'border-[#25A6D9] bg-[#25A6D9]/[0.06] ring-1 ring-[#25A6D9]/40'
-                                    : 'border-slate-200/80 bg-white'
+                                ? 'border-[#25A6D9] bg-[#25A6D9]/[0.06] ring-1 ring-[#25A6D9]/40'
+                                : 'border-slate-200/80 bg-white'
                                 }`}
                         >
                             <div className="flex w-full items-center justify-between gap-2">
@@ -544,7 +568,7 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
                                             <div className="flex shrink-0 items-center gap-1">
                                                 <div className="flex flex-wrap items-center justify-end gap-1.5">
                                                     <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${ROLE_META[getRoleTier(u, executiveUsernames)].badgeClass}`}>
-                                                        {getRoleLabel(getRoleTier(u, executiveUsernames))}
+                                                        {getUserBadgeLabel(u)}
                                                     </span>
                                                     <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${active ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200/70' : 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/70'}`}>
                                                         {active ? 'Aktif' : 'Nonaktif'}
@@ -558,8 +582,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
                                                     aria-expanded={actionMenu?.user.id === u.id}
                                                     onClick={(e) => openRowActionMenu(e, u)}
                                                     className={`ml-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-40 ${actionMenu?.user.id === u.id
-                                                            ? 'bg-slate-200/80 text-slate-900'
-                                                            : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                                                        ? 'bg-slate-200/80 text-slate-900'
+                                                        : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
                                                         }`}
                                                 >
                                                     <MoreVertical size={16} />
@@ -644,7 +668,7 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
                                                 <td className="px-4 py-3 text-slate-700">{u.display_name}</td>
                                                 <td className="px-4 py-3">
                                                     <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold ${ROLE_META[getRoleTier(u, executiveUsernames)].badgeClass}`}>
-                                                        {getRoleLabel(getRoleTier(u, executiveUsernames))}
+                                                        {getUserBadgeLabel(u)}
                                                     </span>
                                                 </td>
                                                 <td className="px-4 py-3">
@@ -699,8 +723,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
                                                         aria-expanded={actionMenu?.user.id === u.id}
                                                         onClick={(e) => openRowActionMenu(e, u)}
                                                         className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-40 ${actionMenu?.user.id === u.id
-                                                                ? 'bg-slate-200/80 text-slate-900'
-                                                                : 'text-slate-500 hover:bg-slate-100 hover:text-[#204473]'
+                                                            ? 'bg-slate-200/80 text-slate-900'
+                                                            : 'text-slate-500 hover:bg-slate-100 hover:text-[#204473]'
                                                             }`}
                                                     >
                                                         <MoreVertical size={16} />
@@ -789,8 +813,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
                                                     <label
                                                         key={`cu-${tab}`}
                                                         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${checked
-                                                                ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
-                                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                                             }`}
                                                     >
                                                         <input
@@ -826,8 +850,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
                                                     <label
                                                         key={tab}
                                                         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${checked
-                                                                ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
-                                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                                             }`}
                                                     >
                                                         <input
@@ -904,8 +928,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
                                                     <label
                                                         key={`eu-${tab}`}
                                                         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${checked
-                                                                ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
-                                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                                             }`}
                                                     >
                                                         <input
@@ -941,8 +965,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
                                                     <label
                                                         key={tab}
                                                         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${checked
-                                                                ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
-                                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                            ? 'border-[#25A6D9]/50 bg-[#25A6D9]/10 text-[#204473]'
+                                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                                             }`}
                                                     >
                                                         <input
@@ -1009,6 +1033,20 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
                                 <label className="block text-xs font-semibold text-slate-600">Nama Tampilan
                                     <input required maxLength={100} value={editDisplayNameVal} onChange={(e) => setEditDisplayNameVal(e.target.value)} placeholder="Nama tampilan" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal" />
                                 </label>
+                                {onSaveUserBadge && (
+                                    <label className="block text-xs font-semibold text-slate-600">Label Badge (Opsional)
+                                        <input
+                                            maxLength={24}
+                                            value={editBadgeLabelVal}
+                                            onChange={(e) => setEditBadgeLabelVal(e.target.value)}
+                                            placeholder={`Default: ${getRoleLabel(getRoleTier(editUserTarget, executiveUsernames))}`}
+                                            className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal"
+                                        />
+                                        <span className="mt-1 block text-[11px] font-normal text-slate-400">
+                                            Kosongkan untuk kembali ke badge bawaan. Tampil untuk semua user.
+                                        </span>
+                                    </label>
+                                )}
                                 <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
                                     <button type="button" onClick={() => setEditUserTarget(null)} disabled={saving} className="rounded-lg border px-4 py-2 text-sm font-semibold text-slate-600">Batal</button>
                                     <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#204473] px-5 py-2 text-sm font-semibold text-white hover:bg-[#19365c]">
@@ -1083,8 +1121,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
             {toast && createPortal(
                 <div
                     className={`appbisa-toast fixed bottom-5 left-4 right-4 z-[110] flex items-center gap-2.5 rounded-2xl border bg-white px-4 py-3 text-xs font-semibold shadow-xl sm:left-auto sm:right-5 sm:max-w-sm ${toast.type === 'success'
-                            ? 'border-[#55A63F]/30 text-slate-800'
-                            : 'border-rose-200 text-rose-700'
+                        ? 'border-[#55A63F]/30 text-slate-800'
+                        : 'border-rose-200 text-rose-700'
                         }`}
                 >
                     {toast.type === 'success' ? (
@@ -1173,6 +1211,7 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
                                         setEditUserTarget(u)
                                         setEditUsernameVal(u.username)
                                         setEditDisplayNameVal(u.display_name)
+                                        setEditBadgeLabelVal(userLabels?.[u.username.toLowerCase()] || '')
                                     }}
                                     className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100/90 hover:text-[#204473]"
                                 >
@@ -1203,8 +1242,8 @@ export default function Pengaturan({ currentUserId, isSuperAdmin = false, ownerL
                                                 void handleToggle(u)
                                             }}
                                             className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${active
-                                                    ? 'text-amber-700 hover:bg-amber-50'
-                                                    : 'text-emerald-700 hover:bg-emerald-50'
+                                                ? 'text-amber-700 hover:bg-amber-50'
+                                                : 'text-emerald-700 hover:bg-emerald-50'
                                                 }`}
                                         >
                                             {active ? (
