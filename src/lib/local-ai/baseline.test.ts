@@ -1198,7 +1198,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     }
 
     const advSub = answerLocalAi('Rekomendasi strategi Subsidi 2026', rerayonCtx)
-    const advText = [advSub.headline, ...(advSub.bullets ?? [])].join(' ')
+    const advText = [advSub.headline, ...(advSub.bullets ?? []).filter((b) => !b.includes('Re-Rayon'))].join(' ')
     assert(!advText.includes('Bali') && !advText.includes('Jawa Timur'), `Wilayah nonaktif/exited Bali & Jawa Timur tidak boleh muncul di rekomendasi, got: ${advText}`)
     assert(advText.includes('Sumatera Barat'), `Wilayah pengganti aktif Sumatera Barat harus muncul di prioritas, got: ${advText}`)
 
@@ -1221,7 +1221,7 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
       stockData: rerayonCtx.stockData.filter((r) => String(r.PERIODE) < '2026-04'),
     }
     const ruleOnlyAdv = answerLocalAi('Rekomendasi strategi Subsidi 2026', ruleOnlyCtx)
-    const ruleOnlyText = [ruleOnlyAdv.headline, ...(ruleOnlyAdv.bullets ?? [])].join(' ')
+    const ruleOnlyText = [ruleOnlyAdv.headline, ...(ruleOnlyAdv.bullets ?? []).filter((b) => !b.includes('Re-Rayon'))].join(' ')
     assert(!ruleOnlyText.includes('Bali') && !ruleOnlyText.includes('Jawa Timur'), `Aturan re-rayon efektif 2026-04 harus otomatis menonaktifkan Bali/Jatim meski data hanya s.d. Mar 2026, got: ${ruleOnlyText}`)
 
     // Sektor Ritel tidak terdampak oleh aturan Re-Rayon khusus Subsidi

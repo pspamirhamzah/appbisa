@@ -2236,7 +2236,7 @@ export default function ManajemenData({
         const infoText = `Revisi alokasi ${secLabel} ${prodLabel} (TMT ${fmtPeriod(tmtVal)}): ${details}${extra ? ` — ${extra}` : '.'}`
         await createInfoAI({
           PERIODE: tmtVal,
-          KATEGORI: 'Revisi Alokasi',
+          KATEGORI: 'Re-Alokasi',
           SEKTOR_ID: effectiveSektorId,
           PRODUK_ID: produkId,
           WILAYAH_ID: closingAlokChanges.length === 1 ? closingAlokChanges[0].key : 'ALL',
@@ -2383,7 +2383,7 @@ export default function ManajemenData({
           const infoText = `${actionWord} alokasi ${sectorName(editForm.SEKTOR_ID)} ${productName(editForm.PRODUK_ID)} di ${regionName(editForm.WILAYAH_ID)} sebesar ${signStr} ton (dari ${fmt(editOriginalTonase)} menjadi ${fmt(newTonase)} ton, TMT ${fmtPeriod(tmtVal)})${extra ? ` — ${extra}` : '.'}`
           await createInfoAI({
             PERIODE: tmtVal,
-            KATEGORI: 'Revisi Alokasi',
+            KATEGORI: 'Re-Alokasi',
             SEKTOR_ID: editForm.SEKTOR_ID,
             PRODUK_ID: editForm.PRODUK_ID,
             WILAYAH_ID: editForm.WILAYAH_ID,
@@ -3748,7 +3748,7 @@ export default function ManajemenData({
                     className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#204473]"
                   />
                   <span>
-                    Catat sebagai <strong>Revisi Alokasi</strong> ke Informasi{' '}
+                    Catat sebagai <strong>Re-Alokasi</strong> ke Informasi{' '}
                     {closingAlokChanges.length > 0 ? (
                       <span className="text-slate-600">
                         ({closingAlokChanges.map((c) => `${c.label} ${c.diff > 0 ? `+${fmt(c.diff)}` : `-${fmt(Math.abs(c.diff))}`} ton`).join(', ')})
@@ -4057,7 +4057,7 @@ export default function ManajemenData({
                       className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#204473]"
                     />
                     <span>
-                      Catat sebagai <strong>Revisi Alokasi</strong> ke Informasi{' '}
+                      Catat sebagai <strong>Re-Alokasi</strong> ke Informasi{' '}
                       {diff !== 0 ? (
                         <span>({sign} ton)</span>
                       ) : (

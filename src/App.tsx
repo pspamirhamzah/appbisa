@@ -5514,8 +5514,8 @@ function App() {
                                     <ul className="space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
                                       {visibleBullets.map((b, bi) => {
                                         const isSub3 = b.startsWith('    - ')
-                                        const isSub = !isSub3 && b.startsWith('  - ')
-                                        const rawLine = isSub3 ? b.slice(6) : isSub ? b.slice(4) : b
+                                        const isSub = !isSub3 && (b.startsWith('  - ') || b.startsWith('- '))
+                                        const rawLine = isSub3 ? b.slice(6) : isSub ? b.replace(/^\s*-\s+/, '') : b
                                         const parts = rawLine.split(/(\*\*.+?\*\*|\*[^*]+?\*)/g)
                                         const rendered = parts.map((part, pi) =>
                                           part.startsWith('**') && part.endsWith('**') ? (

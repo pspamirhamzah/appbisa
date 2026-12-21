@@ -715,6 +715,36 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
     mapMultiId(id, (s) => txt(sectors.find((x) => txt(x.SEKTOR_ID) === s)?.NAMA_SEKTOR), 'Umum')
   const productName = (id: unknown) =>
     mapMultiId(id, (s) => txt(products.find((x) => txt(x.PRODUK_ID) === s)?.NAMA_PRODUK), 'Umum')
+  const isReAlokasiKat = (kat: unknown): boolean => {
+    const k = String(kat || '').toLowerCase()
+    return k.includes('revisi') || k.includes('re-alokasi') || k.includes('realokasi')
+  }
+  const isReRayonKat = (kat: unknown): boolean => {
+    const k = String(kat || '').toLowerCase()
+    return k.includes('re-rayon') || k.includes('rerayon') || k.includes('rayon')
+  }
+  const formatReAlokasiBullets = (
+    notes: Array<{ periode?: string; text?: string }>,
+  ): string[] => {
+    if (!notes.length) return []
+    const out: string[] = []
+    const tmtMatch = /TMT\s+([^),\n—]+)/i.exec(notes[0].text || '')
+    const tmtHeader = (tmtMatch ? tmtMatch[1].trim() : String(notes[0].periode || '')).trim()
+    out.push(`**Re-Alokasi (TMT ${tmtHeader}):**`)
+    for (const rn of notes) {
+      const rawTxt = rn.text || ''
+      const monShort = (String(rn.periode || '').split(/\s+/)[0] || '').slice(0, 3)
+      const diffM = /([+-]\s*[\d.,]+)\s*ton/i.exec(rawTxt)
+      const rangeM = /dari\s+([\d.,]+)\s+menjadi\s+([\d.,]+)/i.exec(rawTxt)
+      if (diffM && rangeM) {
+        const deltaClean = diffM[1].replace(/\s+/g, '')
+        out.push(`  - ${monShort}: ${deltaClean} ton (${rangeM[1]} → ${rangeM[2]})`)
+      } else {
+        out.push(`  - ${monShort}: ${rawTxt}`)
+      }
+    }
+    return out
+  }
   const isSubsidiSec = (secId: string, secNameStr?: string) => {
     const idClean = txt(secId).toUpperCase()
     const nmClean = normalizeAiText(secNameStr || sectorName(secId))
@@ -3294,37 +3324,47 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
 
     const allowSubRevisiAdv = !matchedSector || isSubsidiSec(matchedSector.id, matchedSector.name)
     const revisiNotes = allowSubRevisiAdv
-      ? scoredNotes.filter((n) => n.kategori.toLowerCase().includes('revisi'))
+      ? scoredNotes.filter((n) => isReAlokasiKat(n.kategori))
       : []
+    const advTargetRegs =
+      matchedRegions.length > 0 ? matchedRegions : matchedRegion ? [matchedRegion] : []
+    const advTransBullets = allowSubRevisiAdv
+      ? filterRelevantTransitions(regionTransitions, [qYear], advTargetRegs, matchedSector)
+      : []
+    const nonRevisiNotesAdv = scoredNotes.filter(
+      (n) => !isReAlokasiKat(n.kategori) && !(advTransBullets.length > 0 && isReRayonKat(n.kategori)),
+    )
     if (revisiNotes.length > 0) {
-      for (const rn of revisiNotes.slice(0, 2)) {
-        bullets.push(`**Revisi Alokasi Resmi (${rn.periode}):** ${rn.text}`)
+      bullets.push(...formatReAlokasiBullets(revisiNotes))
+    } else {
+      const shiftBulletsAdv = allowSubRevisiAdv ? detectAllocationShiftBullets(filteredSalesAdv) : []
+      if (shiftBulletsAdv.length > 1) {
+        const compactShifts = shiftBulletsAdv
+          .map((b) => {
+            const m = /\*\*Perubahan ((?:Total )?Alokasi[^()]*)\(([^)]+)\):\*\*\s*(.+)/.exec(b)
+            if (!m) return b.replace(/\*\*/g, '').replace(/\.$/, '')
+            const scopePart = m[1] ? `${m[1].trim()} ` : ''
+            const periodPart = m[2]
+            const bodyPart = m[3]
+            const cleanBody = bodyPart
+              .replace(/^Tercatat\s+penambahan\s+alokasi\s+\+?/i, '+')
+              .replace(/^Tercatat\s+pengurangan\s+alokasi\s+/i, '')
+              .replace(/^Tercatat\s+/i, '')
+              .replace(/\s+dibanding\s+rata-rata\s+bulan\s+sebelumnya\.?$/i, '')
+              .replace(/\.$/, '')
+            return `${scopePart}(${periodPart}): ${cleanBody}`
+          })
+          .join(' · ')
+        bullets.push(`**Perubahan Alokasi (vs rata-rata sebelumnya):** ${compactShifts}.`)
+      } else if (shiftBulletsAdv.length === 1) {
+        bullets.push(...shiftBulletsAdv)
       }
     }
-    const shiftBulletsAdv = allowSubRevisiAdv ? detectAllocationShiftBullets(filteredSalesAdv) : []
-    if (shiftBulletsAdv.length > 1) {
-      const compactShifts = shiftBulletsAdv
-        .map((b) => {
-          const m = /\*\*Perubahan ((?:Total )?Alokasi[^()]*)\(([^)]+)\):\*\*\s*(.+)/.exec(b)
-          if (!m) return b.replace(/\*\*/g, '').replace(/\.$/, '')
-          const scopePart = m[1] ? `${m[1].trim()} ` : ''
-          const periodPart = m[2]
-          const bodyPart = m[3]
-          const cleanBody = bodyPart
-            .replace(/^Tercatat\s+penambahan\s+alokasi\s+\+?/i, '+')
-            .replace(/^Tercatat\s+pengurangan\s+alokasi\s+/i, '')
-            .replace(/^Tercatat\s+/i, '')
-            .replace(/\s+dibanding\s+rata-rata\s+bulan\s+sebelumnya\.?$/i, '')
-            .replace(/\.$/, '')
-          return `${scopePart}(${periodPart}): ${cleanBody}`
-        })
-        .join(' · ')
-      bullets.push(`**Perubahan Alokasi (vs rata-rata sebelumnya):** ${compactShifts}.`)
-    } else if (shiftBulletsAdv.length === 1) {
-      bullets.push(...shiftBulletsAdv)
+    if (advTransBullets.length > 0) {
+      bullets.push(...advTransBullets)
     }
-    if (scoredNotes.length > 0) {
-      bullets.push(`**Catatan Lapangan:** Terdapat ${scoredNotes.length} catatan di menu Informasi terkait konteks ini (lihat daftar di bawah).`)
+    if (nonRevisiNotesAdv.length > 0) {
+      bullets.push(`**Catatan Lapangan:** Terdapat ${nonRevisiNotesAdv.length} catatan di menu Informasi terkait konteks ini (lihat daftar di bawah).`)
     }
 
 
@@ -3335,7 +3375,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
       ...(!matchedRegion && lini1ProdAdv > 0 ? [`Lini 1 ${qYear}`] : []),
       ...(totalDistAdv > 0 ? [`Distribusi ${qYear}`] : []),
       ...(showHargaInAdv ? [`Harga Global ${qYear}`] : []),
-      ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : []),
+      ...(nonRevisiNotesAdv.length ? [`${nonRevisiNotesAdv.length} Catatan Informasi`] : []),
     ]
 
 
@@ -3390,7 +3430,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
           : undefined,
       sectorCards: advSectorCards,
       bullets,
-      notes: scoredNotes,
+      notes: nonRevisiNotesAdv,
       sources,
       followUps:
         matchedRegion && !matchedSector && trendDiag.orderedSectors.length > 1
@@ -4903,14 +4943,11 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
     }
     const allowSubRevisiSales = !matchedSector || isSubsidiSec(matchedSector.id, matchedSector.name)
     const salesRevisiNotes = allowSubRevisiSales
-      ? scoredNotes.filter((n) => n.kategori.toLowerCase().includes('revisi'))
+      ? scoredNotes.filter((n) => isReAlokasiKat(n.kategori))
       : []
     if (salesRevisiNotes.length > 0) {
-      for (const rn of salesRevisiNotes.slice(0, 2)) {
-        detailBullets.push(`**Revisi Alokasi (${rn.periode}):** ${rn.text}`)
-      }
-    }
-    if (allowSubRevisiSales && matchedRegion && matchedSector && matchedProduct) {
+      detailBullets.push(...formatReAlokasiBullets(salesRevisiNotes))
+    } else if (allowSubRevisiSales && matchedRegion && matchedSector && matchedProduct) {
       detailBullets.push(...detectAllocationShiftBullets(filteredSales))
     }
     const actualProvRefs = [...byProv.values()].filter((w) => w.id).map((w) => ({ id: w.id, name: w.name }))
@@ -5082,41 +5119,30 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
       !isRanking &&
       !asksProductList &&
       !asksRegionList &&
-      Boolean(matchedProduct && matchedRegion && matchedSector)
-    if (isCompactAlokDetail && matchedProduct && matchedRegion && matchedSector) {
-      const compactTitle = `${toTitle(matchedProduct.name)} ${toTitle(matchedSector.name)} · ${toTitle(matchedRegion.name)} · ${qYear}`
-      const compactBullets: string[] = [
-        `${salesTargetLbl}: ${fmt(totalAlok)} ton`,
-        `Realisasi: ${fmt(totalReal)} ton`,
-        sisa < 0
-          ? `Kelebihan: +${fmt(Math.abs(sisa))} ton · Capaian: ${isSisaAlokasiOnly ? 'Sisa Alokasi' : fmtPct(pct)}`
-          : `Sisa: ${fmt(sisa)} ton · Capaian: ${isSisaAlokasiOnly ? 'Sisa Alokasi' : fmtPct(pct)}`,
-      ]
-      if (salesRevisiNotes.length > 0) {
-        const tmtMatch = /TMT\s+([^),\n—]+)/i.exec(salesRevisiNotes[0].text || '')
-        const tmtHeader = (tmtMatch ? tmtMatch[1].trim() : fmtPeriod(salesRevisiNotes[0].periode)).trim()
-        compactBullets.push(`Revisi Alokasi (TMT ${tmtHeader}):`)
-        for (const rn of salesRevisiNotes) {
-          const rawTxt = rn.text || ''
-          const monFromText = /TMT\s+([A-Za-z]+)/i.exec(rawTxt)?.[1]
-          const monFromPer = fmtPeriod(rn.periode).split(/\s+/)[0] || ''
-          const monShort = (monFromText || monFromPer).slice(0, 3)
-          const diffM = /([+-]\s*[\d.,]+)\s*ton/i.exec(rawTxt)
-          const rangeM = /dari\s+([\d.,]+)\s+menjadi\s+([\d.,]+)/i.exec(rawTxt)
-          if (diffM && rangeM) {
-            const deltaClean = diffM[1].replace(/\s+/g, '')
-            compactBullets.push(`${monShort}: ${deltaClean} ton (${rangeM[1]} → ${rangeM[2]})`)
-          } else {
-            compactBullets.push(`${monShort}: ${rawTxt}`)
-          }
-        }
-      }
-      const nonRevisiNotes = scoredNotes.filter((n) => !n.kategori.toLowerCase().includes('revisi'))
+      Boolean(matchedRegion && matchedSector)
+    if (isCompactAlokDetail && matchedRegion && matchedSector) {
+      const prodBadge = matchedProduct
+        ? ` (${toTitle(matchedProduct.name)})`
+        : prodList.length === 1
+          ? ` (${toTitle(prodList[0].name)})`
+          : ''
+      const cardHeadline = isSisaAlokasiOnly
+        ? `${toTitle(matchedSector.name)} · ${toTitle(matchedRegion.name)} · ${qYear}${prodBadge}: Realisasi penyaluran tercatat ${fmt(totalReal)} ton (penyaluran sisa alokasi).`
+        : `${toTitle(matchedSector.name)} · ${toTitle(matchedRegion.name)} · ${qYear}${prodBadge}: ${salesTargetLbl} tercatat ${fmt(totalAlok)} ton dengan Realisasi ${fmt(totalReal)} ton (${fmtPct(pct)}).`
+      const revisiBullets: string[] = formatReAlokasiBullets(salesRevisiNotes)
+      const nonRevisiNotes = scoredNotes.filter((n) => !isReAlokasiKat(n.kategori))
       return withCtx({
-        headline: compactTitle,
-        metrics: undefined,
+        headline: cardHeadline,
+        metrics: [
+          { label: salesTargetLbl, value: `${fmt(totalAlok)} ton` },
+          { label: 'Realisasi', value: `${fmt(totalReal)} ton` },
+          sisa < 0
+            ? { label: 'Kelebihan', value: `+${fmt(Math.abs(sisa))} ton` }
+            : { label: `Sisa ${salesTargetLbl}`, value: `${fmt(sisa)} ton` },
+          { label: 'Capaian', value: isSisaAlokasiOnly ? 'Sisa Alokasi' : fmtPct(pct) },
+        ],
         sectorCards: undefined,
-        bullets: compactBullets,
+        bullets: revisiBullets,
         notes: salesRevisiNotes.length > 0 ? [] : nonRevisiNotes,
         sources: [qYear ? `Penjualan ${qYear}` : 'Penjualan'],
         followUps: baseFollowUps,
