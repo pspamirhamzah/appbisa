@@ -76,6 +76,7 @@ import {
 } from './lib/api'
 import FilterSelect from './components/FilterSelect'
 import type { ModulType, ChartTheme, ColorMode } from './components/ModulOperasional'
+type PillTheme = 'default' | 'kuning-lembut' | 'kuning-korporat' | 'biru-korporat'
 const ManajemenData = lazy(() => import('./components/ManajemenData'))
 const ModulOperasional = lazy(() => import('./components/ModulOperasional'))
 const LogAktivitas = lazy(() => import('./components/LogAktivitas'))
@@ -1168,6 +1169,10 @@ function App() {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('appbisa_chart_animation') : null
     return saved !== 'false'
   })
+  const [pillTheme, setPillTheme] = useState<PillTheme>(() => {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('appbisa_pill_theme') : null
+    return saved === 'kuning-lembut' || saved === 'kuning-korporat' || saved === 'biru-korporat' ? saved : 'default'
+  })
 
   useEffect(() => {
     window.localStorage.setItem('appbisa_chart_theme', chartTheme)
@@ -1196,6 +1201,11 @@ function App() {
   useEffect(() => {
     window.localStorage.setItem('appbisa_chart_animation', String(chartAnimation))
   }, [chartAnimation])
+
+  useEffect(() => {
+    window.localStorage.setItem('appbisa_pill_theme', pillTheme)
+    document.documentElement.dataset.pillTheme = pillTheme
+  }, [pillTheme])
 
   const [salesData, setSalesData] = useState<DataRecord[]>([])
   const [stockData, setStockData] = useState<DataRecord[]>([])
@@ -2686,6 +2696,61 @@ function App() {
     (showSectorChips || activePage === 'Lini 1' || activePage === 'Harga Global') && availableProducts.length > 0
   const isEditorial = chartTheme === 'klasik'
 
+  const pillStyle =
+    pillTheme === 'kuning-lembut'
+      ? {
+        surface: 'border-[#E8CA38] bg-[#FDF0A6]/95 shadow-md shadow-amber-900/10',
+        dockSurface: 'border-[#E8CA38] bg-[#FDF0A6]/95 shadow-xl shadow-amber-900/15',
+        menuIdle: 'border-[#E8CA38] bg-[#FDF0A6]/95 text-[#204473] shadow-amber-900/10 hover:-translate-y-0.5 hover:scale-110 hover:border-[#204473] hover:bg-[#204473] hover:text-white hover:shadow-lg hover:shadow-[#204473]/25',
+        compactText: 'text-[#204473]',
+        iconText: 'text-[#204473]',
+        indicator: 'bg-[#204473] shadow-sm',
+        activeText: 'text-white',
+        inactiveText: 'text-[#204473]/80 hover:text-[#204473]',
+        yearHover: 'hover:border-[#204473]/60',
+      }
+      : pillTheme === 'kuning-korporat'
+        ? {
+          surface: 'border-[#d4b30f] bg-[#F2CE16]/95 shadow-md shadow-amber-900/15',
+          dockSurface: 'border-[#d4b30f] bg-[#F2CE16]/95 shadow-xl shadow-amber-900/20',
+          menuIdle: 'border-[#d4b30f] bg-[#F2CE16]/95 text-[#204473] shadow-amber-900/15 hover:-translate-y-0.5 hover:scale-110 hover:border-[#204473] hover:bg-[#204473] hover:text-white hover:shadow-lg hover:shadow-[#204473]/25',
+          compactText: 'text-[#204473]',
+          iconText: 'text-[#204473]',
+          indicator: 'bg-[#204473] shadow-sm',
+          activeText: 'text-white',
+          inactiveText: 'text-[#204473]/85 hover:text-[#121212]',
+          yearHover: 'hover:border-[#204473]/70',
+        }
+        : pillTheme === 'biru-korporat'
+          ? {
+            surface: 'border-[#19365c] bg-[#204473]/95 shadow-md shadow-[#204473]/25',
+            dockSurface: 'border-[#19365c] bg-[#204473]/95 shadow-xl shadow-[#204473]/30',
+            menuIdle: 'border-[#19365c] bg-[#204473]/95 text-white shadow-[#204473]/25 hover:-translate-y-0.5 hover:scale-110 hover:border-[#F2CE16] hover:bg-[#19365c] hover:text-[#F2CE16] hover:shadow-lg hover:shadow-[#204473]/30',
+            compactText: 'text-white',
+            iconText: 'text-[#F2CE16]',
+            indicator: 'bg-white shadow-sm',
+            activeText: 'text-[#204473]',
+            inactiveText: 'text-white/80 hover:text-white',
+            yearHover: 'hover:border-[#F2CE16]/70',
+          }
+          : {
+            surface: isEditorial
+              ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-sm'
+              : 'border-slate-200/80 bg-white/95 shadow-md shadow-slate-900/5',
+            dockSurface: isEditorial
+              ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-lg shadow-black/10'
+              : 'border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/15',
+            menuIdle: isEditorial
+              ? 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#121212] hover:bg-[#121212] hover:text-white hover:shadow-lg hover:shadow-black/20'
+              : 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#204473] hover:bg-[#204473] hover:text-white hover:shadow-lg hover:shadow-[#204473]/25',
+            compactText: 'text-[#204473]',
+            iconText: 'text-[#25A6D9]',
+            indicator: isEditorial ? 'bg-[#121212] shadow-sm' : 'bg-[#204473] shadow-sm',
+            activeText: 'text-white',
+            inactiveText: 'text-slate-600 hover:text-slate-900',
+            yearHover: 'hover:border-[#25A6D9]/50',
+          }
+
   return (
     <div
       data-theme={colorMode}
@@ -3385,9 +3450,7 @@ function App() {
                   ? isEditorial
                     ? 'scale-105 border-[#121212] bg-[#121212] text-white shadow-lg shadow-black/20'
                     : 'scale-105 border-[#204473] bg-[#204473] text-white shadow-lg shadow-[#204473]/25'
-                  : isEditorial
-                    ? 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#121212] hover:bg-[#121212] hover:text-white hover:shadow-lg hover:shadow-black/20'
-                    : 'border-slate-200/80 bg-white/95 text-slate-700 shadow-slate-900/5 hover:-translate-y-0.5 hover:scale-110 hover:border-[#204473] hover:bg-[#204473] hover:text-white hover:shadow-lg hover:shadow-[#204473]/25'
+                  : pillStyle.menuIdle
                   }`}
               >
                 <svg
@@ -3416,13 +3479,13 @@ function App() {
                     onClick={() => visibleSectorChips.length > 1 && setSectorExpanded((v) => !v)}
                     aria-expanded={sectorExpanded}
                     aria-label="Pilih sektor"
-                    className="inline-flex h-[46px] items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-4 text-xs font-bold text-[#204473] shadow-md shadow-slate-900/5 sm:backdrop-blur-md transition active:scale-95"
+                    className={`inline-flex h-[46px] items-center gap-1.5 rounded-full border px-4 text-xs font-bold sm:backdrop-blur-md transition active:scale-95 ${pillStyle.surface} ${pillStyle.compactText}`}
                   >
                     <span>{visibleSectorChips.find((s) => s.id === sector)?.label ?? visibleSectorChips[0]?.label ?? 'Sektor'}</span>
                     {visibleSectorChips.length > 1 && (
                       <ChevronDown
                         size={14}
-                        className={`text-slate-500 transition-transform ${sectorExpanded ? 'rotate-180' : ''}`}
+                        className={`${pillTheme === 'default' ? 'text-slate-500' : pillStyle.iconText} transition-transform ${sectorExpanded ? 'rotate-180' : ''}`}
                       />
                     )}
                   </button>
@@ -3455,13 +3518,10 @@ function App() {
                 items={visibleSectorChips.map((s) => ({ id: s.id, label: s.label }))}
                 activeId={sector}
                 onSelect={(id) => setSector(id)}
-                containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 sm:backdrop-blur-md sm:inline-flex ${isEditorial
-                  ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-sm'
-                  : 'border-slate-200/80 bg-white/95 shadow-md shadow-slate-900/5'
-                  }`}
-                indicatorClass={isEditorial ? 'bg-[#121212] shadow-sm' : 'bg-[#204473] shadow-sm'}
-                activeTextClass="text-white"
-                inactiveTextClass="text-slate-600 hover:text-slate-900"
+                containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 sm:backdrop-blur-md sm:inline-flex ${pillStyle.surface}`}
+                indicatorClass={pillStyle.indicator}
+                activeTextClass={pillStyle.activeText}
+                inactiveTextClass={pillStyle.inactiveText}
                 buttonClass="h-8 rounded-full px-4 text-center font-['Plus_Jakarta_Sans'] text-xs font-bold"
               />
             ) : (
@@ -3476,9 +3536,9 @@ function App() {
                 onChange={setSelectedYear}
                 align="right"
                 placeholder="—"
-                icon={<CalendarDays size={14} className="text-[#25A6D9]" />}
+                icon={<CalendarDays size={14} className={pillStyle.iconText} />}
                 options={availableYears.map((y) => ({ value: y, label: y }))}
-                buttonClassName="h-[46px] shrink-0 rounded-full border border-slate-200/80 bg-white/95 px-3.5 font-['Plus_Jakarta_Sans'] text-xs font-bold tabular-nums text-[#204473] shadow-md shadow-slate-900/5 hover:border-[#25A6D9]/50 sm:backdrop-blur-md"
+                buttonClassName={`h-[46px] shrink-0 rounded-full border px-3.5 font-['Plus_Jakarta_Sans'] text-xs font-bold tabular-nums sm:backdrop-blur-md ${pillStyle.surface} ${pillStyle.compactText} ${pillStyle.yearHover}`}
               />
             ) : (
               <div className="w-[46px] shrink-0" />
@@ -4751,6 +4811,55 @@ function App() {
                         </div>
                       </div>
 
+                      <div>
+                        <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Warna Floating Pill</div>
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          {(
+                            [
+                              { id: 'default', title: 'Putih (Default)', desc: 'Bersih netral bawaan APP Bisa', bg: '#ffffff', border: '#cbd5e1', dot: '#204473' },
+                              { id: 'kuning-lembut', title: 'Kuning Lembut', desc: 'Soft Gold adem untuk harian', bg: '#FDF0A6', border: '#E8CA38', dot: '#204473' },
+                              { id: 'kuning-korporat', title: 'Kuning Korporat', desc: 'Warna asli identitas (#F2CE16)', bg: '#F2CE16', border: '#d4b30f', dot: '#204473' },
+                              { id: 'biru-korporat', title: 'Biru Korporat', desc: 'Tegas navy dengan aksen putih', bg: '#204473', border: '#19365c', dot: '#ffffff' },
+                            ] as const
+                          ).map((pt) => {
+                            const active = pillTheme === pt.id
+                            return (
+                              <button
+                                key={pt.id}
+                                type="button"
+                                onClick={() => setPillTheme(pt.id)}
+                                className={`flex items-center gap-3 rounded-2xl border p-3.5 text-left transition ${active
+                                  ? 'border-[#25A6D9] bg-[#25A6D9]/10 shadow-xs'
+                                  : 'border-slate-200 hover:bg-slate-50'
+                                  }`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className="inline-flex h-8 w-12 shrink-0 items-center justify-center rounded-full border shadow-xs"
+                                  style={{ backgroundColor: pt.bg, borderColor: pt.border }}
+                                >
+                                  <span
+                                    className="h-3.5 w-6 rounded-full"
+                                    style={{ backgroundColor: pt.dot }}
+                                  />
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="truncate text-xs font-bold text-slate-900">{pt.title}</span>
+                                    {active && (
+                                      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#25A6D9] text-white">
+                                        <Check size={10} />
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="mt-0.5 block text-[11px] leading-snug text-slate-500">{pt.desc}</span>
+                                </div>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+
                       <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 px-4 py-3">
                         <div>
                           <div className="text-xs font-bold text-slate-800">Animasi Transisi Grafik</div>
@@ -5109,13 +5218,13 @@ function App() {
               onClick={() => availableProducts.length > 1 && setProductExpanded((v) => !v)}
               aria-expanded={productExpanded}
               aria-label="Pilih produk"
-              className="inline-flex h-[46px] items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-5 font-['Plus_Jakarta_Sans'] text-xs font-bold text-[#204473] shadow-xl shadow-slate-900/15 sm:backdrop-blur-md transition active:scale-95"
+              className={`inline-flex h-[46px] items-center gap-1.5 rounded-full border px-5 font-['Plus_Jakarta_Sans'] text-xs font-bold sm:backdrop-blur-md transition active:scale-95 ${pillStyle.dockSurface} ${pillStyle.compactText}`}
             >
               <span>{formatProductLabel(productName(activeProduct) || getText(availableProducts[0]?.NAMA_PRODUK))}</span>
               {availableProducts.length > 1 && (
                 <ChevronDown
                   size={14}
-                  className={`text-slate-500 transition-transform ${productExpanded ? 'rotate-180' : ''}`}
+                  className={`${pillTheme === 'default' ? 'text-slate-500' : pillStyle.iconText} transition-transform ${productExpanded ? 'rotate-180' : ''}`}
                 />
               )}
             </button>
@@ -5152,13 +5261,10 @@ function App() {
             }))}
             activeId={activeProduct}
             onSelect={(id) => setSelectedProduct(id)}
-            containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 sm:backdrop-blur-md sm:flex ${isEditorial
-              ? 'border-black/[0.08] bg-[#fcfcfb]/95 shadow-lg shadow-black/10'
-              : 'border-slate-200/80 bg-white/95 shadow-xl shadow-slate-900/15'
-              }`}
-            indicatorClass={isEditorial ? 'bg-[#121212] shadow-sm' : 'bg-[#204473] shadow-sm'}
-            activeTextClass="text-white"
-            inactiveTextClass="text-slate-600 hover:text-slate-900"
+            containerClass={`hidden h-[46px] items-center gap-1 rounded-full border p-1.5 sm:backdrop-blur-md sm:flex ${pillStyle.dockSurface}`}
+            indicatorClass={pillStyle.indicator}
+            activeTextClass={pillStyle.activeText}
+            inactiveTextClass={pillStyle.inactiveText}
             buttonClass="h-8 whitespace-nowrap rounded-full px-4 font-['Plus_Jakarta_Sans'] text-xs font-bold"
           />
         </div>
