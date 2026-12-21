@@ -2792,7 +2792,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
           products: items
             .sort((a, b) => b.alok - a.alok || b.real - a.real)
             .map((sp) => {
-              const pSisa = sp.alok - sp.real
+              const pSisa = Math.round(sp.alok) - Math.round(sp.real)
               const pPct = sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0
               const pSisaAlok = sp.alok === 0 && sp.real > 0
               return {
@@ -4681,6 +4681,32 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
   })
 
 
+  const qDailyGranular = normalizeAiText(rawQuestion)
+  const asksDailyOrBagging =
+    /\b(pengantongan|bagging\s+harian|harian|per\s+hari|tiap\s+hari|setiap\s+hari|kemarin)\b/.test(qDailyGranular) ||
+    (/\brealisasi\b/.test(qDailyGranular) && /\b(hari\s+ini|kemarin|mingguan|per\s+minggu)\b/.test(qDailyGranular))
+  if (asksDailyOrBagging && !(Array.isArray(ctx.documents) && ctx.documents.some((d) => normalizeAiText(`${d.title || ''} ${d.keywords || ''}`).includes('pengantongan')))) {
+    const topicLabel = qDailyGranular.includes('pengantongan') || qDailyGranular.includes('bagging')
+      ? 'realisasi pengantongan harian'
+      : 'data harian'
+    return withCtx({
+      headline: `Data ${topicLabel} belum tersedia di APP Bisa — pencatatan saat ini bersifat bulanan (format YYYY-MM).`,
+      bullets: [
+        '**Data terdekat yang dapat dicek langsung:**',
+        '  - Distribusi bulanan per kemasan (Curah / Kantong) & moda transportasi',
+        '  - Produksi Lini 1 bulanan (Curah, Subsidi, Non-Subsidi)',
+        '  - Penjualan & Alokasi bulanan per sektor & produk',
+      ],
+      notes: [],
+      sources: ['Cakupan Data APP Bisa'],
+      followUps: [
+        qYear ? `Distribusi ${qYear}` : 'Distribusi 2026',
+        qYear ? `Lini 1 ${qYear}` : 'Lini 1 2026',
+        qYear ? `Rincian Subsidi ${qYear}` : 'Rincian Subsidi 2026',
+      ],
+    }, 0, 0)
+  }
+
   if (isSalesOrQuota || isRanking || matchedRegion || matchedProduct || matchedSector) {
     let totalAlok = 0
     let totalReal = 0
@@ -4786,7 +4812,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
           products: items
             .sort((a, b) => b.alok - a.alok || b.real - a.real)
             .map((sp) => {
-              const pSisa = sp.alok - sp.real
+              const pSisa = Math.round(sp.alok) - Math.round(sp.real)
               const pPct = sp.alok > 0 ? (sp.real / sp.alok) * 100 : 0
               const pSisaAlok = sp.alok === 0 && sp.real > 0
               return {
@@ -5102,7 +5128,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
                 ? `Peringkat ${isLowest ? 'Alokasi Terkecil' : 'Alokasi Terbesar'}${qYear ? ` ${qYear}` : ''}:`
                 : `Peringkat ${asksVolumeRank ? (isLowest ? 'volume terkecil' : 'volume terbesar') : (isLowest ? 'capaian terendah' : 'capaian tertinggi')}${scopeLabel || qYear ? ` ${scopeLabel || qYear}` : ''}${showPerSectorProductCards ? ' (rincian per sektor & produk)' : ''}:`
               : showPerSectorProductCards
-                ? `Rincian ${scopeLabel || `Alokasi & Realisasi ${qYear}`} per sektor & produk:${matchedRegion && matchedProduct ? ` Realisasi total ${fmt(totalReal)} ton.` : ''}`
+                ? `Rincian ${scopeLabel || `Alokasi & Realisasi ${qYear}`} per sektor & produk${matchedSector && !isSubsidiSec(matchedSector.id, matchedSector.name) && /\balokasi\b/i.test(rawQuestion) ? ` (Catatan: sektor ${toTitle(matchedSector.name)} menggunakan target RKAP, bukan Alokasi)` : ''}:${matchedRegion && matchedProduct ? ` Realisasi total ${fmt(totalReal)} ton.` : ''}`
                 : isSisaAlokasiOnly
                   ? `${scopeLabel || `Penjualan ${qYear}`}${singleProdSuffix}: Realisasi penyaluran tercatat ${fmt(totalReal)} ton (penyaluran sisa alokasi).`
                   : `${scopeLabel || `Penjualan ${qYear}`}${singleProdSuffix}: ${matchedSector && !isSubsidiSec(matchedSector.id, matchedSector.name) ? 'RKAP' : 'Alokasi'} tercatat ${fmt(totalAlok)} ton dengan Realisasi ${fmt(totalReal)} ton (${fmtPct(pct)}).`

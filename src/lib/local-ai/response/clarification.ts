@@ -63,9 +63,10 @@ export function buildClarificationFollowUps(
     ...(missingProduct ? [`produk (${available.productNames.slice(0, 3).map(toTitle).join(' / ')})`] : []),
   ]
 
+  const saranScope = secText ? secText.toLowerCase() : 'subsidi'
   const hintBullet =
     missingDims.length > 0
-      ? `**Mau lebih detail?** Coba tanya: 'saran subsidi [produk] [provinsi] [tahun]' atau pilih ${missingDims.join(', ')} di bawah.`
+      ? `**Mau lebih detail?** Coba tanya: 'saran ${saranScope} [produk] [provinsi] [tahun]' atau pilih ${missingDims.join(', ')} di bawah.`
       : undefined
 
   return { followUps: [...new Set(followUps)], hintBullet }
