@@ -66,6 +66,8 @@ import {
   fetchAdminDiscussions,
   changeOwnPassword,
   updateOwnProfile,
+  getBrandingSettings,
+  updateBrandingSettings,
   ALL_DATA_TABS,
   type AuthUser,
   type DataRecord,
@@ -1183,6 +1185,12 @@ function App() {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('appbisa_owner_label') : null
     return saved && saved.trim() ? saved : 'Owner'
   })
+  const [ownerLabelDraft, setOwnerLabelDraft] = useState<string>(() => {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('appbisa_owner_label') : null
+    return saved && saved.trim() ? saved : 'Owner'
+  })
+  const [ownerLabelSaving, setOwnerLabelSaving] = useState(false)
+  const [ownerLabelMsg, setOwnerLabelMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   useEffect(() => {
     window.localStorage.setItem('appbisa_chart_theme', chartTheme)
@@ -1225,6 +1233,44 @@ function App() {
       window.localStorage.setItem('appbisa_owner_label', clean)
     }
   }, [ownerLabel])
+
+  useEffect(() => {
+    let active = true
+    void getBrandingSettings()
+      .then((res) => {
+        if (!active || !res?.success) return
+        const next = String(res.owner_label || '').trim() || 'Owner'
+        setOwnerLabel(next)
+        setOwnerLabelDraft(next)
+      })
+      .catch(() => {
+        // Keep local cache if offline
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  async function handleSaveOwnerLabel(targetValue?: string) {
+    const next = (targetValue !== undefined ? targetValue : ownerLabelDraft).trim().slice(0, 24) || 'Owner'
+    setOwnerLabelSaving(true)
+    setOwnerLabelMsg(null)
+    try {
+      const res = await updateBrandingSettings(next)
+      if (!res?.success) throw new Error(res?.message || 'Gagal menyimpan label emblem.')
+      const saved = String(res.owner_label || next).trim() || 'Owner'
+      setOwnerLabel(saved)
+      setOwnerLabelDraft(saved)
+      setOwnerLabelMsg({ type: 'success', text: 'Tersimpan untuk semua user.' })
+    } catch (err) {
+      setOwnerLabelMsg({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal menyimpan ke server.',
+      })
+    } finally {
+      setOwnerLabelSaving(false)
+    }
+  }
 
   const [salesData, setSalesData] = useState<DataRecord[]>([])
   const [stockData, setStockData] = useState<DataRecord[]>([])
@@ -4885,31 +4931,54 @@ function App() {
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
                               <div className="text-xs font-bold text-slate-800">Label Emblem Owner</div>
-                              <div className="text-[11px] text-slate-500">Ubah teks badge khusus akun Owner di sidebar, Diskusi, dan Kelola Akun</div>
+                              <div className="text-[11px] text-slate-500">Tersimpan di server D1 dan tampil sama untuk semua user</div>
                             </div>
                             <span className="inline-flex items-center rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                              {ownerLabel.trim() || 'Owner'}
+                              {ownerLabelDraft.trim() || 'Owner'}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2">
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault()
+                              void handleSaveOwnerLabel()
+                            }}
+                            className="flex flex-wrap items-center gap-2"
+                          >
                             <input
                               type="text"
                               maxLength={24}
-                              value={ownerLabel}
-                              onChange={(e) => setOwnerLabel(e.target.value)}
+                              value={ownerLabelDraft}
+                              onChange={(e) => {
+                                setOwnerLabelDraft(e.target.value)
+                                if (ownerLabelMsg) setOwnerLabelMsg(null)
+                              }}
                               placeholder="Owner"
                               className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-[#25A6D9]"
                             />
-                            {ownerLabel.trim() !== 'Owner' && (
+                            <button
+                              type="submit"
+                              disabled={ownerLabelSaving}
+                              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#204473] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#19365c] disabled:opacity-50"
+                            >
+                              {ownerLabelSaving && <LoaderCircle size={12} className="animate-spin" />}
+                              <span>Simpan</span>
+                            </button>
+                            {(ownerLabel.trim() !== 'Owner' || ownerLabelDraft.trim() !== 'Owner') && (
                               <button
                                 type="button"
-                                onClick={() => setOwnerLabel('Owner')}
-                                className="shrink-0 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                                disabled={ownerLabelSaving}
+                                onClick={() => void handleSaveOwnerLabel('Owner')}
+                                className="shrink-0 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
                               >
                                 Reset
                               </button>
                             )}
-                          </div>
+                          </form>
+                          {ownerLabelMsg && (
+                            <p className={`text-[11px] font-semibold ${ownerLabelMsg.type === 'success' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                              {ownerLabelMsg.text}
+                            </p>
+                          )}
                         </div>
                       )}
 
@@ -5693,10 +5762,10 @@ function App() {
                                                 <td className="px-2.5 py-1.5 text-right font-semibold text-[#204473]">{row.menjadi}</td>
                                                 <td
                                                   className={`px-2.5 py-1.5 text-right font-semibold ${row.selisih > 0
-                                                      ? 'text-emerald-600'
-                                                      : row.selisih < 0
-                                                        ? 'text-rose-600'
-                                                        : 'text-slate-400'
+                                                    ? 'text-emerald-600'
+                                                    : row.selisih < 0
+                                                      ? 'text-rose-600'
+                                                      : 'text-slate-400'
                                                     }`}
                                                 >
                                                   {row.selisihText}

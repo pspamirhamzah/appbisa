@@ -1560,3 +1560,22 @@ export async function deleteDocument(id: string): Promise<ApiResponse> {
 export function getDocumentDownloadUrl(id: string, inline = false): string {
   return `${API_BASE_URL}/api/documents/${id}/download${inline ? '?mode=inline' : ''}`;
 }
+export async function getBrandingSettings(): Promise<{ success: boolean; owner_label: string }> {
+  return request('/api/settings/branding', {
+    method: 'GET',
+  });
+}
+
+export async function updateBrandingSettings(
+  owner_label: string,
+): Promise<{ success: boolean; owner_label?: string; message?: string }> {
+  const csrfToken = await getCsrfToken();
+  return request('/api/settings/branding', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-AppBisa-CSRF': csrfToken,
+    },
+    body: JSON.stringify({ owner_label }),
+  });
+}
