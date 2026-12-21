@@ -1071,7 +1071,7 @@ export default function IndonesiaHeatmap({
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                 {/* Sisi Peta */}
                 <div
-                    className={`relative h-[280px] w-full overflow-hidden rounded-xl bg-transparent transition-all duration-300 lg:col-span-8 lg:h-[310px] xl:col-span-9 ${mobileShowDetail ? 'hidden lg:block' : 'block'
+                    className={`relative isolate z-0 h-[280px] w-full overflow-hidden rounded-xl bg-transparent transition-all duration-300 lg:col-span-8 lg:h-[310px] xl:col-span-9 ${mobileShowDetail ? 'hidden lg:block' : 'block'
                         }`}
                 >
                     <div ref={containerRef} className="z-0 h-full w-full" style={{ background: 'transparent' }} />
