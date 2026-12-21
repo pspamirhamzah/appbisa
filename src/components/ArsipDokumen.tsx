@@ -131,6 +131,9 @@ interface ExtractPollStatus {
   extracted_chars?: number
   ocr_doc_ok?: boolean
   total_halaman?: number
+  pages_with_text?: number
+  unread_pages?: number[]
+  is_truncated?: boolean
 }
 
 function sanitizeBisaInNote(raw?: string): string {
@@ -145,12 +148,45 @@ function sanitizeBisaInNote(raw?: string): string {
     .replace(/di server/gi, 'oleh BISAin')
 }
 
+type PollExtractResult = {
+  status: string
+  chars: number
+  detail: string
+  pages: number
+  pagesWithText: number
+  unreadPages: number[]
+  isTruncated: boolean
+}
+
+function formatExtractSummaryNotice(title: string, poll: PollExtractResult): string {
+  const totalPages = poll.pages || poll.pagesWithText
+  const readPages = poll.pagesWithText > 0 ? poll.pagesWithText : totalPages
+  const pagePart =
+    totalPages > 0 ? `${readPages}/${totalPages} hal.` : readPages > 0 ? `${readPages} hal.` : '0 hal.'
+  const charPart = `${poll.chars.toLocaleString('id-ID')} kar.`
+  const unreadPart =
+    poll.unreadPages.length > 0 ? ` · Belum terbaca: hal. ${poll.unreadPages.join(', ')}` : ''
+  const stats = `(${pagePart}, ${charPart}${unreadPart})`
+
+  if (poll.isTruncated || poll.unreadPages.length > 0) {
+    return `Belum terbaca penuh — "${title}" ${stats}.`
+  }
+  if (poll.status === 'ocr_doc_ok' || poll.status === 'plain_text') {
+    return `Sudah dibaca penuh BISAin — "${title}" ${stats}.`
+  }
+  if (poll.status === 'needs_verification') {
+    const cleanDetail = poll.detail ? ` — Catatan validasi: ${poll.detail}` : ''
+    return `Terbaca penuh BISAin — "${title}" ${stats}${cleanDetail}`
+  }
+  return poll.detail || `Sudah diproses BISAin — "${title}" ${stats}.`
+}
+
 async function pollDocumentExtractStatus(
   docId: string,
   title: string,
   onProgress: (msg: string) => void,
-): Promise<{ status: string; chars: number; detail: string; pages: number }> {
-  const maxPolls = 40 // ~160 detik
+): Promise<PollExtractResult> {
+  const maxPolls = 45 // ~180 detik
   for (let i = 1; i <= maxPolls; i++) {
     onProgress(`BISAin sedang mempelajari "${title}" (${i * 4}d)...`)
     await new Promise((r) => setTimeout(r, 4000))
@@ -159,11 +195,22 @@ async function pollDocumentExtractStatus(
       const data = (res.data || {}) as ExtractPollStatus
       const status = String(data.extract_status || '').trim().toLowerCase()
       if (status && status !== 'processing') {
+        const totalPages = Number(data.total_halaman || 0) || 0
+        const unreadPages = Array.isArray(data.unread_pages)
+          ? data.unread_pages.map((n) => Number(n)).filter((n) => Number.isFinite(n) && n > 0)
+          : []
+        const pagesWithText =
+          typeof data.pages_with_text === 'number'
+            ? data.pages_with_text
+            : Math.max(0, totalPages - unreadPages.length)
         return {
           status,
           chars: Number(data.extracted_chars || 0) || 0,
           detail: sanitizeBisaInNote(data.extract_error),
-          pages: Number(data.total_halaman || 0) || 0,
+          pages: totalPages,
+          pagesWithText,
+          unreadPages,
+          isTruncated: Boolean(data.is_truncated),
         }
       }
     } catch {
@@ -175,6 +222,9 @@ async function pollDocumentExtractStatus(
     chars: 0,
     detail: 'BISAin masih mempelajari dokumen ini. Silakan klik Sinkronkan sebentar lagi.',
     pages: 0,
+    pagesWithText: 0,
+    unreadPages: [],
+    isTruncated: false,
   }
 }
 
@@ -204,13 +254,14 @@ function getBisaInBadgeInfo(doc: DocumentItem): {
     }
   }
   if (status === 'needs_verification') {
+    const isActuallyRead = hasText && !/TERPOTONG_LIMIT|Belum terbaca:/i.test(String(doc.extract_error || ''))
     return {
-      label: 'Belum Terbaca',
-      shortLabel: 'Belum Terbaca',
+      label: isActuallyRead ? 'Terbaca · Cek Validasi' : 'Belum Terbaca Penuh',
+      shortLabel: isActuallyRead ? 'Cek Validasi' : 'Belum Penuh',
       className: 'text-amber-500',
       dotClass: 'bg-amber-500',
       iconType: 'warn',
-      detail: sanitizeBisaInNote(doc.extract_error) || 'Sebagian isi dokumen perlu dicek manual.',
+      detail: sanitizeBisaInNote(doc.extract_error) || (isActuallyRead ? 'Isi dokumen sudah terbaca, silakan cek validasi angka.' : 'Sebagian halaman belum terbaca.'),
     }
   }
   if (isReady) {
@@ -369,6 +420,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
   const [editingCatName, setEditingCatName] = useState('')
   const [catBusyId, setCatBusyId] = useState<string | null>(null)
   const [catError, setCatError] = useState<string | null>(null)
+  const [catDeleteTarget, setCatDeleteTarget] = useState<DocumentCategory | null>(null)
 
   // Preview modal state
   const [previewDoc, setPreviewDoc] = useState<DocumentItem | null>(null)
@@ -602,25 +654,33 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
     }
   }
 
-  async function handleDeleteCategory(cat: DocumentCategory) {
+  function requestDeleteCategory(cat: DocumentCategory) {
     const usedCount = countsByCat.get(cat.name) || 0
     if (usedCount > 0) {
       setCatError(`Kategori "${cat.name}" masih dipakai oleh ${usedCount} dokumen. Pindahkan dokumen terlebih dahulu.`)
       return
     }
+    setCatError(null)
+    setCatDeleteTarget(cat)
+  }
+
+  async function handleDeleteCategory(cat: DocumentCategory) {
     setCatBusyId(cat.id)
     setCatError(null)
     try {
       const res = await deleteDocumentCategory(cat.id)
       if (!res.success) {
         setCatError(res.message || 'Gagal menghapus kategori.')
+        setCatDeleteTarget(null)
         return
       }
       if (selectedCat === cat.name) setSelectedCat('ALL')
+      setCatDeleteTarget(null)
       setNotice(`Kategori "${cat.name}" berhasil dihapus.`)
       await loadDocs()
     } catch (err) {
       setCatError(err instanceof Error ? err.message : 'Gagal menghapus kategori.')
+      setCatDeleteTarget(null)
     } finally {
       setCatBusyId(null)
     }
@@ -664,14 +724,10 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
         setNotice(`BISAin sedang membaca "${titleToUpload}"...`)
         try {
           const poll = await pollDocumentExtractStatus(uploadedId, titleToUpload, (msg) => setNotice(msg))
-          if (poll.status === 'ocr_doc_ok') {
-            setNotice(`Sudah dibaca BISAin — "${titleToUpload}" (${poll.pages} hal., ${poll.chars.toLocaleString('id-ID')} kar.).`)
-          } else if (poll.status === 'needs_verification') {
-            setNotice(`Belum terbaca penuh — "${titleToUpload}" (${poll.chars.toLocaleString('id-ID')} kar.), sebagian isi perlu dicek manual.`)
-          } else if (poll.status === 'error') {
+          if (poll.status === 'error') {
             setError(poll.detail || `Belum dapat dibaca BISAin — "${titleToUpload}". Silakan coba Baca Ulang.`)
           } else {
-            setNotice(poll.detail)
+            setNotice(formatExtractSummaryNotice(titleToUpload, poll))
           }
           await loadDocs()
         } finally {
@@ -762,14 +818,10 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
       if (res.data?.extract_status === 'processing') {
         await loadDocs()
         const poll = await pollDocumentExtractStatus(doc.id, doc.title, (msg) => setNotice(msg))
-        if (poll.status === 'ocr_doc_ok') {
-          setNotice(`Sudah dibaca BISAin — "${doc.title}" (${poll.pages} hal., ${poll.chars.toLocaleString('id-ID')} kar.).`)
-        } else if (poll.status === 'needs_verification') {
-          setNotice(`Belum terbaca penuh — "${doc.title}" (${poll.chars.toLocaleString('id-ID')} kar.), sebagian isi perlu dicek manual.`)
-        } else if (poll.status === 'error') {
+        if (poll.status === 'error') {
           setError(poll.detail || `Belum dapat dibaca BISAin — "${doc.title}". Silakan coba Baca Ulang.`)
         } else {
-          setNotice(poll.detail)
+          setNotice(formatExtractSummaryNotice(doc.title, poll))
         }
         await loadDocs()
       } else {
@@ -1615,7 +1667,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => void handleDeleteCategory(cat)}
+                                onClick={() => requestDeleteCategory(cat)}
                                 aria-label={`Hapus ${cat.name}`}
                                 className={`inline-flex h-7 w-7 items-center justify-center transition-colors duration-150 active:scale-90 disabled:opacity-40 ${usedCount > 0
                                   ? 'text-slate-300 hover:text-slate-400'
@@ -1858,6 +1910,56 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
               >
                 <Trash2 size={14} />
                 <span>{deleting ? 'Menghapus...' : 'Ya, Hapus'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Category Delete Confirmation Modal */}
+      {catDeleteTarget && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delete-cat-title"
+          onClick={() => !catBusyId && setCatDeleteTarget(null)}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle size={22} className="mt-0.5 shrink-0 text-rose-600" />
+              <div className="min-w-0 flex-1">
+                <h3 id="delete-cat-title" className="text-base font-bold text-slate-900">
+                  Konfirmasi Hapus Kategori
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  Kategori berikut akan dihapus permanen dari daftar arsip dokumen:
+                </p>
+                <div className="mt-3 rounded-2xl border border-rose-100 bg-rose-50/60 px-3.5 py-2.5 text-xs font-bold text-slate-900">
+                  {catDeleteTarget.name}
+                </div>
+              </div>
+            </div>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={catBusyId === catDeleteTarget.id}
+                onClick={() => setCatDeleteTarget(null)}
+                className="inline-flex h-9 items-center justify-center rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={catBusyId === catDeleteTarget.id}
+                onClick={() => void handleDeleteCategory(catDeleteTarget)}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-rose-600 px-5 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60"
+              >
+                <Trash2 size={14} />
+                <span>{catBusyId === catDeleteTarget.id ? 'Menghapus...' : 'Ya, Hapus'}</span>
               </button>
             </div>
           </div>
