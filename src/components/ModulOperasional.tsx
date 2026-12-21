@@ -699,6 +699,20 @@ export default function ModulOperasional({
     const [discussionsLoading, setDiscussionsLoading] = useState(false)
     const [discussionComposerOpen, setDiscussionComposerOpen] = useState(false)
     const [discussionInput, setDiscussionInput] = useState('')
+    const discussionInlineRef = useRef<HTMLTextAreaElement | null>(null)
+    const discussionModalRef = useRef<HTMLTextAreaElement | null>(null)
+    useEffect(() => {
+        const inlineEl = discussionInlineRef.current
+        if (inlineEl) {
+            inlineEl.style.height = 'auto'
+            inlineEl.style.height = `${Math.min(inlineEl.scrollHeight, 260)}px`
+        }
+        const modalEl = discussionModalRef.current
+        if (modalEl) {
+            modalEl.style.height = 'auto'
+            modalEl.style.height = `${Math.min(modalEl.scrollHeight, Math.round(window.innerHeight * 0.55))}px`
+        }
+    }, [discussionInput, infoTab])
     const [discussionSending, setDiscussionSending] = useState(false)
     const [replyToId, setReplyToId] = useState<number | null>(null)
     const [replyInput, setReplyInput] = useState('')
@@ -4103,6 +4117,7 @@ export default function ModulOperasional({
                                                     />
                                                 )}
                                                 <textarea
+                                                    ref={discussionInlineRef}
                                                     rows={2}
                                                     maxLength={1000}
                                                     value={discussionInput}
@@ -4112,7 +4127,7 @@ export default function ModulOperasional({
                                                             ? 'Tulis masukan, laporan kendala, atau feedback aplikasi...'
                                                             : 'Apa yang ingin didiskusikan atau diingatkan?'
                                                     }
-                                                    className="w-full resize-none border-0 bg-transparent py-1.5 text-sm leading-relaxed text-slate-800 outline-none placeholder:text-slate-400"
+                                                    className="min-h-[48px] max-h-[260px] w-full resize-none overflow-y-auto border-0 bg-transparent py-1.5 text-sm leading-relaxed text-slate-800 outline-none transition-[height] duration-150 ease-out placeholder:text-slate-400"
                                                 />
                                                 <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2.5">
                                                     <span className="text-[11px] text-slate-400">
@@ -6375,6 +6390,7 @@ export default function ModulOperasional({
                                         />
                                     )}
                                     <textarea
+                                        ref={discussionModalRef}
                                         autoFocus
                                         rows={5}
                                         maxLength={1000}
@@ -6385,7 +6401,7 @@ export default function ModulOperasional({
                                                 ? 'Tulis masukan, laporan kendala, atau feedback aplikasi...'
                                                 : 'Apa yang ingin didiskusikan atau diingatkan?'
                                         }
-                                        className="min-h-[120px] w-full resize-none border-0 bg-transparent text-sm leading-relaxed text-slate-800 outline-none placeholder:text-slate-400"
+                                        className="min-h-[120px] max-h-[55vh] w-full resize-none overflow-y-auto border-0 bg-transparent text-sm leading-relaxed text-slate-800 outline-none transition-[height] duration-150 ease-out placeholder:text-slate-400"
                                     />
                                 </div>
                             </div>

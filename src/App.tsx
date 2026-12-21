@@ -1115,7 +1115,13 @@ function App() {
   const [pendingPageNav, setPendingPageNav] = useState<string | null>(null)
   const [aiDrawerShowScrollDown, setAiDrawerShowScrollDown] = useState(false)
   const aiDrawerScrollRef = useRef<HTMLDivElement | null>(null)
-  const aiDrawerInputRef = useRef<HTMLInputElement | null>(null)
+  const aiDrawerInputRef = useRef<HTMLTextAreaElement | null>(null)
+  useEffect(() => {
+    const el = aiDrawerInputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`
+  }, [aiDrawerInput, aiDrawerOpen])
 
   useEffect(() => {
     const onGlobalKey = (e: KeyboardEvent) => {
@@ -5895,14 +5901,23 @@ function App() {
                       e.preventDefault()
                       handleAskDrawerAi(aiDrawerInput)
                     }}
-                    className="appbisa-chat-input-pill pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 py-1.5 pl-4 pr-1.5 shadow-md backdrop-blur-md transition focus-within:border-[#25A6D9] focus-within:shadow-lg"
+                    className="appbisa-chat-input-pill pointer-events-auto flex items-end gap-2 rounded-3xl border border-slate-200/90 bg-white/95 py-1.5 pl-4 pr-1.5 shadow-md backdrop-blur-md transition-[border-color,box-shadow,border-radius] duration-200 ease-out focus-within:border-[#25A6D9] focus-within:shadow-lg"
                   >
-                    <input
+                    <textarea
                       ref={aiDrawerInputRef}
+                      rows={1}
                       value={aiDrawerInput}
                       onChange={(e) => setAiDrawerInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault()
+                          if (aiDrawerInput.trim() && !aiDrawerThinking) {
+                            handleAskDrawerAi(aiDrawerInput)
+                          }
+                        }
+                      }}
                       placeholder={aiDrawerListening ? 'Mendengarkan...' : 'Kepoin angka & ceritanya...'}
-                      className="min-w-0 flex-1 bg-transparent text-xs outline-none sm:text-sm"
+                      className="max-h-[140px] min-h-[36px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2 text-xs leading-snug outline-none transition-[height] duration-150 ease-out sm:text-sm"
                     />
                     {aiDrawerInput.trim() ? (
                       <button
