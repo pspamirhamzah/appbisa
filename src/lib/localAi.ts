@@ -2404,7 +2404,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
         }
         const transBulletsReg = formatTransitionBullets([qYear])
         cmpBullets.push(...transBulletsReg)
-        const hasReRayonReg = transBulletsReg.some((b) => b.includes('Catatan Re-Rayon'))
+        const hasReRayonReg = transBulletsReg.some((b) => b.includes('Re-Rayon'))
         const filteredNotesReg = scoredNotes.filter(
           (n) => !(cmpRevisiNotes.length > 0 && isReAlokasiKat(n.kategori)) && !(hasReRayonReg && isReRayonKat(n.kategori)),
         )
@@ -2447,7 +2447,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
       const allowSubRevisiSingle = !matchedSector || isSubsidiSec(matchedSector.id, matchedSector.name)
       const cmpRevisiSingle = allowSubRevisiSingle ? scoredNotes.filter((n) => isReAlokasiKat(n.kategori)) : []
       const transBulletsSingle = formatTransitionBullets([qYear])
-      const hasReRayonSingle = transBulletsSingle.some((b) => b.includes('Catatan Re-Rayon'))
+      const hasReRayonSingle = transBulletsSingle.some((b) => b.includes('Re-Rayon'))
       const filteredNotesSingle = scoredNotes.filter(
         (n) => !(cmpRevisiSingle.length > 0 && isReAlokasiKat(n.kategori)) && !(hasReRayonSingle && isReRayonKat(n.kategori)),
       )
@@ -2587,7 +2587,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
       }
       const transBulletsYoy = matchedRegions.length > 0 ? formatTransitionBullets([yA, yB]) : []
       cmpBullets.push(...transBulletsYoy)
-      const hasReRayonYoy = transBulletsYoy.some((b) => b.includes('Catatan Re-Rayon'))
+      const hasReRayonYoy = transBulletsYoy.some((b) => b.includes('Re-Rayon'))
       const filteredNotesYoy = hasReRayonYoy ? scoredNotes.filter((n) => !isReRayonKat(n.kategori)) : scoredNotes
       const cmpReply = withCtx({
         headline: missingYearLabel
@@ -2669,7 +2669,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
     const diffRoundY = Math.round(dB.real) - Math.round(dA.real)
     const yoyPct = dA.real > 0 ? ((dB.real - dA.real) / dA.real) * 100 : 0
     const transBulletsYS = matchedRegions.length > 0 ? formatTransitionBullets([yA, yB]) : []
-    const hasReRayonYS = transBulletsYS.some((b) => b.includes('Catatan Re-Rayon'))
+    const hasReRayonYS = transBulletsYS.some((b) => b.includes('Re-Rayon'))
     const filteredNotesYS = hasReRayonYS ? scoredNotes.filter((n) => !isReRayonKat(n.kategori)) : scoredNotes
     const pctAY = dA.alok > 0 ? fmtPct(dA.pct) : '—'
     const pctBY = dB.alok > 0 ? fmtPct(dB.pct) : '—'
@@ -5300,13 +5300,13 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
       bullets: isRanking && !matchedRegion ? rankingBullets : detailBullets,
       notes: (() => {
         if (isRanking && !matchedRegion && asksAlokRank) return []
-        const hasReRayonBullet = !(isRanking && !matchedRegion) && detailBullets.some((b) => b.includes('Catatan Re-Rayon'))
+        const hasReRayonBullet = !(isRanking && !matchedRegion) && detailBullets.some((b) => b.includes('Re-Rayon'))
         return scoredNotes.filter(
           (n) => !(salesRevisiNotes.length > 0 && isReAlokasiKat(n.kategori)) && !(hasReRayonBullet && isReRayonKat(n.kategori)),
         )
       })(),
       sources: (() => {
-        const hasReRayonBullet = !(isRanking && !matchedRegion) && detailBullets.some((b) => b.includes('Catatan Re-Rayon'))
+        const hasReRayonBullet = !(isRanking && !matchedRegion) && detailBullets.some((b) => b.includes('Re-Rayon'))
         const visibleNotesCount = scoredNotes.filter(
           (n) => !(salesRevisiNotes.length > 0 && isReAlokasiKat(n.kategori)) && !(hasReRayonBullet && isReRayonKat(n.kategori)),
         ).length

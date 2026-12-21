@@ -188,11 +188,21 @@ export function filterRelevantTransitions(
     return true
   })
 
-  return matched.map((r) => {
+  const fmtYmShort = (ym: string): string => {
+    const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(ym || '').trim())
+    if (!m) return String(ym || '').trim()
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+    return `${months[Number(m[2]) - 1]} ${m[1]}`
+  }
+
+  return matched.flatMap((r) => {
     const outStr = (r.outgoing_regions || []).map(toTitle).join(', ')
     const inStr = (r.incoming_regions || []).map(toTitle).join(', ')
-    const endStr = r.transition_end_month ? ` (sisa alokasi s.d. ${r.transition_end_month})` : ''
-    const noteStr = r.note ? ` — ${r.note}` : ''
-    return `**Catatan Re-Rayon (${r.effective_month}):** ${outStr ? `Keluar: ${outStr}${endStr}` : ''}${outStr && inStr ? ' → ' : ''}${inStr ? `Masuk: ${inStr}` : ''}${noteStr}.`
+    const endStr = r.transition_end_month ? ` (sisa alokasi s.d. ${fmtYmShort(r.transition_end_month)})` : ''
+    const lines: string[] = [`**Re-Rayon (TMT ${fmtYmShort(r.effective_month)}):**`]
+    if (outStr) lines.push(`  - Keluar: ${outStr}${endStr}`)
+    if (inStr) lines.push(`  - Masuk: ${inStr}`)
+    if (r.note && String(r.note).trim()) lines.push(`  - Catatan: ${String(r.note).trim()}`)
+    return lines
   })
 }

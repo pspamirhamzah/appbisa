@@ -1198,12 +1198,24 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     }
 
     const advSub = answerLocalAi('Rekomendasi strategi Subsidi 2026', rerayonCtx)
-    const advText = [advSub.headline, ...(advSub.bullets ?? []).filter((b) => !b.includes('Re-Rayon'))].join(' ')
+    let skipReRayonSub = false
+    const nonReRayonBullets = (advSub.bullets ?? []).filter((b) => {
+      if (b.includes('Re-Rayon')) { skipReRayonSub = true; return false }
+      if (skipReRayonSub && /^\s*-\s+/.test(b)) { return false }
+      skipReRayonSub = false; return true
+    })
+    const advText = [advSub.headline, ...nonReRayonBullets].join(' ')
     assert(!advText.includes('Bali') && !advText.includes('Jawa Timur'), `Wilayah nonaktif/exited Bali & Jawa Timur tidak boleh muncul di rekomendasi, got: ${advText}`)
     assert(advText.includes('Sumatera Barat'), `Wilayah pengganti aktif Sumatera Barat harus muncul di prioritas, got: ${advText}`)
 
     const execSub = answerLocalAi('Ringkasan eksekutif 2026', rerayonCtx)
-    const execBullets = (execSub.bullets ?? []).filter((b) => !b.includes('Re-Rayon')).join(' ')
+    let skipReRayonExec = false
+    const nonReRayonExecBullets = (execSub.bullets ?? []).filter((b) => {
+      if (b.includes('Re-Rayon')) { skipReRayonExec = true; return false }
+      if (skipReRayonExec && /^\s*-\s+/.test(b)) { return false }
+      skipReRayonExec = false; return true
+    })
+    const execBullets = nonReRayonExecBullets.join(' ')
     assert(!execBullets.includes('Bali') && !execBullets.includes('Jawa Timur'), `Executive tidak boleh menandai Bali/Jawa Timur sebagai wilayah tertinggal/kritis aktif, got: ${execBullets}`)
     assert(execBullets.includes('Sumatera Barat'), `Executive harus mengenali Sumatera Barat sebagai wilayah aktif, got: ${execBullets}`)
 
@@ -1221,7 +1233,13 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
       stockData: rerayonCtx.stockData.filter((r) => String(r.PERIODE) < '2026-04'),
     }
     const ruleOnlyAdv = answerLocalAi('Rekomendasi strategi Subsidi 2026', ruleOnlyCtx)
-    const ruleOnlyText = [ruleOnlyAdv.headline, ...(ruleOnlyAdv.bullets ?? []).filter((b) => !b.includes('Re-Rayon'))].join(' ')
+    let skipReRayonRule = false
+    const nonReRayonRuleBullets = (ruleOnlyAdv.bullets ?? []).filter((b) => {
+      if (b.includes('Re-Rayon')) { skipReRayonRule = true; return false }
+      if (skipReRayonRule && /^\s*-\s+/.test(b)) { return false }
+      skipReRayonRule = false; return true
+    })
+    const ruleOnlyText = [ruleOnlyAdv.headline, ...nonReRayonRuleBullets].join(' ')
     assert(!ruleOnlyText.includes('Bali') && !ruleOnlyText.includes('Jawa Timur'), `Aturan re-rayon efektif 2026-04 harus otomatis menonaktifkan Bali/Jatim meski data hanya s.d. Mar 2026, got: ${ruleOnlyText}`)
 
     // Sektor Ritel tidak terdampak oleh aturan Re-Rayon khusus Subsidi
