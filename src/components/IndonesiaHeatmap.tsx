@@ -534,12 +534,13 @@ export default function IndonesiaHeatmap({
                                 return
                             }
                             const isSelected = st.activeScope === dataRow.wilayahId
+                            const hasSelection = st.activeScope !== st.defaultScope
                             const pct = dataRow.alokasi > 0 ? (dataRow.realisasi / dataRow.alokasi) * 100 : -1
                             pathLayer.setStyle({
                                 fillColor: pct >= 0 ? getHeatColor(pct, paletteRef.current) : '#94a3b8',
-                                fillOpacity: isSelected ? 0.96 : 0.86,
+                                fillOpacity: isSelected ? 1 : hasSelection ? 0.48 : 0.86,
                                 color: isSelected ? paletteRef.current.selectedBorder : paletteRef.current.border,
-                                weight: isSelected ? 2.6 : 1.1,
+                                weight: isSelected ? 2.2 : hasSelection ? 1 : 1.1,
                                 opacity: 1,
                             })
                         })
@@ -625,9 +626,9 @@ export default function IndonesiaHeatmap({
 
             pathLayer.setStyle({
                 fillColor,
-                fillOpacity: isSelected ? 0.96 : 0.86,
+                fillOpacity: isSelected ? 1 : isFilteredScope ? 0.48 : 0.86,
                 color: isSelected ? palette.selectedBorder : palette.border,
-                weight: isSelected ? 2.6 : 1.1,
+                weight: isSelected ? 2.2 : isFilteredScope ? 1 : 1.1,
                 opacity: 1,
             })
 
@@ -997,6 +998,13 @@ export default function IndonesiaHeatmap({
         .appbisa-flow-arc {
           animation: appbisaFlowDash 1.4s linear infinite;
         }
+        .appbisa-heatmap-wrap .leaflet-interactive:focus {
+          outline: none;
+        }
+        .appbisa-heatmap-wrap .leaflet-interactive:focus-visible {
+          outline: 1.5px dashed rgba(32, 68, 115, 0.55);
+          outline-offset: 2px;
+        }
       `}</style>
 
             {/* Header + Legend Pill + Tombol Flip Khusus HP */}
@@ -1071,7 +1079,7 @@ export default function IndonesiaHeatmap({
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                 {/* Sisi Peta */}
                 <div
-                    className={`relative isolate z-0 h-[280px] w-full overflow-hidden rounded-xl bg-transparent transition-all duration-300 lg:col-span-8 lg:h-[310px] xl:col-span-9 ${mobileShowDetail ? 'hidden lg:block' : 'block'
+                    className={`appbisa-heatmap-wrap relative isolate z-0 h-[280px] w-full overflow-hidden rounded-xl bg-transparent transition-all duration-300 lg:col-span-8 lg:h-[310px] xl:col-span-9 ${mobileShowDetail ? 'hidden lg:block' : 'block'
                         }`}
                 >
                     <div ref={containerRef} className="z-0 h-full w-full" style={{ background: 'transparent' }} />
