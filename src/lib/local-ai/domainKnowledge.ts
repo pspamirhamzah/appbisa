@@ -402,10 +402,10 @@ export function tryHandleDomainKnowledge(input: DomainKnowledgeInput): LocalAiRe
             return withStaticCtx({
                 headline: 'Panduan Upload Excel di Manajemen Data agar file tidak ditolak sistem:',
                 bullets: [
-                    '**1. Unduh Template Resmi:** Masuk ke menu **Manajemen Data** → pilih tab modul (`Penjualan`, `Stok`, `Korporasi`, `Distribusi`, `Lini 1`, atau `Harga Global`) → klik **Unduh Template**.',
+                    '**1. Unduh Template Resmi:** Masuk ke menu **Manajemen Data** → pilih tab data (`Penjualan`, `Stok`, `Korporasi`, `Distribusi`, `Lini 1`, atau `Harga Global`) → klik **Unduh Template**.',
                     '**2. Jangan Ubah Nama Sheet & Header:** Biarkan nama sheet asli (`Realisasi`, `Alokasi` / `RKAP`, `Aktual`, `Safety`, `Truk`, `Kapal`) dan baris judul kolom tetap utuh.',
                     '**3. Isi Angka Secara Fleksibel:** Sel kosong tidak menimpa data lama, dan desimal boleh memakai titik (`.`) atau koma (`,`).',
-                    '**4. Penyebab Umum Ditolak:** File dari tab modul lain tertukar (misalnya file Stok di-upload di tab Penjualan) atau nama kolom wajib (`PROVINSI` / `PASAR` / `WILAYAH_PASAR`) terhapus.',
+                    '**4. Penyebab Umum Ditolak:** File dari tab data lain tertukar (misalnya file Stok di-upload di tab Penjualan) atau nama kolom wajib (`PROVINSI` / `PASAR` / `WILAYAH_PASAR`) terhapus.',
                 ],
                 sources: ['Panduan Manajemen Data APP Bisa V2'],
                 followUps: ['Cara edit angka langsung di tabel?', 'Cara ganti mode gelap?', 'Kamu bisa apa aja?'],
@@ -415,12 +415,12 @@ export function tryHandleDomainKnowledge(input: DomainKnowledgeInput): LocalAiRe
             return withStaticCtx({
                 headline: 'Untuk akun Admin, angka operasional bisa diedit langsung dari tabel tanpa perlu upload ulang Excel:',
                 bullets: [
-                    '**1. Buka Halaman Modul:** Masuk ke **Penjualan**, **Stok**, **Distribusi**, **Lini 1**, atau **Harga Global**.',
+                    '**1. Buka Halaman Data:** Masuk ke **Penjualan**, **Stok**, **Distribusi**, **Lini 1**, atau **Harga Global**.',
                     '**2. Pilih Tab Angka:** Pastikan bukan di tab rasio/persentase (`%` atau `Capaian`), melainkan tab nilai tonase/harga (`Realisasi`, `Alokasi`/`RKAP`, `Aktual`, `Safety`, `Truk`, `Kapal`, dll.).',
                     '**3. Klik Angka di Tabel:** Klik langsung sel bulan yang ingin dikoreksi, masukkan angka baru, lalu simpan.',
                     '**4. Catat Revisi (Opsional):** Saat mengubah Alokasi/RKAP, Anda bisa mencentang **Revisi Alokasi/RKAP** agar otomatis tercatat ke feed **Informasi**.',
                 ],
-                sources: ['Panduan Modul Operasional APP Bisa V2'],
+                sources: ['Panduan Data Operasional APP Bisa V2'],
                 followUps: ['Cara upload Excel?', 'Cara ganti mode gelap?', 'Kamu bisa apa aja?'],
             })
         }
@@ -430,7 +430,7 @@ export function tryHandleDomainKnowledge(input: DomainKnowledgeInput): LocalAiRe
                 bullets: [
                     '**1. Buka Pengaturan:** Klik menu **Pengaturan** di sidebar paling bawah → pilih tab **Tampilan**.',
                     '**2. Pilih Mode Warna:** Pilih **Terang** atau **Gelap** (mode gelap menggunakan palet arang hangat dengan aksen kuning brand).',
-                    '**3. Pilih Gaya Grafik:** Tersedia gaya **Default**, **Kapsul**, **Minimalis**, **Klasik**, dan **Dot-Matrix** yang langsung diterapkan ke seluruh grafik Dashboard dan modul operasional.',
+                    '**3. Pilih Gaya Grafik:** Tersedia gaya **Default**, **Kapsul**, **Minimalis**, **Klasik**, dan **Dot-Matrix** yang langsung diterapkan ke seluruh grafik Dashboard dan halaman data operasional.',
                 ],
                 sources: ['Panduan Pengaturan Tampilan APP Bisa V2'],
                 followUps: ['Cara upload Excel?', 'Cara edit angka langsung di tabel?', 'Keamanan data APP Bisa V2'],

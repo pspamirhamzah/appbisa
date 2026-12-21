@@ -1899,7 +1899,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
       bullets.push(`**Belum Tercatat (0 data):**`)
       for (const m of missingModules) bullets.push(`  - ${m.name}`)
     } else {
-      bullets.push(`**Semua Modul Terisi:** Seluruh 7 modul memiliki data untuk ${periodLabel}.`)
+      bullets.push(`**Semua Data Terisi:** Seluruh 7 jenis data sudah tercatat untuk ${periodLabel}.`)
     }
 
 
@@ -1930,11 +1930,11 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
     return withCtx({
       headline:
         missingModules.length > 0
-          ? `Audit Kelengkapan Data ${periodLabel}: ${missingModules.length} modul belum tercatat (${missingModules.map((m) => m.name).join(', ')}).`
-          : `Audit Kelengkapan Data ${periodLabel}: Seluruh ${modules.length} modul sudah terisi.`,
+          ? `Audit Kelengkapan Data ${periodLabel}: ${missingModules.length} data belum tercatat (${missingModules.map((m) => m.name).join(', ')}).`
+          : `Audit Kelengkapan Data ${periodLabel}: Seluruh ${modules.length} jenis data sudah terisi.`,
       metrics: [
-        { label: 'Sudah Terisi', value: `${filledModules.length} Modul` },
-        { label: 'Belum Tercatat', value: `${missingModules.length} Modul` },
+        { label: 'Sudah Terisi', value: `${filledModules.length} Data` },
+        { label: 'Belum Tercatat', value: `${missingModules.length} Data` },
         { label: 'Baris Penjualan', value: `${salesPeriodRows.length}` },
         { label: 'Baris Stok', value: `${stockPeriodRows.length}` },
       ],

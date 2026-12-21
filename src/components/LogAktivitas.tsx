@@ -470,7 +470,7 @@ export default function LogAktivitas() {
                                 <input
                                     value={search}
                                     onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-                                    placeholder="Cari username, modul, ID, IP..."
+                                    placeholder="Cari username, data, ID, IP..."
                                     className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-[#25A6D9] focus:ring-2 focus:ring-[#25A6D9]/15"
                                 />
                             </div>
@@ -489,11 +489,11 @@ export default function LogAktivitas() {
                                 </div>
                                 <div className="w-full sm:flex-1">
                                     <FilterSelect
-                                        ariaLabel="Filter Modul Log"
+                                        ariaLabel="Filter Data Log"
                                         value={filterEntity}
                                         onChange={(val) => { setFilterEntity(val); setPage(1) }}
                                         options={[
-                                            { value: '', label: 'Semua Modul' },
+                                            { value: '', label: 'Semua Data' },
                                             ...entities.map((e) => ({ value: e, label: e })),
                                         ]}
                                         buttonClassName="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 hover:border-[#25A6D9]"
@@ -593,7 +593,7 @@ export default function LogAktivitas() {
                                                 <th className="px-4 py-3">Waktu</th>
                                                 <th className="px-4 py-3">Pengguna</th>
                                                 <th className="px-4 py-3">Aksi</th>
-                                                <th className="px-4 py-3">Modul</th>
+                                                <th className="px-4 py-3">Data</th>
                                                 <th className="px-4 py-3">ID Target</th>
                                                 <th className="px-4 py-3">IP Address</th>
                                             </tr>

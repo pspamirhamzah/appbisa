@@ -9,7 +9,6 @@ import {
     AlertTriangle,
     ArrowDown,
     ArrowDownRight,
-    ArrowRightLeft,
     ArrowUp,
     ArrowUpDown,
     ArrowUpRight,
@@ -605,10 +604,10 @@ function SlidingTabPill<T extends string>({
         <div
             ref={containerRef}
             className={`relative w-full rounded-full border p-1 sm:inline-flex sm:w-auto ${items.length === 2
-                    ? 'grid grid-cols-2'
-                    : items.length === 3
-                        ? 'grid grid-cols-3'
-                        : 'flex items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:overflow-visible'
+                ? 'grid grid-cols-2'
+                : items.length === 3
+                    ? 'grid grid-cols-3'
+                    : 'flex items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:overflow-visible'
                 } ${isEditorial
                     ? 'border-black/[0.06] bg-[#e4e4e1]'
                     : 'border-slate-200/80 bg-white/95 shadow-xs'
@@ -3404,8 +3403,8 @@ export default function ModulOperasional({
                                     {c.statusBadge ? (
                                         <span
                                             className={`inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-bold ${c.statusBadge.positive
-                                                    ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
-                                                    : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
+                                                ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
+                                                : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
                                                 }`}
                                         >
                                             {c.statusBadge.positive ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
@@ -3414,8 +3413,8 @@ export default function ModulOperasional({
                                     ) : hasYtd ? (
                                         <span
                                             className={`inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums ${isUp
-                                                    ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
-                                                    : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
+                                                ? isHeroDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#55A63F]/15 text-[#3f832d]'
+                                                : isHeroDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-50 text-rose-600'
                                                 }`}
                                         >
                                             <TrendIcon size={12} />
@@ -3524,10 +3523,10 @@ export default function ModulOperasional({
                                     aria-label="Reset filter wilayah"
                                     title={isKorporasiPenjualan ? 'Reset ke All' : 'Reset ke Nasional'}
                                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${(modul === 'Penjualan'
-                                            ? activeSalesScope !== defaultSalesScope
-                                            : (modul === 'Stok' ? activeStockScope : activeDistScope) !== 'NASIONAL')
-                                            ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
-                                            : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
+                                        ? activeSalesScope !== defaultSalesScope
+                                        : (modul === 'Stok' ? activeStockScope : activeDistScope) !== 'NASIONAL')
+                                        ? 'border-[#25A6D9]/40 bg-[#25A6D9]/15 text-[#204473] hover:bg-[#25A6D9]/25'
+                                        : 'cursor-default border-slate-200 bg-slate-50 text-slate-300'
                                         }`}
                                 >
                                     <RotateCcw size={14} />
@@ -3776,8 +3775,8 @@ export default function ModulOperasional({
                                         placeholder="Produk tidak tersedia"
                                         options={availableProducts.map((p) => ({ value: p.id, label: p.label }))}
                                         buttonClassName={`w-full rounded-xl border bg-white px-3 py-2.5 text-sm font-medium ${activeProduct && activeProduct !== defaultProductId
-                                                ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
-                                                : 'border-slate-200 text-slate-700'
+                                            ? 'border-emerald-400 bg-emerald-50/40 text-emerald-900'
+                                            : 'border-slate-200 text-slate-700'
                                             }`}
                                     />
                                 </div>
@@ -3810,9 +3809,8 @@ export default function ModulOperasional({
                                             <div key={rule.id} className="rounded-2xl border border-[#204473]/20 bg-white px-4 py-3.5 shadow-sm">
                                                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                                                     <div className="flex flex-wrap items-center gap-2">
-                                                        <span className="inline-flex items-center gap-1 rounded-full bg-[#204473]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#204473]">
-                                                            <ArrowRightLeft size={12} />
-                                                            <span>Re-Rayon</span>
+                                                        <span className="rounded-full bg-[#204473]/10 px-2.5 py-1 text-[11px] font-semibold text-[#204473]">
+                                                            Re-Rayon
                                                         </span>
                                                         <span className="text-sm font-bold text-slate-900">
                                                             {rule.sectors && rule.sectors.length > 0 ? rule.sectors.join(', ') : 'Semua Sektor'}
@@ -4474,8 +4472,8 @@ export default function ModulOperasional({
                                 onClick={handleExportExcel}
                                 disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : modul === 'Stok' ? stockMatrix.rows.length === 0 : modul === 'Distribusi' ? distMatrix.rows.length === 0 : modul === 'Lini 1' ? lini1Matrix.totalProduksi === 0 && lini1Matrix.grandPengeluaran === 0 : hargaMatrix.rows.length === 0}
                                 className={`inline-flex shrink-0 items-center justify-center border p-2 transition disabled:opacity-40 sm:hidden ${isEditorial
-                                        ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
-                                        : 'rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50'
+                                    ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
+                                    : 'rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50'
                                     }`}
                             >
                                 <Download size={15} />
@@ -4555,8 +4553,8 @@ export default function ModulOperasional({
                                 onClick={handleExportExcel}
                                 disabled={modul === 'Penjualan' ? salesMatrix.rows.length === 0 : modul === 'Stok' ? stockMatrix.rows.length === 0 : modul === 'Distribusi' ? distMatrix.rows.length === 0 : modul === 'Lini 1' ? lini1Matrix.totalProduksi === 0 && lini1Matrix.grandPengeluaran === 0 : hargaMatrix.rows.length === 0}
                                 className={`hidden cursor-pointer items-center gap-1.5 border px-3.5 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 sm:inline-flex ${isEditorial
-                                        ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
-                                        : 'rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                    ? 'rounded-full border-black/[0.1] bg-[#fcfcfb] text-[#121212] hover:bg-[#e4e4e1]'
+                                    : 'rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                                     }`}
                             >
                                 <Download size={14} />
@@ -4686,8 +4684,8 @@ export default function ModulOperasional({
                                                                         )
                                                                     }
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                            : 'cursor-default'
+                                                                        ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                        : 'cursor-default'
                                                                         }`}
                                                                 >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -4941,10 +4939,10 @@ export default function ModulOperasional({
                                                                     <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
                                                                         <div
                                                                             className={`h-full rounded-full ${row.pct >= 85
-                                                                                    ? 'bg-[#55A63F]'
-                                                                                    : row.pct >= 60
-                                                                                        ? 'bg-[#F2A341]'
-                                                                                        : 'bg-rose-500'
+                                                                                ? 'bg-[#55A63F]'
+                                                                                : row.pct >= 60
+                                                                                    ? 'bg-[#F2A341]'
+                                                                                    : 'bg-rose-500'
                                                                                 }`}
                                                                             style={{ width: `${barWidth}%` }}
                                                                         />
@@ -4985,8 +4983,8 @@ export default function ModulOperasional({
                                                                     disabled={!canInlineEdit}
                                                                     onClick={(e: ReactMouseEvent<HTMLElement>) => openCellEdit(row, idx, salesTab === 'REALISASI' ? row.realisasi[idx] : row.alokasi[idx], salesTab === 'REALISASI' ? row.realisasiIds[idx] : row.alokasiIds[idx], e.currentTarget)}
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                            : 'cursor-default'
+                                                                        ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                        : 'cursor-default'
                                                                         }`}
                                                                 >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -5272,8 +5270,8 @@ export default function ModulOperasional({
                                                                             )
                                                                         }
                                                                         className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                                ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                                : 'cursor-default'
+                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                            : 'cursor-default'
                                                                             }`}
                                                                     >
                                                                         <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -5516,8 +5514,8 @@ export default function ModulOperasional({
                                                                         )
                                                                     }
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                            : 'cursor-default'
+                                                                        ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                        : 'cursor-default'
                                                                         }`}
                                                                 >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -5693,8 +5691,8 @@ export default function ModulOperasional({
                                                                         )
                                                                     }
                                                                     className={`rounded-xl border border-slate-100 bg-white px-2.5 py-2 text-center transition ${canInlineEdit
-                                                                            ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
-                                                                            : 'cursor-default'
+                                                                        ? 'cursor-pointer hover:border-[#25A6D9] hover:bg-[#25A6D9]/10 active:scale-95'
+                                                                        : 'cursor-default'
                                                                         }`}
                                                                 >
                                                                     <div className="text-[10px] font-semibold text-slate-400">{m}</div>
@@ -5789,12 +5787,12 @@ export default function ModulOperasional({
                                                             }
                                                             title={canInlineEdit ? `Edit ${row.label} (${m} ${activeYear})` : undefined}
                                                             className={`px-2.5 py-3 text-right tabular-nums ${isEmpty
-                                                                    ? 'text-slate-300'
-                                                                    : hargaTab === 'MOM' && diff !== null
-                                                                        ? diff >= 0
-                                                                            ? 'font-semibold text-[#3f832d]'
-                                                                            : 'font-semibold text-rose-600'
-                                                                        : 'font-medium text-slate-700'
+                                                                ? 'text-slate-300'
+                                                                : hargaTab === 'MOM' && diff !== null
+                                                                    ? diff >= 0
+                                                                        ? 'font-semibold text-[#3f832d]'
+                                                                        : 'font-semibold text-rose-600'
+                                                                    : 'font-medium text-slate-700'
                                                                 } ${canInlineEdit
                                                                     ? 'cursor-pointer hover:bg-[#25A6D9]/20 hover:text-[#204473]'
                                                                     : ''
@@ -6136,8 +6134,8 @@ export default function ModulOperasional({
                                         type="button"
                                         onClick={() => setNoteSectors([])}
                                         className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${noteSectors.length === 0
-                                                ? 'border-[#204473] bg-[#204473] text-white'
-                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                            ? 'border-[#204473] bg-[#204473] text-white'
+                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                             }`}
                                     >
                                         Semua Sektor
@@ -6156,8 +6154,8 @@ export default function ModulOperasional({
                                                     )
                                                 }
                                                 className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
-                                                        ? 'border-[#204473] bg-[#204473] text-white'
-                                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                                    ? 'border-[#204473] bg-[#204473] text-white'
+                                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                                                     }`}
                                             >
                                                 {txt(s.NAMA_SEKTOR) || id}
@@ -6176,8 +6174,8 @@ export default function ModulOperasional({
                                         type="button"
                                         onClick={() => setNoteProducts([])}
                                         className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${noteProducts.length === 0
-                                                ? 'border-[#204473] bg-[#204473] text-white'
-                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                            ? 'border-[#204473] bg-[#204473] text-white'
+                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                                             }`}
                                     >
                                         Semua Produk
@@ -6196,8 +6194,8 @@ export default function ModulOperasional({
                                                     )
                                                 }
                                                 className={`min-h-[32px] rounded-full border px-3 py-1 text-xs font-medium transition ${active
-                                                        ? 'border-[#204473] bg-[#204473] text-white'
-                                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                                    ? 'border-[#204473] bg-[#204473] text-white'
+                                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                                                     }`}
                                             >
                                                 {txt(p.NAMA_PRODUK) || id}
@@ -6225,8 +6223,8 @@ export default function ModulOperasional({
                                         type="button"
                                         onClick={() => setNoteRegions([])}
                                         className={`min-h-[30px] rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${noteRegions.length === 0
-                                                ? 'border-[#204473] bg-[#204473] text-white'
-                                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                                            ? 'border-[#204473] bg-[#204473] text-white'
+                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
                                             }`}
                                     >
                                         Nasional / Umum
@@ -6251,8 +6249,8 @@ export default function ModulOperasional({
                                                         )
                                                     }
                                                     className={`min-h-[30px] rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${active
-                                                            ? 'border-[#204473] bg-[#204473] text-white'
-                                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                                                        ? 'border-[#204473] bg-[#204473] text-white'
+                                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
                                                         }`}
                                                 >
                                                     {txt(r.NAMA_WILAYAH) || id}
@@ -6313,8 +6311,8 @@ export default function ModulOperasional({
                         aria-label={infoTab === 'CATATAN' ? 'Tambah Catatan' : 'Buat Obrolan Baru'}
                         title={infoTab === 'CATATAN' ? 'Tambah Catatan' : 'Buat Obrolan Baru'}
                         className={`fixed bottom-5 right-4 z-30 inline-flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-full border shadow-xl transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 sm:hidden ${isEditorial
-                                ? 'border-[#121212] bg-[#121212] text-white shadow-black/25 hover:bg-[#27272a]'
-                                : 'border-[#204473] bg-[#204473] text-white shadow-[#204473]/30 hover:bg-[#19365c]'
+                            ? 'border-[#121212] bg-[#121212] text-white shadow-black/25 hover:bg-[#27272a]'
+                            : 'border-[#204473] bg-[#204473] text-white shadow-[#204473]/30 hover:bg-[#19365c]'
                             }`}
                     >
                         <Plus size={22} strokeWidth={2.5} />

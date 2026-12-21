@@ -4140,7 +4140,7 @@ export default function ManajemenData({
             </div>
             <div className="space-y-4 p-5">
               <p className="text-sm text-slate-600">
-                Baris data yang dipilih pada modul <strong>{dataTab}</strong> akan dihapus permanen dari database dan tidak dapat dikembalikan.
+                Baris data yang dipilih pada tabel <strong>{dataTab}</strong> akan dihapus permanen dari database dan tidak dapat dikembalikan.
               </p>
               <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
                 <button
