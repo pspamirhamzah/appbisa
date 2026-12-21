@@ -439,6 +439,30 @@ export function tryHandleDomainKnowledge(input: DomainKnowledgeInput): LocalAiRe
     }
 
 
+    // Domain Knowledge Handler: Format Teks Gaya WhatsApp (Diskusi & Feedback)
+    const asksTextFormat =
+        !hasOperationalMetricWord &&
+        /(format teks|format tulisan|format pesan|format chat|huruf tebal|huruf miring|huruf coret|strikethrough|daftar bernomor|kode diskusi|kode feedback|\b(bold|italic)\b|bullet\s*(list|di\s*(diskusi|feedback))|\b(tebal|miring|coret)\b.*(diskusi|feedback)|(diskusi|feedback).*\b(tebal|miring|coret|bullet|format)\b)/.test(
+            qCreatorNorm,
+        )
+    if (asksTextFormat) {
+        return withStaticCtx({
+            headline: 'Panduan lengkap format teks (gaya WhatsApp) di halaman Diskusi & Feedback:',
+            bullets: [
+                '**Huruf Tebal:** Apit teks dengan bintang `*tebal*` → **tebal**',
+                '**Huruf Miring:** Apit teks dengan garis bawah `_miring_` → *miring*',
+                '**Huruf Coret:** Apit teks dengan tilde `~coret~` → ~~coret~~',
+                '**Teks Kode / Monospace:** Apit teks dengan backtick `` `kode` ``',
+                '**Bullet List:** Awali baris dengan `- teks` atau `• teks`',
+                '**Daftar Bernomor:** Awali baris dengan `1. teks` atau `1) teks`',
+                '**Link Otomatis:** Tulis URL lengkap `https://...` → otomatis bisa diklik',
+            ],
+            sources: ['Panduan Diskusi & Feedback APP Bisa V2'],
+            followUps: ['Cara upload Excel?', 'Cara ganti mode gelap?', 'Kamu bisa apa aja?'],
+        })
+    }
+
+
     // Domain Knowledge Handler: Fitur & Profil APP Bisa V2
     const asksAppFeatures =
         !hasOperationalMetricWord &&

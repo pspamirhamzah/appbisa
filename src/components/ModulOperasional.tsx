@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { type MouseEvent as ReactMouseEvent, type SyntheticEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type MouseEvent as ReactMouseEvent, type SyntheticEvent, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import ReactECharts from 'echarts-for-react'
 import FilterSelect, { MonthSelect } from './FilterSelect'
 import * as XLSX from 'xlsx'
@@ -547,6 +547,105 @@ function ModulKpiMiniVisual({
             ))}
         </div>
     )
+}
+
+function renderRichInline(line: string, keyPrefix: string): ReactNode[] {
+    const tokenRe = /(https?:\/\/[^\s<]+|`[^`\n]+`|\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~)/g
+    const out: ReactNode[] = []
+    let lastIdx = 0
+    let idx = 0
+    for (const m of line.matchAll(tokenRe)) {
+        const start = m.index ?? 0
+        if (start > lastIdx) out.push(line.slice(lastIdx, start))
+        const tok = m[0]
+        const k = `${keyPrefix}-${idx++}`
+        if (tok.startsWith('http://') || tok.startsWith('https://')) {
+            out.push(
+                <a
+                    key={k}
+                    href={tok}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-[#204473] underline decoration-[#25A6D9]/60 underline-offset-2 hover:text-[#25A6D9]"
+                >
+                    {tok}
+                </a>,
+            )
+        } else if (tok.startsWith('`') && tok.endsWith('`')) {
+            out.push(
+                <code
+                    key={k}
+                    className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.9em] text-slate-800"
+                >
+                    {tok.slice(1, -1)}
+                </code>,
+            )
+        } else if (tok.startsWith('*') && tok.endsWith('*')) {
+            out.push(<strong key={k} className="font-bold text-slate-900">{tok.slice(1, -1)}</strong>)
+        } else if (tok.startsWith('_') && tok.endsWith('_')) {
+            out.push(<em key={k} className="italic">{tok.slice(1, -1)}</em>)
+        } else if (tok.startsWith('~') && tok.endsWith('~')) {
+            out.push(<s key={k} className="line-through opacity-75">{tok.slice(1, -1)}</s>)
+        } else {
+            out.push(tok)
+        }
+        lastIdx = start + tok.length
+    }
+    if (lastIdx < line.length) out.push(line.slice(lastIdx))
+    return out
+}
+
+function renderRichText(raw: string): ReactNode {
+    const lines = String(raw ?? '').split(/\r?\n/)
+    const blocks: ReactNode[] = []
+    let i = 0
+    let bIdx = 0
+
+    while (i < lines.length) {
+        const line = lines[i]
+        if (/^\s*[-•]\s+/.test(line)) {
+            const items: string[] = []
+            while (i < lines.length && /^\s*[-•]\s+/.test(lines[i])) {
+                items.push(lines[i].replace(/^\s*[-•]\s+/, ''))
+                i++
+            }
+            blocks.push(
+                <ul key={`b-${bIdx++}`} className="my-1 list-disc space-y-0.5 pl-5">
+                    {items.map((it, liIdx) => (
+                        <li key={liIdx}>{renderRichInline(it, `ul-${bIdx}-${liIdx}`)}</li>
+                    ))}
+                </ul>,
+            )
+            continue
+        }
+        if (/^\s*\d+[.)]\s+/.test(line)) {
+            const items: string[] = []
+            while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
+                items.push(lines[i].replace(/^\s*\d+[.)]\s+/, ''))
+                i++
+            }
+            blocks.push(
+                <ol key={`b-${bIdx++}`} className="my-1 list-decimal space-y-0.5 pl-5">
+                    {items.map((it, liIdx) => (
+                        <li key={liIdx}>{renderRichInline(it, `ol-${bIdx}-${liIdx}`)}</li>
+                    ))}
+                </ol>,
+            )
+            continue
+        }
+        if (line.trim() === '') {
+            blocks.push(<div key={`b-${bIdx++}`} className="h-2" />)
+            i++
+            continue
+        }
+        blocks.push(
+            <div key={`b-${bIdx++}`} className="whitespace-pre-wrap">
+                {renderRichInline(line, `p-${bIdx}`)}
+            </div>,
+        )
+        i++
+    }
+    return <>{blocks}</>
 }
 
 function SlidingTabPill<T extends string>({
@@ -4131,7 +4230,7 @@ export default function ModulOperasional({
                                                 />
                                                 <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2.5">
                                                     <span className="text-[11px] text-slate-400">
-                                                        {discussionInput.length}/1000 · {isFeedbackTab ? 'Terlihat oleh tim Feedback & Admin' : 'Terlihat oleh seluruh Admin'}
+                                                        {discussionInput.length}/1000 · {isFeedbackTab ? 'Terlihat oleh tim Feedback & Admin' : 'Terlihat oleh seluruh Admin'} · <span className="hidden sm:inline">*tebal* _miring_ ~coret~ - bullet</span>
                                                     </span>
                                                     <button
                                                         type="submit"
@@ -4240,9 +4339,9 @@ export default function ModulOperasional({
                                                                         </span>
                                                                     </div>
 
-                                                                    <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
-                                                                        {post.message}
-                                                                    </p>
+                                                                    <div className="mt-2 space-y-0.5 text-sm leading-relaxed text-slate-700">
+                                                                        {renderRichText(post.message)}
+                                                                    </div>
 
                                                                     <div className="mt-3 flex flex-wrap items-center gap-3.5 text-xs text-slate-500">
                                                                         {canPostHere && (
@@ -4303,9 +4402,9 @@ export default function ModulOperasional({
                                                                                                 </button>
                                                                                             )}
                                                                                         </div>
-                                                                                        <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
-                                                                                            {rep.message}
-                                                                                        </p>
+                                                                                        <div className="mt-1 space-y-0.5 text-xs leading-relaxed text-slate-700">
+                                                                                            {renderRichText(rep.message)}
+                                                                                        </div>
                                                                                     </div>
                                                                                 )
                                                                             })}
