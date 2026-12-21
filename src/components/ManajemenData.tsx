@@ -2229,11 +2229,13 @@ export default function ManajemenData({
         const secLabel = sectorName(effectiveSektorId)
         const prodLabel = productName(produkId)
         const tmtVal = closingRevisiTmt || periode
+        const toLabelTitle = (s: string) => s.trim().toLowerCase().split(/\s+/).map((w) => (['npk', 'dki', 'di', 'ntb', 'ntt'].includes(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(' ')
+        const fmt2 = (v: number) => v.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         const details = closingAlokChanges
-          .map((c) => `${c.label} ${c.diff > 0 ? `+${fmt(c.diff)}` : `-${fmt(Math.abs(c.diff))}`} ton (dari ${fmt(c.orig)} menjadi ${fmt(c.val)})`)
+          .map((c) => `${toLabelTitle(c.label)} ${c.diff > 0 ? `+${fmt2(c.diff)}` : `-${fmt2(Math.abs(c.diff))}`} ton (dari ${fmt2(c.orig)} menjadi ${fmt2(c.val)})`)
           .join('; ')
         const extra = closingRevisiNote.trim()
-        const infoText = `Revisi alokasi ${secLabel} ${prodLabel} (TMT ${fmtPeriod(tmtVal)}): ${details}${extra ? ` — ${extra}` : '.'}`
+        const infoText = `Re-Alokasi ${toLabelTitle(secLabel)} ${toLabelTitle(prodLabel)} (TMT ${fmtPeriod(tmtVal)}): ${details}${extra ? ` — ${extra}` : '.'}`
         await createInfoAI({
           PERIODE: tmtVal,
           KATEGORI: 'Re-Alokasi',
@@ -2377,10 +2379,12 @@ export default function ManajemenData({
         if (isEditRevisi) {
           const diffVal = newTonase - editOriginalTonase
           const actionWord = diffVal > 0 ? 'Penambahan' : 'Pengurangan'
-          const signStr = diffVal > 0 ? `+${fmt(diffVal)}` : `-${fmt(Math.abs(diffVal))}`
+          const toLabelTitle = (s: string) => s.trim().toLowerCase().split(/\s+/).map((w) => (['npk', 'dki', 'di', 'ntb', 'ntt'].includes(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(' ')
+          const fmt2 = (v: number) => v.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+          const signStr = diffVal > 0 ? `+${fmt2(diffVal)}` : `-${fmt2(Math.abs(diffVal))}`
           const tmtVal = editRowRevisiTmt || editForm.PERIODE
           const extra = editRowRevisiNote.trim()
-          const infoText = `${actionWord} alokasi ${sectorName(editForm.SEKTOR_ID)} ${productName(editForm.PRODUK_ID)} di ${regionName(editForm.WILAYAH_ID)} sebesar ${signStr} ton (dari ${fmt(editOriginalTonase)} menjadi ${fmt(newTonase)} ton, TMT ${fmtPeriod(tmtVal)})${extra ? ` — ${extra}` : '.'}`
+          const infoText = `${actionWord} alokasi ${toLabelTitle(sectorName(editForm.SEKTOR_ID))} ${toLabelTitle(productName(editForm.PRODUK_ID))} di ${toLabelTitle(regionName(editForm.WILAYAH_ID))} sebesar ${signStr} ton (dari ${fmt2(editOriginalTonase)} menjadi ${fmt2(newTonase)} ton, TMT ${fmtPeriod(tmtVal)})${extra ? ` — ${extra}` : '.'}`
           await createInfoAI({
             PERIODE: tmtVal,
             KATEGORI: 'Re-Alokasi',

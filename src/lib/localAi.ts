@@ -724,21 +724,36 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
     return k.includes('re-rayon') || k.includes('rerayon') || k.includes('rayon')
   }
   const formatReAlokasiBullets = (
-    notes: Array<{ periode?: string; text?: string }>,
+    notes: Array<{ periode?: string; text?: string; produk?: string; wilayah?: string }>,
   ): string[] => {
     if (!notes.length) return []
     const out: string[] = []
+    const padIndoDec = (val: string): string => {
+      const s = val.replace(/\s+/g, '')
+      return /,\d$/.test(s) ? `${s}0` : s
+    }
+    const extractScope = (rn: { text?: string; produk?: string; wilayah?: string }): string => {
+      const m = /(?:SUBSIDI|NON[-\s]?SUBSIDI|RITEL|KORPORASI)\s+([A-Z][A-Z0-9\s]{1,20}?)\s+di\s+([A-Z][A-Z\s]{2,30}?)\s+sebesar/i.exec(rn.text || '')
+      if (m) return `${toTitle(m[1].trim())} ${toTitle(m[2].trim())}`
+      const parts = [rn.produk, rn.wilayah].map((x) => String(x || '').trim()).filter(Boolean)
+      return parts.length ? parts.map(toTitle).join(' ') : ''
+    }
+    const scopes = [...new Set(notes.map(extractScope).filter(Boolean))]
+    const scopeTag = scopes.length === 1 ? ` · ${scopes[0]}` : ''
     const tmtMatch = /TMT\s+([^),\n—]+)/i.exec(notes[0].text || '')
     const tmtHeader = (tmtMatch ? tmtMatch[1].trim() : String(notes[0].periode || '')).trim()
-    out.push(`**Re-Alokasi (TMT ${tmtHeader}):**`)
+    out.push(`**Re-Alokasi${scopeTag} (TMT ${tmtHeader}):**`)
     for (const rn of notes) {
       const rawTxt = rn.text || ''
       const monShort = (String(rn.periode || '').split(/\s+/)[0] || '').slice(0, 3)
       const diffM = /([+-]\s*[\d.,]+)\s*ton/i.exec(rawTxt)
       const rangeM = /dari\s+([\d.,]+)\s+menjadi\s+([\d.,]+)/i.exec(rawTxt)
       if (diffM && rangeM) {
-        const deltaClean = diffM[1].replace(/\s+/g, '')
-        out.push(`  - ${monShort}: ${deltaClean} ton (${rangeM[1]} → ${rangeM[2]})`)
+        const deltaClean = padIndoDec(diffM[1])
+        const fromClean = padIndoDec(rangeM[1])
+        const toClean = padIndoDec(rangeM[2])
+        const rowScope = scopes.length > 1 ? extractScope(rn) : ''
+        out.push(`  - ${monShort}${rowScope ? ` (${rowScope})` : ''}: ${deltaClean} ton (${fromClean} → ${toClean})`)
       } else {
         out.push(`  - ${monShort}: ${rawTxt}`)
       }
@@ -1283,22 +1298,22 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
         effectiveMatches.length > 1 && (Boolean(matchedRegion) || hasSpecificYearInQ)
       const primaryDoc = isSpecificSingleDocQuery
         ? (() => {
-            const qYears = Array.from(new Set(rawQuestion.match(/\b20\d{2}\b/g) || []))
-            const regN = matchedRegion ? normalizeAiText(matchedRegion.name) : ''
-            const ranked = [...effectiveMatches].sort((a, b) => {
-              const scoreDoc = (d: typeof a) => {
-                let sc = 0
-                const metaYears = Array.from(new Set(`${d.periode || ''} ${d.title || ''} ${d.file_name || ''}`.match(/\b20\d{2}\b/g) || []))
-                if (qYears.length > 0 && qYears.some((y) => metaYears.includes(y))) sc += 50
-                else if (qYears.length > 0 && metaYears.length > 0) sc -= 30
-                const extN = normalizeAiText(d.extracted_text || '')
-                if (regN && extN.includes(regN)) sc += 20
-                return sc
-              }
-              return scoreDoc(b) - scoreDoc(a)
-            })
-            return ranked[0]
-          })()
+          const qYears = Array.from(new Set(rawQuestion.match(/\b20\d{2}\b/g) || []))
+          const regN = matchedRegion ? normalizeAiText(matchedRegion.name) : ''
+          const ranked = [...effectiveMatches].sort((a, b) => {
+            const scoreDoc = (d: typeof a) => {
+              let sc = 0
+              const metaYears = Array.from(new Set(`${d.periode || ''} ${d.title || ''} ${d.file_name || ''}`.match(/\b20\d{2}\b/g) || []))
+              if (qYears.length > 0 && qYears.some((y) => metaYears.includes(y))) sc += 50
+              else if (qYears.length > 0 && metaYears.length > 0) sc -= 30
+              const extN = normalizeAiText(d.extracted_text || '')
+              if (regN && extN.includes(regN)) sc += 20
+              return sc
+            }
+            return scoreDoc(b) - scoreDoc(a)
+          })
+          return ranked[0]
+        })()
         : effectiveMatches[0]
       const otherMatchedDocs = isSpecificSingleDocQuery
         ? effectiveMatches.filter((d) => d.id !== primaryDoc.id)
@@ -1339,11 +1354,11 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
             }],
             otherDocuments: otherMatchedDocs.length > 0
               ? otherMatchedDocs.map((d) => ({
-                  id: d.id,
-                  title: d.title,
-                  file_name: d.file_name,
-                  mime_type: d.mime_type,
-                }))
+                id: d.id,
+                title: d.title,
+                file_name: d.file_name,
+                mime_type: d.mime_type,
+              }))
               : undefined,
             sources: ['Arsip Dokumen'],
             followUps: ['Bandingkan dua wilayah di tabel', 'Siapa yang terbesar?', 'Daftar semua dokumen'],
@@ -1392,11 +1407,11 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
             }],
             otherDocuments: otherMatchedDocs.length > 0
               ? otherMatchedDocs.map((d) => ({
-                  id: d.id,
-                  title: d.title,
-                  file_name: d.file_name,
-                  mime_type: d.mime_type,
-                }))
+                id: d.id,
+                title: d.title,
+                file_name: d.file_name,
+                mime_type: d.mime_type,
+              }))
               : undefined,
             sources: ['Arsip Dokumen'],
             followUps: wantsDocDetail
@@ -1477,11 +1492,11 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
         })),
         otherDocuments: otherMatchedDocs.length > 0
           ? otherMatchedDocs.map((d) => ({
-              id: d.id,
-              title: d.title,
-              file_name: d.file_name,
-              mime_type: d.mime_type,
-            }))
+            id: d.id,
+            title: d.title,
+            file_name: d.file_name,
+            mime_type: d.mime_type,
+          }))
           : undefined,
         sources: ['Arsip Dokumen'],
         followUps: effectiveMatches.length === 1
@@ -2305,7 +2320,19 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
     }
 
     if (matchedRegions.length >= 2) {
-      const [rA, rB] = matchedRegions
+      const qCmpNorm = normalizeAiText(rawQuestion)
+      const [rA, rB] = [...matchedRegions].slice(0, 2).sort((x, y) => {
+        const ix = qCmpNorm.indexOf(normalizeAiText(x.name))
+        const iy = qCmpNorm.indexOf(normalizeAiText(y.name))
+        if (ix >= 0 && iy >= 0) return ix - iy
+        return 0
+      })
+      const rAName = toTitle(rA.name)
+      const rBName = toTitle(rB.name)
+      const fmtValCap = (real: number, alok: number): string =>
+        alok > 0
+          ? `${fmt(real)} / ${fmt(alok)} ton (${fmtPct((real / alok) * 100)})`
+          : `${fmt(real)} ton (—)`
       if (needBreakdownCmp) {
         const spMap = new Map<
           string,
@@ -2351,39 +2378,46 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
           sector: secLabel,
           products: items
             .sort((a, b) => b.aA + b.aB - (a.aA + a.aB))
-            .map((p) => {
-              const pA = p.aA > 0 ? (p.rA / p.aA) * 100 : 0
-              const pB = p.aB > 0 ? (p.rB / p.aB) * 100 : 0
-              return {
-                name: toTitle(p.prodName),
-                metrics: [
-                  { label: rA.name, value: `${fmt(p.rA)} ton` },
-                  { label: `Capaian ${rA.name}`, value: `${pA.toFixed(1)}%` },
-                  { label: rB.name, value: `${fmt(p.rB)} ton` },
-                  { label: `Capaian ${rB.name}`, value: `${pB.toFixed(1)}%` },
-                ],
-              }
-            }),
+            .map((p) => ({
+              name: toTitle(p.prodName),
+              metrics: [
+                { label: rAName, value: fmtValCap(p.rA, p.aA) },
+                { label: rBName, value: fmtValCap(p.rB, p.aB) },
+              ],
+            })),
         }))
         const cmpBullets: string[] = []
-        for (const [secLabel, items] of sortedSecs) {
-          for (const p of items.sort((a, b) => b.aA + b.aB - (a.aA + a.aB))) {
-            const pA = p.aA > 0 ? (p.rA / p.aA) * 100 : 0
-            const pB = p.aB > 0 ? (p.rB / p.aB) * 100 : 0
-            const diff = p.rA - p.rB
-            cmpBullets.push(
-              `**${secLabel} — ${toTitle(p.prodName)}:** ${rA.name} ${fmt(p.rA)} / ${fmt(p.aA)} ton (${pA.toFixed(1)}%) vs ${rB.name} ${fmt(p.rB)} / ${fmt(p.aB)} ton (${pB.toFixed(1)}%) · Selisih ${diff >= 0 ? rA.name : rB.name} +${fmt(Math.abs(diff))} ton.`,
-            )
+        if (sortedSecs.length > 0) {
+          cmpBullets.push('**Selisih Realisasi:**')
+          for (const [secLabel, items] of sortedSecs) {
+            for (const p of items.sort((a, b) => b.aA + b.aB - (a.aA + a.aB))) {
+              const diffRound = Math.round(p.rA) - Math.round(p.rB)
+              const leader = diffRound === 0 ? 'Imbang' : `${diffRound > 0 ? rAName : rBName} unggul +${fmt(Math.abs(diffRound))} ton`
+              cmpBullets.push(`  - ${secLabel} ${toTitle(p.prodName)}: ${leader}`)
+            }
           }
         }
-        cmpBullets.push(...formatTransitionBullets([qYear]))
+        const allowSubRevisiCmp = !matchedSector || isSubsidiSec(matchedSector.id, matchedSector.name)
+        const cmpRevisiNotes = allowSubRevisiCmp ? scoredNotes.filter((n) => isReAlokasiKat(n.kategori)) : []
+        if (cmpRevisiNotes.length > 0) {
+          cmpBullets.push(...formatReAlokasiBullets(cmpRevisiNotes))
+        }
+        const transBulletsReg = formatTransitionBullets([qYear])
+        cmpBullets.push(...transBulletsReg)
+        const hasReRayonReg = transBulletsReg.some((b) => b.includes('Catatan Re-Rayon'))
+        const filteredNotesReg = scoredNotes.filter(
+          (n) => !(cmpRevisiNotes.length > 0 && isReAlokasiKat(n.kategori)) && !(hasReRayonReg && isReRayonKat(n.kategori)),
+        )
         return withCtx({
-          headline: `Perbandingan ${rA.name} vs ${rB.name} (${qYear}) per sektor & produk:`,
+          headline: `Perbandingan ${rAName} vs ${rBName} (${qYear}) per sektor & produk:`,
           sectorCards: cmpSectorCards,
           bullets: cmpBullets,
-          notes: scoredNotes,
-          sources: [`${isKorpCmp ? 'Korporasi' : 'Penjualan'} ${qYear}`],
-          followUps: [`Saran agar realisasi ${rA.name} tercapai`, `Cek stok ${rB.name}`],
+          notes: filteredNotesReg,
+          sources: [
+            `${isKorpCmp ? 'Korporasi' : 'Penjualan'} ${qYear}`,
+            ...(filteredNotesReg.length ? [`${filteredNotesReg.length} Catatan Informasi`] : []),
+          ],
+          followUps: [`Saran agar realisasi ${rAName} tercapai`, `Cek stok ${rBName}`],
         }, matchedRowsCmp)
       }
 
@@ -2407,24 +2441,35 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
       }
       const dA = calcReg(rA.id)
       const dB = calcReg(rB.id)
-      const diffReal = dA.real - dB.real
+      const diffRound = Math.round(dA.real) - Math.round(dB.real)
+      const pctALbl = dA.alok > 0 ? fmtPct(dA.pct) : '—'
+      const pctBLbl = dB.alok > 0 ? fmtPct(dB.pct) : '—'
+      const allowSubRevisiSingle = !matchedSector || isSubsidiSec(matchedSector.id, matchedSector.name)
+      const cmpRevisiSingle = allowSubRevisiSingle ? scoredNotes.filter((n) => isReAlokasiKat(n.kategori)) : []
+      const transBulletsSingle = formatTransitionBullets([qYear])
+      const hasReRayonSingle = transBulletsSingle.some((b) => b.includes('Catatan Re-Rayon'))
+      const filteredNotesSingle = scoredNotes.filter(
+        (n) => !(cmpRevisiSingle.length > 0 && isReAlokasiKat(n.kategori)) && !(hasReRayonSingle && isReRayonKat(n.kategori)),
+      )
       return withCtx({
-        headline: `Perbandingan ${rA.name} vs ${rB.name} (${qYear}): ${rA.name} ${dA.pct.toFixed(1)}% vs ${rB.name} ${dB.pct.toFixed(1)}%.`,
+        headline: `Perbandingan ${rAName} vs ${rBName} (${qYear}): ${rAName} ${pctALbl} vs ${rBName} ${pctBLbl}.`,
         metrics: [
-          { label: rA.name, value: `${fmt(dA.real)} ton` },
-          { label: `Capaian ${rA.name}`, value: `${dA.pct.toFixed(1)}%` },
-          { label: rB.name, value: `${fmt(dB.real)} ton` },
-          { label: `Capaian ${rB.name}`, value: `${dB.pct.toFixed(1)}%` },
+          { label: rAName, value: fmtValCap(dA.real, dA.alok) },
+          { label: rBName, value: fmtValCap(dB.real, dB.alok) },
         ],
         bullets: [
-          `${rA.name}: Realisasi ${fmt(dA.real)} ton dari Alokasi ${fmt(dA.alok)} ton (${dA.pct.toFixed(1)}%).`,
-          `${rB.name}: Realisasi ${fmt(dB.real)} ton dari Alokasi ${fmt(dB.alok)} ton (${dB.pct.toFixed(1)}%).`,
-          `Selisih Realisasi: ${diffReal >= 0 ? rA.name : rB.name} lebih tinggi ${fmt(Math.abs(diffReal))} ton.`,
-          ...formatTransitionBullets([qYear]),
+          diffRound === 0
+            ? 'Selisih Realisasi: Imbang.'
+            : `Selisih Realisasi: ${diffRound > 0 ? rAName : rBName} unggul +${fmt(Math.abs(diffRound))} ton.`,
+          ...(cmpRevisiSingle.length > 0 ? formatReAlokasiBullets(cmpRevisiSingle) : []),
+          ...transBulletsSingle,
         ],
-        notes: scoredNotes,
-        sources: [`${isKorpCmp ? 'Korporasi' : 'Penjualan'} ${qYear}`],
-        followUps: [`Saran agar realisasi ${rA.name} tercapai`, `Cek stok ${rB.name}`],
+        notes: filteredNotesSingle,
+        sources: [
+          `${isKorpCmp ? 'Korporasi' : 'Penjualan'} ${qYear}`,
+          ...(filteredNotesSingle.length ? [`${filteredNotesSingle.length} Catatan Informasi`] : []),
+        ],
+        followUps: [`Saran agar realisasi ${rAName} tercapai`, `Cek stok ${rBName}`],
       }, matchedRowsReg)
     }
 
@@ -2505,8 +2550,8 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
               metrics: [
                 { label: `Realisasi ${yA}`, value: `${fmt(p.rA)} ton` },
                 { label: `Realisasi ${yB}`, value: `${fmt(p.rB)} ton` },
-                { label: 'Selisih YoY', value: `${diff >= 0 ? '+' : ''}${fmt(diff)} ton` },
-                { label: 'Pertumbuhan', value: `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%` },
+                { label: 'Selisih YoY', value: `${Math.round(p.rB) - Math.round(p.rA) >= 0 ? '+' : ''}${fmt(Math.round(p.rB) - Math.round(p.rA))} ton` },
+                { label: 'Pertumbuhan', value: p.rA > 0 ? `${yoy >= 0 ? '+' : ''}${fmtPct(yoy)}` : '—' },
               ],
             }
           }),
@@ -2515,42 +2560,46 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
       if (missingYearLabel) {
         cmpBullets.push(`Untuk periode ${missingYearLabel}, realisasi belum tercatat di sistem. Sehingga perbandingan YoY belum dapat dihitung.`)
       }
-      for (const [secLabel, items] of sortedSecs) {
-        for (const p of items.sort((a, b) => b.aB + b.rB - (a.aB + a.rB))) {
-          const labelType = isSubsidiSec('', secLabel) ? 'Alokasi' : 'RKAP'
-          if (!p.hasA || !p.hasB) {
-            const availYear = p.hasB ? yB : yA
-            const availReal = p.hasB ? p.rB : p.rA
-            const availAlok = p.hasB ? p.aB : p.aA
-            const availPct = availAlok > 0 ? ` (${((availReal / availAlok) * 100).toFixed(1)}%)` : ''
-            const missYr = !p.hasA ? yA : yB
+      if (sortedSecs.length > 0) {
+        cmpBullets.push('**Selisih YoY:**')
+        for (const [secLabel, items] of sortedSecs) {
+          for (const p of items.sort((a, b) => b.aB + b.rB - (a.aB + a.rB))) {
+            const labelType = isSubsidiSec('', secLabel) ? 'Alokasi' : 'RKAP'
+            if (!p.hasA || !p.hasB) {
+              const availYear = p.hasB ? yB : yA
+              const availReal = p.hasB ? p.rB : p.rA
+              const availAlok = p.hasB ? p.aB : p.aA
+              const availPct = availAlok > 0 ? ` (${fmtPct((availReal / availAlok) * 100)})` : ' (—)'
+              const missYr = !p.hasA ? yA : yB
+              cmpBullets.push(
+                `  - ${secLabel} ${toTitle(p.prodName)}: ${missYr} belum tercatat · ${availYear}: ${fmt(availReal)} / ${labelType} ${fmt(availAlok)} ton${availPct}`,
+              )
+              continue
+            }
+            const diffRound = Math.round(p.rB) - Math.round(p.rA)
+            const yoy = p.rA > 0 ? ((p.rB - p.rA) / p.rA) * 100 : 0
+            const yoyTxt = p.rA > 0 ? ` (${yoy >= 0 ? '+' : ''}${fmtPct(yoy)})` : ''
             cmpBullets.push(
-              `**${secLabel} — ${toTitle(p.prodName)}:** ${missYr} belum tercatat · ${availYear}: Realisasi ${fmt(availReal)} / ${labelType} ${fmt(availAlok)} ton${availPct}.`,
+              `  - ${secLabel} ${toTitle(p.prodName)}: ${diffRound >= 0 ? '+' : ''}${fmt(diffRound)} ton${yoyTxt}`,
             )
-            continue
           }
-          const pA = p.aA > 0 ? (p.rA / p.aA) * 100 : 0
-          const pB = p.aB > 0 ? (p.rB / p.aB) * 100 : 0
-          const diff = p.rB - p.rA
-          const yoy = p.rA > 0 ? (diff / p.rA) * 100 : 0
-          cmpBullets.push(
-            `**${secLabel} — ${toTitle(p.prodName)}:** ${yA} ${fmt(p.rA)} / ${fmt(p.aA)} ton (${pA.toFixed(1)}%) → ${yB} ${fmt(p.rB)} / ${fmt(p.aB)} ton (${pB.toFixed(1)}%) · YoY ${diff >= 0 ? '+' : ''}${fmt(diff)} ton (${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}%).`,
-          )
         }
       }
-      if (matchedRegions.length > 0) {
-        cmpBullets.push(...formatTransitionBullets([yA, yB]))
-      }
+      const transBulletsYoy = matchedRegions.length > 0 ? formatTransitionBullets([yA, yB]) : []
+      cmpBullets.push(...transBulletsYoy)
+      const hasReRayonYoy = transBulletsYoy.some((b) => b.includes('Catatan Re-Rayon'))
+      const filteredNotesYoy = hasReRayonYoy ? scoredNotes.filter((n) => !isReRayonKat(n.kategori)) : scoredNotes
       const cmpReply = withCtx({
         headline: missingYearLabel
           ? `Untuk periode ${missingYearLabel}, realisasi belum tercatat di sistem. Sehingga perbandingan YoY ${yA} vs ${yB} belum dapat dihitung.`
-          : `Perbandingan ${yA} vs ${yB}${matchedRegion ? ` (${matchedRegion.name})` : ''} per sektor & produk:`,
+          : `Perbandingan ${yA} vs ${yB}${matchedRegion ? ` (${toTitle(matchedRegion.name)})` : ''} per sektor & produk:`,
         sectorCards: cmpSectorCards,
         bullets: cmpBullets,
-        notes: scoredNotes,
+        notes: filteredNotesYoy,
         sources: [
           `${isKorpCmp ? 'Korporasi' : 'Penjualan'} ${yA} & ${yB}`,
           ...(includeKorpCmp && cmpSectorCards.some((sc) => sc.sector === 'Korporasi') ? [`Korporasi ${yA} & ${yB}`] : []),
+          ...(filteredNotesYoy.length ? [`${filteredNotesYoy.length} Catatan Informasi`] : []),
         ],
         followUps: [`Saran agar realisasi ${yB} tercapai`, 'Ringkasan eksekutif'],
       }, matchedRowsCmpYear)
@@ -2601,7 +2650,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
           { label: `Realisasi ${yB}`, value: dB.hasRows ? `${fmt(dB.real)} ton` : 'Belum tercatat' },
         ],
         bullets: [
-          `Tahun ${availYr}: Realisasi ${fmt(availD.real)} ton${availD.alok > 0 ? ` dari ${qLabel} ${fmt(availD.alok)} ton (${availD.pct.toFixed(1)}%)` : ''}.`,
+          `Tahun ${availYr}: Realisasi ${fmt(availD.real)} ton${availD.alok > 0 ? ` dari ${qLabel} ${fmt(availD.alok)} ton (${fmtPct(availD.pct)})` : ''}.`,
           ...(matchedRegions.length > 0 ? formatTransitionBullets([yA, yB]) : []),
         ],
         notes: scoredNotes,
@@ -2617,23 +2666,29 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
         },
       }
     }
-    const diffReal = dB.real - dA.real
-    const yoyPct = dA.real > 0 ? (diffReal / dA.real) * 100 : 0
+    const diffRoundY = Math.round(dB.real) - Math.round(dA.real)
+    const yoyPct = dA.real > 0 ? ((dB.real - dA.real) / dA.real) * 100 : 0
+    const transBulletsYS = matchedRegions.length > 0 ? formatTransitionBullets([yA, yB]) : []
+    const hasReRayonYS = transBulletsYS.some((b) => b.includes('Catatan Re-Rayon'))
+    const filteredNotesYS = hasReRayonYS ? scoredNotes.filter((n) => !isReRayonKat(n.kategori)) : scoredNotes
+    const pctAY = dA.alok > 0 ? fmtPct(dA.pct) : '—'
+    const pctBY = dB.alok > 0 ? fmtPct(dB.pct) : '—'
     return withCtx({
-      headline: `Perbandingan ${yA} vs ${yB}${matchedRegion ? ` (${matchedRegion.name})` : ''}: Realisasi ${diffReal >= 0 ? 'naik' : 'turun'} ${Math.abs(yoyPct).toFixed(1)}% (${diffReal >= 0 ? '+' : ''}${fmt(diffReal)} ton).`,
+      headline: `Perbandingan ${yA} vs ${yB}${matchedRegion ? ` (${toTitle(matchedRegion.name)})` : ''}: Realisasi ${diffRoundY >= 0 ? 'naik' : 'turun'} ${dA.real > 0 ? fmtPct(Math.abs(yoyPct)) : '—'} (${diffRoundY >= 0 ? '+' : ''}${fmt(diffRoundY)} ton).`,
       metrics: [
-        { label: `Realisasi ${yA}`, value: `${fmt(dA.real)} ton` },
-        { label: `Realisasi ${yB}`, value: `${fmt(dB.real)} ton` },
-        { label: 'Selisih YoY', value: `${diffReal >= 0 ? '+' : ''}${fmt(diffReal)} ton` },
-        { label: 'Pertumbuhan', value: `${yoyPct >= 0 ? '+' : ''}${yoyPct.toFixed(1)}%` },
+        { label: `Realisasi ${yA}`, value: `${fmt(dA.real)} ton (${pctAY})` },
+        { label: `Realisasi ${yB}`, value: `${fmt(dB.real)} ton (${pctBY})` },
+        { label: 'Selisih YoY', value: `${diffRoundY >= 0 ? '+' : ''}${fmt(diffRoundY)} ton` },
+        { label: 'Pertumbuhan', value: dA.real > 0 ? `${yoyPct >= 0 ? '+' : ''}${fmtPct(yoyPct)}` : '—' },
       ],
       bullets: [
-        `Tahun ${yA}: Realisasi ${fmt(dA.real)} ton dari Alokasi ${fmt(dA.alok)} ton (${dA.pct.toFixed(1)}%).`,
-        `Tahun ${yB}: Realisasi ${fmt(dB.real)} ton dari Alokasi ${fmt(dB.alok)} ton (${dB.pct.toFixed(1)}%).`,
-        ...(matchedRegions.length > 0 ? formatTransitionBullets([yA, yB]) : []),
+        ...transBulletsYS,
       ],
-      notes: scoredNotes,
-      sources: [`${isKorpCmp ? 'Korporasi' : 'Penjualan'} ${yA} & ${yB}`],
+      notes: filteredNotesYS,
+      sources: [
+        `${isKorpCmp ? 'Korporasi' : 'Penjualan'} ${yA} & ${yB}`,
+        ...(filteredNotesYS.length ? [`${filteredNotesYS.length} Catatan Informasi`] : []),
+      ],
       followUps: [`Saran agar realisasi ${yB} tercapai`, 'Ringkasan eksekutif'],
     }, matchedRowsYear)
   }
@@ -4813,6 +4868,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
 
 
     let clarifyFollowUps: string[] = []
+    let pendingClarifyHint = ''
     if (!isRanking) {
       const clar = buildClarificationFollowUps(plan, {
         years: availableYears,
@@ -4820,7 +4876,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
         productNames: prodList.map((p) => p.name),
       })
       clarifyFollowUps = clar.followUps
-      if (clar.hintBullet) detailBullets.push(clar.hintBullet)
+      if (clar.hintBullet) pendingClarifyHint = clar.hintBullet
     }
 
 
@@ -5010,6 +5066,9 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
           matchedSector,
         ),
       )
+    }
+    if (pendingClarifyHint) {
+      detailBullets.push(pendingClarifyHint)
     }
 
 
@@ -5213,12 +5272,24 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
           : undefined,
       sectorCards: isRanking && !matchedRegion && asksAlokRank ? undefined : salesSectorCards,
       bullets: isRanking && !matchedRegion ? rankingBullets : detailBullets,
-      notes: isRanking && !matchedRegion && asksAlokRank ? [] : scoredNotes,
-      sources: [
-        `${isKorp ? 'Korporasi' : 'Penjualan'} ${qYear}`,
-        ...(includeKorpInGeneral && salesSectorCards?.some((sc) => sc.sector === 'Korporasi') ? [`Korporasi ${qYear}`] : []),
-        ...(scoredNotes.length ? [`${scoredNotes.length} Catatan Informasi`] : []),
-      ],
+      notes: (() => {
+        if (isRanking && !matchedRegion && asksAlokRank) return []
+        const hasReRayonBullet = !(isRanking && !matchedRegion) && detailBullets.some((b) => b.includes('Catatan Re-Rayon'))
+        return scoredNotes.filter(
+          (n) => !(salesRevisiNotes.length > 0 && isReAlokasiKat(n.kategori)) && !(hasReRayonBullet && isReRayonKat(n.kategori)),
+        )
+      })(),
+      sources: (() => {
+        const hasReRayonBullet = !(isRanking && !matchedRegion) && detailBullets.some((b) => b.includes('Catatan Re-Rayon'))
+        const visibleNotesCount = scoredNotes.filter(
+          (n) => !(salesRevisiNotes.length > 0 && isReAlokasiKat(n.kategori)) && !(hasReRayonBullet && isReRayonKat(n.kategori)),
+        ).length
+        return [
+          `${isKorp ? 'Korporasi' : 'Penjualan'} ${qYear}`,
+          ...(includeKorpInGeneral && salesSectorCards?.some((sc) => sc.sector === 'Korporasi') ? [`Korporasi ${qYear}`] : []),
+          ...(visibleNotesCount ? [`${visibleNotesCount} Catatan Informasi`] : []),
+        ]
+      })(),
       followUps: mergedFollowUps,
     }, filteredSales.length, filteredSales.filter((r) => num(r.TONASE) > 0).length)
   }
