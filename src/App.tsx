@@ -1179,6 +1179,10 @@ function App() {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('appbisa_pill_theme') : null
     return saved === 'kuning-lembut' || saved === 'kuning-korporat' || saved === 'biru-korporat' ? saved : 'default'
   })
+  const [ownerLabel, setOwnerLabel] = useState<string>(() => {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('appbisa_owner_label') : null
+    return saved && saved.trim() ? saved : 'Owner'
+  })
 
   useEffect(() => {
     window.localStorage.setItem('appbisa_chart_theme', chartTheme)
@@ -1212,6 +1216,15 @@ function App() {
     window.localStorage.setItem('appbisa_pill_theme', pillTheme)
     document.documentElement.dataset.pillTheme = pillTheme
   }, [pillTheme])
+
+  useEffect(() => {
+    const clean = ownerLabel.trim()
+    if (!clean || clean === 'Owner') {
+      window.localStorage.removeItem('appbisa_owner_label')
+    } else {
+      window.localStorage.setItem('appbisa_owner_label', clean)
+    }
+  }, [ownerLabel])
 
   const [salesData, setSalesData] = useState<DataRecord[]>([])
   const [stockData, setStockData] = useState<DataRecord[]>([])
@@ -3355,14 +3368,14 @@ function App() {
               // ignore storage errors
             }
             const roleLabel = isOwnerRole
-              ? 'Owner'
+              ? (ownerLabel.trim() || 'Owner')
               : user.role === 'ADMIN' && (user.tier === 'EXECUTIVE' || (user.tier === undefined && execSet.has(uname)))
                 ? 'Executive'
                 : user.role === 'ADMIN'
                   ? 'Editor'
                   : 'Viewer'
             const avatarCls =
-              roleLabel === 'Owner'
+              isOwnerRole
                 ? 'bg-amber-100 text-amber-800 ring-amber-200/80'
                 : roleLabel === 'Executive'
                   ? 'bg-indigo-100 text-indigo-700 ring-indigo-200/80'
@@ -3370,7 +3383,7 @@ function App() {
                     ? 'bg-sky-100 text-sky-700 ring-sky-200/80'
                     : 'bg-slate-200 text-slate-600 ring-slate-300/70'
             const badgeCls =
-              roleLabel === 'Owner'
+              isOwnerRole
                 ? 'bg-amber-50 text-amber-800'
                 : roleLabel === 'Executive'
                   ? 'bg-indigo-50 text-indigo-700'
@@ -4547,6 +4560,7 @@ function App() {
               <Suspense fallback={<PageFallback />}>
                 <ModulOperasional
                   modul={activePage as ModulType}
+                  ownerLabel={ownerLabel}
                   selectedYear={activeYear}
                   selectedSector={sector}
                   selectedProduct={activeProduct}
@@ -4865,6 +4879,39 @@ function App() {
                           })}
                         </div>
                       </div>
+
+                      {(user.username?.toLowerCase() === 'admin' || user.is_super_admin === true) && (
+                        <div className="space-y-2.5 rounded-2xl border border-slate-200 px-4 py-3.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="text-xs font-bold text-slate-800">Label Emblem Owner</div>
+                              <div className="text-[11px] text-slate-500">Ubah teks badge khusus akun Owner di sidebar, Diskusi, dan Kelola Akun</div>
+                            </div>
+                            <span className="inline-flex items-center rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                              {ownerLabel.trim() || 'Owner'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              maxLength={24}
+                              value={ownerLabel}
+                              onChange={(e) => setOwnerLabel(e.target.value)}
+                              placeholder="Owner"
+                              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-[#25A6D9]"
+                            />
+                            {ownerLabel.trim() !== 'Owner' && (
+                              <button
+                                type="button"
+                                onClick={() => setOwnerLabel('Owner')}
+                                className="shrink-0 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
 
                       <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 px-4 py-3">
                         <div>
@@ -5201,6 +5248,7 @@ function App() {
                   <Pengaturan
                     currentUserId={user.id}
                     isSuperAdmin={user.username?.toLowerCase() === 'admin' || user.is_super_admin === true}
+                    ownerLabel={ownerLabel}
                   />
                 </Suspense>
               )}
@@ -5645,10 +5693,10 @@ function App() {
                                                 <td className="px-2.5 py-1.5 text-right font-semibold text-[#204473]">{row.menjadi}</td>
                                                 <td
                                                   className={`px-2.5 py-1.5 text-right font-semibold ${row.selisih > 0
-                                                    ? 'text-emerald-600'
-                                                    : row.selisih < 0
-                                                      ? 'text-rose-600'
-                                                      : 'text-slate-400'
+                                                      ? 'text-emerald-600'
+                                                      : row.selisih < 0
+                                                        ? 'text-rose-600'
+                                                        : 'text-slate-400'
                                                     }`}
                                                 >
                                                   {row.selisihText}
