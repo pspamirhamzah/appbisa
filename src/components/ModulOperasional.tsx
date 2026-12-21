@@ -4228,10 +4228,7 @@ export default function ModulOperasional({
                                                     }
                                                     className="min-h-[48px] max-h-[260px] w-full resize-none overflow-y-auto border-0 bg-transparent py-1.5 text-sm leading-relaxed text-slate-800 outline-none transition-[height] duration-150 ease-out placeholder:text-slate-400"
                                                 />
-                                                <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2.5">
-                                                    <span className="text-[11px] text-slate-400">
-                                                        {discussionInput.length}/1000 · {isFeedbackTab ? 'Terlihat oleh tim Feedback & Admin' : 'Terlihat oleh seluruh Admin'} · <span className="hidden sm:inline">*tebal* _miring_ ~coret~ - bullet</span>
-                                                    </span>
+                                                <div className="mt-2 flex items-center justify-end border-t border-slate-100 pt-2.5">
                                                     <button
                                                         type="submit"
                                                         disabled={
