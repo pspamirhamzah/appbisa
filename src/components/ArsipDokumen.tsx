@@ -130,22 +130,34 @@ interface ExtractPollStatus {
   extract_error?: string
   extracted_chars?: number
   ocr_doc_ok?: boolean
+  verified_manual?: boolean | number
   total_halaman?: number
   pages_with_text?: number
   unread_pages?: number[]
   is_truncated?: boolean
 }
 
-function sanitizeBisaInNote(raw?: string): string {
+type DocWithManual = DocumentItem & {
+  verified_manual?: number | boolean
+}
+
+function sanitizeDisplayNote(raw?: string): string {
   const txt = String(raw || '').trim()
   if (!txt) return ''
   return txt
-    .replace(/OCR\s+PDF/gi, 'Pemindaian dokumen')
-    .replace(/Gemini\s*(API|OCR)?/gi, 'BISAin')
+    .replace(/OCR\s*AI/gi, 'Pembacaan')
+    .replace(/OCR\s+PDF/gi, 'Pembacaan dokumen')
+    .replace(/AI-Lite|AI-3\.8/gi, '')
+    .replace(/Gemini\s*(API|OCR)?/gi, '')
+    .replace(/BISAin/gi, 'sistem')
+    .replace(/\bOCR\b/gi, 'pembacaan')
+    .replace(/\bAI\b/gi, '')
     .replace(/Google\s*Drive|Drive\s*API/gi, 'penyimpanan arsip')
-    .replace(/\bOCR\b/gi, 'Pembacaan')
     .replace(/ekstraksi/gi, 'pembacaan')
-    .replace(/di server/gi, 'oleh BISAin')
+    .replace(/di server/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s,|\-–—]+|[\s,|\-–—]+$/g, '')
+    .trim()
 }
 
 type PollExtractResult = {
@@ -161,24 +173,16 @@ type PollExtractResult = {
 function formatExtractSummaryNotice(title: string, poll: PollExtractResult): string {
   const totalPages = poll.pages || poll.pagesWithText
   const readPages = poll.pagesWithText > 0 ? poll.pagesWithText : totalPages
-  const pagePart =
-    totalPages > 0 ? `${readPages}/${totalPages} hal.` : readPages > 0 ? `${readPages} hal.` : '0 hal.'
-  const charPart = `${poll.chars.toLocaleString('id-ID')} kar.`
-  const unreadPart =
-    poll.unreadPages.length > 0 ? ` · Belum terbaca: hal. ${poll.unreadPages.join(', ')}` : ''
-  const stats = `(${pagePart}, ${charPart}${unreadPart})`
+  const isIncomplete =
+    poll.isTruncated ||
+    poll.unreadPages.length > 0 ||
+    poll.status === 'empty_text' ||
+    poll.status === 'error'
 
-  if (poll.isTruncated || poll.unreadPages.length > 0) {
-    return `Belum terbaca penuh — "${title}" ${stats}.`
+  if (isIncomplete) {
+    return `Belum terbaca — "${title}" (${readPages}/${totalPages} hal)`
   }
-  if (poll.status === 'ocr_doc_ok' || poll.status === 'plain_text') {
-    return `Sudah dibaca penuh BISAin — "${title}" ${stats}.`
-  }
-  if (poll.status === 'needs_verification') {
-    const cleanDetail = poll.detail ? ` — Catatan validasi: ${poll.detail}` : ''
-    return `Terbaca penuh BISAin — "${title}" ${stats}${cleanDetail}`
-  }
-  return poll.detail || `Sudah diproses BISAin — "${title}" ${stats}.`
+  return `Terbaca penuh — "${title}" (${readPages}/${totalPages} hal)`
 }
 
 async function pollDocumentExtractStatus(
@@ -193,20 +197,20 @@ async function pollDocumentExtractStatus(
       return {
         status: 'cancelled',
         chars: 0,
-        detail: `Pembacaan "${title}" dibatalkan. Silakan klik Baca Ulang bila ingin mencoba lagi.`,
+        detail: `Pembacaan "${title}" dibatalkan.`,
         pages: 0,
         pagesWithText: 0,
         unreadPages: [],
         isTruncated: false,
       }
     }
-    onProgress(`BISAin sedang mempelajari "${title}" (${i * 4}d)...`)
+    onProgress(`Sedang membaca "${title}" (${i * 4}d)...`)
     await new Promise((r) => setTimeout(r, 4000))
     if (isCancelled?.()) {
       return {
         status: 'cancelled',
         chars: 0,
-        detail: `Pembacaan "${title}" dibatalkan. Silakan klik Baca Ulang bila ingin mencoba lagi.`,
+        detail: `Pembacaan "${title}" dibatalkan.`,
         pages: 0,
         pagesWithText: 0,
         unreadPages: [],
@@ -229,7 +233,7 @@ async function pollDocumentExtractStatus(
         return {
           status,
           chars: Number(data.extracted_chars || 0) || 0,
-          detail: sanitizeBisaInNote(data.extract_error),
+          detail: sanitizeDisplayNote(data.extract_error),
           pages: totalPages,
           pagesWithText,
           unreadPages,
@@ -243,7 +247,7 @@ async function pollDocumentExtractStatus(
   return {
     status: 'error',
     chars: 0,
-    detail: 'FAILED: Timeout (> 5 menit) — proses pembacaan tidak selesai. Silakan klik Baca Ulang.',
+    detail: 'Waktu pembacaan habis. Silakan klik Baca Ulang.',
     pages: 0,
     pagesWithText: 0,
     unreadPages: [],
@@ -251,56 +255,63 @@ async function pollDocumentExtractStatus(
   }
 }
 
-type BisaInBadgeIconType = 'ok' | 'warn' | 'loading' | 'error'
+type DocBadgeIconType = 'ok' | 'warn' | 'loading' | 'error'
 
-function getBisaInBadgeInfo(doc: DocumentItem): {
+function getDocBadgeInfo(doc: DocWithManual): {
   label: string
   shortLabel: string
   className: string
   dotClass: string
-  iconType: BisaInBadgeIconType
+  iconType: DocBadgeIconType
   detail?: string
 } {
   const status = String(doc.extract_status || '').trim().toLowerCase()
   const chars = Number(doc.extracted_chars ?? (doc.extracted_text ? doc.extracted_text.length : 0)) || 0
   const hasText = chars > 0
-  const isReady = Boolean(doc.ocr_doc_ok) || (status === 'ocr_doc_ok' && hasText)
+  const isManualOk = Boolean(doc.verified_manual)
+  const isReady = isManualOk || Boolean(doc.ocr_doc_ok) || (status === 'ocr_doc_ok' && hasText)
 
   if (status === 'processing') {
     return {
-      label: 'BISAin sedang membaca...',
+      label: 'Sedang membaca...',
       shortLabel: 'Membaca...',
       className: 'text-[#25A6D9]',
       dotClass: 'bg-[#25A6D9] animate-pulse',
       iconType: 'loading',
-      detail: 'BISAin sedang mempelajari isi dokumen agar siap dicari.',
+    }
+  }
+  if (isManualOk) {
+    return {
+      label: 'Terbaca penuh',
+      shortLabel: 'Terbaca penuh',
+      className: 'text-emerald-600',
+      dotClass: 'bg-emerald-500',
+      iconType: 'ok',
     }
   }
   if (status === 'needs_verification') {
-    const isActuallyRead = hasText && !/TERPOTONG_LIMIT|Belum terbaca:/i.test(String(doc.extract_error || ''))
     return {
-      label: isActuallyRead ? 'Terbaca · Cek Validasi' : 'Belum Terbaca Penuh',
-      shortLabel: isActuallyRead ? 'Cek Validasi' : 'Belum Penuh',
+      label: 'Perlu dicek',
+      shortLabel: 'Perlu dicek',
       className: 'text-amber-500',
       dotClass: 'bg-amber-500',
       iconType: 'warn',
-      detail: sanitizeBisaInNote(doc.extract_error) || (isActuallyRead ? 'Isi dokumen sudah terbaca, silakan cek validasi angka.' : 'Sebagian halaman belum terbaca.'),
+      detail: sanitizeDisplayNote(doc.extract_error),
     }
   }
   if (isReady) {
     return {
-      label: 'Terbaca BISAin',
-      shortLabel: 'Terbaca BISAin',
+      label: 'Terbaca penuh',
+      shortLabel: 'Terbaca penuh',
       className: 'text-emerald-600',
       dotClass: 'bg-emerald-500',
       iconType: 'ok',
-      detail: 'Seluruh isi dokumen siap ditanyakan langsung ke BISAin.',
     }
   }
   if ((status === 'plain_text' || status === 'slides_ok') && hasText) {
     return {
-      label: 'Terbaca BISAin',
-      shortLabel: 'Terbaca BISAin',
+      label: 'Terbaca penuh',
+      shortLabel: 'Terbaca penuh',
       className: 'text-emerald-600',
       dotClass: 'bg-emerald-500',
       iconType: 'ok',
@@ -308,12 +319,11 @@ function getBisaInBadgeInfo(doc: DocumentItem): {
   }
   if (status === 'empty_text' || (status === 'ocr_doc_ok' && !hasText)) {
     return {
-      label: 'Belum Terbaca',
-      shortLabel: 'Belum Terbaca',
+      label: 'Belum terbaca',
+      shortLabel: 'Belum terbaca',
       className: 'text-amber-500',
       dotClass: 'bg-amber-400',
       iconType: 'warn',
-      detail: 'Belum ditemukan teks yang dapat dibaca pada berkas ini.',
     }
   }
   if (
@@ -323,17 +333,17 @@ function getBisaInBadgeInfo(doc: DocumentItem): {
     status === 'unsupported_drive_api'
   ) {
     return {
-      label: 'Gagal Dibaca',
-      shortLabel: 'Gagal',
+      label: 'Belum terbaca',
+      shortLabel: 'Belum terbaca',
       className: 'text-rose-500',
       dotClass: 'bg-rose-500',
       iconType: 'error',
-      detail: sanitizeBisaInNote(doc.extract_error) || 'Silakan coba Baca Ulang dokumen ini.',
+      detail: sanitizeDisplayNote(doc.extract_error),
     }
   }
   if (status === 'skipped_format') {
     return {
-      label: 'Format Tidak Didukung',
+      label: 'Format tidak didukung',
       shortLabel: 'Dilewati',
       className: 'text-slate-400',
       dotClass: 'bg-slate-400',
@@ -342,24 +352,23 @@ function getBisaInBadgeInfo(doc: DocumentItem): {
   }
   if (hasText) {
     return {
-      label: 'Terbaca BISAin',
-      shortLabel: 'Terbaca BISAin',
+      label: 'Terbaca penuh',
+      shortLabel: 'Terbaca penuh',
       className: 'text-emerald-600',
       dotClass: 'bg-emerald-500',
       iconType: 'ok',
     }
   }
   return {
-    label: 'Belum Terbaca',
-    shortLabel: 'Belum Terbaca',
+    label: 'Belum terbaca',
+    shortLabel: 'Belum terbaca',
     className: 'text-slate-400',
     dotClass: 'bg-slate-300',
     iconType: 'warn',
-    detail: 'Klik ikon Baca Ulang untuk membaca isi dokumen.',
   }
 }
 
-function renderBisaInBadgeIcon(badge: ReturnType<typeof getBisaInBadgeInfo>) {
+function renderDocBadgeIcon(badge: ReturnType<typeof getDocBadgeInfo>) {
   const iconNode =
     badge.iconType === 'ok' ? (
       <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-label={badge.label} />
@@ -446,8 +455,10 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
   const [catError, setCatError] = useState<string | null>(null)
   const [catDeleteTarget, setCatDeleteTarget] = useState<DocumentCategory | null>(null)
 
-  // Preview modal state
+  // Preview & detail modal state
   const [previewDoc, setPreviewDoc] = useState<DocumentItem | null>(null)
+  const [detailDoc, setDetailDoc] = useState<DocWithManual | null>(null)
+  const [verifyingId, setVerifyingId] = useState('')
 
   // Edit modal state
   const [editTarget, setEditTarget] = useState<DocumentItem | null>(null)
@@ -557,10 +568,12 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
     let readyCount = 0
     let checkCount = 0
     for (const d of docs) {
-      const st = String(d.extract_status || '').trim().toLowerCase()
-      const chars = Number(d.extracted_chars ?? (d.extracted_text ? d.extracted_text.length : 0)) || 0
-      if (st === 'needs_verification' || st === 'error') checkCount += 1
-      else if (Boolean(d.ocr_doc_ok) || chars > 0) readyCount += 1
+      const dm = d as DocWithManual
+      const st = String(dm.extract_status || '').trim().toLowerCase()
+      const chars = Number(dm.extracted_chars ?? (dm.extracted_text ? dm.extracted_text.length : 0)) || 0
+      if (Boolean(dm.verified_manual)) readyCount += 1
+      else if (st === 'needs_verification' || st === 'error') checkCount += 1
+      else if (Boolean(dm.ocr_doc_ok) || chars > 0) readyCount += 1
     }
     return {
       total: docs.length,
@@ -608,7 +621,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
         setError(res.message || 'Gagal menyinkronkan arsip dokumen.')
         return
       }
-      setNotice(sanitizeBisaInNote(res.message) || 'Sinkronisasi arsip selesai.')
+      setNotice(sanitizeDisplayNote(res.message) || 'Sinkronisasi arsip selesai.')
       await loadDocs()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyinkronkan arsip dokumen.')
@@ -746,11 +759,11 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
       if (uploadedId && extractStatus === 'processing') {
         pollCancelRef.current = false
         setReprocessingId(uploadedId)
-        setNotice(`BISAin sedang membaca "${titleToUpload}"...`)
+        setNotice(`Sedang membaca "${titleToUpload}"...`)
         try {
           const poll = await pollDocumentExtractStatus(uploadedId, titleToUpload, (msg) => setNotice(msg), () => pollCancelRef.current)
           if (poll.status === 'error') {
-            setError(poll.detail || `Belum dapat dibaca BISAin — "${titleToUpload}". Silakan coba Baca Ulang.`)
+            setError(`Belum terbaca — "${titleToUpload}" (${poll.pagesWithText}/${poll.pages || poll.pagesWithText} hal)`)
           } else {
             setNotice(formatExtractSummaryNotice(titleToUpload, poll))
           }
@@ -759,7 +772,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
           setReprocessingId('')
         }
       } else {
-        setNotice(sanitizeBisaInNote(res.message) || 'Dokumen berhasil diunggah.')
+        setNotice(sanitizeDisplayNote(res.message) || 'Dokumen berhasil diunggah.')
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengunggah dokumen.')
@@ -797,13 +810,53 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
         summary_text: editSummary.trim(),
       })
       if (!res.success) throw new Error(res.message || 'Gagal memperbarui dokumen.')
-      setNotice(sanitizeBisaInNote(res.message) || 'Data dokumen berhasil diperbarui.')
+      setNotice(sanitizeDisplayNote(res.message) || 'Data dokumen berhasil diperbarui.')
       setEditTarget(null)
       await loadDocs()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memperbarui dokumen.')
     } finally {
       setEditSaving(false)
+    }
+  }
+
+  async function handleVerifyManual(doc: DocWithManual) {
+    if (!canManage || verifyingId) return
+    setVerifyingId(doc.id)
+    setError('')
+    setNotice('')
+    try {
+      const payload = {
+        id: doc.id,
+        title: doc.title,
+        file_name: doc.file_name,
+        category: doc.category,
+        doc_number: doc.doc_number || '',
+        periode: doc.periode || '',
+        keywords: doc.keywords || '',
+        summary_text: doc.summary_text || '',
+        verified_manual: true,
+      } as Parameters<typeof updateDocument>[0]
+      const res = await updateDocument(payload)
+      if (!res.success) throw new Error(res.message || 'Gagal menandai dokumen terverifikasi.')
+      setDocs((prev) =>
+        prev.map((item) =>
+          item.id === doc.id
+            ? ({ ...item, verified_manual: true, ocr_doc_ok: 1, extract_status: 'ocr_doc_ok' } as DocWithManual)
+            : item,
+        ),
+      )
+      setDetailDoc((prev) =>
+        prev && prev.id === doc.id
+          ? { ...prev, verified_manual: true, ocr_doc_ok: 1, extract_status: 'ocr_doc_ok' }
+          : prev,
+      )
+      setNotice(`Terverifikasi manual — "${doc.title}"`)
+      await loadDocs()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menandai dokumen terverifikasi.')
+    } finally {
+      setVerifyingId('')
     }
   }
 
@@ -815,7 +868,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
     try {
       const res = await deleteDocument(deleteTarget.id)
       if (!res.success) throw new Error(res.message || 'Gagal menghapus dokumen.')
-      setNotice(sanitizeBisaInNote(res.message) || 'Dokumen berhasil dihapus.')
+      setNotice(sanitizeDisplayNote(res.message) || 'Dokumen berhasil dihapus.')
       setDeleteTarget(null)
       await loadDocs()
     } catch (err) {
@@ -837,7 +890,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
     try {
       const res = await reprocessDocument(doc.id)
       if (!res.success) {
-        setError(sanitizeBisaInNote(res.message) || 'BISAin belum dapat membaca ulang dokumen.')
+        setError(sanitizeDisplayNote(res.message) || 'Belum dapat membaca ulang dokumen.')
         return
       }
       if (res.data?.extract_status === 'processing') {
@@ -845,17 +898,18 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
         pollCancelRef.current = false
         const poll = await pollDocumentExtractStatus(doc.id, doc.title, (msg) => setNotice(msg), () => pollCancelRef.current)
         if (poll.status === 'error') {
-          setError(poll.detail || `Belum dapat dibaca BISAin — "${doc.title}". Silakan coba Baca Ulang.`)
+          setError(`Belum terbaca — "${doc.title}" (${poll.pagesWithText}/${poll.pages || poll.pagesWithText} hal)`)
         } else {
           setNotice(formatExtractSummaryNotice(doc.title, poll))
         }
         await loadDocs()
       } else {
-        setNotice(sanitizeBisaInNote(res.message) || `BISAin selesai mempelajari "${doc.title}".`)
+        const readInfo = sanitizeDisplayNote(res.message)
+        setNotice(readInfo || `Terbaca penuh — "${doc.title}"`)
         await loadDocs()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'BISAin belum dapat membaca ulang dokumen.')
+      setError(err instanceof Error ? err.message : 'Belum dapat membaca ulang dokumen.')
     } finally {
       setReprocessingId('')
     }
@@ -878,7 +932,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
           <div className="flex items-center gap-3 rounded-2xl border border-emerald-200/60 bg-emerald-50/40 px-3.5 py-2.5 transition hover:bg-emerald-50/70">
             <Sparkles size={20} strokeWidth={1.85} className="shrink-0 text-emerald-600" />
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-emerald-700/80">Terbaca BISAin</div>
+              <div className="text-[11px] font-medium text-emerald-700/80">Terbaca Penuh</div>
               <div className="text-sm font-bold text-emerald-800">{kpiStats.ready}</div>
             </div>
           </div>
@@ -1160,7 +1214,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
             </p>
             <p className="mt-1 text-xs text-slate-500">
               {docs.length === 0
-                ? 'Unggah berkas baru atau sinkronkan arsip agar siap ditanyakan ke BISAin.'
+                ? 'Unggah berkas baru atau sinkronkan arsip untuk memulai.'
                 : 'Coba ubah kata kunci pencarian, kategori, atau filter periode.'}
             </p>
             {canManage && docs.length === 0 && (
@@ -1190,7 +1244,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
             {filteredDocs.map((doc) => {
               const previewable = canPreviewInline(doc.mime_type, doc.file_name)
               const sizeLabel = formatBytes(doc.size_bytes)
-              const badge = getBisaInBadgeInfo(doc)
+              const docManual = doc as DocWithManual
+              const badge = getDocBadgeInfo(docManual)
               const isBusy = reprocessingId === doc.id
               return (
                 <article
@@ -1201,7 +1256,14 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                     <div className="flex items-start justify-between gap-2.5">
                       <DocIcon mime={doc.mime_type} category={doc.category} fileName={doc.file_name} />
                       <div className="flex items-center gap-1">
-                        {renderBisaInBadgeIcon(badge)}
+                        <button
+                          type="button"
+                          onClick={() => setDetailDoc(docManual)}
+                          className="inline-flex shrink-0 items-center justify-center rounded-full p-0.5 transition hover:bg-slate-100"
+                          aria-label={`Detail status ${doc.title}`}
+                        >
+                          {renderDocBadgeIcon(badge)}
+                        </button>
                         {canManage && (
                           <div className="relative">
                             <button
@@ -1261,9 +1323,15 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                       </div>
                     </div>
 
-                    <h3 className="mt-3 line-clamp-2 text-sm font-bold leading-snug text-slate-900">
-                      {doc.title}
-                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setDetailDoc(docManual)}
+                      className="mt-3 block w-full text-left"
+                    >
+                      <h3 className="line-clamp-2 text-sm font-bold leading-snug text-slate-900 hover:text-[#204473]">
+                        {doc.title}
+                      </h3>
+                    </button>
 
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <span className="rounded-full bg-[#204473]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#204473]">
@@ -1325,7 +1393,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
             {filteredDocs.map((doc) => {
               const previewable = canPreviewInline(doc.mime_type, doc.file_name)
               const sizeLabel = formatBytes(doc.size_bytes)
-              const badge = getBisaInBadgeInfo(doc)
+              const docManual = doc as DocWithManual
+              const badge = getDocBadgeInfo(docManual)
               const isBusy = reprocessingId === doc.id
               return (
                 <article
@@ -1336,7 +1405,13 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                     <DocIcon mime={doc.mime_type} category={doc.category} fileName={doc.file_name} />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-1.5">
-                        <h3 className="truncate text-sm font-bold text-slate-900">{doc.title}</h3>
+                        <button
+                          type="button"
+                          onClick={() => setDetailDoc(docManual)}
+                          className="min-w-0 text-left"
+                        >
+                          <h3 className="truncate text-sm font-bold text-slate-900 hover:text-[#204473]">{doc.title}</h3>
+                        </button>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="rounded-full bg-[#204473]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#204473]">
                             {doc.category}
@@ -1351,7 +1426,14 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                               {doc.periode}
                             </span>
                           )}
-                          {renderBisaInBadgeIcon(badge)}
+                          <button
+                            type="button"
+                            onClick={() => setDetailDoc(docManual)}
+                            className="inline-flex shrink-0 items-center justify-center rounded-full p-0.5 transition hover:bg-slate-100"
+                            aria-label={`Detail status ${doc.title}`}
+                          >
+                            {renderDocBadgeIcon(badge)}
+                          </button>
                         </div>
                       </div>
                       <div className="mt-1 flex min-w-0 flex-nowrap items-center gap-1.5 text-[11px] text-slate-500">
@@ -1391,7 +1473,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
 
                     {canManage && (
                       <>
-                        <AppBisaTip label={isBusy ? 'BISAin sedang membaca...' : 'Baca Ulang'}>
+                        <AppBisaTip label={isBusy ? 'Sedang membaca...' : 'Baca Ulang'}>
                           <button
                             type="button"
                             onClick={() => void handleReprocess(doc)}
@@ -1463,7 +1545,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                   className="block w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 file:mr-3 file:rounded-full file:border-0 file:bg-[#204473] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
                 />
                 <p className="mt-1 text-[11px] text-slate-400">
-                  PDF maksimal 20 MB. Setelah diunggah, BISAin akan otomatis mempelajari isinya.
+                  PDF maksimal 20 MB. Setelah diunggah, isi dokumen akan dibaca otomatis.
                 </p>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1725,6 +1807,97 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                   )
                 })
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Detail Dokumen Modal */}
+      {detailDoc && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setDetailDoc(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  {renderDocBadgeIcon(getDocBadgeInfo(detailDoc))}
+                  <span className="text-xs font-semibold text-slate-500">
+                    {getDocBadgeInfo(detailDoc).label}
+                  </span>
+                </div>
+                <h3 className="mt-1.5 text-base font-bold text-slate-900">{detailDoc.title}</h3>
+                <p className="mt-0.5 truncate text-xs text-slate-500">{detailDoc.file_name}</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup"
+                onClick={() => setDetailDoc(null)}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-slate-400 transition-colors duration-150 hover:text-[#204473] active:scale-90"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500">Kategori</span>
+                <span className="font-semibold text-slate-800">{detailDoc.category}</span>
+              </div>
+              {detailDoc.periode && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">Periode</span>
+                  <span className="font-semibold text-slate-800">{detailDoc.periode}</span>
+                </div>
+              )}
+              {detailDoc.doc_number && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">Nomor Surat</span>
+                  <span className="font-semibold text-slate-800">{detailDoc.doc_number}</span>
+                </div>
+              )}
+              {detailDoc.verified_manual && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">Status Verifikasi</span>
+                  <span className="font-semibold text-emerald-700">Terverifikasi Manual</span>
+                </div>
+              )}
+            </div>
+
+            {sanitizeDisplayNote(detailDoc.extract_error) && (
+              <div className="mt-3 rounded-2xl border border-amber-200/80 bg-amber-50/60 p-3.5 text-xs leading-relaxed text-amber-900">
+                <div className="mb-1 text-[11px] font-bold text-amber-800">Detail Validasi</div>
+                <p>{sanitizeDisplayNote(detailDoc.extract_error)}</p>
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+              {canManage &&
+                !detailDoc.verified_manual &&
+                String(detailDoc.extract_status || '').trim().toLowerCase() === 'needs_verification' && (
+                  <button
+                    type="button"
+                    disabled={verifyingId === detailDoc.id}
+                    onClick={() => void handleVerifyManual(detailDoc)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    <CheckCircle2 size={14} />
+                    <span>{verifyingId === detailDoc.id ? 'Menyimpan...' : 'Tandai Terverifikasi Manual'}</span>
+                  </button>
+                )}
+              <button
+                type="button"
+                onClick={() => setDetailDoc(null)}
+                className="inline-flex h-9 items-center justify-center rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                Tutup
+              </button>
             </div>
           </div>
         </div>

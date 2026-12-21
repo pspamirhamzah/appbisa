@@ -31,8 +31,13 @@ export interface LocalAiReply {
     products: Array<{ name: string; metrics: Array<{ label: string; value: string; sub?: string }> }>
   }>
   bullets?: string[]
+  semulaMenjadiTable?: {
+    title: string
+    rows: Array<{ label: string; semula: string; menjadi: string; selisihText: string; selisih: number }>
+  }
   notes?: Array<{ kategori: string; periode: string; text: string; meta: string }>
   documents?: Array<{ id: string; title: string; file_name: string; mime_type?: string }>
+  otherDocuments?: Array<{ id: string; title: string; file_name: string; mime_type?: string }>
   sources: string[]
   followUps: string[]
   resolvedContext?: LocalAiLastContext

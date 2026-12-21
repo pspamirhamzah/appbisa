@@ -144,6 +144,8 @@ export function searchDocuments<T extends SearchableDoc>(
         return docs
     }
 
+    const queryYears = Array.from(new Set(qNorm.match(/\b20\d{2}\b/g) || []))
+
     const scored = docs
         .map((d) => {
             const titleN = normSimple(d.title)
@@ -156,6 +158,17 @@ export function searchDocuments<T extends SearchableDoc>(
             const perN = normSimple(d.periode)
             const combined = `${titleN} ${catN} ${numN} ${fileN} ${kwN} ${sumN} ${extN} ${perN}`
             let score = 0
+
+            // Prioritaskan kecocokan tahun/periode dokumen terhadap tahun yang ditanyakan
+            if (queryYears.length > 0) {
+                const docMetaYears = Array.from(new Set(`${perN} ${titleN} ${fileN} ${numN}`.match(/\b20\d{2}\b/g) || []))
+                const hasExactYear = queryYears.some((y) => docMetaYears.includes(y))
+                if (hasExactYear) {
+                    score += 18
+                } else if (docMetaYears.length > 0) {
+                    score -= 10
+                }
+            }
 
             if (qNorm.includes('sk re alokasi') || qNorm.includes('sk realokasi') || qNorm.includes('sk re-alokasi')) {
                 if (catN.includes('re alokasi') || catN.includes('realokasi') || titleN.includes('re alokasi') || titleN.includes('realokasi')) {
@@ -647,6 +660,158 @@ export const formatAllocationRowBullet = (r: ParsedAllocationRow): string => {
     return `**${label}** — ${parts.join(' · ')}`
 }
 
+export interface SemulaMenjadiItem {
+    label: string
+    semula: string
+    menjadi: string
+    selisih: number
+    selisihText: string
+}
+
+export interface ParsedSemulaMenjadiRow {
+    provinsi: string
+    items: SemulaMenjadiItem[]
+    isGrandTotal: boolean
+}
+
+const fmtSignedId = (n: number): string => {
+    if (!Number.isFinite(n) || n === 0) return '0'
+    const absStr = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.abs(n))
+    return n > 0 ? `+${absStr}` : `-${absStr}`
+}
+
+const normalizeProductLabel = (rawKey: string): string => {
+    // Hapus suffix duplikat seperti _2, _3, dst.
+    const clean = rawKey
+        .replace(/_\d+$/g, '')
+        .replace(/\b(SEMULA|MENJADI|AWAL|AKHIR)\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toUpperCase()
+    if (/^UREA$/.test(clean)) return 'UREA'
+    if (/^NPK\s*(?:FORMULA\s*KHUSUS|FK)$|^KHUSUS$|^FK$/.test(clean)) return 'FK'
+    if (/^NPK$/.test(clean)) return 'NPK'
+    if (/^ORGANIK$/.test(clean)) return 'Organik'
+    if (/^ZA$/.test(clean)) return 'ZA'
+    if (/^TOTAL$/.test(clean)) return 'Total'
+    return toTitle(clean)
+}
+
+const PRODUCT_DISPLAY_ORDER = ['UREA', 'NPK', 'FK', 'Organik', 'ZA', 'Total']
+
+/**
+ * Parse baris SEMULA vs MENJADI dari teks flattened hasil parser/OCR,
+ * menggabungkan kolom duplikat (_2, _3, dst.) menjadi 1 tabel bersih.
+ */
+export const parseSemulaMenjadiRows = (rawText: string | undefined): ParsedSemulaMenjadiRow[] => {
+    if (!rawText) return []
+    const rows: ParsedSemulaMenjadiRow[] = []
+    const seen = new Set<string>()
+    const lines = rawText.replace(/\r\n/g, '\n').split(/\n+/)
+
+    for (const rawLine of lines) {
+        const line = rawLine.trim()
+        if (!line) continue
+
+        // Deteksi apakah baris ini mengandung pola SEMULA vs MENJADI atau suffix _2
+        const hasSemulaMenjadiCue =
+            (/\bSEMULA\b/i.test(line) && /\bMENJADI\b/i.test(line)) ||
+            /(?:NPK\s+FORMULA\s+KHUSUS|ORGANIK|ZA|UREA|NPK)_\d+\s+[\d.,-]+/i.test(line)
+        if (!hasSemulaMenjadiCue) continue
+
+        // Ambil pasangan (key, value) dari baris berpipa atau teks spasi
+        const pairRe = /((?:SEMULA|MENJADI)\s+)?(NPK\s+FORMULA\s+KHUSUS(?:_\d+)?|UREA(?:_\d+)?|NPK(?:_\d+)?|ORGANIK(?:_\d+)?|ZA(?:_\d+)?|TOTAL(?:_\d+)?)\s+(-?[\d.,]+|-|–|—)/gi
+        const matches: Array<{ group: 'SEMULA' | 'MENJADI' | ''; rawKey: string; label: string; isDupSuffix: boolean; valStr: string }> = []
+        let m: RegExpExecArray | null
+        while ((m = pairRe.exec(line)) !== null) {
+            const grpRaw = String(m[1] || '').trim().toUpperCase()
+            const rawKey = String(m[2] || '').trim().toUpperCase()
+            const valStr = String(m[3] || '').trim()
+            const isDupSuffix = /_\d+$/.test(rawKey)
+            const group: 'SEMULA' | 'MENJADI' | '' =
+                grpRaw === 'SEMULA' ? 'SEMULA' : grpRaw === 'MENJADI' ? 'MENJADI' : ''
+            matches.push({
+                group,
+                rawKey,
+                label: normalizeProductLabel(rawKey),
+                isDupSuffix,
+                valStr,
+            })
+        }
+        if (matches.length < 4) continue
+
+        // Ambil nama provinsi dari segmen sebelum keyword pertama
+        const firstIdx = line.search(/\b(?:SEMULA|MENJADI|UREA|NPK|ORGANIK|ZA)\b/i)
+        const rawPrefix = firstIdx > 0 ? line.slice(0, firstIdx) : ''
+        const prov = rawPrefix
+            .replace(/\|/g, ' ')
+            .replace(/^\d+\s*/, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toUpperCase()
+        if (!prov || prov.length < 3) continue
+        if (seen.has(prov)) continue
+
+        // Kelompokkan nilai per jenis pupuk: pertama = SEMULA, kedua = MENJADI
+        const byLabel = new Map<string, { semula?: string; menjadi?: string }>()
+        let currentGroup: 'SEMULA' | 'MENJADI' | '' = ''
+        const seenFirst = new Set<string>()
+        for (const item of matches) {
+            if (item.group) currentGroup = item.group
+            const entry = byLabel.get(item.label) || {}
+            if (item.isDupSuffix || (currentGroup === 'MENJADI' && seenFirst.has(item.label))) {
+                entry.menjadi = item.valStr
+            } else if (currentGroup === 'SEMULA') {
+                if (!entry.semula) {
+                    entry.semula = item.valStr
+                    seenFirst.add(item.label)
+                } else {
+                    entry.menjadi = item.valStr
+                }
+            } else if (!seenFirst.has(item.label)) {
+                entry.semula = item.valStr
+                seenFirst.add(item.label)
+            } else if (!entry.menjadi) {
+                entry.menjadi = item.valStr
+            }
+            byLabel.set(item.label, entry)
+        }
+
+        // Bentuk daftar item terurut & hanya yang punya keduanya (atau minimal satu terisi)
+        const orderedLabels = [
+            ...PRODUCT_DISPLAY_ORDER.filter((lbl) => byLabel.has(lbl)),
+            ...Array.from(byLabel.keys()).filter((lbl) => !PRODUCT_DISPLAY_ORDER.includes(lbl)),
+        ]
+        const items: SemulaMenjadiItem[] = []
+        let pairedCount = 0
+        for (const lbl of orderedLabels) {
+            const pair = byLabel.get(lbl)!
+            const semulaStr = pair.semula || '-'
+            const menjadiStr = pair.menjadi || pair.semula || '-'
+            if (pair.semula && pair.menjadi) pairedCount += 1
+            const sNum = parseIndoNumLocal(semulaStr)
+            const mNum = parseIndoNumLocal(menjadiStr)
+            const diff = mNum - sNum
+            items.push({
+                label: lbl,
+                semula: semulaStr,
+                menjadi: menjadiStr,
+                selisih: diff,
+                selisihText: fmtSignedId(diff),
+            })
+        }
+        if (pairedCount === 0) continue
+
+        seen.add(prov)
+        rows.push({
+            provinsi: prov,
+            items,
+            isGrandTotal: /\b(JUMLAH|GRAND TOTAL|TOTAL KESELURUHAN)\b/i.test(prov),
+        })
+    }
+    return rows
+}
+
 export const buildReadableDocAnswer = (
     doc: {
         title: string
@@ -666,9 +831,43 @@ export const buildReadableDocAnswer = (
     detailMode = false,
 ): {
     metrics?: Array<{ label: string; value: string }>
+    semulaMenjadiTable?: { title: string; rows: SemulaMenjadiItem[] }
     bullets: string[]
     hasStructured: boolean
 } => {
+    // 1. Cek varian SEMULA vs MENJADI terlebih dahulu agar tampil sebagai 1 tabel bersih tanpa suffix _2
+    const smRows = parseSemulaMenjadiRows(doc.extracted_text)
+    if (smRows.length > 0) {
+        const qNorm = normalizeAiText(queryText)
+        const regNorm = focusRegionName ? normalizeAiText(focusRegionName) : ''
+        const matchedProvRows = smRows.filter((r) => {
+            if (r.isGrandTotal) return false
+            const pn = normalizeAiText(r.provinsi)
+            return (regNorm && pn.includes(regNorm)) || (pn.length >= 4 && qNorm.includes(pn))
+        })
+        const grandRow = smRows.find((r) => r.isGrandTotal)
+        const targetRow = matchedProvRows[0] || (!regNorm ? grandRow || smRows[0] : undefined)
+        const docMeta = [
+            doc.doc_number ? `No: ${doc.doc_number}` : '',
+            doc.periode ? `Periode: ${doc.periode}` : '',
+        ].filter(Boolean).join(' · ')
+
+        if (targetRow) {
+            const label = targetRow.isGrandTotal ? 'Total Nasional' : toTitle(targetRow.provinsi)
+            const bullets = [
+                `Sumber dokumen: **${doc.title}**${docMeta ? ` (${docMeta})` : ''}.`,
+            ]
+            return {
+                hasStructured: true,
+                semulaMenjadiTable: {
+                    title: `${label} — SEMULA vs MENJADI`,
+                    rows: targetRow.items,
+                },
+                bullets,
+            }
+        }
+    }
+
     const allocRows = parseFlattenedAllocationRows(doc.extracted_text)
     if (allocRows.length >= 3) {
         const qNorm = normalizeAiText(queryText)

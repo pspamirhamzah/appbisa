@@ -5510,6 +5510,46 @@ function App() {
                                     </div>
                                   )}
 
+                                  {msg.reply?.semulaMenjadiTable && msg.reply.semulaMenjadiTable.rows.length > 0 && (
+                                    <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white">
+                                      <div className="border-b border-slate-100 bg-slate-50/90 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#204473]">
+                                        {msg.reply.semulaMenjadiTable.title}
+                                      </div>
+                                      <div className="overflow-x-auto">
+                                        <table className="w-full text-left text-[11px] tabular-nums">
+                                          <thead>
+                                            <tr className="border-b border-slate-100 bg-slate-50/50 text-[10px] font-semibold text-slate-500">
+                                              <th className="px-2.5 py-1.5">Jenis Pupuk</th>
+                                              <th className="px-2.5 py-1.5 text-right">SEMULA</th>
+                                              <th className="px-2.5 py-1.5 text-right">MENJADI</th>
+                                              <th className="px-2.5 py-1.5 text-right">Selisih</th>
+                                            </tr>
+                                          </thead>
+                                          <tbody className="divide-y divide-slate-100">
+                                            {msg.reply.semulaMenjadiTable.rows.map((row) => (
+                                              <tr key={row.label} className="hover:bg-slate-50/60">
+                                                <td className="px-2.5 py-1.5 font-semibold text-slate-800">{row.label}</td>
+                                                <td className="px-2.5 py-1.5 text-right text-slate-600">{row.semula}</td>
+                                                <td className="px-2.5 py-1.5 text-right font-semibold text-[#204473]">{row.menjadi}</td>
+                                                <td
+                                                  className={`px-2.5 py-1.5 text-right font-semibold ${
+                                                    row.selisih > 0
+                                                      ? 'text-emerald-600'
+                                                      : row.selisih < 0
+                                                        ? 'text-rose-600'
+                                                        : 'text-slate-400'
+                                                  }`}
+                                                >
+                                                  {row.selisihText}
+                                                </td>
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                      </div>
+                                    </div>
+                                  )}
+
                                   {visibleBullets.length > 0 && (
                                     <ul className="space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
                                       {visibleBullets.map((b, bi) => {
@@ -5610,6 +5650,35 @@ function App() {
                                         )
                                       })}
                                     </div>
+                                  )}
+
+                                  {msg.reply && !isStreamingMsg && msg.reply.otherDocuments && msg.reply.otherDocuments.length > 0 && (
+                                    <details className="mt-2 rounded-xl border border-slate-200/80 bg-slate-50/60 px-2.5 py-1.5 text-[11px] text-slate-600">
+                                      <summary className="cursor-pointer select-none font-semibold text-slate-600 hover:text-[#204473]">
+                                        Dokumen lain ({msg.reply.otherDocuments.length})
+                                      </summary>
+                                      <ul className="mt-1.5 space-y-1 border-t border-slate-200/60 pt-1.5">
+                                        {msg.reply.otherDocuments.map((doc) => (
+                                          <li key={doc.id} className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                                            <button
+                                              type="button"
+                                              onClick={() => setAiPreviewDoc(doc)}
+                                              className="min-w-0 flex-1 truncate text-left hover:text-[#204473]"
+                                            >
+                                              {doc.title}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              aria-label={`Unduh ${doc.file_name || doc.title}`}
+                                              onClick={() => window.open(getDocumentDownloadUrl(doc.id, false), '_blank', 'noopener,noreferrer')}
+                                              className="inline-flex h-5 w-5 shrink-0 items-center justify-center text-slate-400 hover:text-[#204473]"
+                                            >
+                                              <Download size={12} />
+                                            </button>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    </details>
                                   )}
 
                                   {msg.reply && !isStreamingMsg && msgIdx === aiDrawerMessages.length - 1 && msg.reply.followUps.length > 0 && (

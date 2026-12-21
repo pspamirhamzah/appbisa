@@ -1278,7 +1278,32 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
         ? docs.find((d) => d.id === ctx.lastContext?.lastDocId)
         : undefined
       const effectiveMatches = followUpDoc && matchedDocs.length !== 1 ? [followUpDoc] : matchedDocs
-      const shown = effectiveMatches.slice(0, 8)
+      const hasSpecificYearInQ = /\b20\d{2}\b/.test(rawQuestion)
+      const isSpecificSingleDocQuery =
+        effectiveMatches.length > 1 && (Boolean(matchedRegion) || hasSpecificYearInQ)
+      const primaryDoc = isSpecificSingleDocQuery
+        ? (() => {
+            const qYears = Array.from(new Set(rawQuestion.match(/\b20\d{2}\b/g) || []))
+            const regN = matchedRegion ? normalizeAiText(matchedRegion.name) : ''
+            const ranked = [...effectiveMatches].sort((a, b) => {
+              const scoreDoc = (d: typeof a) => {
+                let sc = 0
+                const metaYears = Array.from(new Set(`${d.periode || ''} ${d.title || ''} ${d.file_name || ''}`.match(/\b20\d{2}\b/g) || []))
+                if (qYears.length > 0 && qYears.some((y) => metaYears.includes(y))) sc += 50
+                else if (qYears.length > 0 && metaYears.length > 0) sc -= 30
+                const extN = normalizeAiText(d.extracted_text || '')
+                if (regN && extN.includes(regN)) sc += 20
+                return sc
+              }
+              return scoreDoc(b) - scoreDoc(a)
+            })
+            return ranked[0]
+          })()
+        : effectiveMatches[0]
+      const otherMatchedDocs = isSpecificSingleDocQuery
+        ? effectiveMatches.filter((d) => d.id !== primaryDoc.id)
+        : []
+      const shown = isSpecificSingleDocQuery ? [primaryDoc] : effectiveMatches.slice(0, 8)
       const uniqueCats = new Set(effectiveMatches.map((d) => d.category || 'Lainnya'))
       if (shown.length === 1) {
         const docTables = (shown[0] as { tables_data?: DocTableRecord[] }).tables_data
@@ -1312,6 +1337,14 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
               file_name: shown[0].file_name,
               mime_type: shown[0].mime_type,
             }],
+            otherDocuments: otherMatchedDocs.length > 0
+              ? otherMatchedDocs.map((d) => ({
+                  id: d.id,
+                  title: d.title,
+                  file_name: d.file_name,
+                  mime_type: d.mime_type,
+                }))
+              : undefined,
             sources: ['Arsip Dokumen'],
             followUps: ['Bandingkan dua wilayah di tabel', 'Siapa yang terbesar?', 'Daftar semua dokumen'],
           })
@@ -1349,6 +1382,7 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
                 ? `Ini data **${matchedRegion.name}** dari **${shown[0].title}**:`
                 : `Ini ringkasan singkat dari **${shown[0].title}**:`,
             metrics: formatted.metrics,
+            semulaMenjadiTable: formatted.semulaMenjadiTable,
             bullets: structBullets,
             documents: [{
               id: shown[0].id,
@@ -1356,6 +1390,14 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
               file_name: shown[0].file_name,
               mime_type: shown[0].mime_type,
             }],
+            otherDocuments: otherMatchedDocs.length > 0
+              ? otherMatchedDocs.map((d) => ({
+                  id: d.id,
+                  title: d.title,
+                  file_name: d.file_name,
+                  mime_type: d.mime_type,
+                }))
+              : undefined,
             sources: ['Arsip Dokumen'],
             followUps: wantsDocDetail
               ? ['Alokasi Sumatera Selatan 2027', 'Alokasi Jawa Timur 2027', 'Daftar semua dokumen']
@@ -1433,6 +1475,14 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
           file_name: d.file_name,
           mime_type: d.mime_type,
         })),
+        otherDocuments: otherMatchedDocs.length > 0
+          ? otherMatchedDocs.map((d) => ({
+              id: d.id,
+              title: d.title,
+              file_name: d.file_name,
+              mime_type: d.mime_type,
+            }))
+          : undefined,
         sources: ['Arsip Dokumen'],
         followUps: effectiveMatches.length === 1
           ? ['Jabarkan isinya', 'Daftar semua dokumen']
