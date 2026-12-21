@@ -185,11 +185,34 @@ async function pollDocumentExtractStatus(
   docId: string,
   title: string,
   onProgress: (msg: string) => void,
+  isCancelled?: () => boolean,
 ): Promise<PollExtractResult> {
-  const maxPolls = 45 // ~180 detik
+  const maxPolls = 75 // ~300 detik (5 menit)
   for (let i = 1; i <= maxPolls; i++) {
+    if (isCancelled?.()) {
+      return {
+        status: 'cancelled',
+        chars: 0,
+        detail: `Pembacaan "${title}" dibatalkan. Silakan klik Baca Ulang bila ingin mencoba lagi.`,
+        pages: 0,
+        pagesWithText: 0,
+        unreadPages: [],
+        isTruncated: false,
+      }
+    }
     onProgress(`BISAin sedang mempelajari "${title}" (${i * 4}d)...`)
     await new Promise((r) => setTimeout(r, 4000))
+    if (isCancelled?.()) {
+      return {
+        status: 'cancelled',
+        chars: 0,
+        detail: `Pembacaan "${title}" dibatalkan. Silakan klik Baca Ulang bila ingin mencoba lagi.`,
+        pages: 0,
+        pagesWithText: 0,
+        unreadPages: [],
+        isTruncated: false,
+      }
+    }
     try {
       const res = await getDocumentExtract(docId)
       const data = (res.data || {}) as ExtractPollStatus
@@ -218,9 +241,9 @@ async function pollDocumentExtractStatus(
     }
   }
   return {
-    status: 'processing',
+    status: 'error',
     chars: 0,
-    detail: 'BISAin masih mempelajari dokumen ini. Silakan klik Sinkronkan sebentar lagi.',
+    detail: 'FAILED: Timeout (> 5 menit) — proses pembacaan tidak selesai. Silakan klik Baca Ulang.',
     pages: 0,
     pagesWithText: 0,
     unreadPages: [],
@@ -389,6 +412,7 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
   const [notice, setNotice] = useState('')
   const [syncing, setSyncing] = useState(false)
   const [reprocessingId, setReprocessingId] = useState('')
+  const pollCancelRef = useRef(false)
 
   // Filter, sort, view state
   const [search, setSearch] = useState('')
@@ -720,10 +744,11 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
       await loadDocs()
 
       if (uploadedId && extractStatus === 'processing') {
+        pollCancelRef.current = false
         setReprocessingId(uploadedId)
         setNotice(`BISAin sedang membaca "${titleToUpload}"...`)
         try {
-          const poll = await pollDocumentExtractStatus(uploadedId, titleToUpload, (msg) => setNotice(msg))
+          const poll = await pollDocumentExtractStatus(uploadedId, titleToUpload, (msg) => setNotice(msg), () => pollCancelRef.current)
           if (poll.status === 'error') {
             setError(poll.detail || `Belum dapat dibaca BISAin — "${titleToUpload}". Silakan coba Baca Ulang.`)
           } else {
@@ -817,7 +842,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
       }
       if (res.data?.extract_status === 'processing') {
         await loadDocs()
-        const poll = await pollDocumentExtractStatus(doc.id, doc.title, (msg) => setNotice(msg))
+        pollCancelRef.current = false
+        const poll = await pollDocumentExtractStatus(doc.id, doc.title, (msg) => setNotice(msg), () => pollCancelRef.current)
         if (poll.status === 'error') {
           setError(poll.detail || `Belum dapat dibaca BISAin — "${doc.title}". Silakan coba Baca Ulang.`)
         } else {
@@ -979,8 +1005,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                     }}
                     aria-label="Urutkan dokumen"
                     className={`relative inline-flex h-8 w-8 items-center justify-center transition-colors duration-150 active:scale-90 ${sortMode !== 'newest'
-                      ? 'text-[#204473] hover:text-[#25A6D9]'
-                      : 'text-slate-400 hover:text-[#204473]'
+                        ? 'text-[#204473] hover:text-[#25A6D9]'
+                        : 'text-slate-400 hover:text-[#204473]'
                       }`}
                   >
                     <ArrowUpDown size={16} strokeWidth={2} />
@@ -1009,8 +1035,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                           setSortMenuOpen(false)
                         }}
                         className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${sortMode === opt.value
-                          ? 'bg-sky-50 text-[#204473]'
-                          : 'text-slate-700 hover:bg-slate-50'
+                            ? 'bg-sky-50 text-[#204473]'
+                            : 'text-slate-700 hover:bg-slate-50'
                           }`}
                       >
                         <span>{opt.label}</span>
@@ -1038,8 +1064,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                 type="button"
                 onClick={() => setViewMode('list')}
                 className={`inline-flex items-center justify-center rounded-full p-1.5 transition ${viewMode === 'list'
-                  ? 'bg-white text-[#204473] shadow-sm'
-                  : 'text-slate-400 hover:text-slate-700'
+                    ? 'bg-white text-[#204473] shadow-sm'
+                    : 'text-slate-400 hover:text-slate-700'
                   }`}
                 aria-label="Tampilan daftar"
                 title="Tampilan daftar"
@@ -1050,8 +1076,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                 type="button"
                 onClick={() => setViewMode('grid')}
                 className={`inline-flex items-center justify-center rounded-full p-1.5 transition ${viewMode === 'grid'
-                  ? 'bg-white text-[#204473] shadow-sm'
-                  : 'text-slate-400 hover:text-slate-700'
+                    ? 'bg-white text-[#204473] shadow-sm'
+                    : 'text-slate-400 hover:text-slate-700'
                   }`}
                 aria-label="Tampilan kartu"
                 title="Tampilan kartu"
@@ -1086,9 +1112,24 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
             )}
             <span>{notice}</span>
           </div>
-          <button type="button" onClick={() => setNotice('')} className="text-slate-400 hover:text-slate-700">
-            <X size={14} />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {reprocessingId && (
+              <button
+                type="button"
+                onClick={() => {
+                  pollCancelRef.current = true
+                  setReprocessingId('')
+                  setNotice('Pembacaan dibatalkan. Silakan klik Baca Ulang bila ingin mencoba lagi.')
+                }}
+                className="rounded-lg border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 hover:bg-amber-100"
+              >
+                Batalkan
+              </button>
+            )}
+            <button type="button" onClick={() => setNotice('')} className="text-slate-400 hover:text-slate-700">
+              <X size={14} />
+            </button>
+          </div>
         </div>
       )}
 
@@ -1670,8 +1711,8 @@ export default function ArsipDokumen({ user, onDocumentsChanged }: ArsipDokumenP
                                 onClick={() => requestDeleteCategory(cat)}
                                 aria-label={`Hapus ${cat.name}`}
                                 className={`inline-flex h-7 w-7 items-center justify-center transition-colors duration-150 active:scale-90 disabled:opacity-40 ${usedCount > 0
-                                  ? 'text-slate-300 hover:text-slate-400'
-                                  : 'text-slate-400 hover:text-rose-600'
+                                    ? 'text-slate-300 hover:text-slate-400'
+                                    : 'text-slate-400 hover:text-rose-600'
                                   }`}
                               >
                                 <Trash2 size={14} />
