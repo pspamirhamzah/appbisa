@@ -58,6 +58,23 @@ const TYPO_PHRASE_MAP: Array<[RegExp, string]> = [
 ]
 
 const TYPO_TOKEN_MAP: Record<string, string> = {
+  keaman: 'keamanan',
+  dokument: 'dokumen',
+  // Fitur & arsip dokumen
+  fittur: 'fitur',
+  fitru: 'fitur',
+  fiturr: 'fitur',
+  fitur2: 'fitur',
+  featur: 'fitur',
+  feature: 'fitur',
+  features: 'fitur',
+  fiturnya: 'fitur',
+  apbisa: 'appbisa',
+  appbsa: 'appbisa',
+  appbissa: 'appbisa',
+  arsipp: 'arsip',
+  dokumenn: 'dokumen',
+  dokumnt: 'dokumen',
     // Slang / singkatan
     bpr: 'bor',
     bro: 'bor',
@@ -173,7 +190,7 @@ const TYPO_EXACT_SAFE_WORDS = new Set([
     'safety', 'saja', 'sama', 'saran', 'satu', 'saya', 'sektor', 'semua', 'siapa', 'sisa',
     'stok', 'subsidi', 'sudah', 'surat', 'tahun', 'tanpa', 'target', 'tentang', 'terakhir',
     'terbaru', 'terendah', 'terkait', 'tertinggi', 'tidak', 'ton', 'total', 'tren', 'untuk',
-    'urea', 'wilayah', 'yang', 'ammonia', 'alokasi', 'aplikasi', 'amir', 'hamzah', 'kecil', 'besar', 'naik', 'turun', 'beda',
+    'urea', 'wilayah', 'yang', 'ammonia', 'alokasi', 'relokasi', 'aplikasi', 'lokasi', 'bantuan', 'masuk', 'amir', 'hamzah', 'kecil', 'besar', 'naik', 'turun', 'beda',
     'utara', 'selatan', 'tengah', 'tenggara', 'barat', 'timur', 'formula', 'khusus', 'za',
     'kalimantan', 'sumatera', 'jawa', 'sulawesi', 'aceh', 'banten', 'bengkulu', 'gorontalo',
     'jakarta', 'jambi', 'lampung', 'maluku', 'papua', 'riau', 'bali', 'yogyakarta',
@@ -207,7 +224,7 @@ export function normalizeTypos(qLower: string): NormalizeTyposResult {
         re.lastIndex = 0
     }
 
-    // 2. Token-level slang/dictionary + Levenshtein fuzzy (<= 2 for len >= 5, <= 1 for len 4)
+    // 2. Token-level slang/dictionary + Levenshtein fuzzy (<= 2 for len >= 7, <= 1 for len 4-6)
     let ambiguous: TypoAmbiguity | undefined
     const outTokens = text.split(/(\s+|[,.;:?!()]+)/)
     for (let i = 0; i < outTokens.length; i++) {
@@ -228,7 +245,7 @@ export function normalizeTypos(qLower: string): NormalizeTyposResult {
         if (TYPO_EXACT_SAFE_WORDS.has(part) || part.length <= 3) continue
         if (TYPO_FUZZY_TARGETS.includes(part)) continue
 
-        const maxDist = part.length >= 5 ? 2 : 1
+        const maxDist = part.length >= 7 ? 2 : 1
         let bestDist = maxDist + 1
         let bestCands: string[] = []
         for (const target of TYPO_FUZZY_TARGETS) {

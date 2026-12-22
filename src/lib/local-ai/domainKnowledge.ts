@@ -79,7 +79,7 @@ export function tryHandleDomainKnowledge(input: DomainKnowledgeInput): LocalAiRe
             qCreatorNorm,
         )
     const asksDirectCreator =
-        /\b(created by|made by|pembuatnya|developernya|pengembangnya|siapa yang buat|siapa yang bikin|siapo yang buat|siapo yg buat|sapa yang buat|sapa yg buat|yang buat siapa|yang bikin siapa|yg buat ini sapa|yang buat ini sapa|yang buat ini|yg buat ini|amir\s*hamzah|00\.?0034)\b/.test(
+        /\b(created by|made by|pembuatnya|developernya|pengembangnya|siapa yang buat|siapa yang bikin|siapo yang buat|siapo yg buat|sapa yang buat|sapa yg buat|yang buat siapa|yang bikin siapa|yg buat ini sapa|yang buat ini|yg buat ini|amir\s*hamzah|00[\s.]?0034)\b/.test(
             qCreatorNorm,
         )
     if ((asksCreator || asksDirectCreator) && !/(alokasi|rkap|realisasi|stok|distribusi|harga|urea|npk|amonia)/.test(qCreatorNorm)) {
@@ -166,6 +166,66 @@ export function tryHandleDomainKnowledge(input: DomainKnowledgeInput): LocalAiRe
             sources: ['Struktur Departemen APP'],
             followUps: ['Siapa bosnya korpo?', 'Siapa bos PSO & Ritel?', 'Siapa yang buat aplikasi ini?'],
         })
+    }
+
+    // Direct Name / Badge Lookup untuk Pimpinan & Penanggung Jawab Departemen APP
+    if (!hasLeaderMetricBlock && !isCreatorVerb) {
+        if (/\b(dian\s*kemala(?:\s*putri)?|080747)\b/.test(qCreatorNorm)) {
+            return withStaticCtx({
+                headline:
+                    'Penanggung jawab unit **Penjualan Korporasi** di Departemen Administrasi Pemasaran & Penjualan saat ini adalah **Dian Kemala Putri** (Badge 080747).',
+                bullets: [
+                    '**Nama:** Dian Kemala Putri',
+                    '**Badge:** 080747',
+                    '**Unit Kerja:** Penjualan Korporasi',
+                    '**Departemen:** Administrasi Pemasaran & Penjualan',
+                ],
+                sources: ['Struktur Departemen APP'],
+                followUps: ['Ringkasan penjualan Korporasi tahun ini', 'Siapa pimpinan departemen APP?', 'Siapa yang buat aplikasi ini?'],
+            })
+        }
+        if (/\b(mukhrizal|931338)\b/.test(qCreatorNorm)) {
+            return withStaticCtx({
+                headline:
+                    'Penanggung jawab unit **Adm Penjualan PSO & Ritel** di Departemen Administrasi Pemasaran & Penjualan saat ini adalah **Mukhrizal** (Badge 931338).',
+                bullets: [
+                    '**Nama:** Mukhrizal',
+                    '**Badge:** 931338',
+                    '**Unit Kerja:** Adm Penjualan PSO & Ritel',
+                    '**Departemen:** Administrasi Pemasaran & Penjualan',
+                ],
+                sources: ['Struktur Departemen APP'],
+                followUps: ['Ringkasan penjualan Subsidi tahun ini', 'Siapa pimpinan departemen APP?', 'Cek wilayah stok kritis'],
+            })
+        }
+        if (/\b(nico\s*valentino|020503)\b/.test(qCreatorNorm)) {
+            return withStaticCtx({
+                headline:
+                    'Penanggung jawab unit **Business Support & Pelaporan** di Departemen Administrasi Pemasaran & Penjualan saat ini adalah **Nico Valentino** (Badge 020503).',
+                bullets: [
+                    '**Nama:** Nico Valentino',
+                    '**Badge:** 020503',
+                    '**Unit Kerja:** Business Support & Pelaporan',
+                    '**Departemen:** Administrasi Pemasaran & Penjualan',
+                ],
+                sources: ['Struktur Departemen APP'],
+                followUps: ['Siapa pimpinan departemen APP?', 'Ringkasan eksekutif', 'Siapa yang buat aplikasi ini?'],
+            })
+        }
+        if (/\b(kriswidiatmoko|112235)\b/.test(qCreatorNorm)) {
+            return withStaticCtx({
+                headline:
+                    'Pimpinan **Departemen Administrasi Pemasaran & Penjualan (APP)** saat ini adalah **Kriswidiatmoko** (Badge 112235).',
+                bullets: [
+                    '**Nama:** Kriswidiatmoko',
+                    '**Badge:** 112235',
+                    '**Jabatan:** Pimpinan Departemen',
+                    '**Departemen:** Administrasi Pemasaran & Penjualan',
+                ],
+                sources: ['Struktur Departemen APP'],
+                followUps: ['Siapa bosnya korpo?', 'Siapa bos PSO & Ritel?', 'Siapa yang buat aplikasi ini?'],
+            })
+        }
     }
 
 
@@ -306,8 +366,8 @@ export function tryHandleDomainKnowledge(input: DomainKnowledgeInput): LocalAiRe
                 'APP Bisa V2 (Administrasi Pemasaran dan Penjualan) dilindungi pengamanan berlapis dari sisi API, database, maupun browser — dan BISAin Aja · Asisten berjalan 100% lokal tanpa kirim data ke AI luar.',
             bullets: [
                 '**Anti Tebak Password (Rate Limit):** Percobaan login gagal berulang kali otomatis diblokir sementara oleh backend, sehingga tidak bisa ditembak paksa (*brute force*).',
-                '**Proteksi Password & Sesi Ketat:** Password di-hash satu arah dengan standar enkripsi modern (bukan teks asli), sesi diverifikasi token bertanda tangan digital, dan kunci rahasia disimpan terpisah di environment server (bukan di kode).',
-                '**Kunci Domain Resmi & Super Admin:** API hanya menerima akses dari domain resmi aplikasi, jalur komunikasi terenkripsi **HTTPS/TLS**, dan rute sensitif (kelola akun, migrasi database, hapus log) terkunci khusus untuk **Super Admin**.',
+                '**Proteksi Password, Sesi & CSRF:** Password di-hash satu arah dengan standar enkripsi modern (bukan teks asli), sesi memakai cookie `HttpOnly`/`Secure` bertanda tangan digital, perubahan data wajib membawa token `X-AppBisa-CSRF`, dan kunci rahasia disimpan terpisah di environment server (bukan di kode).',
+                '**Kunci Domain, Header Aman & Anti-Injeksi:** API hanya menerima akses dari domain resmi melalui **HTTPS/TLS**, dilengkapi header keamanan (**HSTS**, **`X-Frame-Options: DENY`**, **`X-Content-Type-Options: nosniff`**, **`Referrer-Policy`**), *parameterized query* + *allowlist* tabel D1 (anti *SQL injection*), render teks aman tanpa `innerHTML` (anti XSS), serta rute sensitif (kelola akun, migrasi database, hapus log) terkunci khusus untuk **Super Admin**.',
                 '**Tanpa 2FA untuk Kepraktisan Internal:** Aplikasi ini sengaja tidak menerapkan 2FA agar pelaporan operasional dan akses pimpinan tetap cepat tanpa hambatan OTP, sementara pengamanan tetap dijaga lewat *rate limit*, pembatasan role, dan jejak audit.',
                 '**Lokal AI & Jejak Audit:** Analisis **BISAin Aja** diproses 100% di browser tanpa mengirim data ke server AI luar, dan setiap login, ubah data, upload Excel, hingga chat tercatat di **Log Aktivitas**.',
             ],
@@ -476,9 +536,10 @@ export function tryHandleDomainKnowledge(input: DomainKnowledgeInput): LocalAiRe
             bullets: [
                 '**Overview (KPI Utama):** Ringkasan capaian YTD, progres RKAP, stok aktual, dan tren operasional secara *real-time*.',
                 '**Penjualan, Stok, Distribusi, Lini 1 & Harga Global:** Grafik interaktif per sektor/produk/wilayah serta rincian tabel bulanan.',
+        '**Arsip Dokumen & Pencarian Berkas:** Simpan arsip dokumen operasional maupun regulasi (surat, Kepmentan/Permentan, lampiran) dengan filter kategori, periode, dan wilayah — lengkap dengan pencarian & pembacaan isi berkas langsung melalui **BISAin Aja**.',
                 '**Informasi (Catatan, Diskusi & Feedback):** Catatan kebijakan resmi, ruang koordinasi antar-Admin, serta obrolan Feedback bersama tim terkait.',
                 '**Manajemen Data & Edit Cepat:** Unggah Excel massal, edit nilai langsung di tabel (*inline edit*), pengaturan aturan Re-Rayon, serta jejak audit.',
-                '**BISAin Aja · Asisten (Lokal):** Tanya jawab data, perbandingan periode/wilayah, dan saran strategi 100% lokal di *browser*.',
+                '**BISAin Aja · Asisten (Lokal):** Tanya jawab data, cari & baca isi file dokumen langsung lewat chat, perbandingan periode/wilayah, serta saran strategi 100% lokal di *browser*.',
             ],
             sources: ['Profil & Fitur APP Bisa V2'],
             followUps: ['Aman gak data di sini?', 'BISAin Aja bisa apa?', 'Apa itu RKAP?'],

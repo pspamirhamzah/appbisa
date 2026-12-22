@@ -1199,23 +1199,30 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
 
     const advSub = answerLocalAi('Rekomendasi strategi Subsidi 2026', rerayonCtx)
     let skipReRayonSub = false
-    const nonReRayonBullets = (advSub.bullets ?? []).filter((b) => {
-      if (b.includes('Re-Rayon')) { skipReRayonSub = true; return false }
-      if (skipReRayonSub && /^\s*-\s+/.test(b)) { return false }
-      skipReRayonSub = false; return true
+    const advFilteredBullets = (advSub.bullets ?? []).filter((b) => {
+      if (b.includes('Re-Rayon')) {
+        skipReRayonSub = true
+        return false
+      }
+      if (skipReRayonSub && /^\s*-\s+(Keluar|Masuk|Catatan):/.test(b)) return false
+      skipReRayonSub = false
+      return true
     })
-    const advText = [advSub.headline, ...nonReRayonBullets].join(' ')
+    const advText = [advSub.headline, ...advFilteredBullets].join(' ')
     assert(!advText.includes('Bali') && !advText.includes('Jawa Timur'), `Wilayah nonaktif/exited Bali & Jawa Timur tidak boleh muncul di rekomendasi, got: ${advText}`)
     assert(advText.includes('Sumatera Barat'), `Wilayah pengganti aktif Sumatera Barat harus muncul di prioritas, got: ${advText}`)
 
     const execSub = answerLocalAi('Ringkasan eksekutif 2026', rerayonCtx)
     let skipReRayonExec = false
-    const nonReRayonExecBullets = (execSub.bullets ?? []).filter((b) => {
-      if (b.includes('Re-Rayon')) { skipReRayonExec = true; return false }
-      if (skipReRayonExec && /^\s*-\s+/.test(b)) { return false }
-      skipReRayonExec = false; return true
-    })
-    const execBullets = nonReRayonExecBullets.join(' ')
+    const execBullets = (execSub.bullets ?? []).filter((b) => {
+      if (b.includes('Re-Rayon')) {
+        skipReRayonExec = true
+        return false
+      }
+      if (skipReRayonExec && /^\s*-\s+(Keluar|Masuk|Catatan):/.test(b)) return false
+      skipReRayonExec = false
+      return true
+    }).join(' ')
     assert(!execBullets.includes('Bali') && !execBullets.includes('Jawa Timur'), `Executive tidak boleh menandai Bali/Jawa Timur sebagai wilayah tertinggal/kritis aktif, got: ${execBullets}`)
     assert(execBullets.includes('Sumatera Barat'), `Executive harus mengenali Sumatera Barat sebagai wilayah aktif, got: ${execBullets}`)
 
@@ -1234,12 +1241,16 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
     }
     const ruleOnlyAdv = answerLocalAi('Rekomendasi strategi Subsidi 2026', ruleOnlyCtx)
     let skipReRayonRule = false
-    const nonReRayonRuleBullets = (ruleOnlyAdv.bullets ?? []).filter((b) => {
-      if (b.includes('Re-Rayon')) { skipReRayonRule = true; return false }
-      if (skipReRayonRule && /^\s*-\s+/.test(b)) { return false }
-      skipReRayonRule = false; return true
+    const ruleOnlyFilteredBullets = (ruleOnlyAdv.bullets ?? []).filter((b) => {
+      if (b.includes('Re-Rayon')) {
+        skipReRayonRule = true
+        return false
+      }
+      if (skipReRayonRule && /^\s*-\s+(Keluar|Masuk|Catatan):/.test(b)) return false
+      skipReRayonRule = false
+      return true
     })
-    const ruleOnlyText = [ruleOnlyAdv.headline, ...nonReRayonRuleBullets].join(' ')
+    const ruleOnlyText = [ruleOnlyAdv.headline, ...ruleOnlyFilteredBullets].join(' ')
     assert(!ruleOnlyText.includes('Bali') && !ruleOnlyText.includes('Jawa Timur'), `Aturan re-rayon efektif 2026-04 harus otomatis menonaktifkan Bali/Jatim meski data hanya s.d. Mar 2026, got: ${ruleOnlyText}`)
 
     // Sektor Ritel tidak terdampak oleh aturan Re-Rayon khusus Subsidi
@@ -2385,6 +2396,79 @@ export function runBaselineTests(): { passed: number; results: Array<{ name: str
       !joined.includes('Perubahan Alokasi') && !joined.includes('Fluktuasi Alokasi'),
       `Should NOT guess re-allocation without explicit revisi note or REALOKASI='YA', got: ${joined}`,
     )
+  })
+
+  test('Creator & Badge #115: query pembuat aplikasi, nama, dan badge bersih tanpa tilde', () => {
+    for (const q of ['siapa yg buat aplikasi ini?', 'siapa yg buat ini?', 'Amir hamzah?', '00.0034']) {
+      const res = answerLocalAi(q, ctx)
+      assert(
+        res.headline.includes('Amir Hamzah (Badge 00.0034)'),
+        `Expected Amir Hamzah creator card for "${q}", got: ${res.headline}`,
+      )
+      assert(!res.headline.includes('~(') && !res.headline.includes(')~'), `Unexpected tilde in headline: ${res.headline}`)
+      assert(!res.sources?.includes('Catatan Informasi'), `Should NOT fall back to Catatan Informasi for "${q}"`)
+    }
+  })
+
+  test('Direct Name Lookup #116: nama dan badge pimpinan APP langsung dijawab tanpa jatuh ke Catatan Informasi', () => {
+    const cases: Array<[string, string]> = [
+      ['Dian Kemala Putri', '080747'],
+      ['Mukhrizal', '931338'],
+      ['Nico Valentino', '020503'],
+      ['Kriswidiatmoko', '112235'],
+    ]
+    for (const [name, badge] of cases) {
+      const res = answerLocalAi(name, ctx)
+      assert(res.headline.includes(badge), `Expected badge ${badge} for "${name}", got: ${res.headline}`)
+      assert(!res.sources?.includes('Catatan Informasi'), `Should NOT fall back to Catatan Informasi for "${name}"`)
+    }
+  })
+
+  test('Fallback Catatan Informasi #117: kata asing/umum tidak memicu catatan tahun aktif secara acak', () => {
+    const noteCtx: LocalAiContext = {
+      ...ctx,
+      activeYear: '2026',
+      infoAiData: [
+        {
+          PERIODE: '2026-11',
+          KATEGORI: 'RE-ALOKASI',
+          SEKTOR_ID: 'SEC001',
+          PRODUK_ID: 'PRD002',
+          WILAYAH_ID: 'WIL008',
+          INFORMASI: 'Pengurangan alokasi SUBSIDI NPK di LAMPUNG.',
+        },
+      ],
+    }
+    const res = answerLocalAi('Budi Santoso?', noteCtx)
+    assert(
+      !res.sources?.includes('Catatan Informasi') && !(res.notes && res.notes.length > 0),
+      `Unmatched query must NOT return unrelated 2026 Catatan Informasi, got: ${res.headline}`,
+    )
+  })
+
+  test('Fitur APP Bisa #118: pertanyaan fitur + typo menampilkan Arsip Dokumen tanpa menyebut AI cloud', () => {
+    for (const q of [
+      'fitur appbisa apa saja?',
+      'fittur appbisa apa aja?',
+      'fitru app bisa',
+      'feature appbisa?',
+    ]) {
+      const res = answerLocalAi(q, ctx)
+      const joined = [res.headline, ...(res.bullets || [])].join(' ')
+      const low = joined.toLowerCase()
+      assert(
+        res.sources?.includes('Profil & Fitur APP Bisa V2') || low.includes('arsip dokumen'),
+        `Expected Profil & Fitur / Arsip Dokumen for "${q}", got: ${res.headline}`,
+      )
+      assert(
+        low.includes('arsip') && low.includes('dokumen'),
+        `Expected Arsip Dokumen feature bullet for "${q}", got: ${joined}`,
+      )
+      assert(
+        !low.includes('ai cloud') && !low.includes('gemini') && !low.includes('openai'),
+        `Must NOT mention cloud AI for document reading in "${q}", got: ${joined}`,
+      )
+    }
   })
 
   return { passed: results.length, results }

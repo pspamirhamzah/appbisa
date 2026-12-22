@@ -1570,14 +1570,30 @@ function answerLocalAiCore(rawQuestionInput: string, ctxInput: LocalAiContext): 
         return { r, score: 0 }
       }
       let score = 0
-      if (matchedRegions.some((mr) => rRegions.includes(mr.id))) score += 6
-      if (matchedSector && rSectors.includes(matchedSector.id)) score += 4
-      if (matchedProducts.some((mp) => rProducts.includes(mp.id))) score += 4
-      if (qYear && yearOf(r.PERIODE) === qYear) score += 2
-      for (const tk of tokens) {
-        if (tk.length >= 3 && rLow.includes(tk)) score += 2
-        else if ((tk === 'kebijakan' && rLow.includes('strategi')) || (tk === 'strategi' && rLow.includes('kebijakan'))) score += 2
+      let hasContentMatch = false
+      if (matchedRegions.some((mr) => rRegions.includes(mr.id))) {
+        score += 6
+        hasContentMatch = true
       }
+      if (matchedSector && rSectors.includes(matchedSector.id)) {
+        score += 4
+        hasContentMatch = true
+      }
+      if (matchedProducts.some((mp) => rProducts.includes(mp.id))) {
+        score += 4
+        hasContentMatch = true
+      }
+      for (const tk of tokens) {
+        if (tk.length >= 3 && rLow.includes(tk)) {
+          score += 2
+          hasContentMatch = true
+        } else if ((tk === 'kebijakan' && rLow.includes('strategi')) || (tk === 'strategi' && rLow.includes('kebijakan'))) {
+          score += 2
+          hasContentMatch = true
+        }
+      }
+      const explicitPeriod = yearsMentioned.length > 0 || qMonths !== null
+      if ((hasContentMatch || explicitPeriod) && qYear && yearOf(r.PERIODE) === qYear) score += 2
       return { r, score }
     })
     .filter((x) => x.score > 0)
