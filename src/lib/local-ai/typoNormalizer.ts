@@ -173,7 +173,7 @@ const TYPO_EXACT_SAFE_WORDS = new Set([
     'safety', 'saja', 'sama', 'saran', 'satu', 'saya', 'sektor', 'semua', 'siapa', 'sisa',
     'stok', 'subsidi', 'sudah', 'surat', 'tahun', 'tanpa', 'target', 'tentang', 'terakhir',
     'terbaru', 'terendah', 'terkait', 'tertinggi', 'tidak', 'ton', 'total', 'tren', 'untuk',
-    'urea', 'wilayah', 'yang', 'ammonia', 'alokasi', 'kecil', 'besar', 'naik', 'turun', 'beda',
+    'urea', 'wilayah', 'yang', 'ammonia', 'alokasi', 'aplikasi', 'amir', 'hamzah', 'kecil', 'besar', 'naik', 'turun', 'beda',
     'utara', 'selatan', 'tengah', 'tenggara', 'barat', 'timur', 'formula', 'khusus', 'za',
     'kalimantan', 'sumatera', 'jawa', 'sulawesi', 'aceh', 'banten', 'bengkulu', 'gorontalo',
     'jakarta', 'jambi', 'lampung', 'maluku', 'papua', 'riau', 'bali', 'yogyakarta',

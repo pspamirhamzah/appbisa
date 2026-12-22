@@ -79,13 +79,13 @@ export function tryHandleDomainKnowledge(input: DomainKnowledgeInput): LocalAiRe
             qCreatorNorm,
         )
     const asksDirectCreator =
-        /\b(created by|made by|pembuatnya|developernya|pengembangnya|siapa yang buat|siapa yang bikin|siapo yang buat|siapo yg buat|sapa yang buat|sapa yg buat|yang buat siapa|yang bikin siapa|yg buat ini sapa|yang buat ini sapa|yang buat ini|yg buat ini)\b/.test(
+        /\b(created by|made by|pembuatnya|developernya|pengembangnya|siapa yang buat|siapa yang bikin|siapo yang buat|siapo yg buat|sapa yang buat|sapa yg buat|yang buat siapa|yang bikin siapa|yg buat ini sapa|yang buat ini sapa|yang buat ini|yg buat ini|amir\s*hamzah|00\.?0034)\b/.test(
             qCreatorNorm,
         )
     if ((asksCreator || asksDirectCreator) && !/(alokasi|rkap|realisasi|stok|distribusi|harga|urea|npk|amonia)/.test(qCreatorNorm)) {
         return withStaticCtx({
             headline:
-                'APP Bisa V2 ~(Administrasi Pemasaran dan Penjualan)~ dirancang dan dikembangkan oleh Amir Hamzah ~(Badge 00.0034)~.',
+                'APP Bisa V2 (Administrasi Pemasaran dan Penjualan) dirancang dan dikembangkan oleh Amir Hamzah (Badge 00.0034).',
             bullets: [
                 '**Pengembang:** Amir Hamzah',
                 '**Badge:** 00.0034',
